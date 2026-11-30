@@ -42,6 +42,12 @@ namespace Qingyun.Game
                     else if (c == "walk") { var P = G.Local; P.Pos.X = float.Parse(a[1]); P.Pos.Z = float.Parse(a[2]); }
                     else if (c == "front") G.Rig.DebugFront = float.Parse(a[1]);
                     else if (c == "mist") G.Sim.KeyMist(G.Local);
+                    else if (c == "emist") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var m = G.Sim.Mists[0]; m.On = true; m.Live = true; m.Age = 1; m.C = A.Chest; m.R = 14; m.R2 = 196; m.Life = m.Max = 40; m.Tier = A.Realm; m.Team = A.Team; m.Owner = A; G.Sim.MistN = 1; break; } }
+                    else if (c == "palm") { G.Local.Loadout.Palm = true; G.Local.PalmCd = 0; G.Local.Ling = G.Local.MaxLing; G.Sim.KeyCastSpell(G.Local, true); }
+                    else if (c == "realm") { G.Local.Realm = int.Parse(a[1]); G.Sim.ApplyRealm(G.Local); }
+                    else if (c == "look") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var d = A.Chest - G.Local.Chest; G.Ctl.Yaw = MathUtil.LookYaw(d.X, d.Z); G.Ctl.Pitch = -.02f; break; } }
+                    else if (c == "foes") { foreach (var A in G.Sim.Actors) log += A.Name + " pos=" + A.Pos + " hid=" + A.Hid + " inMist=" + (A.InMist != null) + " sees=" + (A != G.Local && G.Sim.SenseSees(G.Local, A)) + " dist=" + A.Chest.DistanceTo(G.Local.Chest) + " | "; }
+                    else if (c == "sense") { G.Sim.Assist = true; }
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
                     else if (c == "log") log += "fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
                 }

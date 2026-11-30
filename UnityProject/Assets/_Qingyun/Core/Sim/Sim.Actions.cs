@@ -56,7 +56,7 @@ namespace Qingyun.Core
             w.Speed = F.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q); w.AtkPow = A.St.Pow * A.St.SwordK;
             bool assistOff = (A.IsPlayer ? !SenseAim(A) : (A.Ai != null && A.Lock == null)) && interceptW == null;
             w.Steer = assistOff ? .4f : 1;
-            w.Target = interceptW; w.TgtAct = interceptW != null ? null : tgtAct; w.HomeT = (interceptW != null || tgtAct != null) ? (assistOff ? .3f : .9f) * F.HomeK : 0;
+            w.Smart = interceptW == null && tgtAct != null && A.Lock == tgtAct; w.Target = interceptW; w.TgtAct = interceptW != null ? null : tgtAct; w.HomeT = (interceptW != null || tgtAct != null) ? (assistOff ? .3f : .9f) * F.HomeK : 0;
             w.HasTgtPos = point.HasValue; if (point.HasValue) w.TgtPos = point.Value;
             Vec3 tp = (interceptW != null ? interceptW.Pos : (point ?? A.Chest)) - w.Pos;
             if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); w.Dir = tp.Normalized();
@@ -74,7 +74,7 @@ namespace Qingyun.Core
             A.Ling -= F.Cost; if (palm) A.PalmCd = F.Cd; else A.WaveCd = F.Cd; A.CastT = .45f; if (A.IsPlayer) Events.Banner(palm ? "破雾掌" : "剑气", 1);
             Vec3 tp = point - A.Chest; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); tp = tp.Normalized();
             w.Pos = A.Chest + tp * (palm ? 2.8f : 1.4f); w.Dir = tp; w.State = WState.Fly; w.Team = A.Team; w.Speed = F.Speed * A.St.Wspd; w.Life = 40;
-            w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK; w.AtkPow = A.St.Pow * A.St.SwordK; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = A.IsPlayer && !SenseAim(A) ? .12f : .25f; w.Hit.Clear(); w.Age = 0;
+            w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK; w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = A.IsPlayer && !SenseAim(A) ? .12f : .25f; w.Hit.Clear(); w.Age = 0;
             Sfx("wave"); if (A.IsPlayer) DoShake(palm ? .4f : .25f); Burst(w.Pos, 0xbff4ff, 14, 8, .4f, .6f); return true;
         }
 

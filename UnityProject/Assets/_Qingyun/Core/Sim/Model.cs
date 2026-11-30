@@ -71,7 +71,7 @@ namespace Qingyun.Core
         public Actor Owner; public Team Team; public WeaponKind Kind; public int I;
         public WState State;
         public Vec3 Pos, Dir = new Vec3(0, 0, 1), Vel;
-        public float Speed, Age, DownT, Life, Hl = .4f, R = .2f, Dmg, AtkPow = 1;
+        public float Speed, Age, DownT, Life, Hl = .4f, R = .2f, Dmg, AtkPow = 1; public bool Smart;
         public HashSet<Actor> Hit = new HashSet<Actor>();
         public bool Reflected;
         public Vec3 A, B;                     // 碰撞线段端点(segOf)

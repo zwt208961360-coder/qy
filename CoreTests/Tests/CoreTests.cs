@@ -204,10 +204,10 @@ namespace Qingyun.Core.Tests
         [Fact] public void Ctl_costs_and_wheel_limits()
         {
             var (sim, p, _) = H.World(); var e = H.Foe(sim, 0, 20); p.Ling = 100; p.AimDir = new Vec3(0, 0, 1);
-            Assert.True(sim.CtlStart(p, null)); Assert.Equal(94f, p.Ling, 3);
+            Assert.True(sim.CtlStart(p, null)); Assert.Equal(96f, p.Ling, 3);
             for (int i = 0; i < 40; i++) sim.CtlWheel(p, -1); Assert.Equal(1.7f, p.CtlW.Ctl.Wh, 3);
             for (int i = 0; i < 80; i++) sim.CtlWheel(p, 1); Assert.Equal(.3f, p.CtlW.Ctl.Wh, 3);
-            p.LmbDown = true; float l0 = p.Ling; sim.Run(.5f); Assert.True(p.Ling < l0 - 3.5f);   // 约每秒 8
+            p.LmbDown = true; float l0 = p.Ling; sim.Run(.5f); Assert.True(p.Ling < l0 - 1.5f);   // 约每秒 3.5
             p.LmbDown = false; sim.Step(.02f); Assert.Null(p.CtlW);
         }
         [Fact] public void Ctl_release_with_lock_keeps_homing()

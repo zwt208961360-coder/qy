@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 namespace Qingyun.Core
 {
     /// <summary>境界定义。pow 恒为 1: 境界差距体现在气血/法力/遁速上。</summary>
-    public class RealmDef { public string Name; public float Pow = 1, Spd, Ling, Hp, Qi; public bool Fly; }
+    public class RealmDef { public string Name; public float Pow = 1, Spd, Ling, Hp, Qi, Sense; public bool Fly; }
     /// <summary>小境界(初/中/后/圆满): 差距很小。</summary>
     public class StageDef { public string Name; public float K = 1; }
 
@@ -112,11 +112,11 @@ namespace Qingyun.Core
         {
             REALMS = new List<RealmDef>
             {
-                new RealmDef { Name = "凡人", Pow = 1, Spd = .7f, Ling = 12, Hp = 30, Qi = 6, Fly = false },
-                new RealmDef { Name = "筑基", Pow = 1, Spd = 1, Ling = 100, Hp = 60, Qi = 30, Fly = true },
-                new RealmDef { Name = "结丹", Pow = 1, Spd = 1.5f, Ling = 200, Hp = 180, Qi = 90, Fly = true },
-                new RealmDef { Name = "元婴", Pow = 1, Spd = 2.2f, Ling = 400, Hp = 540, Qi = 270, Fly = true },
-                new RealmDef { Name = "阳神", Pow = 1, Spd = 3.2f, Ling = 800, Hp = 1620, Qi = 810, Fly = true },
+                new RealmDef { Name = "凡人", Sense = 6, Pow = 1, Spd = .7f, Ling = 12, Hp = 30, Qi = 6, Fly = false },
+                new RealmDef { Name = "筑基", Sense = 45, Pow = 1, Spd = 1, Ling = 100, Hp = 60, Qi = 30, Fly = true },
+                new RealmDef { Name = "结丹", Sense = 90, Pow = 1, Spd = 1.5f, Ling = 200, Hp = 180, Qi = 90, Fly = true },
+                new RealmDef { Name = "元婴", Sense = 160, Pow = 1, Spd = 2.2f, Ling = 400, Hp = 540, Qi = 270, Fly = true },
+                new RealmDef { Name = "阳神", Sense = 280, Pow = 1, Spd = 3.2f, Ling = 800, Hp = 1620, Qi = 810, Fly = true },
             };
             STAGES = new List<StageDef>
             {
@@ -146,7 +146,7 @@ namespace Qingyun.Core
                 ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .15f, Home = .6f },
                 ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = .6f, Disperse = 3 },
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
-                ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .3f, Start = 6, Cost = 8, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 8, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
+                ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .3f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
                 ["mist"] = new FabaoDef { Name = "聚云", Cost = 25, Cd = 10, Dur = 13, R = 16 },
             };
         }

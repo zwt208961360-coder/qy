@@ -170,6 +170,7 @@ namespace Qingyun.Game
             Chip(ref cx, y, "迟滞", P.RecallSlow > 0, new Color(.8f, .6f, 1f));
             Chip(ref cx, y, "枯竭", P.Dry, new Color(.7f, .7f, .7f));
             Chip(ref cx, y, "硬直", P.Stagger > 0, new Color(1f, .7f, .5f));
+            if (Sim.Assist && !P.Dis) Text(new Rect(x, y + 26, bw, 18), "神识范围 " + Mathf.RoundToInt(Sim.SenseRange(P)) + " 米", _small, new Color(.55f, 1f, .7f));
             // 高度
             string zone = Sim.T.SKY.Zone(P.Pos.Y); var lay = Sim.T.SKY.LayerAt(P.Pos.Y);
             Text(new Rect(W0 - 220 * s, H0 - 60 * s, 200 * s, 24), "高度 " + Mathf.RoundToInt(P.Pos.Y) + " m" + (lay != null ? "  " + lay.Name : ""), _lbl, zone == "wind" ? new Color(1f, .3f, .3f) : zone == "warn" ? new Color(1f, .8f, .3f) : new Color(.9f, .95f, 1f), TextAnchor.MiddleRight);
@@ -233,13 +234,18 @@ namespace Qingyun.Game
                 if (f) { var r = new Rect(sp.x - 22, sp.y - 22, 44, 44); Frame(r, new Color(1f, .35f, .25f), 2.5f); Text(new Rect(sp.x - 60, sp.y + 24, 120, 20), "锁定 " + P.Lock.Name + " " + Mathf.RoundToInt(P.Lock.Chest.DistanceTo(P.Chest)) + "m", _small, new Color(1f, .6f, .5f), TextAnchor.MiddleCenter); }
             }
             if (!sense) return;
-            // 神识: 敌人标记
+            // 神识: 范围内一切人物(含云雾/障碍后)显示姓名、境界、气血/法力/真气
             for (int i = 0; i < Sim.Actors.Count; i++)
             {
-                var B = Sim.Actors[i]; if (B == P || B.Dead || B.Gone || B.Hid || !Sim.SenseOK(P, B)) continue;
-                bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.2f, 0), out f); if (!f) continue;
-                var c = B.Team == P.Team ? new Color(.5f, 1f, .6f) : new Color(1f, .45f, .4f);
-                Box(new Rect(sp.x - 4, sp.y - 4, 8, 8), c);
+                var B = Sim.Actors[i]; if (B == P || !Sim.SenseSees(P, B)) continue;
+                bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.45f, 0), out f); if (!f) continue;
+                bool ally = B.Team == P.Team; var c = ally ? new Color(.5f, 1f, .6f) : new Color(1f, .45f, .4f);
+                float w = 96 * s, x0 = sp.x - w * .5f, y0 = sp.y - 40 * s;
+                Text(new Rect(x0 - 30, y0 - 20 * s, w + 60, 18 * s), B.Name + " · " + Sim.RealmLabel(B) + "  " + Mathf.RoundToInt(B.Chest.DistanceTo(P.Chest)) + "m", _small, c, TextAnchor.MiddleCenter);
+                Box(new Rect(x0 - 1, y0 - 1, w + 2, 14 * s + 2), new Color(0, 0, 0, .55f));
+                Box(new Rect(x0, y0, w * Mathf.Clamp01(B.MaxHp > 0 ? B.Hp / B.MaxHp : 0), 6 * s), ally ? new Color(.35f, .9f, .5f) : new Color(.85f, .2f, .2f));
+                Box(new Rect(x0, y0 + 6 * s, w * Mathf.Clamp01(B.MaxLing > 0 ? B.Ling / B.MaxLing : 0), 4 * s), B.Dry ? new Color(.5f, .5f, .5f) : new Color(.25f, .45f, .95f));
+                if (B.MaxQi > 0) Box(new Rect(x0, y0 + 10 * s, w * Mathf.Clamp01(B.Qi / B.MaxQi), 3 * s), new Color(.3f, .8f, .85f));
             }
             // 来剑威胁
             for (int i = 0; i < P.NThr && i < P.Threats.Count; i++)

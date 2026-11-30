@@ -23,7 +23,7 @@ namespace Qingyun.Core
         /// </summary>
         public bool LockValid(Actor P, Actor B)
         {
-            if (B == null || B.Dead || B.Gone || B.Hid || B.Team == P.Team || Mode != GameMode.Fight || P.Dead || !Assist || P.Dis || !SenseOK(P, B) || P.Ling <= 0 || P.Dry) return false;
+            if (B == null || B.Dead || B.Gone || B.Team == P.Team || Mode != GameMode.Fight || P.Dead || !Assist || P.Dis || !SenseOK(P, B) || P.Ling <= 0 || P.Dry) return false;      // 神识可隔墙/隔云雾锁定(范围由境界决定)
             return B.Chest.DistanceSq(P.Chest) < T.MISC.LOCK_R * T.MISC.LOCK_R;
         }
 
@@ -60,7 +60,7 @@ namespace Qingyun.Core
             Actor best = null; float ba = SenseAim(P) ? AimCone(P) : .09f;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Dead || B.Team == P.Team || B.Hid) continue;
+                var B = Actors[i]; if (B.Dead || B.Team == P.Team || (B.Hid && !SenseSees(P, B))) continue;
                 Vec3 v = B.Chest - o; float dist = v.Length; if (dist > 50) continue;
                 float ang = v.Normalized().AngleTo(f); if (ang < ba) { ba = ang; best = B; }
             }

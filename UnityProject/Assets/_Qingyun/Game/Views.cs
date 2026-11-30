@@ -32,7 +32,7 @@ namespace Qingyun.Game
         GameObject _body; Transform _armL, _armR, _legL, _legR, _head, _torso;
         GameObject _sword, _jade, _qiShell, _puff, _bind;
         TextMesh _name; Transform _nameT, _hpBg, _hpFg;
-        Material _qiMat, _jadeMat, _swordMat, _puffMat, _bindMat;
+        Material _qiMat, _jadeMat, _swordMat, _puffMat, _bindMat, _bodyMat, _ghostMat; bool _ghost;
         List<Renderer> _bodyRenders = new List<Renderer>();
         float _phase, _deadK, _qiFlash, _puffK;
         public float QiFlash { set { _qiFlash = Mathf.Max(_qiFlash, value); } }
@@ -60,7 +60,8 @@ namespace Qingyun.Game
             A = a; var L = lk.HasValue ? lk.Value : LookOf(a); float sc = a.Kind == "puppet" ? 1.1f : 1f;
             Root = new GameObject("Actor_" + a.Name); Root.transform.SetParent(parent, false);
             _body = Prim.Empty("body", Root.transform); _body.transform.localScale = Vector3.one * sc;
-            var bodyMat = Mats.Toon(Color.white, 1.0f, null, .35f);
+            var bodyMat = _bodyMat = Mats.Toon(Color.white, 1.0f, null, .35f);
+            var gsh = Shader.Find("Qingyun/Ghost"); _ghostMat = gsh != null ? new Material(gsh) : null;
             var rig = LP.Humanoid(_body.transform, U.Col(L.Robe), U.Col(L.Trim), U.Col(L.Hair), bodyMat);
             _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
             foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
@@ -95,8 +96,15 @@ namespace Qingyun.Game
         public void Update(Sim sim, float dt, Camera cam, Actor observer, bool hideBody)
         {
             var a = A;
-            bool vis = !a.Gone && !(a.Hid && a != observer);
+            bool sensed = observer != null && a != observer && sim.SenseSees(observer, a);
+            bool ghost = sensed && a.Hid && _ghostMat != null;      // 神识: 云雾里的人只显示发光身影
+            bool vis = !a.Gone && (!(a.Hid && a != observer) || ghost);
             Root.SetActive(vis); if (!vis) return;
+            if (ghost != _ghost)
+            {
+                _ghost = ghost; foreach (var r in _bodyRenders) if (r != null) r.sharedMaterial = ghost ? _ghostMat : _bodyMat;
+            }
+            if (ghost) { var gc = a.Team == observer.Team ? new Color(.35f, 1.3f, .6f, 1f) : new Color(1.5f, .35f, .3f, 1f); _ghostMat.SetColor("_Color", gc); }
             Root.transform.position = U.V(a.Pos); Root.transform.rotation = U.YawRot(a.Yaw);
             // 倾斜回填
             Vec3 fwd = new Vec3(Mathf.Sin(a.Yaw), 0, Mathf.Cos(a.Yaw)), rg = new Vec3(Mathf.Cos(a.Yaw), 0, -Mathf.Sin(a.Yaw));
@@ -151,7 +159,8 @@ namespace Qingyun.Game
             // 束缚
             _bind.SetActive(a.Bind > 0 && !a.Dead); if (a.Bind > 0) { _bind.transform.position = U.V(a.Pos) + Vector3.up * .95f; _bind.transform.localRotation = Quaternion.identity; }
             // 名牌
-            bool showName = a != observer && !a.Dead && cam != null;
+            if (ghost) { _sword.SetActive(false); _jade.SetActive(false); _qiShell.SetActive(false); _puff.SetActive(false); _bind.SetActive(false); }
+            bool showName = a != observer && !a.Dead && cam != null && !sensed;      // 神识开启时由 HUD 画姓名与气血法力真气
             _nameT.gameObject.SetActive(showName);
             _hpBg.gameObject.SetActive(ShowHp); _hpFg.gameObject.SetActive(ShowHp);
             if (showName)
@@ -169,7 +178,7 @@ namespace Qingyun.Game
     public class WeaponView
     {
         public GameObject Root; public Weapon W; Renderer[] _rs; TrailRenderer _trail; Material _m; Material _trailM;
-        Transform _core;
+        Transform _core; Transform[] _rip;
         public WeaponView(Weapon w, Transform parent)
         {
             W = w; Root = new GameObject("W_" + w.Name); Root.transform.SetParent(parent, false);
@@ -177,9 +186,21 @@ namespace Qingyun.Game
             Color tint = ours ? new Color(.7f, .9f, 1f) : new Color(.85f, .6f, 1f);
             if (w.IsPalm)
             {
-                _m = Mats.Glass(new Color(.8f, .95f, 1f, .6f), true);
-                _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, new Vector3(1.4f, .35f, 1.5f), "palm").transform;
-                for (int i = 0; i < 5; i++) { float a = (i - 2) * .4f; Prim.Make(PrimitiveType.Capsule, Root.transform, _m, new Vector3(Mathf.Sin(a) * .85f, 0, Mathf.Cos(a) * .85f + .2f), new Vector3(.2f, .45f, .2f), "f").transform.localRotation = Quaternion.Euler(90, 0, 0) * Quaternion.Euler(0, 0, -a * Mathf.Rad2Deg); }
+                // 破雾掌: 白青色灵光手掌 + 向前扩散的水纹环 + 柔光晕
+                var hand = Mats.Glow(new Color(.35f, .85f, 1f, .5f), 1.15f, false);
+                var root = Prim.Empty("palm", Root.transform); _core = root.transform; root.transform.localScale = Vector3.one * 2.6f; root.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+                Prim.Make(PrimitiveType.Cube, root.transform, hand, new Vector3(0, 0, 0), new Vector3(.95f, .14f, .9f), "pm");
+                for (int i = 0; i < 4; i++) { float x = -.36f + i * .24f; float len = i == 0 || i == 3 ? .62f : .8f; var f = Prim.Make(PrimitiveType.Cube, root.transform, hand, new Vector3(x * 1.1f, 0, .45f + len * .5f), new Vector3(.17f, .11f, len), "fg" + i); f.transform.localRotation = Quaternion.Euler(0, (i - 1.5f) * 7f, 0); }
+                var th = Prim.Make(PrimitiveType.Cube, root.transform, hand, new Vector3(.62f, 0, .12f), new Vector3(.18f, .11f, .6f), "thumb"); th.transform.localRotation = Quaternion.Euler(0, 52, 0);
+                _rip = new Transform[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.Destroy(q.GetComponent<UnityEngine.Collider>()); q.transform.SetParent(Root.transform, false);
+                    q.GetComponent<Renderer>().sharedMaterial = Art.GlowTex(Art.RingTex, new Color(.5f, 1.1f, 1.3f, .45f)); q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; _rip[i] = q.transform;
+                }
+                var halo = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.Destroy(halo.GetComponent<UnityEngine.Collider>()); halo.transform.SetParent(Root.transform, false);
+                halo.transform.localScale = Vector3.one * 2.4f; halo.GetComponent<Renderer>().sharedMaterial = Art.GlowTex(Art.SoftPuffTex, new Color(.35f, .9f, 1.1f, .3f)); halo.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; halo.AddComponent<Billboard>();
+                _m = hand;
             }
             else if (w.IsBeam)
             {
@@ -226,7 +247,12 @@ namespace Qingyun.Game
             Root.transform.position = U.V(w.Pos);
             var d = U.V(w.Dir); if (d.sqrMagnitude > 1e-4f) Root.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
             if (w.IsBeam) _core.localScale = new Vector3(.22f, Mathf.Max(.5f, w.Hl), .22f);
-            else if (w.IsPalm) Root.transform.localScale = Vector3.one * Mathf.Max(.8f, w.R * 1.4f);
+            else if (w.IsPalm)
+            {
+                Root.transform.localScale = Vector3.one * Mathf.Max(.8f, w.R * 1.4f);
+                if (_rip != null) for (int i = 0; i < _rip.Length; i++) { float ph = Mathf.Repeat(Time.time * 1.6f + i / (float)_rip.Length, 1f); _rip[i].localPosition = new Vector3(0, 0, 1.6f + ph * 1.6f); _rip[i].localScale = Vector3.one * (1.0f + ph * 2.4f); }
+                if (_core != null) _core.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.time * 9f) * 4f) * Quaternion.Euler(-90, 0, 0);
+            }
             else if (w.Kind == WeaponKind.Wave && !w.IsPalm) _core.localScale = new Vector3(2.8f, .07f, .7f);
             if (w.Kind == WeaponKind.Sword && !w.IsOrb && !w.IsBeam) { Root.transform.localScale = Vector3.one * (w.State == WState.Orbit ? .75f : 1f); Root.transform.Rotate(0, 0, w.Age * (w.Ctl != null ? 0 : 0), Space.Self); }
             Color c = w.Broken || w.State == WState.Down ? new Color(.35f, .35f, .4f, .9f) : (w.Tint ? new Color(1f, .8f, .4f, 1f) : (_m.HasProperty("_BaseColor") && !(w.IsOrb || w.IsBeam || w.IsPalm || w.Kind == WeaponKind.Wave) ? new Color(.85f, .9f, 1f) : _m.color));
@@ -236,23 +262,30 @@ namespace Qingyun.Game
         public void Destroy() { if (Root != null) UnityEngine.Object.Destroy(Root); }
     }
 
+    /// <summary>聚云: 邪道功法, 以血红雾区分。多团柔云公告牌 + 暗红内核, 缓慢翻涌。</summary>
     public class MistView
     {
-        public GameObject Root; Material _m; Transform[] _puffs = new Transform[7]; bool _night;
+        public GameObject Root; Material _m, _core; Transform[] _puffs = new Transform[16]; Vector3[] _seed = new Vector3[16]; bool _fog;
         public MistView(Transform parent)
         {
             Root = new GameObject("Mist"); Root.transform.SetParent(parent, false);
-            _night = Scenery.Night;
-            _m = _night ? Mats.ToonAlpha(new Color(1, 1, 1, .2f), .15f) : Mats.Glass(new Color(1, 1, 1, .2f), true);
-            if (_night)
+            _fog = Shader.Find("Qingyun/Fog") != null && Scenery.Night;
+            if (_fog)
             {
-                _m.SetColor("_Emission", new Color(.12f, .17f, .2f));
-                for (int i = 0; i < _puffs.Length; i++) { var g = LP.Part("p" + i, Root.transform, LP.CloudField(300 + i, 1, 0f, 1.1f, 1.1f, .85f, new Color(.95f, 1f, 1f), new Color(.45f, .55f, .62f), 0f), _m, Vector3.zero); _puffs[i] = g.transform; }
+                _m = Art.FogMat(Art.SoftPuffTex, new Color(.8f, .1f, .12f, .3f), false, 1, null, 4f, 400f, 700f, new Color(.06f, 0f, 0f, 0));
+                var rnd = new System.Random(7);
+                for (int i = 0; i < _puffs.Length; i++)
+                {
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.Destroy(q.GetComponent<UnityEngine.Collider>()); q.transform.SetParent(Root.transform, false);
+                    var r = q.GetComponent<Renderer>(); r.sharedMaterial = _m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; q.AddComponent<Billboard>(); _puffs[i] = q.transform;
+                    _seed[i] = new Vector3((float)rnd.NextDouble() * 6.28f, (float)rnd.NextDouble() * 6.28f, .6f + (float)rnd.NextDouble() * .7f);
+                }
             }
             else
             {
+                _m = Mats.Glass(new Color(.9f, .15f, .15f, .2f), true);
                 Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one, "core");
-                for (int i = 0; i < _puffs.Length; i++) { var q = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one, "p" + i); _puffs[i] = q.transform; }
+                for (int i = 0; i < _puffs.Length; i++) { var q = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one, "p" + i); _puffs[i] = q.transform; _seed[i] = new Vector3(i * .9f, i * 1.3f, 1f); }
             }
             Root.SetActive(false);
         }
@@ -261,14 +294,24 @@ namespace Qingyun.Game
         {
             bool show = m.On; if (show != Root.activeSelf) Root.SetActive(show); if (!show) return;
             float fin = Mathf.Clamp01(m.Age / .4f), fout = Mathf.Clamp01(m.Life / .6f); float k = Mathf.Min(fin, fout);
-            Root.transform.position = U.V(m.C); Root.transform.localScale = Vector3.one * m.R * 2f * (.7f + .3f * k);
-            Color c = m.Wd ? new Color(.55f, .75f, .8f) : m.Team == Team.Player ? new Color(.95f, .97f, 1f) : new Color(.7f, .6f, .8f);
-            c.a = (_night ? .5f : .16f) * k; SetMat(_m, c);
-            for (int i = 0; i < _puffs.Length; i++)
+            Root.transform.position = U.V(m.C);
+            // 血红: 己方鲜红, 敌方暗红, 雾都一脉更深
+            Color c = m.Wd ? new Color(.5f, .05f, .12f) : m.Team == Team.Player ? new Color(.85f, .1f, .12f) : new Color(.62f, .05f, .1f);
+            if (_fog)
             {
-                float a = i * 0.9f + Time.time * .05f * (i % 2 == 0 ? 1 : -1);
-                _puffs[i].localPosition = new Vector3(Mathf.Cos(a) * .3f, Mathf.Sin(a * 1.7f) * .2f, Mathf.Sin(a) * .3f);
-                _puffs[i].localScale = Vector3.one * (_night ? .55f + .12f * (i % 3) : .45f + .1f * (i % 3));
+                c.a = .22f * k; _m.SetColor("_Color", c);
+                for (int i = 0; i < _puffs.Length; i++)
+                {
+                    var sd = _seed[i]; float t = Time.time * .08f;
+                    var dir = new Vector3(Mathf.Sin(sd.x + t) * Mathf.Cos(sd.y), Mathf.Sin(sd.y + t * .7f) * .6f, Mathf.Cos(sd.x + t) * Mathf.Cos(sd.y)).normalized * (.1f + .42f * Mathf.Abs(Mathf.Sin(sd.x * 3.1f + sd.y)));
+                    _puffs[i].localPosition = dir * m.R * 2f * (.7f + .3f * k) * .5f * 1.8f;
+                    float sz = m.R * (1.15f + .45f * sd.z) * (.75f + .25f * k); _puffs[i].localScale = new Vector3(sz, sz, 1);
+                }
+            }
+            else
+            {
+                Root.transform.localScale = Vector3.one * m.R * 2f * (.7f + .3f * k); c.a = .2f * k; SetMat(_m, c);
+                for (int i = 0; i < _puffs.Length; i++) { float a = i * 0.9f + Time.time * .05f * (i % 2 == 0 ? 1 : -1); _puffs[i].localPosition = new Vector3(Mathf.Cos(a) * .3f, Mathf.Sin(a * 1.7f) * .2f, Mathf.Sin(a) * .3f); _puffs[i].localScale = Vector3.one * (.45f + .1f * (i % 3)); }
             }
         }
     }

@@ -108,19 +108,40 @@ namespace Qingyun.Core
                 foreach (var m in Mists) if (m.On && m != w.Owner.InMist && m.Live && w.Pos.DistanceSq(m.C) < m.R2) { w.HomeT = 0; break; }      // 穿过云团: 丢失追踪
             if (w.HomeT > 0)
             {
-                w.HomeT -= h; bool has = false; Vec3 tp = Vec3.Zero;
+                w.HomeT -= h; bool has = false; Vec3 tp = Vec3.Zero; float rate = 11;
                 if (w.Kind == WeaponKind.Sword)
                 {
                     if (w.Target != null && w.Target.State == WState.Fly) { var t = w.Target; float tt = w.Pos.DistanceTo(t.Pos) / (w.Speed + t.Speed); tp = t.Pos + t.Dir * (t.Speed * tt); has = true; }
-                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; }
+                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; if (w.Smart) { tp = Detour(w.Pos, tp, w.R, out bool bl); if (bl) { w.HomeT = MathF.Max(w.HomeT, .6f); rate = 34; } } }
                     else if (w.HasTgtPos) { tp = w.TgtPos; has = true; }
-                    if (has) { tp = (tp - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 11 * w.Steer)).Normalized(); }
+                    if (has) { tp = (tp - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * rate * w.Steer)).Normalized(); }
                 }
-                else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = (w.TgtAct.Chest - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
+                else if (w.TgtAct != null && !w.TgtAct.Dead) { Vec3 aim = w.TgtAct.Chest; if (w.Smart) { aim = Detour(w.Pos, aim, w.R, out bool bl); if (bl) w.HomeT = MathF.Max(w.HomeT, .6f); } tp = (aim - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
             }
             w.Pos += w.Dir * (w.Speed * h); w.Life -= w.Speed * h; w.Age += h;
             if (w.IsPalm) Disperse(w.Pos, w.Hl, w.Team);
             if (w.Life <= 0) EndFly(w);
+        }
+
+        /// <summary>神识锁定的飞剑: 若到目标的直线被障碍(竖直圆柱)挡住, 先朝绕过障碍的切点飞。blocked=true 表示正在绕行。</summary>
+        Vec3 Detour(Vec3 from, Vec3 to, float r, out bool blocked)
+        {
+            blocked = false; Vec3 best = to; float bestT = 2f;
+            float lo = MathF.Min(from.Y, to.Y) - .5f, hi = MathF.Max(from.Y, to.Y) + .5f;
+            float dx = to.X - from.X, dz = to.Z - from.Z, l2 = dx * dx + dz * dz; if (l2 < 1e-4f) return to;
+            foreach (var c in Env.Colliders)
+            {
+                if (hi < c.Y0 || lo > c.Y1) continue;
+                float t = MathUtil.Clamp(((c.X - from.X) * dx + (c.Z - from.Z) * dz) / l2, 0, 1);
+                float cx = from.X + dx * t, cz = from.Z + dz * t, rx = cx - c.X, rz = cz - c.Z, d2 = rx * rx + rz * rz, m = c.R + r + 1.3f;
+                if (d2 >= m * m || t >= bestT) continue;
+                if (to.DistanceSq(new Vec3(c.X, to.Y, c.Z)) < (c.R + .3f) * (c.R + .3f)) continue;      // 目标就贴着障碍: 不绕
+                float d = MathF.Sqrt(d2); float nx, nz; if (d < .05f) { nx = -dz; nz = dx; float nl = MathF.Sqrt(nx * nx + nz * nz); nx /= nl; nz /= nl; } else { nx = rx / d; nz = rz / d; }
+                float sg = (nx * dz - nz * dx) >= 0 ? 1 : -1;       // 往"目标一侧"绕: 切线方向
+                float tx = -nz * sg, tz = nx * sg;
+                best = new Vec3(c.X + nx * m * 1.7f + tx * m * .3f, from.Y + (to.Y - from.Y) * t, c.Z + nz * m * 1.7f + tz * m * .3f); bestT = t; blocked = true;
+            }
+            return best;
         }
 
         bool HitsCollider(Weapon w)
