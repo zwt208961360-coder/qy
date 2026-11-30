@@ -1,0 +1,21 @@
+{
+    "name": "Qingyun.Net.UGS",
+    "rootNamespace": "Qingyun.Net.UGS",
+    "references": [
+        "Qingyun.Net",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.Relay"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [ "QY_UGS" ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

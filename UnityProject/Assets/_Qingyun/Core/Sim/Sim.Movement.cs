@@ -1,0 +1,136 @@
+using System;
+
+namespace Qingyun.Core
+{
+    /// <summary>移动 / 每帧通用更新(法力、冷却、耐久自愈) / 罡风 / 防御法宝碰撞几何</summary>
+    public partial class Sim
+    {
+        void PushOut(ref Vec3 pos, float rad)
+        {
+            foreach (var c in Env.Colliders)
+            {
+                if (pos.Y > c.Y1 || pos.Y + 1.7f < c.Y0) continue;
+                float dx = pos.X - c.X, dz = pos.Z - c.Z, m = c.R + rad;
+                if (dx * dx + dz * dz < m * m) { float d = MathF.Sqrt(dx * dx + dz * dz); if (d > 1e-4f) { pos.X = c.X + dx / d * m; pos.Z = c.Z + dz / d * m; } }
+            }
+        }
+
+        /// <summary>
+        /// 通用移动: mv 为期望方向(腾空时含竖直), 惯性、法力消耗(遁)、地形/碰撞都在这里, 玩家和 AI 完全一样。
+        /// 速度 = BASE_RUN×遁速 ×(遁1.7; 举盾×slow; 硬直×.3; 水汽×.85; 转真气×QI_MOVE; 束缚×orb.slow)。
+        /// </summary>
+        public void MoveActor(Actor A, Vec3 mv, bool dashWant, float dt)
+        {
+            if (AirOnly && !A.Dead && !A.CloudBroken) { A.Fly = true; A.OnGround = false; }
+            bool moving = mv.LengthSq > .0001f;
+            float spd = T.MISC.BASE_RUN * A.St.Spd;
+            A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0;         // 举盾时也可以遁
+            if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
+            if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow;
+            float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
+            A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
+            float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
+            if (A.Fly) { A.Pos.X = nx; A.Pos.Z = nz; float rr = MathF.Sqrt(nx * nx + nz * nz); if (rr > 118) { A.Pos.X *= 118 / rr; A.Pos.Z *= 118 / rr; } }
+            else if (Env.Walkable(nx, nz)) { A.Pos.X = nx; A.Pos.Z = nz; }
+            else if (Env.Walkable(nx, A.Pos.Z)) A.Pos.X = nx;
+            else if (Env.Walkable(A.Pos.X, nz)) A.Pos.Z = nz;
+            A.Kb *= MathF.Exp(-dt * 8);
+            PushOut(ref A.Pos, A.HbR + .02f);
+            float g = Env.TerrainH(A.Pos.X, A.Pos.Z);
+            if (A.Fly)
+            {
+                A.Pos.Y = MathF.Min(T.SKY.CEIL, A.Pos.Y + (A.Vel.Y + A.Kb.Y) * dt); A.Vy = 0; A.OnGround = false;
+                float minY = MathF.Max(g, -6) + .25f; if (A.Pos.Y < minY) { A.Pos.Y = minY; if (A.Vel.Y < 0) A.Vel.Y = 0; }
+                if (A.WantLand && !AirOnly && A.Pos.Y <= g + .3f && g > -2) { A.Fly = false; A.OnGround = true; }
+            }
+            else if (A.Pos.Y < -9)
+            {
+                A.Pos = new Vec3(Env.SpawnX, Env.TerrainH(Env.SpawnX, Env.SpawnZ), Env.SpawnZ); A.Vy = 0; A.Vel = Vec3.Zero;
+                if (A.IsPlayer) Text(A.Chest, "坠崖·回坪", "hurt");
+            }
+            else if (A.OnGround) { if (g < A.Pos.Y - .7f) A.OnGround = false; else A.Pos.Y = g; }
+            if (!A.OnGround && !A.Fly) { A.Vy -= 22 * dt; A.Pos.Y += A.Vy * dt; if (A.Pos.Y <= g && A.Vy <= 0) { A.Pos.Y = g; A.Vy = 0; A.OnGround = true; } }
+            A.Hspeed = A.Vel.Length;
+        }
+
+        /// <summary>高空罡风: 飞得越高掉血越快(玩家与 AI 同样; 直接伤气血, 不经护体真气)。AI 会避开罡风区。</summary>
+        void WindHurt(Actor A, float dt)
+        {
+            if (A.Dead || !A.Fly) return;
+            var sk = T.SKY;
+            if (!A.IsPlayer && A.Pos.Y > sk.WARN_Y) { A.Pos.Y -= 9 * dt; A.Vel.Y = MathF.Min(A.Vel.Y, -2); }
+            float r = sk.WindRate(A.Pos.Y); if (r == 0) return;
+            if (A.IsPlayer && T.God) return;
+            A.Hp -= A.MaxHp * r * dt; A.WindT -= dt;
+            if (A.WindT <= 0) { A.WindT = .9f; Text(A.Chest, "罡风", "hurt"); if (A.IsPlayer) DoShake(.15f); }
+            if (A.Hp <= 0) { A.Hp = 0; if (A.IsPlayer) { A.Dead = true; Mode = GameMode.Dead; Events.PlayerDefeated(); } else KillActor(A); }
+        }
+
+        /// <summary>
+        /// 每帧通用: 碰撞盒、无敌/冷却、法力(防御持续耗, 回复随修为, 枯竭锁定 1.5 秒)、防御法宝耐久自愈、近身斩计时。
+        /// </summary>
+        public void UpdateActorCommon(Actor A, float dt)
+        {
+            WindHurt(A, dt);
+            UpdateBoxes(A);
+            if (A.Dead) return;
+            A.BeamCd = MathF.Max(0, A.BeamCd - dt); A.PalmCd = MathF.Max(0, A.PalmCd - dt);
+            if (A.Bind > 0) A.Bind -= dt;
+            A.MistCd = MathF.Max(0, A.MistCd - dt); A.Invuln = MathF.Max(0, A.Invuln - dt); A.ShieldCd = MathF.Max(0, A.ShieldCd - dt); A.WaveCd = MathF.Max(0, A.WaveCd - dt);
+            A.BlinkCd = MathF.Max(0, A.BlinkCd - dt); A.SwordCd = MathF.Max(0, A.SwordCd - dt); A.CastT = MathF.Max(0, A.CastT - dt);
+            QiTick(A, dt); A.RecallSlow = MathF.Max(0, A.RecallSlow - dt); A.Stagger = MathF.Max(0, A.Stagger - dt); A.Grace = MathF.Max(0, A.Grace - dt); A.MeleeCd = MathF.Max(0, A.MeleeCd - dt);
+            if (A.SlashT > 0)
+            {
+                A.SlashT -= dt;
+                if (!A.SlashHit && A.SlashMax - A.SlashT >= A.SlashMax * .4f) { A.SlashHit = true; MeleeResolve(A); }
+                if (A.Stagger > 0) A.SlashT = 0;
+            }
+            if (A.ShieldUp)
+            {
+                A.ShieldT += dt; A.Ling -= FabOf(A).Hold * CostK(DefObjOf(A).Q) * dt;      // 举盾本身耗得很少
+                if (A.Ling <= 0) { A.Ling = 0; ShieldBreak(A); }
+            }
+            var D = A.Def; var cur = A.ShieldUp ? DefObjOf(A) : null;
+            if (cur != D.Shield) DurTick(D.Shield, dt); if (cur != D.Jade) DurTick(D.Jade, dt); if (cur != D.Qi) DurTick(D.Qi, dt);
+            A.ManaLock = MathF.Max(0, A.ManaLock - dt); bool air = AirOnly;
+            if (A.Fly && !air && T.CloudRide.Drain != 0) A.Ling -= T.CloudRide.Drain * (A.Hspeed > 1.5f ? 1 : .4f) * dt;      // 腾云聚成后默认不再耗法力(drain 可调)
+            if (A.Ling <= 0) { A.Ling = 0; if (!A.Dry) { A.Dry = true; A.ManaLock = 1.5f; if (A.IsPlayer) Text(A.Chest, "法力枯竭", "hurt"); } }
+            else if (A.ManaLock <= 0) A.Dry = false;
+            if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * dt);   // 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
+            A.Ling = MathF.Min(A.MaxLing, A.Ling);
+            if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * .01f * dt);      // 雾都心法·控水: 自己的云里每秒回 1% 气血
+        }
+
+        /// <summary>
+        /// 防御法宝的碰撞几何(原 updateGuardVisual 中参与判定的部分): 随身剑线段 sh.A/B、玉盾局部坐标系 jd.*、背剑↔举起的过渡、近身斩挥剑位置。
+        /// aim: 朝向(玩家=镜头方向, AI=朝目标/来剑), fwd: 角色水平朝向。
+        /// </summary>
+        public void UpdateGuardGeometry(Actor A, float dt, Vec3 aim, Vec3 fwd)
+        {
+            var D = A.Def; var sh = D.Shield; var jd = D.Jade; var qi = D.Qi;
+            Vec3 f = aim; f.Y *= .7f; f = f.Normalized();
+            Vec3 rgt = new Vec3(-fwd.Z, 0, fwd.X);
+            sh.K = MathUtil.Lerp(sh.K, A.ShieldUp && A.DefKind == DefKind.Sword ? 1 : 0, 1 - MathF.Exp(-dt * 20));
+            Vec3 raise = A.Pos + new Vec3(0, 1.2f, 0) + f * 1.35f;
+            Vec3 back = new Vec3(0, 1.05f, -.32f).RotatedYXZ(A.LeanX, A.Yaw, A.LeanZ);      // 背剑: 骨架根局部系 → 世界
+            back = new Vec3(back.X + A.Pos.X, back.Y + A.Pos.Y + (A.Fly && !A.Dead ? .1f : 0), back.Z + A.Pos.Z);
+            sh.C = Vec3.Lerp(back, raise, sh.K);
+            sh.Bd = (rgt + Vec3.Up * .3f).Normalized();
+            Vec3 carry = (Vec3.Up + rgt * .5f + fwd * -.3f).Normalized().RotatedYXZ(A.LeanX, A.Yaw, A.LeanZ);
+            Vec3 dirNow = Vec3.Lerp(carry, sh.Bd, sh.K).Normalized();
+            if (A.SlashT > 0)          // 近身斩: 随身剑在身前水平扫过 ±MELEE_CONE/2 的弧(缓入缓出)
+            {
+                float u = 1 - A.SlashT / A.SlashMax, e = u * u * (3 - 2 * u), ang = A.SlashYaw + MathUtil.Lerp(1, -1, e) * T.MISC.MELEE_CONE * .5f * MathF.PI / 180f;
+                dirNow = new Vec3(MathF.Sin(ang), -.12f + .2f * MathF.Sin(MathF.PI * u), MathF.Cos(ang)).Normalized(); sh.K = 1;
+                sh.C = new Vec3(A.Pos.X + dirNow.X * 1.0f, A.Pos.Y + 1.2f + dirNow.Y * 1.0f, A.Pos.Z + dirNow.Z * 1.0f);
+            }
+            sh.Dir = dirNow;
+            sh.A = sh.C - sh.Bd * sh.Hl; sh.B = sh.C + sh.Bd * sh.Hl;
+            bool isJade = A.ShieldUp && A.DefKind == DefKind.Jade;
+            jd.K = MathUtil.Lerp(jd.K, isJade ? 1 : 0, 1 - MathF.Exp(-dt * 20));
+            jd.F = f; jd.Rg = Vec3.Up.Cross(f).Normalized(); jd.Up2 = f.Cross(jd.Rg);
+            jd.C = A.Pos + new Vec3(0, 1.2f, 0) + f * 1.5f;
+            qi.K = MathUtil.Lerp(qi.K, A.ShieldUp && A.DefKind == DefKind.Qi ? 1 : 0, 1 - MathF.Exp(-dt * (A.ShieldUp ? 12 : 7))); qi.Pulse = MathF.Max(0, qi.Pulse - dt);
+        }
+    }
+}

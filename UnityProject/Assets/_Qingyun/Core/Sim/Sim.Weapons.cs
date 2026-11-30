@@ -1,0 +1,282 @@
+using System;
+
+namespace Qingyun.Core
+{
+    /// <summary>法宝状态机: 袖中 → 飞行 → 召回/击落; 碰撞(防御法宝/对撞/身体)、精防反震与附加效果。</summary>
+    public partial class Sim
+    {
+        public void SlotPos(Weapon w, out Vec3 pos, out Vec3 dir) => Env.WeaponSlot(w, out pos, out dir);
+
+        public void SegOf(Weapon w)
+        {
+            if (w.Kind == WeaponKind.Wave)
+            {
+                Vec3 ax = Vec3.Up.Cross(w.Dir).Normalized();
+                w.A = w.Pos - ax * w.Hl; w.B = w.Pos + ax * w.Hl;
+            }
+            else { w.A = w.Pos - w.Dir * w.Hl; w.B = w.Pos + w.Dir * w.Hl; }
+        }
+
+        void CtlClear(Weapon w) { var A = w.Owner; if (A.CtlW == w) A.CtlW = null; w.Ctl = null; }
+
+        public void EndFly(Weapon w)
+        {
+            if (w.Ctl != null) CtlClear(w);
+            if (w.IsPalm) Disperse(w.Pos, T.Palm.Disperse, w.Team);
+            if (w.Kind == WeaponKind.Wave) { w.State = WState.Idle; return; }
+            if (w.Reflected) { w.Reflected = false; w.Team = w.Owner.Team; }
+            w.State = WState.Return; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.Hit.Clear();
+        }
+
+        public void KnockDown(Weapon w, float t = -1)
+        {
+            if (t < 0) t = T.MISC.DOWN_T;
+            if (w.Ctl != null) CtlClear(w);
+            if (w.Kind == WeaponKind.Wave) { EndFly(w); return; }
+            w.State = WState.Down; w.DownT = t; w.Vel = w.Dir * 2; w.Vel.X += Rng.Range(-1, 1); w.Vel.Y += 4; w.Vel.Z += Rng.Range(-1, 1);
+            w.Reflected = false; w.Team = w.Owner.Team; w.Target = null; w.TgtAct = null;
+            Burst(w.Pos, 0xffffff, 10, 6, .35f, .45f);
+        }
+
+        /// <summary>被 X 精准防御后, 来剑反震回去, 威力取反震者的 pow。</summary>
+        public void Reflect(Weapon w, Actor X)
+        {
+            var T2 = NearestFoe(X, w.Pos);
+            w.Team = X.Team; w.Reflected = true; w.State = WState.Fly; w.Speed = 32 * X.St.Wspd; w.Life = 40; w.Hit.Clear();
+            w.Dir = T2 != null ? (T2.Chest - w.Pos).Normalized() : -w.Dir;
+            w.Dmg = T.MISC.REFLECT_DMG * X.St.Pow; w.AtkPow = X.St.Pow; w.Target = null; w.TgtAct = T2; w.HomeT = .6f;
+        }
+
+        /// <summary>
+        /// 精防附加效果: 由防御者的功法决定(玩家与 AI 同一规则)。
+        /// 青云心法 → 弹刀: 来剑反震并灌注剑气(威力随层数略增); 雾都心法 → 迟滞: 来剑击落, 其主人的法宝召回迟滞;
+        /// 无功法 → 干净击落 + 攻方短暂不能发剑。
+        /// </summary>
+        public void PerfectRider(Weapon w, Actor X)
+        {
+            var O = w.Owner; int ql = GongfaLv(X, "qingyun"), wl = GongfaLv(X, "wudu");
+            if (w.Ctl != null) CtlClear(w);
+            if (ql > 0)
+            {
+                Reflect(w, X); w.Dmg *= 1 + T.MISC.RIDER_REFLECT_LV * (ql - 1);
+                Text(w.Pos, "弹刀", "clash"); Text(w.Pos + new Vec3(0, .5f, 0), "灌注", "stun");
+            }
+            else if (wl > 0)
+            {
+                KnockDown(w); O.RecallSlow = T.MISC.RIDER_SLOW_T; w.SlowR = true; w.Tint = true;
+                Text(w.Pos, "迟滞", "stun"); Text(w.Pos + new Vec3(0, .5f, 0), "召回迟滞", "clash"); Burst(w.Pos, 0x9fd8f0, 14, 4, .7f, .7f);
+            }
+            else
+            {
+                KnockDown(w); O.SwordCd = MathF.Max(O.SwordCd, T.MISC.RIDER_STAGGER); O.BeamCd = MathF.Max(O.BeamCd, T.MISC.RIDER_STAGGER * .5f); Text(w.Pos, "击落", "clash");
+            }
+        }
+
+        void MoveReturn(Weapon w, float dt)
+        {
+            SlotPos(w, out var o, out _);
+            float dx = o.X - w.Pos.X, dy = o.Y - w.Pos.Y, dz = o.Z - w.Pos.Z, d = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < .45f) { w.State = WState.Orbit; w.SlowR = false; w.Tint = false; return; }
+            float sp = (22 + d * 2.2f) / (w.SlowR || w.Owner.RecallSlow > 0 ? T.MISC.RIDER_SLOW_K : 1);
+            w.Dir = new Vec3(dx / d, dy / d, dz / d); w.Pos += w.Dir * MathF.Min(d, sp * dt);
+        }
+
+        void MoveDown(Weapon w, float dt)
+        {
+            w.DownT -= w.SlowR || w.Owner.RecallSlow > 0 ? dt / T.MISC.RIDER_SLOW_K : dt;
+            w.Vel.Y -= 18 * dt; w.Pos += w.Vel * dt;
+            float g = Env.TerrainH(w.Pos.X, w.Pos.Z) + .14f;
+            if (w.Pos.Y < g) { w.Pos.Y = g; w.Vel = Vec3.Zero; }
+            w.Dir.Y = MathUtil.Lerp(w.Dir.Y, -.15f, dt * 6); w.Dir = w.Dir.Normalized();
+            if (w.DownT <= 0) w.State = WState.Return;
+        }
+
+        /// <summary>飞行推进一个子步(含御剑自由飞行 / 追踪 / 穿云丢追踪 / 射程)</summary>
+        void Advance(Weapon w, float h)
+        {
+            if (w.Ctl != null)
+            {
+                if (w.Reflected || w.Team != w.Owner.Team) CtlClear(w);
+                else
+                {
+                    CtlSteer(w, h); w.Pos += w.Dir * (w.Speed * h); w.Age += h; float ce = T.SKY.CEIL;
+                    if (w.Pos.Y > ce) { w.Pos.Y = ce; if (w.Dir.Y > 0) { w.Dir.Y = 0; w.Dir = w.Dir.Normalized(); } }
+                    return;
+                }
+            }
+            if (w.HomeT > 0 && MistN > 0)
+                foreach (var m in Mists) if (m.On && m != w.Owner.InMist && m.Live && w.Pos.DistanceSq(m.C) < m.R2) { w.HomeT = 0; break; }      // 穿过云团: 丢失追踪
+            if (w.HomeT > 0)
+            {
+                w.HomeT -= h; bool has = false; Vec3 tp = Vec3.Zero;
+                if (w.Kind == WeaponKind.Sword)
+                {
+                    if (w.Target != null && w.Target.State == WState.Fly) { var t = w.Target; float tt = w.Pos.DistanceTo(t.Pos) / (w.Speed + t.Speed); tp = t.Pos + t.Dir * (t.Speed * tt); has = true; }
+                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; }
+                    else if (w.HasTgtPos) { tp = w.TgtPos; has = true; }
+                    if (has) { tp = (tp - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 11 * w.Steer)).Normalized(); }
+                }
+                else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = (w.TgtAct.Chest - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
+            }
+            w.Pos += w.Dir * (w.Speed * h); w.Life -= w.Speed * h; w.Age += h;
+            if (w.IsPalm) Disperse(w.Pos, w.Hl, w.Team);
+            if (w.Life <= 0) EndFly(w);
+        }
+
+        bool HitsCollider(Weapon w)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                Vec3 p = Vec3.Lerp(w.A, w.B, k * .5f);
+                foreach (var c in Env.Colliders)
+                {
+                    if (p.Y < c.Y0 - .2f || p.Y > c.Y1) continue;
+                    float dx = p.X - c.X, dz = p.Z - c.Z, m = c.R + w.R;
+                    if (dx * dx + dz * dz < m * m) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>来剑是否撞上 A 的防御法宝(黑煞: 球; 随身剑: 胶囊线段; 玉盾: 扁盒)</summary>
+        public bool GuardHit(Actor A, Weapon w)
+        {
+            if (A.DefKind == DefKind.Qi)
+            {
+                Vec3 c = w.B - w.A; float l2 = c.LengthSq, t = l2 > 1e-8f ? MathUtil.Clamp((A.Chest - w.A).Dot(c) / l2, 0, 1) : 0;
+                Vec3 p = w.A + c * t; float R = A.Def.Qi.R + w.R; return p.DistanceSq(A.Chest) < R * R;
+            }
+            if (A.DefKind != DefKind.Jade) { var s = A.Def.Shield; float rr = w.R + s.R; return MathUtil.SegSegDist2(w.A, w.B, s.A, s.B) < rr * rr; }
+            var jd = A.Def.Jade;
+            for (int k = 0; k <= 4; k++)
+            {
+                Vec3 p = Vec3.Lerp(w.A, w.B, k / 4f), c = p - jd.C;
+                float lx = c.Dot(jd.Rg), ly = c.Dot(jd.Up2), lz = c.Dot(jd.F);
+                float dx = lx - MathUtil.Clamp(lx, -1, 1), dy = ly - MathUtil.Clamp(ly, -1, 1), dz = lz - MathUtil.Clamp(lz, -.14f, .14f);
+                if (dx * dx + dy * dy + dz * dz < w.R * w.R) return true;
+            }
+            return false;
+        }
+
+        void BlockSfx(Actor A) { Sfx(A.DefKind == DefKind.Jade ? "jade" : A.DefKind == DefKind.Qi ? "qi" : "clash"); }
+
+        /// <summary>
+        /// 防御成功 = 防御法宝自身磨损; 只有随身剑(hurtAtk)会同时损耗来剑耐久、且独有精防(perfect)窗口。
+        /// 玉盾/黑煞真气: 稳挡、不损来剑、无精防。被攻击时的法力消耗按"对方这一击的威力"算(来袭伤害×系数)。
+        /// </summary>
+        public void ShieldHit(Actor A, Weapon w)
+        {
+            var F = FabOf(A); var d = DefObjOf(A); float q = d.Q; if (A.DefKind == DefKind.Qi) A.Def.Qi.Pulse = .2f;
+            bool perfect = F.Perfect && (A.ShieldT <= WinOf(A) || A.Grace > 0);
+            float pk = MathUtil.Clamp(w.Dmg / T.Sword.Dmg, .4f, 6), cost = w.Dmg * F.BlockK * CostK(q);
+            A.NBlock++;
+            if (w.Kind == WeaponKind.Wave)
+            {
+                if (perfect) ParryOK(A, w.Pos); else { Text(w.Pos, "挡", "clash"); BlockSfx(A); A.Ling -= cost; }
+                DefHit(A, d, (perfect ? F.WearP : F.WearN * 1.5f) * pk, w.AtkPow); EndFly(w);
+            }
+            else if (perfect) { ParryOK(A, w.Pos); HitDur(w, T.MISC.DUR_PARRY, A.St.Pow); DefHit(A, d, F.WearP * pk, w.AtkPow); if (!w.Broken) PerfectRider(w, A); }
+            else
+            {
+                Text(w.Pos, "挡", "clash"); BlockSfx(A); KnockDown(w); if (F.HurtAtk) HitDur(w, T.MISC.DUR_BLOCK, A.St.Pow); DefHit(A, d, F.WearN * pk, w.AtkPow);
+                Burst(w.Pos, A.DefKind == DefKind.Jade ? 0xbfffe8 : A.DefKind == DefKind.Qi ? 0x9a6acb : 0xdff4ff, 8, 7, .35f, .4f); A.Ling -= cost;
+            }
+            if (A.Ling < 0) { A.Ling = 0; ShieldBreak(A); }
+        }
+
+        public void ParryOK(Actor A, Vec3 pt, string label = "精准防御")
+        {
+            A.Grace = .2f; A.Ling = MathF.Min(A.MaxLing, A.Ling + 12); A.Invuln = MathF.Max(A.Invuln, .35f); A.NPerfect++;
+            Burst(pt, 0xffe28a, 34, 11, .6f, .8f);
+            if (A.IsPlayer) { Hitstop(.13f); DoShake(.55f); Sfx("parry"); Text(A.Chest, label, "parry"); Events.Banner("精准防御", 2); }
+            else { Sfx("parry"); Text(A.Chest, label, "clash"); }
+        }
+
+        public void ShieldBreak(Actor A)
+        {
+            A.ShieldUp = false; A.ShieldCd = 1.3f; A.Stagger = .7f;
+            if (A.IsPlayer) { Text(A.Chest, "破防", "hurt"); Sfx("hurt"); DoShake(.4f); }
+        }
+
+        /// <summary>两件飞行法宝相撞: 离谁的主人更近, 谁就是"在防御"的一方 —— 在 4.8 米内击落来剑算精准(反震)。</summary>
+        void ResolveClash(Weapon w1, Weapon w2)
+        {
+            Vec3 c = (w1.Pos + w2.Pos) * .5f;
+            var X1 = NearestOpp(w1.Team, c); var X2 = NearestOpp(w2.Team, c);
+            float d1 = X1 != null ? X1.Chest.DistanceTo(c) : 1e9f, d2 = X2 != null ? X2.Chest.DistanceTo(c) : 1e9f;
+            Actor X; Weapon I, Y;
+            if (d2 <= d1) { X = X2; I = w2; Y = w1; } else { X = X1; I = w1; Y = w2; }
+            if (X == null || I.Kind != WeaponKind.Sword) return;      // 剑气不会被飞剑拦停
+            float dist = d2 <= d1 ? d2 : d1;
+            if (dist < 4.8f) { ParryOK(X, I.Pos); HitDur(I, T.MISC.DUR_CLASH_PARRY, X.St.Pow); if (!I.Broken) PerfectRider(I, X); }
+            else { Text(I.Pos, "击落", "clash"); Sfx("clash"); Hitstop(.03f); KnockDown(I); HitDur(I, T.MISC.DUR_CLASH_KO, X.St.Pow); }
+            if (Y.Kind == WeaponKind.Sword) { Y.HomeT = 0; HitDur(Y, T.MISC.DUR_CLASH_Y, I.AtkPow); }
+        }
+
+        void CollideFly(Weapon w)
+        {
+            if (w.State != WState.Fly) return;
+            SegOf(w);
+            if (w.Pos.Y < Env.TerrainH(w.Pos.X, w.Pos.Z) + .12f || HitsCollider(w) || MathF.Sqrt(w.Pos.X * w.Pos.X + w.Pos.Z * w.Pos.Z) > 135) { Burst(w.Pos, 0xcfd8e8, 8, 5, .3f, .4f); EndFly(w); return; }
+            // 1) 对方的防御法宝
+            for (int i = 0; i < Actors.Count; i++) { var B = Actors[i]; if (B.Dead || B.Team == w.Team || !B.ShieldUp) continue; if (GuardHit(B, w)) { ShieldHit(B, w); return; } }
+            // 2) 与对方飞行法宝相撞(先做距离粗筛)
+            for (int i = 0; i < Weapons.Count; i++)
+            {
+                var o = Weapons[i]; if (o == w || o.State != WState.Fly || o.Team == w.Team) continue;
+                if (o.Pos.DistanceSq(w.Pos) > 9) continue;
+                SegOf(o); float rr = w.R + o.R;
+                if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { ResolveClash(w, o); if (w.State != WState.Fly) return; }
+            }
+            // 3) 命中对方身体
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var B = Actors[i]; if (B.Dead || B.Team == w.Team || w.Hit.Contains(B) || B.Invuln > 0) continue;
+                float rr = w.R + B.HbR;
+                if (MathUtil.SegSegDist2(w.A, w.B, B.HbA, B.HbB) < rr * rr)
+                {
+                    w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
+                    HurtActor(B, w.Dmg / B.St.Pow, w.Pos);
+                    if (w.IsOrb) BindActor(B, w);
+                    if (B.IsPlayer || w.Owner.IsPlayer) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }
+                    Burst(B.Chest, wave ? 0xbff4ff : 0xffe28a, 18, 10, .5f, .7f);
+                    if (!wave) { HitDur(w, T.MISC.DUR_BODY, B.St.Pow); EndFly(w); return; }
+                }
+            }
+        }
+
+        /// <summary>控水珠命中: 束缚(遁速大减、不能疾遁), 时长随雾都心法控水。</summary>
+        void BindActor(Actor B, Weapon w)
+        {
+            float t = T.Orb.Bind * (w.Owner.St.WaterK > 0 ? w.Owner.St.WaterK : 1); bool fresh = !(B.Bind > 0);
+            B.Bind = MathF.Max(B.Bind, t); B.BindMax = t;
+            if (fresh) { Text(B.Chest, "束缚", "stun"); Burst(B.Chest, 0x9fdcff, 22, 6, .6f, .8f); if (B.IsPlayer) DoShake(.15f); }
+        }
+
+        void StepFlying(float dt)
+        {
+            float maxSp = 0;
+            for (int i = 0; i < Weapons.Count; i++) { var w = Weapons[i]; if (w.State == WState.Fly && w.Speed > maxSp) maxSp = w.Speed; }
+            if (maxSp <= 0) return;
+            int n = Math.Max(1, (int)MathF.Ceiling(maxSp * dt / .3f)); float h = dt / n;
+            for (int k = 0; k < n; k++)
+                for (int i = 0; i < Weapons.Count; i++) { var w = Weapons[i]; if (w.State == WState.Fly) { Advance(w, h); CollideFly(w); } }
+        }
+
+        void UpdateWeapons(float dt, bool fighting)
+        {
+            var P = Player;
+            for (int i = 0; i < Weapons.Count; i++)
+            {
+                var w = Weapons[i]; DurTick(w, dt);
+                if (w.Ctl != null) CtlTick(w, dt);
+                if (fighting && P != null && w.State == WState.Fly && w.Kind == WeaponKind.Sword && !w.Passed && w.Team != P.Team)
+                    if (w.Pos.DistanceSq(P.Chest) < 9) { w.Passed = true; Sfx("pass"); }
+                if (w.State == WState.Orbit) { SlotPos(w, out var p, out var d); w.Pos = p; w.Dir = d; }
+                else if (w.State == WState.Return) MoveReturn(w, dt);
+                else if (w.State == WState.Down) MoveDown(w, dt);
+            }
+            if (fighting) StepFlying(dt);
+        }
+    }
+}

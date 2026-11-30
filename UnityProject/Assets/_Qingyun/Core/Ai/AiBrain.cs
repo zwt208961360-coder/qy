@@ -1,0 +1,281 @@
+using System;
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    /// <summary>
+    /// AI 决策(纯逻辑, 对应 game.js aiThink/aiDefend/pickDefense/pickTarget)。
+    /// 输入: 角色 + IWorldView(只读世界) ; 动作通过 IActorActions 执行(与玩家同一套函数), 返回 InputFrame(移动向量 + 本帧触发的动作)。
+    /// AI 与玩家同规则: 区别只在"怎么决策": 反应时间随 skill, 精防定时误差随 (1-skill), 看不见(云雾)就找不到目标。
+    /// 技能表: 林霜 .9 / 魇雾真人 .9 / 血影 .7 / 鬼手 .65 / 赵凌 .75 / 傀儡 .1 (见 Rosters)。
+    /// </summary>
+    public static class AiBrain
+    {
+        /// <summary>选目标: 最近的可见敌人; 偏好目标 ×.45, 当前目标 ×.8(滞回)。</summary>
+        public static Actor PickTarget(Actor A, IWorldView w)
+        {
+            var pref = A.Ai.Prefer; Actor best = null; float bs = 1e12f;
+            var list = w.Actors;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var B = list[i]; if (B.Dead || B.Gone || B.Team == A.Team || !w.CanSee(A, B)) continue;
+                float s = B.Chest.DistanceTo(A.Chest);
+                if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f;
+                if (s < bs) { bs = s; best = B; }
+            }
+            return best;
+        }
+
+        /// <summary>该防御法宝已装备、未损毁, 且法力够一次格挡</summary>
+        public static bool DefReady(Actor A, DefKind kind, Weapon w, Tuning T)
+        {
+            if (!A.Loadout.HasDef(kind)) return false; var o = A.Def.Get(kind); if (o.Broken) return false;
+            return A.Ling > w.Dmg * T.FabOf(kind).BlockK * Sim.CostK(o.Q) + 3;
+        }
+
+        /// <summary>
+        /// 选防御法宝: 随身剑独有精防/反震且挡剑损敌法宝 → 对付单把飞剑(技能够)优先用它;
+        /// 剑气/破雾掌(重击要减伤)、多把齐至、侧后来袭 → 玉盾/黑煞真气(稳挡·全向)。
+        /// </summary>
+        public static DefKind? PickDefense(Actor A, Threat th, int nClose, bool allowSword, Tuning T)
+        {
+            var w = th.W; Vec3 dv1 = w.Pos - A.Chest, dv2 = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
+            bool front = dv1.AngleTo(dv2) < .87f && nClose < 2; float sk = A.Ai != null ? A.Ai.Skill : .7f;
+            DefKind[] order = w.Kind == WeaponKind.Wave ? new[] { DefKind.Jade, DefKind.Qi, DefKind.Sword }
+                : front && sk >= .4f ? new[] { DefKind.Sword, DefKind.Jade, DefKind.Qi }
+                : front ? new[] { DefKind.Jade, DefKind.Sword, DefKind.Qi } : new[] { DefKind.Qi, DefKind.Jade, DefKind.Sword };
+            foreach (var k in order) { if (k == DefKind.Sword && !allowSword) continue; if (DefReady(A, k, w, T)) return k; }
+            return null;
+        }
+
+        /// <summary>
+        /// 举盾类防御的基础概率(skill→概率): 低技能几乎不防, ≥.7 约 70~80%。
+        /// </summary>
+        public static float DefendBase(float sk) => sk < .25f ? .05f : sk < .7f ? .05f + MathF.Pow((sk - .25f) / .45f, 1.4f) * .62f : MathF.Min(.8f, .7f + (sk - .7f));
+
+        static void AiDefend(Actor A, AiState ai, float sk, IWorldView w, IActorActions act, ref InputFrame fr)
+        {
+            var T = w.T; var rng = w.Rng; float now = w.Time;
+            bool low = A.Hp < A.MaxHp * .4f;
+            float pDef = MathUtil.Clamp(DefendBase(sk) * ai.DefP * (ai.Cover ? 1.1f : 1) + (low && sk >= .25f ? .15f : 0), 0, .95f);      // 气血<40% 更保守
+            for (int i = 0; i < A.NThr; i++)
+            {
+                var th = A.Threats[i]; var wp = th.W; if (th.Blind) continue;
+                if (!ai.Seen.TryGetValue(wp, out var rec))
+                {
+                    rec = new ThreatRec { T = now, React = .06f + (1 - sk) * .28f + rng.Range(0, .05f) }; ai.Seen[wp] = rec;
+                }
+                if (rec.Plan == null && now - rec.T >= rec.React)
+                {
+                    bool canBlink = A.Loadout.Blink && A.BlinkCd <= 0 && A.Ling > 14;
+                    bool canCounter = false; if (wp.Kind == WeaponKind.Sword) foreach (var s in A.Swords) if (s.State == WState.Orbit && !s.Broken) { canCounter = true; break; }
+                    int nClose = 0; for (int j = 0; j < A.NThr; j++) if (!A.Threats[j].Blind && MathF.Abs(A.Threats[j].Eta - th.Eta) < .6f) nClose++;
+                    if (rng.Next() < pDef)
+                    {
+                        var kind = PickDefense(A, th, nClose, wp.Kind != WeaponKind.Wave || !canBlink, T);
+                        if (kind.HasValue)
+                        {
+                            var F = T.FabOf(kind.Value);
+                            rec.Plan = "guard"; rec.Kind = kind.Value; rec.Trig = F.Perfect ? w_WinOfK(A, kind.Value, T) * .7f : F.Pre; rec.Perf = F.Perfect;      // 窗口内的最佳点
+                        }
+                        else if (canBlink) { rec.Plan = "blink"; rec.Trig = .45f; }
+                        else rec.Plan = "none";
+                    }
+                    else if (canBlink && rng.Next() < .55f) { rec.Plan = "blink"; rec.Trig = .45f; }
+                    else if (canCounter && rng.Next() < .6f) { rec.Plan = "counter"; rec.Trig = .5f; }
+                    else rec.Plan = "none";
+                    // 时机误差: 精防定时误差幅度 AI_PERF_ERR×(1-技能)
+                    rec.Trig += rec.Plan == "guard" && rec.Perf ? (rng.Next() + rng.Next() - 1) * (1 - sk) * T.MISC.AI_PERF_ERR : (rng.Next() - .5f) * 2 * (1 - sk) * (rec.Plan == "guard" ? .08f : .12f);
+                }
+                if (rec.Plan != null && !rec.Done && rec.Plan != "none" && th.Eta <= rec.Trig)
+                {
+                    if (rec.Plan == "guard")
+                    {
+                        if (A.ShieldUp || act.RaiseGuard(A, rec.Kind)) { rec.Done = true; ai.GuardUntil = MathF.Max(ai.GuardUntil, now + .3f); fr.Guard = rec.Kind; }
+                        else if (th.Eta < .05f) rec.Done = true;
+                    }
+                    else
+                    {
+                        rec.Done = true;
+                        if (rec.Plan == "blink")
+                        {
+                            Vec3 perp = new Vec3(-wp.Dir.Z, 0, wp.Dir.X) * (rng.Next() < .5f ? 1 : -1); if (A.Fly) perp.Y = rng.Range(-.4f, .6f);
+                            if (act.Blink(A, perp.Normalized())) fr.Blink = true;
+                        }
+                        else if (rec.Plan == "counter") { if (act.FireSword(A, null, null, wp, false)) fr.Sword = true; }
+                    }
+                }
+            }
+            if (A.ShieldUp)          // 持盾时长覆盖所有正在逼近的威胁(连续弹幕不放下); 随身剑/玉盾朝向最近来剑
+            {
+                Threat near = null;
+                for (int i = 0; i < A.NThr; i++)
+                {
+                    var th = A.Threats[i]; if (th.Blind || th.Eta > 2) continue;
+                    if (!ai.Seen.TryGetValue(th.W, out var rc) || rc.Plan != "guard") continue;
+                    ai.GuardUntil = MathF.Max(ai.GuardUntil, now + th.Eta + .12f);      // 尾巴 .12 秒(+统一冷却 .3 秒): 连发间隔 .5 秒时仍来得及再举
+                    if (near == null) near = th;
+                }
+                if (near != null && A.DefKind != DefKind.Qi) A.GuardAim = (near.W.Pos - A.Chest).Normalized();
+            }
+        }
+
+        static float w_WinOfK(Actor A, DefKind k, Tuning T) => T.FabOf(k).Win * (.6f + .4f * A.Def.Get(k).Q);
+
+        /// <summary>每帧决策。返回的 InputFrame 同时已通过 act 执行完动作; 移动由调用方用 A.Mv/A.WantDash 去 MoveActor。</summary>
+        public static InputFrame Think(Actor A, float dt, IWorldView w, IActorActions act)
+        {
+            var fr = new InputFrame(); var ai = A.Ai; var T = w.T; var rng = w.Rng; var env = w.Env; float sk = ai.Skill; float now = w.Time;
+            var T2 = PickTarget(A, w); A.Target = T2;
+            // —— 腾空管理(与玩家同样耗法力) ——
+            if (w.AirOnly)
+            {
+                ai.CanFly = true;
+                if (A.CloudBroken) { ai.CloudT -= dt; if (ai.CloudT <= 0 && act.CloudCast(A)) { A.Vy = 0; A.Vel.Y = 2; fr.CloudCast = true; } }
+                else { A.Fly = true; A.OnGround = false; }
+            }
+            else if (ai.CanFly && !A.Fly && A.Ling > A.MaxLing * .3f)
+            {
+                bool blocked = false; if (A.CloudBroken) { ai.CloudT -= dt; blocked = ai.CloudT > 0; }
+                if (!blocked && act.CloudCast(A)) { A.Vel.Y = 2; fr.CloudCast = true; }
+            }
+            A.WantLand = !A.Fly;
+            Vec3 mv = Vec3.Zero;
+            if (T2 != null)
+            {
+                ai.HasLast = true; ai.LastPos = T2.Pos; ai.LostT = 0;
+                Vec3 ad = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); float dist = ad.Length; if (dist > 1e-4f) ad = ad / dist;
+                A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
+                // —— 走位: 保持距离 + 左右/上下游斗 ——
+                ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.2f, 2.6f); ai.StrafeT = rng.Range(1.3f, 2.8f); }
+                if (dist > ai.Want + 1.5f) mv = ad; else if (dist < ai.Want - 2.2f) mv = ad * -.8f; else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .8f;
+                if (A.Fly) { float wantY = MathF.Max(env.TerrainH(A.Pos.X, A.Pos.Z) + 1, T2.Pos.Y + ai.Dy); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .6f, -1, 1); }
+                A.WantDash = dist > ai.Want + 6 && A.Ling > A.MaxLing * .5f;
+            }
+            else
+            {                                     // 看不见任何敌人(云雾遮蔽): 向最后已知位置慢速搜索, 到了再朝最近的敌人摸去
+                ai.LostT += dt; var foe = w.NearestOpp(A.Team, A.Chest);
+                if (foe != null)
+                {
+                    Vec3 sp = ai.HasLast ? ai.LastPos : foe.Pos;
+                    Vec3 ad = new Vec3(sp.X - A.Pos.X, 0, sp.Z - A.Pos.Z); float d = ad.Length; if (d < 4) ai.HasLast = false; if (d > 1e-4f) ad = ad / d;
+                    A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 4));
+                    mv = ad * .55f; if (A.Fly) mv.Y = MathUtil.Clamp((sp.Y - A.Pos.Y) * .3f, -.4f, .4f);
+                }
+                A.WantDash = false;
+            }
+            if (A.InMist != null && A.InMist.Live && A.InMist.Team != A.Team)      // 误入敌方云团: 被遮蔽视线, 立刻朝云外机动脱出
+            {
+                Vec3 ad = new Vec3(A.Pos.X - A.InMist.C.X, 0, A.Pos.Z - A.InMist.C.Z); float dd = ad.Length;
+                if (dd < 1e-3f) ad = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)); else ad = ad / dd;
+                mv = ad; mv.Y = A.Fly ? MathUtil.Clamp((A.InMist.C.Y - A.Pos.Y) * .15f, -.4f, .4f) : 0;
+                A.WantDash = A.Ling > 6; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 6));
+            }
+            if (mv.LengthSq > 1) mv = mv.Normalized();
+            A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
+            // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
+            {
+                bool ok = ai.Sense && T2 != null && !A.Dis && w.SenseOK(A, T2) && A.Ling > 0 && !A.Dry && !T2.Dead;
+                if (A.Lock != null && (!ok || A.Lock != T2)) { A.Lock = null; ai.LockT = 0; fr.LockOff = true; }
+                else if (A.Lock == null && ok) { ai.LockT += dt; if (ai.LockT >= .2f + (1 - sk) * 2.5f) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; } }
+                else if (!ok) ai.LockT = 0;
+            }
+            // —— 防御(见 AiDefend): 反应时间随 skill, 以格挡为主, 按来向选法宝, 按精准窗口定时机 ——
+            w.ComputeThreats(A); AiDefend(A, ai, sk, w, act, ref fr);
+            {          // 脱险时转化真气(技能越高越积极), 转到 95% 才停
+                bool calm = A.NThr == 0 || A.Threats[0].Eta > 1.6f;
+                if (calm && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
+            }
+            if (now % 1f < dt) { List<Weapon> rm = null; foreach (var kv in ai.Seen) if (kv.Key.State != WState.Fly || kv.Key.Team == A.Team) (rm ?? (rm = new List<Weapon>())).Add(kv.Key); if (rm != null) foreach (var k in rm) ai.Seen.Remove(k); }
+            if (A.ShieldUp && now > ai.GuardUntil) act.LowerGuard(A);
+            // —— 掩护(盟友): 替玩家击落来剑 / 玩家危险时聚云 ——
+            var P = w.Player;
+            if (ai.Cover && P != null && !P.Dead && w.Mode == GameMode.Fight)
+            {
+                ai.CoverT -= dt;
+                if (ai.CoverT <= 0)
+                {
+                    ai.CoverT = .3f;
+                    for (int k = 0; k < P.NThr; k++)
+                    {
+                        var th = P.Threats[k]; if (th.W.Kind != WeaponKind.Sword || th.Eta < .22f || th.Eta > .9f || th.W.Pos.DistanceSq(A.Chest) > 400 || rng.Next() > .4f) continue;
+                        if (act.FireSword(A, null, null, th.W, false)) { ai.CoverT = 1.4f; fr.Sword = true; if (rng.Next() < .5f) w.BarkKey("ally_help", false); break; }
+                    }
+                }
+                ai.CoverMistT -= dt;
+                if (ai.CoverMistT <= 0 && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
+                {
+                    float pd = A.Pos.DistanceTo(P.Pos);
+                    if (pd < 14 && (P.Hp < P.MaxHp * .5f || P.NThr >= 2)) { ai.CoverMistT = 6; if (act.CastMist(A, pd < 12 ? (A.Chest + P.Chest) * .5f : (Vec3?)null)) fr.Mist = true; w.BarkKey("ally_help", false); }
+                    else ai.CoverMistT = 1;
+                }
+            }
+            // —— 聚云(首领): 被来剑锁定 / 气血<60% / 每 ~12 秒且与目标距离<22 ——
+            if (ai.MistUse && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null)
+            {
+                ai.MistT -= dt; bool go = false;
+                if (A.NThr > 0 && A.Threats[0].Eta < 1.2f && !A.Threats[0].Blind) go = true;
+                else if (A.Hp < A.MaxHp * .6f && ai.MistT < 8) go = true;
+                else if (ai.MistT <= 0 && T2 != null && T2.Chest.DistanceTo(A.Chest) < 22) go = true;
+                if (go && act.CastMist(A, null)) { ai.MistT = 12 + rng.Range(0, 3); fr.Mist = true; }
+            }
+            if (T2 == null) return fr;
+            // —— 近身斩: 目标进入近身范围时按技能概率挥随身剑(同玩家冷却/法力) ——
+            if (A.Loadout.Guard && A.MeleeCd <= 0 && A.SlashT <= 0)
+            {
+                ai.MeleeT -= dt;
+                if (ai.MeleeT <= 0)
+                {
+                    ai.MeleeT = .2f;
+                    if (rng.Next() < T.MISC.MELEE_AI_P * (.3f + sk * .7f) && w.MeleeTarget(A, T.MISC.MELEE_RANGE) != null)
+                    { if (A.ShieldUp && A.NThr > 0) ai.MeleeT = .2f; else if (act.MeleeSlash(A)) fr.Melee = true; }
+                }
+            }
+            // —— 御剑(skill ≥ aiSkill, 平均约每 aiGap 秒一次, 与玩家同样耗法力/同一套转向规则) ——
+            if (sk >= T.Ctrl.AiSkill && A.CtlW == null && A.Stagger <= 0)
+            {
+                if (!ai.CtlInit) { ai.CtlInit = true; ai.CtlT = rng.Range(2, T.Ctrl.AiGap); }
+                ai.CtlT -= dt;
+                if (ai.CtlT <= 0)
+                {
+                    ai.CtlT = T.Ctrl.AiGap * (1.9f - sk * 1.1f) * rng.Range(.7f, 1.3f);
+                    if (!T2.Hid && !T2.Dead && A.Ling > A.MaxLing * (.4f - .25f * sk) && T2.Chest.DistanceTo(A.Chest) < 48)
+                    { if (act.CtlStart(A, A.Lock != null && !A.Lock.Dead ? A.Lock : T2)) fr.CtlStart = true; else ai.CtlT = 1.5f; }
+                    else ai.CtlT = 1.5f;
+                }
+            }
+            // —— 进攻: 飞剑连发 / 剑气 / 破雾 / 破雾掌 ——
+            ai.AtkT -= dt;
+            if (ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f)               // 举着盾也能进攻(与玩家一样)
+            {
+                float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
+                ai.AtkT = rng.Range(ai.AtkMin, ai.AtkMax) / ai.Aggr * (1 - .55f * rich) * (A.Hp < A.MaxHp * .4f ? 1.3f : 1);
+                float d3a = T2.Chest.DistanceTo(A.Chest);
+                if (A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f && rng.Next() < ai.PalmP)
+                { Vec3 lead = T2.Chest + T2.Vel * (d3a / T.Palm.Speed * .5f * sk); if (act.FireWave(A, lead, T2, true)) fr.Palm = true; }
+                else if (A.Loadout.Pofog > 0 && A.BeamCd <= 0 && A.Ling > T.Pofog.Cost + A.MaxLing * .15f && rng.Next() < ai.BeamP)
+                {
+                    Vec3 lead = T2.Chest + T2.Vel * (d3a / (T.Pofog.Speed * A.St.Wspd) * sk * .9f); lead.X += rng.Range(-1, 1) * (1 - sk) * 2.5f; lead.Y += rng.Range(-1, 1) * (1 - sk) * 1.5f;
+                    if (act.FireSword(A, lead, null, null, true)) fr.Beam = true;
+                }
+                else if (A.WaveCd <= 0 && A.Ling > A.MaxLing * .35f && rng.Next() < ai.WaveP * (1 + rich))
+                { Vec3 lead = T2.Chest + T2.Vel * (.25f * sk); if (act.FireWave(A, lead, T2, false)) fr.Wave = true; }
+                else { ai.BurstN = 1 + (sk > .5f ? rng.Int(3) : 0) + (rich > .5f ? 1 + rng.Int(3) : 0); ai.BurstT = 0; }
+            }
+            if (ai.BurstN > 0)
+            {
+                ai.BurstT -= dt;
+                if (ai.BurstT <= 0)
+                {
+                    float d3 = T2.Chest.DistanceTo(A.Chest), tt = d3 / (SwordSpeedOf(A, T) * A.St.Wspd);
+                    Vec3 lead = T2.Chest + T2.Vel * (tt * sk * .9f);                      // 提前量
+                    lead.X += rng.Range(-1, 1) * (1 - sk) * 2.5f; lead.Y += rng.Range(-1, 1) * (1 - sk) * 1.5f; // 失误: 低 skill 瞄不准
+                    if (act.FireSword(A, lead, null, null, false)) { ai.BurstN--; ai.BurstT = .17f; fr.Sword = true; } else ai.BurstN = 0;
+                }
+            }
+            return fr;
+        }
+
+        static float SwordSpeedOf(Actor A, Tuning T) => A.Loadout.Swords > 0 ? T.Sword.Speed : T.Orb.Speed;
+    }
+}

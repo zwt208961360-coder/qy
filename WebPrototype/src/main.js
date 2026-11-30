@@ -1,0 +1,12 @@
+import './setup.js';
+import './world.js';
+import './grade.js';
+import './rig.js';
+import './vrmrig.js';
+import './voice.js';
+import './fabao_models.js';
+import './style.js';
+import './skylayers.js';
+import './game.js';
+import './journey.js';
+import './devtools.js';

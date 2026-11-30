@@ -1,0 +1,23 @@
+# Unity 生成物(另一台电脑打开时会自动重建)
+UnityProject/Library/
+UnityProject/Temp/
+UnityProject/Logs/
+UnityProject/UserSettings/
+UnityProject/obj/
+UnityProject/Builds/
+*.csproj
+*.sln
+*.pidb
+*.suo
+
+# 本地工具产物
+cmd/out/
+Voice/venv/
+Voice/models/
+GameCompileCheck/bin/
+GameCompileCheck/obj/
+CoreTests/bin/
+CoreTests/obj/
+NetTests/bin/
+NetTests/obj/
+*.zip

@@ -1,0 +1,66 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using Qingyun.Core;
+
+namespace Qingyun.Game
+{
+    /// <summary>
+    /// 开发用: 编辑器里按指令文件自动演示并截图(供 AI 迭代画面)。仅在 Editor 且存在 C:/QingyunUnity/cmd/shot.json 时启用。
+    /// shot.json = ["arena puppet","wait 3","shot a", "town hall", "up 20", "cam 0.5 -0.2", "title", "spar zhaoling", ...]
+    /// 完成后写 cmd/done.flag, 编辑器侧脚本据此退出播放。
+    /// </summary>
+    public class AutoShot : MonoBehaviour
+    {
+        public const string Dir = "C:/QingyunUnity/cmd";
+        public static bool Wanted() { return Application.isEditor && File.Exists(Dir + "/shot.json"); }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            yield return null; yield return null;
+            var G = GameApp.I; int guard = 0; while (G == null && guard++ < 100) { yield return null; G = GameApp.I; }
+            string[] steps = null; string err = "";
+            try { steps = Newtonsoft.Json.JsonConvert.DeserializeObject<string[]>(File.ReadAllText(Dir + "/shot.json")); } catch (Exception e) { err = e.Message; }
+            try { File.Delete(Dir + "/shot.json"); } catch (Exception) { }
+            Directory.CreateDirectory(Dir + "/out");
+            if (steps == null) { File.WriteAllText(Dir + "/done.flag", "bad json " + err); yield break; }
+            string log = "";
+            foreach (var st in steps)
+            {
+                var a = st.Trim().Split(' '); string c = a[0];
+                try
+                {
+                    if (c == "wait") { }
+                    else if (c == "arena") G.StartArena(a.Length > 1 ? a[1] : "puppet");
+                    else if (c == "title") G.ToTitle();
+                    else if (c == "town") G.DebugEnterSite(a.Length > 1 ? a[1] : "plaza");
+                    else if (c == "spar") { Hud_Spar(G, a.Length > 1 ? a[1] : "puppet"); }
+                    else if (c == "up") { var P = G.Local; P.Pos.Y += float.Parse(a[1]); if (G.Sim.T.REALMS[P.Realm].Fly) { P.Fly = true; P.OnGround = false; } }
+                    else if (c == "cam") { G.Ctl.Yaw = float.Parse(a[1]); G.Ctl.Pitch = float.Parse(a[2]); }
+                    else if (c == "walk") { var P = G.Local; P.Pos.X = float.Parse(a[1]); P.Pos.Z = float.Parse(a[2]); }
+                    else if (c == "front") G.Rig.DebugFront = float.Parse(a[1]);
+                    else if (c == "mist") G.Sim.KeyMist(G.Local);
+                    else if (c == "post") Art.PostWeight(float.Parse(a[1]));
+                    else if (c == "log") log += "fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
+                }
+                catch (Exception e) { log += c + ": " + e.Message + "\n"; }
+                if (c == "wait") yield return new WaitForSeconds(float.Parse(a[1]));
+                else if (c == "shot")
+                {
+                    yield return new WaitForEndOfFrame();
+                    var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                    try { File.WriteAllBytes(Dir + "/out/" + a[1] + ".png", tex.EncodeToPNG()); } catch (Exception e) { log += "shot: " + e.Message + "\n"; }
+                    Destroy(tex);
+                }
+                else yield return new WaitForSeconds(.3f);
+            }
+            File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
+        }
+        static void Hud_Spar(GameApp G, string kind) { G.DebugSpar(kind); }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot() { if (Wanted()) new GameObject("QY_AutoShot").AddComponent<AutoShot>(); }
+    }
+}

@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    /// <summary>喊话 / 开战 / 阵容 / 复位(startFight, cloudRoster, resetActor 等流程规则)</summary>
+    public partial class Sim
+    {
+        // ================= 喊话 =================
+        /// <summary>喊话: 全局冷却 ≥5 秒避免刷屏(force 用于剧情脚本与关键台词)。</summary>
+        public bool Bark(string who, string text, bool force)
+        {
+            if (!force && Time - BarkLast < 5) return false;
+            BarkLast = Time; Events.Bark(who, text); return true;
+        }
+
+        /// <summary>从 story2(优先)/story1 的 barks 里随机取一句; 仅战斗中有效。</summary>
+        public bool BarkKey(string key, bool force)
+        {
+            var arr = Story2?.Bark(key); if (arr == null || arr.Count == 0) arr = Story1?.Bark(key);
+            if (arr == null || arr.Count == 0 || Mode != GameMode.Fight) return false;
+            var l = arr[Rng.Int(arr.Count)]; return Bark(l.Who, l.Text, force);
+        }
+
+        void RunScript()
+        {
+            if (Script == null) return;
+            foreach (var it in Script) if (!it.Done && FightT >= it.T) { it.Done = true; Bark(it.Who, it.Text, true); }
+        }
+
+        // ================= 场景 =================
+        public void LoadScene(string kind)
+        {
+            Env = EnvFactory != null ? EnvFactory(kind) : DefaultEnv(kind);
+            ClearMists();
+        }
+
+        public static WorldEnv DefaultEnv(string kind)
+        {
+            if (kind == "cloud") return new WorldEnv { Kind = "cloud", SpawnX = 10, SpawnZ = 6, AirOnly = true, };
+            return new WorldEnv { Kind = kind, SpawnX = 0, SpawnZ = 6, AirOnly = false };
+        }
+
+        // ================= 复位 / 玩家 =================
+        public void ResetActor(Actor A)
+        {
+            A.MistCd = 0; A.InMist = null; A.Dis = false; A.Hid = false; A.Gone = false; A.LowBark = false; A.Invuln = 0; A.ShieldUp = false; A.ShieldT = 9; A.ShieldCd = 0; A.Grace = 0;
+            A.WaveCd = 0; A.BlinkCd = 0; A.SwordCd = 0; A.CastT = 0; A.Stagger = 0; A.Dashing = false; A.Dead = false; A.Vy = 0; A.OnGround = true; A.Fly = false; A.ManaLock = 0; A.Dry = false;
+            A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
+            A.Vel = Vec3.Zero; A.Kb = Vec3.Zero; A.Hp = A.MaxHp; A.Ling = A.MaxLing; A.Qi = A.MaxQi; A.DefKind = DefKind.Sword;
+            foreach (var w in Weapons)
+                if (w.Owner == A)
+                {
+                    w.State = w.Kind == WeaponKind.Wave ? WState.Idle : WState.Orbit; w.Team = A.Team; w.Reflected = false; w.Ctl = null; w.Tint = false; w.SlowR = false;
+                    w.Dur = w.MaxDur; w.Broken = false; w.RepairT = 0; w.HitT = -99; w.Hit.Clear();
+                }
+            foreach (var o in new[] { A.Def.Shield, A.Def.Jade, A.Def.Qi }) { o.Dur = o.MaxDur; o.Broken = false; o.RepairT = 0; o.HitT = -99; o.Pulse = 0; }
+            A.GuardAim = null; A.MeleeCd = 0; A.SlashT = 0; A.NPerfect = 0; A.NBlock = 0;
+        }
+
+        /// <summary>创建主角陆沉(筑基初期, 青云心法1 + 观微诀1)。</summary>
+        public Actor CreatePlayer(string name = "陆沉")
+        {
+            var s = new ActorSpec { IsPlayer = true, Team = Team.Player, Kind = "player", Name = name, Realm = Tuning.R_JIDI, Stage = 0, HbR = .38f };
+            s.Gongfa.Add(new GongfaLv("qingyun", 1)); s.Gongfa.Add(new GongfaLv("guanwei", 1));
+            var P = CreateActor(s); P.Pos = new Vec3(0, 0, 7); return P;
+        }
+
+        /// <summary>第二章开场的主角: 筑基后期 + 青云心法≥2 + 观微诀(聚云需剧情获得)</summary>
+        public void Ch2Player(Actor P)
+        {
+            P.Realm = Tuning.R_JIDI; P.Stage = 2;
+            int i = P.Gongfa.FindIndex(x => x.Id == "qingyun");
+            if (i < 0) P.Gongfa.Add(new GongfaLv("qingyun", 2)); else P.Gongfa[i] = new GongfaLv("qingyun", Math.Max(P.Gongfa[i].Lv, 2));
+            if (GongfaLv(P, "guanwei") == 0) P.Gongfa.Add(new GongfaLv("guanwei", 1));
+        }
+
+        // ================= 敌人 / 阵容 =================
+        public Actor SpawnEnemy(string kind, int realm, int stage, Vec3 at)
+        {
+            bool boss = kind == "zhaoling";
+            var s = new ActorSpec
+            {
+                Kind = kind, Name = boss ? "赵凌" : "试炼木傀儡", Team = Team.Enemy, Realm = realm, Stage = stage, HbR = .5f, Look = boss ? "zhaoling" : "puppet",
+                Loadout = boss ? new Loadout { Swords = T.SLOTS.Sword } : new Loadout { Swords = 2, Guard = true, Jade = false, Blink = false, Wave = false },
+                Ai = new AiState { Skill = boss ? .75f : .1f, Sense = boss, CanFly = boss && T.REALMS[realm].Fly, Want = boss ? 9 : 11, AtkMin = boss ? 1.5f : 2.4f, AtkMax = boss ? 3.0f : 3.6f, WaveP = boss ? .18f : 0, DefP = boss ? 1 : .1f, WantFly = boss },
+            };
+            if (boss) s.Gongfa.Add(new GongfaLv("qingyun", 2));      // 赵凌修有青云心法二层 —— 主角也能得到
+            var e = CreateActor(s);
+            e.Pos = new Vec3(at.X, Env.TerrainH(at.X, at.Z), at.Z); e.Phase2 = false;
+            if (AirOnly) { e.Fly = true; e.OnGround = false; e.Pos.Y += 6; e.Ai.CanFly = true; }
+            UpdateBoxes(e); return e;
+        }
+
+        public Actor SpawnUnit(ActorSpec d)
+        {
+            var e = CreateActor(d); e.Pos = new Vec3(d.X, d.Y, d.Z); e.Yaw = MathF.PI;
+            if ((d.Fly || AirOnly) && T.REALMS[e.Realm].Fly) { e.Fly = true; e.OnGround = false; e.Vel.Y = 0; }
+            UpdateBoxes(e); return e;
+        }
+
+        /// <summary>第二章·云海群战阵容: 林霜(同伴) vs 魇雾真人; 陆沉 vs 血影 + 鬼手。技能: 林霜.9 魇雾.9 血影.7 鬼手.65</summary>
+        public List<ActorSpec> CloudRoster()
+        {
+            float sx = Env.SpawnX, sz = Env.SpawnZ;
+            Vec3 Spot(float x, float z, float up)
+            {
+                if (AirOnly) return new Vec3(x, MathF.Max(Env.TerrainH(x, z), -6) + up, z);
+                for (float t = 0; t <= 1.001f; t += .08f) { float px = MathUtil.Lerp(x, sx, t), pz = MathUtil.Lerp(z, sz, t); if (Env.Walkable(px, pz)) return new Vec3(px, MathF.Max(Env.TerrainH(px, pz), -6) + up, pz); }
+                return new Vec3(sx, MathF.Max(Env.TerrainH(sx, sz - 6), -6) + up, sz - 6);
+            }
+            bool ao = AirOnly;
+            var Lp = Spot(sx + 3.5f, sz - .5f, ao ? 8 : 0); var Bp = Spot(sx - 3, sz - 27, ao ? 14 : 8); var Xp = Spot(sx + 7, sz - 19, ao ? 6 : 0); var Gp = Spot(sx - 8, sz - 22, ao ? 11 : 3);
+            var full = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = true };
+            var evilFull = new Loadout { Swords = 3, Guard = true, Jade = false, Qi = true, Blink = true, Wave = true, Mist = true };
+            var list = new List<ActorSpec>();
+            var lin = new ActorSpec { Kind = "lin", Name = "林霜", Team = Team.Player, Realm = 2, Stage = 1, Loadout = full, Fly = true, Look = "lin", X = Lp.X, Y = Lp.Y, Z = Lp.Z, HbR = .5f,
+                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, DefP = 1, Prefer = "yanwu", Cover = true } };
+            lin.Gongfa.Add(new GongfaLv("qingyun", 3)); lin.Gongfa.Add(new GongfaLv("duanti", 2)); lin.Gongfa.Add(new GongfaLv("juyun", 2)); list.Add(lin);
+            var ly = evilFull.Clone(); ly.Swords = 0; ly.Orb = 2; ly.Wave = false; ly.Pofog = 2;
+            var yan = new ActorSpec { Kind = "yanwu", Name = "魇雾真人", Team = Team.Enemy, Realm = 2, Stage = 3, Loadout = ly, Fly = true, Evil = true, Look = "yanwu", X = Bp.X, Y = Bp.Y, Z = Bp.Z, HbR = .5f,
+                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .55f, DefP = 1, Prefer = "lin", MistUse = true } };
+            yan.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(yan);
+            var xue = new ActorSpec { Kind = "xueying", Name = "血影", Team = Team.Enemy, Realm = 1, Stage = 3, Evil = true, Look = "xueying", X = Xp.X, Y = Xp.Y, Z = Xp.Z, HbR = .5f,
+                Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false },
+                Ai = new AiState { Skill = .7f, Sense = true, CanFly = false, Want = 5, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .7f, DefP = .7f, Prefer = "player" } };
+            xue.Gongfa.Add(new GongfaLv("xuesha", 1)); xue.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(xue);
+            var gui = new ActorSpec { Kind = "guishou", Name = "鬼手", Team = Team.Enemy, Realm = 1, Stage = 2, Evil = true, Fly = true, Look = "guishou", X = Gp.X, Y = Gp.Y, Z = Gp.Z, HbR = .5f,
+                Loadout = new Loadout { Swords = 0, Orb = 2, Palm = true, Guard = false, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false },
+                Ai = new AiState { Skill = .65f, Sense = false, CanFly = true, Want = 12, AtkMin = 1.2f, AtkMax = 2.4f, WaveP = 0, PalmP = .5f, DefP = .6f, Prefer = "player" } };
+            gui.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(gui);
+            return list;
+        }
+
+        // ================= 就地切磋(自愿开战, 不换场景) =================
+        public Action<bool> OnSparEnd;
+        /// <summary>在当前场景里、玩家面前开一场切磋(kind: puppet / zhaoling)。只能在 Town 模式发起。</summary>
+        public bool StartSpar(string kind)
+        {
+            var P = Player; if (P == null || Mode != GameMode.Town || P.Dead) return false;
+            RemoveEnemies(); EnsurePools(P); FightKind = kind; Sandbox = true; Spar = true; Group = false;
+            float yaw = P.Yaw; float dx = MathF.Sin(yaw), dz = MathF.Cos(yaw), x = P.Pos.X + dx * 16, z = P.Pos.Z + dz * 16;
+            for (float t = 1; t > 0 && !Env.Walkable(x, z); t -= .1f) { x = P.Pos.X + dx * 16 * t; z = P.Pos.Z + dz * 16 * t; }
+            SpawnEnemy(kind, P.Realm, kind == "zhaoling" ? Math.Min(3, P.Stage + 1) : 0, new Vec3(x, 0, z));
+            P.Hp = P.MaxHp; P.Ling = P.MaxLing; P.Qi = P.MaxQi; P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = GongfaLv(P, "guanwei") > 0;
+            HasFoes = true; EAlive = Count(Team.Enemy); EndT = 1.5f; Mode = GameMode.Fight; Ready = .6f; FightT = 0; BarkLast = -99; Script = null;
+            return true;
+        }
+        /// <summary>结束切磋回到自由模式(胜利/认输/战败后复活)。</summary>
+        public void EndSpar(bool won)
+        {
+            var P = Player; Spar = false; Sandbox = false; RemoveEnemies(); Weapons.RemoveAll(w => w.Owner != null && !w.Owner.IsPlayer);
+            if (P != null) { bool fly = P.Fly; Vec3 pos = P.Pos; ResetActor(P); P.Pos = pos; P.Fly = fly && P.St.CanFly; P.OnGround = !P.Fly; P.Q = null; Assist = false; }
+            Mode = GameMode.Town; OnSparEnd?.Invoke(won);
+        }
+
+        // ================= 开战 =================
+        /// <summary>kind: puppet / zhaoling / cloudgroup。非演武场会按章节设定主角境界; 云海群战自动切到 cloud 场景。</summary>
+        public void StartFight(string kind, bool sandbox = false)
+        {
+            var P = Player; FightKind = kind; Sandbox = sandbox;
+            bool group = kind == "cloudgroup"; string want = group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
+            RemoveEnemies();
+            if (Env.Kind != want) LoadScene(want);
+            if (!sandbox) { if (group) Ch2Player(P); else { P.Realm = Tuning.R_JIDI; P.Stage = 0; } EnemyRealm = Tuning.R_JIDI; }
+            ApplyRealm(P);
+            float sx = Env.SpawnX, sz = Env.SpawnZ;
+            if (group) foreach (var d in CloudRoster()) SpawnUnit(d);
+            else SpawnEnemy(kind, sandbox ? EnemyRealm : Tuning.R_JIDI, kind == "zhaoling" ? 3 : 0, new Vec3(sx, 0, sz - 15));
+            ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = GongfaLv(P, "guanwei") > 0;
+            P.Pos = new Vec3(sx, Env.TerrainH(sx, sz), sz); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.12f;
+            if (AirOnly) { P.Fly = true; P.OnGround = false; P.Pos.Y += 4; }
+            UpdateBoxes(P);
+            Group = group; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 1.8f;
+            Mode = GameMode.Fight; Ready = sandbox ? .5f : 2.0f; FightT = 0; BarkLast = -99; Script = null;
+            if (group)
+            {
+                var sc = new List<ScriptedBark>(); var b = Story2;
+                var st = b?.Bark("start"); if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .5f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
+                var mi = b?.Bark("minion"); if (mi != null) for (int i = 0; i < mi.Count; i++) sc.Add(new ScriptedBark { T = 6.5f + i * 3, Who = mi[i].Who, Text = mi[i].Text });
+                Script = sc;
+            }
+        }
+    }
+}

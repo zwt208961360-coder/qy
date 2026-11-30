@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Qingyun.Core;
+
+namespace Qingyun.Game
+{
+    public static class MeshLib
+    {
+        static Mesh _cone;
+        public static Mesh Cone()
+        {
+            if (_cone != null) return _cone;
+            const int N = 16; var v = new Vector3[N + 2]; var tri = new List<int>();
+            v[0] = new Vector3(0, 1, 0); v[1] = Vector3.zero;
+            for (int i = 0; i < N; i++) { float a = i * Mathf.PI * 2 / N; v[i + 2] = new Vector3(Mathf.Cos(a) * .5f, 0, Mathf.Sin(a) * .5f); }
+            for (int i = 0; i < N; i++) { int a = i + 2, b = (i + 1) % N + 2; tri.Add(0); tri.Add(b); tri.Add(a); tri.Add(1); tri.Add(a); tri.Add(b); }
+            _cone = new Mesh { name = "cone", vertices = v, triangles = tri.ToArray() }; _cone.RecalculateNormals(); _cone.RecalculateBounds(); return _cone;
+        }
+        public static GameObject MakeCone(Transform parent, Material m, Vector3 pos, Vector3 scale)
+        {
+            var g = new GameObject("cone"); g.transform.SetParent(parent, false); g.transform.localPosition = pos; g.transform.localScale = scale;
+            g.AddComponent<MeshFilter>().sharedMesh = Cone(); var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return g;
+        }
+    }
+
+    public struct Look { public int Robe, Trim, Hair; }
+
+    public class ActorView
+    {
+        public GameObject Root; public Actor A;
+        GameObject _body; Transform _armL, _armR, _legL, _legR, _head, _torso;
+        GameObject _sword, _jade, _qiShell, _puff, _bind;
+        TextMesh _name; Transform _nameT, _hpBg, _hpFg;
+        Material _qiMat, _jadeMat, _swordMat, _puffMat, _bindMat;
+        List<Renderer> _bodyRenders = new List<Renderer>();
+        float _phase, _deadK, _qiFlash, _puffK;
+        public float QiFlash { set { _qiFlash = Mathf.Max(_qiFlash, value); } }
+
+        public static Look LookOf(Actor a)
+        {
+            switch (a.Kind)
+            {
+                case "player": return new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22 };
+                case "zhaoling": return new Look { Robe = 0x9a2e2e, Trim = 0xe0b050, Hair = 0x22160f };
+                case "puppet": return new Look { Robe = 0x8a6a3c, Trim = 0x5a4020, Hair = 0x6a4a28 };
+                case "lin": return new Look { Robe = 0x3aa093, Trim = 0xf4fff8, Hair = 0x16202a };
+                case "yanwu": return new Look { Robe = 0x4a2a6e, Trim = 0xa070d0, Hair = 0x101018 };
+                case "xueying": return new Look { Robe = 0x7a1a28, Trim = 0xd04050, Hair = 0x180808 };
+                case "guishou": return new Look { Robe = 0x30303e, Trim = 0x8a8aa8, Hair = 0x0c0c10 };
+            }
+            return a.Team == Team.Player ? new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22 } : new Look { Robe = 0x553377, Trim = 0xb090d0, Hair = 0x14101a };
+        }
+
+        static Mesh _puffM;
+        public static Mesh PuffMesh() { return _puffM ?? (_puffM = LP.CloudField(77, 1, 0f, 1.1f, 1.1f, .6f, new Color(.9f, .97f, 1f), new Color(.35f, .5f, .58f), 0f)); }
+        public bool ShowHp = true;
+        public ActorView(Actor a, Transform parent, Look? lk = null)
+        {
+            A = a; var L = lk.HasValue ? lk.Value : LookOf(a); float sc = a.Kind == "puppet" ? 1.1f : 1f;
+            Root = new GameObject("Actor_" + a.Name); Root.transform.SetParent(parent, false);
+            _body = Prim.Empty("body", Root.transform); _body.transform.localScale = Vector3.one * sc;
+            var bodyMat = Mats.Toon(Color.white, 1.0f, null, .35f);
+            var rig = LP.Humanoid(_body.transform, U.Col(L.Robe), U.Col(L.Trim), U.Col(L.Hair), bodyMat);
+            _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
+            foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
+
+            _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
+            _sword = Prim.Empty("carrySword", Root.transform);
+            Prim.Make(PrimitiveType.Cube, _sword.transform, _swordMat, new Vector3(0, 0, .15f), new Vector3(.07f, .02f, 1.5f), "blade");
+            Prim.Make(PrimitiveType.Cube, _sword.transform, Mats.Solid(new Color(.8f, .65f, .25f)), new Vector3(0, 0, -.62f), new Vector3(.22f, .04f, .06f), "guard");
+            Prim.Make(PrimitiveType.Cube, _sword.transform, Mats.Solid(new Color(.2f, .12f, .1f)), new Vector3(0, 0, -.8f), new Vector3(.05f, .05f, .24f), "grip");
+
+            _jadeMat = Mats.Glass(new Color(.4f, 1f, .75f, .45f));
+            _jade = Prim.Make(PrimitiveType.Cylinder, Root.transform, _jadeMat, Vector3.zero, new Vector3(1.6f, .03f, 1.6f), "jade");
+            _jade.transform.SetParent(Root.transform, false);
+            _qiMat = Mats.Glass(new Color(.12f, .05f, .2f, .4f));
+            _qiShell = Prim.Make(PrimitiveType.Sphere, Root.transform, _qiMat, Vector3.zero, Vector3.one, "qiShell");
+            _puffMat = Scenery.Night ? Mats.ToonAlpha(new Color(1, 1, 1, .6f), .2f) : Mats.Glass(new Color(1, 1, 1, .6f), true);
+            if (Scenery.Night) _puffMat.SetColor("_Emission", new Color(.3f, .4f, .45f));
+            _puff = Prim.Empty("puff", Root.transform);
+            if (Scenery.Night) { LP.Part("cloud", _puff.transform, PuffMesh(), _puffMat, new Vector3(0, .1f, 0), null, new Vector3(1.3f, .8f, 1.3f)); }
+            else for (int i = 0; i < 5; i++) { float pa = i * 1.26f; var q = Prim.Make(PrimitiveType.Quad, _puff.transform, _puffMat, new Vector3(Mathf.Cos(pa) * .35f, 0, Mathf.Sin(pa) * .35f), Vector3.one * (1.1f + .2f * (i % 2)), "p"); q.transform.rotation = Quaternion.Euler(90, 0, 0); }
+            _bindMat = Mats.Glass(new Color(.4f, .6f, 1f, .5f));
+            _bind = Prim.Make(PrimitiveType.Sphere, Root.transform, _bindMat, Vector3.zero, new Vector3(1.3f, 2f, 1.3f), "bind");
+
+            var ng = new GameObject("name"); ng.transform.SetParent(Root.transform, false); _nameT = ng.transform;
+            _name = ng.AddComponent<TextMesh>(); _name.font = Fonts.Cjk; _name.anchor = TextAnchor.MiddleCenter; _name.alignment = TextAlignment.Center; _name.fontSize = 48; _name.characterSize = .04f; _name.text = a.Name;
+            var nr = ng.GetComponent<MeshRenderer>(); if (_name.font != null) nr.sharedMaterial = _name.font.material;
+            var bg = Mats.Glass(new Color(0, 0, 0, .6f)); var fg = Mats.Glass(a.Team == Team.Player ? new Color(.4f, 1f, .6f) : new Color(1f, .35f, .3f));
+            _hpBg = Prim.Make(PrimitiveType.Quad, ng.transform, bg, new Vector3(0, -.3f, .01f), new Vector3(1.2f, .1f, 1)).transform;
+            _hpFg = Prim.Make(PrimitiveType.Quad, ng.transform, fg, new Vector3(0, -.3f, 0), new Vector3(1.16f, .07f, 1)).transform;
+        }
+
+        public void Update(Sim sim, float dt, Camera cam, Actor observer, bool hideBody)
+        {
+            var a = A;
+            bool vis = !a.Gone && !(a.Hid && a != observer);
+            Root.SetActive(vis); if (!vis) return;
+            Root.transform.position = U.V(a.Pos); Root.transform.rotation = U.YawRot(a.Yaw);
+            // 倾斜回填
+            Vec3 fwd = new Vec3(Mathf.Sin(a.Yaw), 0, Mathf.Cos(a.Yaw)), rg = new Vec3(Mathf.Cos(a.Yaw), 0, -Mathf.Sin(a.Yaw));
+            float vf = a.Vel.Dot(fwd), vr = a.Vel.Dot(rg);
+            float tx = 0, tz = 0;
+            if (a.Fly && !a.Dead) { tx = Mathf.Clamp(vf * .05f, -.45f, .75f) + .1f; tz = -Mathf.Clamp(vr * .04f, -.5f, .5f); }
+            else if (!a.Dead) { tx = Mathf.Clamp(vf * .02f, -.15f, .25f); tz = -Mathf.Clamp(vr * .02f, -.15f, .15f); }
+            float k = 1 - Mathf.Exp(-dt * 8);
+            a.LeanX = Mathf.Lerp(a.LeanX, tx, k); a.LeanZ = Mathf.Lerp(a.LeanZ, tz, k);
+            _deadK = Mathf.MoveTowards(_deadK, a.Dead ? 1 : 0, dt * 2.5f);
+            _body.transform.localRotation = Quaternion.Euler(a.LeanX * Mathf.Rad2Deg + _deadK * 80f, 0, a.LeanZ * Mathf.Rad2Deg);
+            _body.transform.localPosition = new Vector3(0, a.Fly && !a.Dead ? .1f : 0, 0) + new Vector3(0, 0, -_deadK * .5f);
+            // 肢体摆动
+            float sp = a.Hspeed; _phase += dt * (3 + sp * 1.2f);
+            float sw = a.OnGround && !a.Fly ? Mathf.Clamp01(sp / 5f) * 40f : 0f;
+            _legL.localRotation = Quaternion.Euler(Mathf.Sin(_phase) * sw, 0, 0); _legR.localRotation = Quaternion.Euler(-Mathf.Sin(_phase) * sw, 0, 0);
+            float armSw = Mathf.Sin(_phase) * sw * .8f; float armUp = 0;
+            if (a.SlashT > 0) armUp = -90; else if (a.ShieldUp || a.CastT > 0 || a.CtlW != null) armUp = -70;
+            _armR.localRotation = Quaternion.Euler(armUp != 0 ? armUp : -armSw, 0, 0); _armL.localRotation = Quaternion.Euler(a.ShieldUp && a.DefKind == DefKind.Jade ? -70 : armSw, 0, 0);
+            foreach (var r in _bodyRenders) if (r != null) r.enabled = !hideBody;
+            // 云
+            _puffK = Mathf.MoveTowards(_puffK, a.Fly && !a.Dead ? 1 : 0, dt * 4);
+            _puff.SetActive(_puffK > .02f); _puff.transform.localPosition = new Vector3(0, .05f, 0); _puff.transform.localScale = Vector3.one * (.4f + .6f * _puffK);
+            SetMat(_puffMat, new Color(1, 1, 1, a.CloudBroken ? .15f : .75f * _puffK));
+            _puff.transform.rotation = Quaternion.Euler(0, Time.time * 20f, 0);
+            // 随身剑
+            var sh = a.Def.Shield; bool showSword = a.Loadout.Guard && !a.Dead;
+            _sword.SetActive(showSword);
+            if (showSword)
+            {
+                _sword.transform.position = U.V(sh.C); var dd = U.V(sh.Dir); if (dd.sqrMagnitude > 1e-4f) _sword.transform.rotation = Quaternion.LookRotation(dd.normalized, Vector3.up);
+                var sc = sh.Broken ? new Color(.35f, .35f, .38f) : Color.Lerp(new Color(.82f, .88f, .95f), new Color(1f, .9f, .5f), sh.K * .5f); SetMat(_swordMat, sc);
+            }
+            // 玉盾
+            var jd = a.Def.Jade; bool showJade = a.Loadout.Jade && jd.K > .03f && !a.Dead;
+            _jade.SetActive(showJade);
+            if (showJade)
+            {
+                _jade.transform.position = U.V(jd.C); _jade.transform.rotation = Quaternion.LookRotation(U.V(jd.F), U.V(jd.Up2)) * Quaternion.Euler(90, 0, 0);
+                _jade.transform.localScale = new Vector3(1.7f, .04f, 1.7f) * jd.K; var c = _jadeMat.color; c.a = jd.Broken ? .15f : .45f; c.g = Mathf.Lerp(.5f, 1f, jd.Q); _jadeMat.color = c;
+            }
+            // 黑煞真气罩 / 真气闪
+            var qd = a.Def.Qi; _qiFlash = Mathf.Max(0, _qiFlash - dt);
+            float qa = (a.Loadout.Qi ? qd.K * .4f : 0) + _qiFlash * 1.2f + qd.Pulse * 1.2f;
+            bool showQi = qa > .02f && !a.Dead; _qiShell.SetActive(showQi);
+            if (showQi)
+            {
+                float R = Mathf.Max(1.0f, a.Loadout.Qi && qd.K > .05f ? sim.T.QiShield.R : 1.1f);
+                _qiShell.transform.position = U.V(a.Chest); _qiShell.transform.localScale = Vector3.one * R * 2f;
+                _qiMat.color = (qd.Pulse > 0 || _qiFlash > 0) ? new Color(.5f, .85f, 1f, Mathf.Clamp01(qa) * .6f) : new Color(.12f, .05f, .2f, Mathf.Clamp01(qa));
+            }
+            // 束缚
+            _bind.SetActive(a.Bind > 0 && !a.Dead); if (a.Bind > 0) { _bind.transform.position = U.V(a.Pos) + Vector3.up * .95f; _bind.transform.localRotation = Quaternion.identity; }
+            // 名牌
+            bool showName = a != observer && !a.Dead && cam != null;
+            _nameT.gameObject.SetActive(showName);
+            _hpBg.gameObject.SetActive(ShowHp); _hpFg.gameObject.SetActive(ShowHp);
+            if (showName)
+            {
+                _nameT.position = U.V(a.Pos) + Vector3.up * (a.Fly ? 2.35f : 2.25f); _nameT.rotation = cam.transform.rotation;
+                float d = Vector3.Distance(cam.transform.position, _nameT.position); _nameT.localScale = Vector3.one * Mathf.Clamp(d * .06f, .6f, 4f);
+                float f = a.MaxHp > 0 ? Mathf.Clamp01(a.Hp / a.MaxHp) : 0; _hpFg.localScale = new Vector3(1.16f * f, .07f, 1); _hpFg.localPosition = new Vector3(-(1.16f - 1.16f * f) * .5f, -.3f, 0);
+            }
+        }
+
+        static void SetMat(Material m, Color c) { m.color = c; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); }
+        public void Destroy() { if (Root != null) UnityEngine.Object.Destroy(Root); }
+    }
+
+    public class WeaponView
+    {
+        public GameObject Root; public Weapon W; Renderer[] _rs; TrailRenderer _trail; Material _m; Material _trailM;
+        Transform _core;
+        public WeaponView(Weapon w, Transform parent)
+        {
+            W = w; Root = new GameObject("W_" + w.Name); Root.transform.SetParent(parent, false);
+            bool ours = w.Team == Team.Player;
+            Color tint = ours ? new Color(.7f, .9f, 1f) : new Color(.85f, .6f, 1f);
+            if (w.IsPalm)
+            {
+                _m = Mats.Glass(new Color(.8f, .95f, 1f, .6f), true);
+                _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, new Vector3(1.4f, .35f, 1.5f), "palm").transform;
+                for (int i = 0; i < 5; i++) { float a = (i - 2) * .4f; Prim.Make(PrimitiveType.Capsule, Root.transform, _m, new Vector3(Mathf.Sin(a) * .85f, 0, Mathf.Cos(a) * .85f + .2f), new Vector3(.2f, .45f, .2f), "f").transform.localRotation = Quaternion.Euler(90, 0, 0) * Quaternion.Euler(0, 0, -a * Mathf.Rad2Deg); }
+            }
+            else if (w.IsBeam)
+            {
+                _m = Mats.Glass(new Color(.85f, .95f, 1f, .75f), true);
+                _core = Prim.Make(PrimitiveType.Cylinder, Root.transform, _m, Vector3.zero, new Vector3(.3f, 1f, .3f), "beam").transform; _core.localRotation = Quaternion.Euler(90, 0, 0);
+            }
+            else if (w.IsOrb)
+            {
+                _m = Mats.Glass(new Color(.35f, .7f, 1f, .85f), true);
+                _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one * .55f, "orb").transform;
+                Prim.Make(PrimitiveType.Sphere, Root.transform, Mats.Glass(new Color(.7f, .9f, 1f, .35f), true), Vector3.zero, Vector3.one * .85f, "halo");
+            }
+            else if (w.Kind == WeaponKind.Wave)
+            {
+                _m = Mats.Glass(ours ? new Color(.7f, .95f, 1f, .8f) : new Color(.85f, .6f, 1f, .8f), true);
+                _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, new Vector3(2.8f, .07f, .7f), "wave").transform;
+            }
+            else
+            {
+                _m = Mats.Solid(new Color(.85f, .9f, 1f), .8f);
+                var core = Prim.Empty("sword", Root.transform); _core = core.transform;
+                Prim.Make(PrimitiveType.Cube, _core, _m, new Vector3(0, 0, .22f), new Vector3(.07f, .02f, .8f), "blade");
+                Prim.Make(PrimitiveType.Cube, _core, Mats.Solid(new Color(.8f, .65f, .25f)), new Vector3(0, 0, -.2f), new Vector3(.2f, .03f, .05f), "guard");
+                Prim.Make(PrimitiveType.Cube, _core, Mats.Solid(new Color(.2f, .12f, .1f)), new Vector3(0, 0, -.3f), new Vector3(.04f, .04f, .18f), "grip");
+            }
+            _rs = Root.GetComponentsInChildren<Renderer>();
+            if (w.Kind == WeaponKind.Sword && !w.IsBeam && !w.IsPalm)
+            {
+                _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
+                _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
+            }
+        }
+
+        public void Update(Sim sim, Actor observer)
+        {
+            var w = W; var o = w.Owner;
+            bool hid = o != null && o.Hid && o != observer;
+            bool show = !hid && w.State != WState.Idle && !(o != null && o.Gone) && !(o != null && o.Dead && w.State == WState.Orbit);
+            if (w.Kind == WeaponKind.Wave && w.State != WState.Fly) show = false;
+            if (w.IsBeam && w.State != WState.Fly) show = false;
+            if (w.IsPalm && w.State != WState.Fly) show = false;
+            if (show != Root.activeSelf) Root.SetActive(show);
+            if (!show) { if (_trail != null) { _trail.emitting = false; _trail.Clear(); } return; }
+            Root.transform.position = U.V(w.Pos);
+            var d = U.V(w.Dir); if (d.sqrMagnitude > 1e-4f) Root.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+            if (w.IsBeam) _core.localScale = new Vector3(.22f, Mathf.Max(.5f, w.Hl), .22f);
+            else if (w.IsPalm) Root.transform.localScale = Vector3.one * Mathf.Max(.8f, w.R * 1.4f);
+            else if (w.Kind == WeaponKind.Wave && !w.IsPalm) _core.localScale = new Vector3(2.8f, .07f, .7f);
+            if (w.Kind == WeaponKind.Sword && !w.IsOrb && !w.IsBeam) { Root.transform.localScale = Vector3.one * (w.State == WState.Orbit ? .75f : 1f); Root.transform.Rotate(0, 0, w.Age * (w.Ctl != null ? 0 : 0), Space.Self); }
+            Color c = w.Broken || w.State == WState.Down ? new Color(.35f, .35f, .4f, .9f) : (w.Tint ? new Color(1f, .8f, .4f, 1f) : (_m.HasProperty("_BaseColor") && !(w.IsOrb || w.IsBeam || w.IsPalm || w.Kind == WeaponKind.Wave) ? new Color(.85f, .9f, 1f) : _m.color));
+            if (w.Broken || w.State == WState.Down || w.Tint) { _m.color = c; if (_m.HasProperty("_BaseColor")) _m.SetColor("_BaseColor", c); }
+            if (_trail != null) { bool em = w.State == WState.Fly; if (_trail.emitting && !em) _trail.Clear(); _trail.emitting = em; }
+        }
+        public void Destroy() { if (Root != null) UnityEngine.Object.Destroy(Root); }
+    }
+
+    public class MistView
+    {
+        public GameObject Root; Material _m; Transform[] _puffs = new Transform[7]; bool _night;
+        public MistView(Transform parent)
+        {
+            Root = new GameObject("Mist"); Root.transform.SetParent(parent, false);
+            _night = Scenery.Night;
+            _m = _night ? Mats.ToonAlpha(new Color(1, 1, 1, .2f), .15f) : Mats.Glass(new Color(1, 1, 1, .2f), true);
+            if (_night)
+            {
+                _m.SetColor("_Emission", new Color(.12f, .17f, .2f));
+                for (int i = 0; i < _puffs.Length; i++) { var g = LP.Part("p" + i, Root.transform, LP.CloudField(300 + i, 1, 0f, 1.1f, 1.1f, .85f, new Color(.95f, 1f, 1f), new Color(.45f, .55f, .62f), 0f), _m, Vector3.zero); _puffs[i] = g.transform; }
+            }
+            else
+            {
+                Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one, "core");
+                for (int i = 0; i < _puffs.Length; i++) { var q = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one, "p" + i); _puffs[i] = q.transform; }
+            }
+            Root.SetActive(false);
+        }
+        static void SetMat(Material m, Color c) { if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); m.color = c; }
+        public void Update(Mist m)
+        {
+            bool show = m.On; if (show != Root.activeSelf) Root.SetActive(show); if (!show) return;
+            float fin = Mathf.Clamp01(m.Age / .4f), fout = Mathf.Clamp01(m.Life / .6f); float k = Mathf.Min(fin, fout);
+            Root.transform.position = U.V(m.C); Root.transform.localScale = Vector3.one * m.R * 2f * (.7f + .3f * k);
+            Color c = m.Wd ? new Color(.55f, .75f, .8f) : m.Team == Team.Player ? new Color(.95f, .97f, 1f) : new Color(.7f, .6f, .8f);
+            c.a = (_night ? .5f : .16f) * k; SetMat(_m, c);
+            for (int i = 0; i < _puffs.Length; i++)
+            {
+                float a = i * 0.9f + Time.time * .05f * (i % 2 == 0 ? 1 : -1);
+                _puffs[i].localPosition = new Vector3(Mathf.Cos(a) * .3f, Mathf.Sin(a * 1.7f) * .2f, Mathf.Sin(a) * .3f);
+                _puffs[i].localScale = Vector3.one * (_night ? .55f + .12f * (i % 3) : .45f + .1f * (i % 3));
+            }
+        }
+    }
+
+    /// <summary>把一个 Sim(真实或客人镜像)的 Actors/Weapons/Mists 渲染成场景对象。</summary>
+    public class WorldView
+    {
+        readonly Transform _root;
+        public readonly Dictionary<Actor, ActorView> Actors = new Dictionary<Actor, ActorView>();
+        readonly Dictionary<Weapon, WeaponView> _weapons = new Dictionary<Weapon, WeaponView>();
+        readonly List<MistView> _mists = new List<MistView>();
+        readonly List<Actor> _tmpA = new List<Actor>(); readonly List<Weapon> _tmpW = new List<Weapon>();
+        public bool HideLocalBody;
+        public WorldView(Transform root) { _root = root; }
+
+        public void Sync(Sim sim, float dt, Camera cam, Actor observer)
+        {
+            // 创建
+            for (int i = 0; i < sim.Actors.Count; i++) { var a = sim.Actors[i]; if (!Actors.ContainsKey(a)) Actors[a] = new ActorView(a, _root); }
+            for (int i = 0; i < sim.Weapons.Count; i++) { var w = sim.Weapons[i]; if (!_weapons.ContainsKey(w)) _weapons[w] = new WeaponView(w, _root); }
+            // 清理
+            _tmpA.Clear(); foreach (var kv in Actors) if (!sim.Actors.Contains(kv.Key)) _tmpA.Add(kv.Key);
+            foreach (var a in _tmpA) { Actors[a].Destroy(); Actors.Remove(a); }
+            _tmpW.Clear(); foreach (var kv in _weapons) if (!sim.Weapons.Contains(kv.Key)) _tmpW.Add(kv.Key);
+            foreach (var w in _tmpW) { _weapons[w].Destroy(); _weapons.Remove(w); }
+            foreach (var kv in Actors) kv.Value.Update(sim, dt, cam, observer, HideLocalBody && kv.Key == observer);
+            foreach (var kv in _weapons) kv.Value.Update(sim, observer);
+            while (_mists.Count < sim.Mists.Length) _mists.Add(new MistView(_root));
+            for (int i = 0; i < sim.Mists.Length; i++) _mists[i].Update(sim.Mists[i]);
+        }
+
+        public void Flash(Actor a, float t) { ActorView v; if (Actors.TryGetValue(a, out v)) v.QiFlash = t; }
+        public void Clear() { foreach (var kv in Actors) kv.Value.Destroy(); Actors.Clear(); foreach (var kv in _weapons) kv.Value.Destroy(); _weapons.Clear(); }
+    }
+}

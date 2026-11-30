@@ -1,0 +1,263 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using Newtonsoft.Json.Linq;
+
+namespace Qingyun.Core
+{
+    /// <summary>境界定义。pow 恒为 1: 境界差距体现在气血/法力/遁速上。</summary>
+    public class RealmDef { public string Name; public float Pow = 1, Spd, Ling, Hp, Qi; public bool Fly; }
+    /// <summary>小境界(初/中/后/圆满): 差距很小。</summary>
+    public class StageDef { public string Name; public float K = 1; }
+
+    /// <summary>功法加成系数: value(lv) = Base + Per*(lv-1), 若 Cap&gt;0 再取 min(Cap)。lv=0 恒为 0。</summary>
+    public class Coef
+    {
+        public float Base, Per, Cap;
+        public Coef() { }
+        public Coef(float b, float p, float cap = 0) { Base = b; Per = p; Cap = cap; }
+        public float At(int lv)
+        {
+            if (lv <= 0 || (Base == 0 && Per == 0)) return 0;
+            float v = Base + Per * (lv - 1);
+            return Cap > 0 && v > Cap ? Cap : v;
+        }
+    }
+
+    public class GongfaDef
+    {
+        public string Id, Name, Kind, Desc, Perf, Note;
+        public Coef Sword = new Coef(), Hp = new Coef(), Mist = new Coef(), MDur = new Coef(), Spd = new Coef(), Water = new Coef(), Aim = new Coef();
+    }
+
+    public class SlotsDef { public int Sword = 3, Defense = 2, Func = 1, Spell = 4, Gongfa = 4; }
+
+    /// <summary>法宝/神通数值表项(各字段按需使用, 未使用为 0)。字段名与网页 FABAO 一致(首字母大写)。</summary>
+    public class FabaoDef
+    {
+        public string Name, Tag;
+        public float Cost, Dmg, Speed, Cd;
+        public float Win, BlockK, WearP, WearN, Hold, Slow, Pre, R;
+        public bool Perfect, HurtAtk;
+        public float Dist, Inv;                       // 乾坤梭
+        public float Hl, Home, Bind, Disperse;        // 控水珠/破雾/破雾掌
+        public float Drain, Regather;                 // 腾云
+        public float Dur, Start, WheelMin, WheelMax, WheelStep, Turn, Fast, Boost, BoostCost, CamBack, CamUp, Fov, AiGap, AiSkill;   // 御剑 / 聚云(Dur)
+        /// <summary>追踪时长倍率: 网页 F.home || 1</summary>
+        public float HomeK => Home > 0 ? Home : 1;
+    }
+
+    /// <summary>开发面板(F2)可调的杂项常量, 名称与网页 MISC 一致。</summary>
+    public class MiscDef
+    {
+        public float REFLECT_DMG = 22, BASE_RUN = 6.2f, SWORD_SC = .5f;
+        public float DUR_PARRY = 11, DUR_BLOCK = 5, DUR_BODY = 1.2f, DUR_CLASH_PARRY = 11, DUR_CLASH_KO = 6, DUR_CLASH_Y = 2, DOWN_T = 3;
+        public float REGEN = .015f, REGEN_DELAY = 3, REPAIR_T = 12, REPAIR_Q = .4f;
+        public float MELEE_RANGE = 4.5f, MELEE_REACH = 3.6f, MELEE_CONE = 110, MELEE_DMG = 1.2f, MELEE_COST = 3, MELEE_CD = .55f, MELEE_LUNGE = 9, MELEE_T = .26f, MELEE_WEAR = 9, MELEE_CUT = 14, MELEE_AI_P = .6f;
+        public float QI_RATIO = 2, QI_RATE = 6, QI_REGEN = .02f, QI_DELAY = 6, QI_MOVE = .8f;
+        public float RIDER_SLOW_K = 3, RIDER_SLOW_T = 4, RIDER_REFLECT_LV = .06f, RIDER_STAGGER = .8f, AI_PERF_ERR = .9f;
+        /// <summary>放下防御法宝后的冷却(玩家与 AI 统一)</summary>
+        public float GUARD_CD = .3f;
+        /// <summary>中键锁定最大距离(米)</summary>
+        public float LOCK_R = 60;
+    }
+
+    public class CloudLayer { public string Name; public float Y0, Y1, Op, Scale; }
+
+    /// <summary>云层与高空罡风(skylayers.js): rate = BASE*(1+(y-WIND_Y)/40*2.2)。</summary>
+    public class SkyDef
+    {
+        public float CEIL = 260, WARN_Y = 128, WIND_Y = 150, BASE = .006f;
+        public bool On = true;
+        public List<CloudLayer> Layers = new List<CloudLayer>
+        {
+            new CloudLayer { Name = "低云层", Y0 = 40, Y1 = 58, Op = .85f, Scale = 1.0f },
+            new CloudLayer { Name = "中云层", Y0 = 100, Y1 = 118, Op = .7f, Scale = 1.6f },
+            new CloudLayer { Name = "高云层", Y0 = 165, Y1 = 182, Op = .5f, Scale = 2.4f },
+        };
+        /// <summary>每秒损失气血占上限的比例</summary>
+        public float WindRate(float y)
+        {
+            if (!On || y < WIND_Y) return 0;
+            float h = (y - WIND_Y) / 40f; return BASE * (1 + h * 2.2f);
+        }
+        public CloudLayer LayerAt(float y) { foreach (var L in Layers) if (y >= L.Y0 && y <= L.Y1) return L; return null; }
+        public string Zone(float y) => y >= WIND_Y ? "wind" : y >= WARN_Y ? "warn" : "";
+    }
+
+    /// <summary>
+    /// 全部数值表(对应 game.js 的 REALMS/STAGES/GONGFA/SLOTS/FABAO/MISC + skylayers.js 的 SKY)。
+    /// 默认值与网页一致; 可用 ApplyJson / Set(path, value) 覆盖(开发面板)。
+    /// 路径格式: "MISC.DUR_PARRY"、"FABAO.sword.dmg"、"REALMS.1.hp"、"STAGES.2.k"、"SLOTS.sword"、"SKY.BASE"、
+    /// "GONGFA.qingyun.sword.per"; 大小写不敏感。
+    /// </summary>
+    public class Tuning
+    {
+        public const int R_JIDI = 1;      // 筑基的下标(主线起点)
+        public List<RealmDef> REALMS;
+        public List<StageDef> STAGES;
+        public Dictionary<string, GongfaDef> GONGFA;
+        public SlotsDef SLOTS = new SlotsDef();
+        public Dictionary<string, FabaoDef> FABAO;
+        public MiscDef MISC = new MiscDef();
+        public SkyDef SKY = new SkyDef();
+        /// <summary>开发调试: 玩家无敌(QY.tune.god)</summary>
+        public bool God;
+
+        public static Tuning Default() => new Tuning();
+
+        public Tuning()
+        {
+            REALMS = new List<RealmDef>
+            {
+                new RealmDef { Name = "凡人", Pow = 1, Spd = .7f, Ling = 12, Hp = 30, Qi = 6, Fly = false },
+                new RealmDef { Name = "筑基", Pow = 1, Spd = 1, Ling = 100, Hp = 60, Qi = 30, Fly = true },
+                new RealmDef { Name = "结丹", Pow = 1, Spd = 1.5f, Ling = 200, Hp = 180, Qi = 90, Fly = true },
+                new RealmDef { Name = "元婴", Pow = 1, Spd = 2.2f, Ling = 400, Hp = 540, Qi = 270, Fly = true },
+                new RealmDef { Name = "阳神", Pow = 1, Spd = 3.2f, Ling = 800, Hp = 1620, Qi = 810, Fly = true },
+            };
+            STAGES = new List<StageDef>
+            {
+                new StageDef { Name = "初期", K = 1 }, new StageDef { Name = "中期", K = 1.04f },
+                new StageDef { Name = "后期", K = 1.08f }, new StageDef { Name = "圆满", K = 1.12f },
+            };
+            GONGFA = new Dictionary<string, GongfaDef>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["qingyun"] = new GongfaDef { Id = "qingyun", Name = "青云心法", Kind = "主修·剑法", Desc = "飞剑威力、气血", Sword = new Coef(.10f, .05f), Hp = new Coef(.10f, .06f), Perf = "精防·弹刀灌注：精准防御时反震来剑并灌注剑气，反震威力随层数略增" },
+                ["duanti"] = new GongfaDef { Id = "duanti", Name = "青云锻体诀", Kind = "辅修·体术", Desc = "气血（体术）", Hp = new Coef(.12f, .08f) },
+                ["guanwei"] = new GongfaDef { Id = "guanwei", Name = "观微诀", Kind = "神识", Desc = "神识（G）、辅助瞄准", Aim = new Coef(.24f, .02f, .32f) },
+                ["juyun"] = new GongfaDef { Id = "juyun", Name = "聚云诀", Kind = "术法", Desc = "聚云（X）、半径、持续", Mist = new Coef(0, .15f), MDur = new Coef(0, 1f) },
+                ["jiuyou"] = new GongfaDef { Id = "jiuyou", Name = "九幽雾诀", Kind = "邪功", Desc = "聚云半径、气血", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f) },
+                ["xuesha"] = new GongfaDef { Id = "xuesha", Name = "血煞诀", Kind = "邪功", Desc = "飞剑威力", Sword = new Coef(.15f, .15f) },
+                ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
+                    Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 1% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
+            };
+            FABAO = new Dictionary<string, FabaoDef>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["sword"] = new FabaoDef { Name = "飞剑", Cost = 4, Dmg = 12, Speed = 40, Cd = .16f },
+                ["guard"] = new FabaoDef { Name = "随身剑", Win = .3f, BlockK = .8f, WearP = 1.1f, WearN = 5.5f, Hold = .6f, Slow = .8f, Perfect = true, HurtAtk = true, Tag = "精防(附加效果由功法决定: 青云心法=弹刀灌注, 雾都心法=召回迟滞, 无功法=击落+僵直), 挡剑损敌法宝" },
+                ["jade"] = new FabaoDef { Name = "玉盾", Win = 0, BlockK = .5f, WearP = 0, WearN = 3.6f, Hold = .6f, Slow = .7f, Perfect = false, HurtAtk = false, Pre = .25f, Tag = "稳挡, 无精防" },
+                ["qi"] = new FabaoDef { Name = "黑煞真气", Win = 0, BlockK = .6f, WearP = 0, WearN = 4.3f, Hold = .9f, Slow = .85f, R = 1.7f, Perfect = false, HurtAtk = false, Pre = .22f, Tag = "全向稳挡, 无精防" },
+                ["blink"] = new FabaoDef { Name = "乾坤梭", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
+                ["wave"] = new FabaoDef { Name = "剑气", Cost = 30, Cd = 2.2f, Dmg = 30, Speed = 34 },
+                ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .3f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
+                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .15f, Home = .6f },
+                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = .6f, Disperse = 3 },
+                ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
+                ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .3f, Start = 6, Cost = 8, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 8, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
+                ["mist"] = new FabaoDef { Name = "聚云", Cost = 25, Cd = 10, Dur = 13, R = 16 },
+            };
+        }
+
+        // 便捷访问
+        public FabaoDef Sword => FABAO["sword"];
+        public FabaoDef Guard => FABAO["guard"];
+        public FabaoDef Jade => FABAO["jade"];
+        public FabaoDef QiShield => FABAO["qi"];
+        public FabaoDef Blink => FABAO["blink"];
+        public FabaoDef Wave => FABAO["wave"];
+        public FabaoDef Orb => FABAO["orb"];
+        public FabaoDef Pofog => FABAO["pofog"];
+        public FabaoDef Palm => FABAO["palm"];
+        public FabaoDef CloudRide => FABAO["cloudride"];
+        public FabaoDef Ctrl => FABAO["ctrl"];
+        public FabaoDef MistF => FABAO["mist"];
+
+        /// <summary>防御法宝的 FABAO 表项(DefKind→guard/jade/qi)</summary>
+        public FabaoDef FabOf(DefKind k) => k == DefKind.Sword ? Guard : k == DefKind.Jade ? Jade : QiShield;
+
+        // ---------------- JSON 覆盖 ----------------
+        public readonly List<string> Unknown = new List<string>();
+
+        /// <summary>
+        /// 应用覆盖 JSON。两种写法均可:
+        ///  1) 扁平路径(开发面板 qy_dev_tune 格式): {"MISC.DUR_PARRY": 12, "FABAO.sword.dmg": 14}
+        ///  2) 嵌套对象: {"MISC": {"DUR_PARRY": 12}, "FABAO": {"sword": {"dmg": 14}}, "REALMS": [{"hp": 70}]}
+        /// 返回成功应用的条数; 未知路径写入 Unknown 列表(不抛异常)。
+        /// </summary>
+        public int ApplyJson(string json)
+        {
+            var root = JToken.Parse(json);
+            int n = 0;
+            Flatten(root, "", (path, tok) => { if (Set(path, tok)) n++; else Unknown.Add(path); });
+            return n;
+        }
+
+        static void Flatten(JToken t, string prefix, Action<string, JToken> sink)
+        {
+            if (t is JObject o) { foreach (var p in o.Properties()) Flatten(p.Value, prefix.Length == 0 ? p.Name : prefix + "." + p.Name, sink); }
+            else if (t is JArray a) { for (int i = 0; i < a.Count; i++) Flatten(a[i], prefix.Length == 0 ? i.ToString() : prefix + "." + i, sink); }
+            else sink(prefix, t);
+        }
+
+        public bool Set(string path, double value) => Set(path, new JValue(value));
+
+        public bool Set(string path, JToken value)
+        {
+            var seg = path.Split('.');
+            object cur = this;
+            for (int i = 0; i < seg.Length; i++)
+            {
+                bool last = i == seg.Length - 1;
+                string s = seg[i];
+                if (cur is IList list)
+                {
+                    if (!int.TryParse(s, out int idx) || idx < 0 || idx >= list.Count) return false;
+                    cur = list[idx]; if (last) return false; continue;
+                }
+                if (cur is IDictionary dict)
+                {
+                    object key = null;
+                    foreach (var k in dict.Keys) if (string.Equals((string)k, s, StringComparison.OrdinalIgnoreCase)) { key = k; break; }
+                    if (key == null) return false;
+                    cur = dict[key]; if (last) return false; continue;
+                }
+                var f = FindField(cur.GetType(), s);
+                if (f == null) return false;
+                if (last) return Assign(cur, f, value);
+                var next = f.GetValue(cur);
+                if (next == null) return false;
+                cur = next;
+            }
+            return false;
+        }
+
+        static FieldInfo FindField(Type t, string name)
+        {
+            foreach (var f in t.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                if (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return f;
+            return null;
+        }
+
+        static bool Assign(object o, FieldInfo f, JToken v)
+        {
+            try
+            {
+                var raw = (v as JValue)?.Value;
+                if (raw == null) return false;
+                if (f.FieldType == typeof(float)) { f.SetValue(o, (float)Convert.ToDouble(raw, CultureInfo.InvariantCulture)); return true; }
+                if (f.FieldType == typeof(int)) { f.SetValue(o, (int)Math.Round(Convert.ToDouble(raw, CultureInfo.InvariantCulture))); return true; }
+                if (f.FieldType == typeof(bool)) { f.SetValue(o, raw is bool b ? b : Convert.ToDouble(raw, CultureInfo.InvariantCulture) != 0); return true; }
+                if (f.FieldType == typeof(string)) { f.SetValue(o, v.ToString()); return true; }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        /// <summary>读取数值(同 Set 的路径语法), 找不到返回 null; 用于面板显示/测试。</summary>
+        public float? Get(string path)
+        {
+            var seg = path.Split('.'); object cur = this;
+            foreach (var s in seg)
+            {
+                if (cur == null) return null;
+                if (cur is IList list) { if (!int.TryParse(s, out int i) || i < 0 || i >= list.Count) return null; cur = list[i]; continue; }
+                if (cur is IDictionary dict) { object key = null; foreach (var k in dict.Keys) if (string.Equals((string)k, s, StringComparison.OrdinalIgnoreCase)) { key = k; break; } if (key == null) return null; cur = dict[key]; continue; }
+                var f = FindField(cur.GetType(), s); if (f == null) return null; cur = f.GetValue(cur);
+            }
+            if (cur is float fl) return fl; if (cur is int it) return it; if (cur is bool b) return b ? 1 : 0; return null;
+        }
+    }
+}

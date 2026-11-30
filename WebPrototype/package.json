@@ -1,0 +1,1 @@
+{"name":"qingyun-shijian","version":"0.3.0","private":true,"scripts":{"build":"node build.js"},"dependencies":{"esbuild":"^0.28.2","three":"^0.149.0"}}

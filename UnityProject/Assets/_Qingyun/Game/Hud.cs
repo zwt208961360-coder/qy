@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Qingyun.Core;
+
+namespace Qingyun.Game
+{
+    /// <summary>IMGUI 水墨金线风 HUD: 气血/法力/真气、法宝栏(冷却/耐久)、状态、高度、锁定/神识标记、对白、横幅、喊话、功法面板。</summary>
+    public class Hud
+    {
+        public Sim Sim; public Camera Cam; public Func<Actor> Local;
+        public bool ShowGongfa; public string TopText = ""; public bool Visible = true;
+        // 对白
+        List<DialogueLine> _dlg; int _dlgI; float _dlgT; Action _dlgDone; public bool InDialogue { get { return _dlg != null; } }
+        // 文本状态
+        string _banner = ""; float _bannerT; int _bannerGlow;
+        string _bark = "", _barkWho = ""; float _barkT;
+        string _hint = ""; float _hintT;
+        public string BigMessage = ""; public string BigSub = "";
+        float _fade; public float FadeTarget;
+
+        static Texture2D W { get { return Texture2D.whiteTexture; } }
+        GUIStyle _lbl, _big, _small, _title;
+        static readonly Color Ink = new Color(.06f, .06f, .08f, .78f), Gold = new Color(.86f, .7f, .3f, 1f);
+
+        void EnsureStyles()
+        {
+            if (_lbl != null) return;
+            var f = Fonts.Cjk;
+            _lbl = new GUIStyle { font = f, fontSize = 16, normal = { textColor = new Color(.95f, .92f, .82f) }, wordWrap = false };
+            _small = new GUIStyle(_lbl) { fontSize = 12 };
+            _big = new GUIStyle(_lbl) { fontSize = 56, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            _title = new GUIStyle(_lbl) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
+        }
+        public GUIStyle Label { get { EnsureStyles(); return _lbl; } }
+        public GUIStyle Small { get { EnsureStyles(); return _small; } }
+        public GUIStyle Title { get { EnsureStyles(); return _title; } }
+        public GUIStyle Big { get { EnsureStyles(); return _big; } }
+
+        public static void Box(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, W); GUI.color = o; }
+        public static void Frame(Rect r, Color c, float t = 1.5f)
+        {
+            Box(new Rect(r.x, r.y, r.width, t), c); Box(new Rect(r.x, r.yMax - t, r.width, t), c); Box(new Rect(r.x, r.y, t, r.height), c); Box(new Rect(r.xMax - t, r.y, t, r.height), c);
+        }
+        public static void Panel(Rect r) { Box(r, Ink); Frame(r, Gold, 1.5f); }
+        public void Text(Rect r, string s, GUIStyle st, Color c, TextAnchor a = TextAnchor.UpperLeft)
+        {
+            EnsureStyles(); var o = new GUIStyle(st) { alignment = a }; o.normal.textColor = new Color(0, 0, 0, c.a * .8f); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, o);
+            o.normal.textColor = c; GUI.Label(r, s, o);
+        }
+        void Bar(Rect r, float f, Color c, string label)
+        {
+            Box(r, new Color(0, 0, 0, .6f)); Box(new Rect(r.x + 2, r.y + 2, (r.width - 4) * Mathf.Clamp01(f), r.height - 4), c); Frame(r, Gold, 1);
+            Text(new Rect(r.x + 6, r.y - 1, r.width, r.height), label, _small, Color.white, TextAnchor.MiddleLeft);
+        }
+
+        // -------------------- 触发 --------------------
+        public void ShowBanner(string s, int glow) { _banner = s; _bannerT = 1.8f; _bannerGlow = glow; }
+        public void ShowBark(string who, string text) { _barkWho = who; _bark = text; _barkT = 4.5f; }
+        public void ShowHint(string s, float t) { _hint = s; _hintT = t <= 0 ? 2f : t; }
+        public void StartDialogue(List<DialogueLine> lines, Action done)
+        {
+            if (lines == null || lines.Count == 0) { if (done != null) done(); return; }
+            _dlg = lines; _dlgI = 0; _dlgT = 0; _dlgDone = done; PlayLine();
+        }
+        void PlayLine() { var l = _dlg[_dlgI]; if (GameAudio.Instance != null) GameAudio.Instance.PlayVoice(l.Who, l.Text); }
+        public void AdvanceDialogue()
+        {
+            if (_dlg == null) return;
+            var l = _dlg[_dlgI]; int shown = Mathf.FloorToInt(_dlgT * 28);
+            if (shown < l.Text.Length) { _dlgT = 999; return; }
+            _dlgI++; _dlgT = 0;
+            if (_dlgI >= _dlg.Count) { var d = _dlgDone; _dlg = null; _dlgDone = null; if (GameAudio.Instance != null) GameAudio.Instance.StopVoice(); if (d != null) d(); }
+            else PlayLine();
+        }
+
+        /// <summary>跳过整段对白(Tab / Esc / 点“跳过”)。</summary>
+        public void SkipDialogue()
+        {
+            if (_dlg == null) return;
+            var d = _dlgDone; _dlg = null; _dlgDone = null; if (GameAudio.Instance != null) GameAudio.Instance.StopVoice(); if (d != null) d();
+        }
+        public void Tick(float dt)
+        {
+            if (_bannerT > 0) _bannerT -= dt; if (_barkT > 0) _barkT -= dt; if (_hintT > 0) _hintT -= dt;
+            if (_dlg != null)
+            {
+                _dlgT += dt; var kb = Keyboard.current; var m = Mouse.current;
+                if (kb != null && (kb[Key.Tab].wasPressedThisFrame || kb[Key.Escape].wasPressedThisFrame)) { SkipDialogue(); return; }
+                if (kb != null && (kb[Key.Space].wasPressedThisFrame || kb[Key.Enter].wasPressedThisFrame || kb[Key.E].wasPressedThisFrame) || (m != null && m.leftButton.wasPressedThisFrame)) AdvanceDialogue();
+            }
+            _fade = Mathf.MoveTowards(_fade, FadeTarget, dt * 2.2f);
+        }
+        public bool FadedOut { get { return _fade >= .99f; } }
+
+        // -------------------- 绘制 --------------------
+        public void Draw(bool fighting)
+        {
+            EnsureStyles(); float W0 = Screen.width, H0 = Screen.height; float s = Mathf.Clamp(H0 / 900f, .7f, 1.6f);
+            var P = Local != null ? Local() : null;
+            if (Visible && P != null && Sim != null && fighting) DrawFight(P, W0, H0, s);
+            if (_hintT > 0 && _hint.Length > 0) Text(new Rect(0, 70 * s, W0, 30), _hint, _title, new Color(1f, .93f, .7f, Mathf.Clamp01(_hintT)), TextAnchor.MiddleCenter);
+            if (TopText.Length > 0) Text(new Rect(0, 10, W0, 30), TopText, _title, new Color(.95f, .9f, .75f), TextAnchor.MiddleCenter);
+            if (_bannerT > 0 && _banner.Length > 0)
+            {
+                float a = Mathf.Clamp01(_bannerT / .5f) * Mathf.Clamp01((1.8f - _bannerT) / .15f);
+                Text(new Rect(0, H0 * .22f, W0, 90), _banner, _big, _bannerGlow > 0 ? new Color(1f, .88f, .45f, a) : new Color(.9f, .95f, 1f, a), TextAnchor.MiddleCenter);
+            }
+            if (_barkT > 0 && _bark.Length > 0 && _dlg == null)
+            {
+                var r = new Rect(W0 * .5f - 330 * s, H0 - 210 * s, 660 * s, 52 * s); Panel(r);
+                Text(new Rect(r.x + 12, r.y + 4, r.width - 24, r.height - 8), (_barkWho.Length > 0 ? _barkWho + "：" : "") + _bark, _lbl, new Color(1f, .96f, .85f, Mathf.Clamp01(_barkT)));
+            }
+            if (BigMessage.Length > 0)
+            {
+                Box(new Rect(0, 0, W0, H0), new Color(0, 0, 0, .55f));
+                Text(new Rect(0, H0 * .35f, W0, 100), BigMessage, _big, new Color(.95f, .85f, .5f), TextAnchor.MiddleCenter);
+                Text(new Rect(0, H0 * .35f + 100, W0, 40), BigSub, _title, new Color(.9f, .9f, .9f), TextAnchor.MiddleCenter);
+            }
+            if (_dlg != null) DrawDialogue(W0, H0, s);
+            if (ShowGongfa && P != null && Sim != null) DrawGongfa(P, W0, H0, s);
+            if (_fade > .001f) Box(new Rect(0, 0, W0, H0), new Color(0, 0, 0, _fade));
+        }
+
+        void DrawDialogue(float W0, float H0, float s)
+        {
+            var l = _dlg[_dlgI]; var r = new Rect(W0 * .5f - 420 * s, H0 - 200 * s, 840 * s, 170 * s); Panel(r);
+            if (l.Who.Length > 0) { var nr = new Rect(r.x + 16, r.y - 16, 160 * s, 32 * s); Box(nr, new Color(.15f, .1f, .08f, .95f)); Frame(nr, Gold); Text(nr, l.Who, _lbl, new Color(1f, .85f, .5f), TextAnchor.MiddleCenter); }
+            int shown = Mathf.Min(l.Text.Length, Mathf.FloorToInt(_dlgT * 28));
+            var st = new GUIStyle(_lbl) { fontSize = Mathf.RoundToInt(20 * s), wordWrap = true };
+            Text(new Rect(r.x + 24, r.y + 24, r.width - 48, r.height - 40), l.Text.Substring(0, shown), st, new Color(.97f, .94f, .86f));
+            Text(new Rect(r.xMax - 180, r.yMax - 28, 170, 22), shown >= l.Text.Length ? "空格 / 点击 继续 ▼" : "", _small, new Color(.8f, .8f, .7f), TextAnchor.MiddleRight);
+            var sk = new Rect(r.xMax - 118 * s, r.y - 34 * s, 118 * s, 28 * s); bool hov = sk.Contains(Event.current.mousePosition);
+            Box(sk, hov ? new Color(.3f, .2f, .08f, .95f) : new Color(.06f, .06f, .08f, .8f)); Frame(sk, Gold, hov ? 2.2f : 1.2f); Text(sk, "跳过剧情 [Tab]", _small, new Color(1f, .93f, .75f), TextAnchor.MiddleCenter);
+            if (hov && Event.current.type == EventType.MouseDown && Event.current.button == 0) { Event.current.Use(); SkipDialogue(); }
+        }
+
+        void DrawGongfa(Actor P, float W0, float H0, float s)
+        {
+            var r = new Rect(W0 - 360 * s, 90 * s, 340 * s, 60 + P.Gongfa.Count * 70); Panel(r);
+            Text(new Rect(r.x, r.y + 6, r.width, 28), "功法  (B 关闭)", _title, new Color(1f, .88f, .5f), TextAnchor.MiddleCenter);
+            Text(new Rect(r.x + 12, r.y + 36, r.width, 20), Sim.RealmLabel(P), _small, new Color(.85f, .9f, 1f));
+            float y = r.y + 60;
+            foreach (var g in P.Gongfa)
+            {
+                GongfaDef d; if (!Sim.T.GONGFA.TryGetValue(g.Id, out d)) continue;
+                Text(new Rect(r.x + 12, y, r.width - 24, 22), d.Name + "  " + g.Lv + "层  [" + d.Kind + "]", _lbl, new Color(1f, .93f, .75f));
+                var ds = new GUIStyle(_small) { wordWrap = true }; Text(new Rect(r.x + 12, y + 22, r.width - 24, 44), d.Desc + (string.IsNullOrEmpty(d.Perf) ? "" : "\n" + d.Perf), ds, new Color(.8f, .85f, .85f));
+                y += 70;
+            }
+        }
+
+        void DrawFight(Actor P, float W0, float H0, float s)
+        {
+            // 左上: 名字/境界 + 三条
+            float x = 20 * s, y = 16 * s, bw = 300 * s, bh = 20 * s;
+            Text(new Rect(x, y, bw, 22), P.Name + "  ·  " + Sim.RealmLabel(P), _lbl, new Color(1f, .93f, .75f)); y += 26 * s;
+            Bar(new Rect(x, y, bw, bh), P.MaxHp > 0 ? P.Hp / P.MaxHp : 0, new Color(.8f, .2f, .2f), "气血 " + Mathf.CeilToInt(P.Hp) + "/" + Mathf.CeilToInt(P.MaxHp)); y += bh + 4;
+            Bar(new Rect(x, y, bw, bh), P.MaxLing > 0 ? P.Ling / P.MaxLing : 0, P.Dry ? new Color(.5f, .5f, .5f) : new Color(.25f, .45f, .95f), "法力 " + Mathf.CeilToInt(P.Ling) + "/" + Mathf.CeilToInt(P.MaxLing)); y += bh + 4;
+            if (P.MaxQi > 0) { Bar(new Rect(x, y, bw, bh * .8f), P.Qi / P.MaxQi, new Color(.3f, .8f, .85f), "真气 " + Mathf.CeilToInt(P.Qi) + "/" + Mathf.CeilToInt(P.MaxQi)); y += bh; }
+            // 状态
+            float cx = x; y += 6;
+            Chip(ref cx, y, "腾云", P.Fly && !P.CloudBroken, new Color(.5f, .85f, 1f));
+            Chip(ref cx, y, "神识", Sim.Assist, P.Dis ? new Color(1f, .6f, .3f) : new Color(.5f, 1f, .6f));
+            Chip(ref cx, y, "束缚", P.Bind > 0, new Color(1f, .4f, .4f));
+            Chip(ref cx, y, "云散", P.CloudBroken, new Color(1f, .8f, .4f));
+            Chip(ref cx, y, "云中", P.InMist != null, new Color(.8f, .9f, 1f));
+            Chip(ref cx, y, "罡风", P.Fly && P.Pos.Y >= Sim.T.SKY.WARN_Y, new Color(1f, .35f, .35f));
+            Chip(ref cx, y, "迟滞", P.RecallSlow > 0, new Color(.8f, .6f, 1f));
+            Chip(ref cx, y, "枯竭", P.Dry, new Color(.7f, .7f, .7f));
+            Chip(ref cx, y, "硬直", P.Stagger > 0, new Color(1f, .7f, .5f));
+            // 高度
+            string zone = Sim.T.SKY.Zone(P.Pos.Y); var lay = Sim.T.SKY.LayerAt(P.Pos.Y);
+            Text(new Rect(W0 - 220 * s, H0 - 60 * s, 200 * s, 24), "高度 " + Mathf.RoundToInt(P.Pos.Y) + " m" + (lay != null ? "  " + lay.Name : ""), _lbl, zone == "wind" ? new Color(1f, .3f, .3f) : zone == "warn" ? new Color(1f, .8f, .3f) : new Color(.9f, .95f, 1f), TextAnchor.MiddleRight);
+            // 法宝栏
+            DrawSkillBar(P, W0, H0, s);
+            // 标记
+            DrawMarkers(P, s);
+            if (Sim.Mode == GameMode.Dead || P.Dead) { Text(new Rect(0, H0 * .4f, W0, 100), "败", _big, new Color(.9f, .2f, .2f), TextAnchor.MiddleCenter); Text(new Rect(0, H0 * .4f + 90, W0, 30), "按 R 重来", _title, Color.white, TextAnchor.MiddleCenter); }
+            if (Sim.Ready > 0) Text(new Rect(0, H0 * .3f, W0, 80), Mathf.CeilToInt(Sim.Ready).ToString(), _big, new Color(1f, .9f, .6f, .8f), TextAnchor.MiddleCenter);
+            if (P.CtlW != null) Text(new Rect(0, H0 - 120 * s, W0, 26), "御剑 · 速度 ×" + (P.CtlW.Ctl != null ? P.CtlW.Ctl.Wh.ToString("0.00") : "1") + "  (滚轮调速 / 右键收剑)", _lbl, new Color(.8f, .95f, 1f), TextAnchor.MiddleCenter);
+        }
+
+        void Chip(ref float x, float y, string t, bool on, Color c)
+        {
+            if (!on) return; var r = new Rect(x, y, 46, 22); Box(r, new Color(c.r * .3f, c.g * .3f, c.b * .3f, .85f)); Frame(r, c, 1); Text(r, t, _small, c, TextAnchor.MiddleCenter); x += 50;
+        }
+
+        struct Slot { public string Key, Name; public float Cd, CdMax, Dur; public bool Has, Active; public string Sub; }
+
+        void DrawSkillBar(Actor P, float W0, float H0, float s)
+        {
+            var L = P.Loadout; var T = Sim.T; var slots = new List<Slot>();
+            var atk = Sim.AtkList(P); int ready = 0; foreach (var w in atk) if (w.State == WState.Orbit && !w.Broken) ready++;
+            slots.Add(new Slot { Key = "左键", Name = L.Swords > 0 ? "飞剑" : "控水珠", Has = atk.Count > 0, Sub = ready + "/" + atk.Count, Cd = P.SwordCd, CdMax = .4f, Dur = atk.Count > 0 ? AvgQ(atk) : 1 });
+            slots.Add(new Slot { Key = "右键", Name = "随身剑", Has = L.Guard, Active = P.ShieldUp && P.DefKind == DefKind.Sword, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Shield.Q, Sub = P.Def.Shield.Broken ? "损毁" : "" });
+            slots.Add(new Slot { Key = "Q", Name = "玉盾", Has = L.Jade, Active = P.ShieldUp && P.DefKind == DefKind.Jade, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Jade.Q, Sub = P.Def.Jade.Broken ? "损毁" : "" });
+            slots.Add(new Slot { Key = "Z", Name = "黑煞", Has = L.Qi, Active = P.ShieldUp && P.DefKind == DefKind.Qi, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Qi.Q, Sub = P.Def.Qi.Broken ? "损毁" : "" });
+            slots.Add(new Slot { Key = "E", Name = "乾坤梭", Has = L.Blink, Cd = P.BlinkCd, CdMax = T.Blink.Cd, Dur = 1 });
+            slots.Add(new Slot { Key = "R", Name = "剑气", Has = L.Wave, Cd = P.WaveCd, CdMax = T.Wave.Cd, Dur = 1, Sub = "30" });
+            slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "25" });
+            slots.Add(new Slot { Key = "1", Name = "破雾", Has = L.Pofog > 0, Cd = P.BeamCd, CdMax = T.Pofog.Cd, Dur = 1 });
+            slots.Add(new Slot { Key = "2", Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
+            slots.Add(new Slot { Key = "3", Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
+            float sw = 62 * s, gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;
+            foreach (var sl in slots)
+            {
+                var r = new Rect(x, y, sw, 70 * s); Box(r, sl.Has ? new Color(.05f, .05f, .08f, .8f) : new Color(.05f, .05f, .05f, .4f)); Frame(r, sl.Active ? new Color(1f, .95f, .5f) : sl.Has ? Gold : new Color(.4f, .4f, .4f), sl.Active ? 3 : 1.2f);
+                Text(new Rect(r.x + 3, r.y + 2, r.width, 16), sl.Key, _small, new Color(.7f, .85f, 1f));
+                Text(new Rect(r.x, r.y + 20 * s, r.width, 22), sl.Name, _small, sl.Has ? new Color(1f, .95f, .8f) : new Color(.5f, .5f, .5f), TextAnchor.MiddleCenter);
+                if (!string.IsNullOrEmpty(sl.Sub)) Text(new Rect(r.x, r.y + 38 * s, r.width, 16), sl.Sub, _small, new Color(.85f, .85f, .85f), TextAnchor.MiddleCenter);
+                if (sl.Has && sl.CdMax > 0 && sl.Cd > 0) Box(new Rect(r.x, r.y + r.height * (1 - Mathf.Clamp01(sl.Cd / sl.CdMax)), r.width, r.height * Mathf.Clamp01(sl.Cd / sl.CdMax)), new Color(0, 0, 0, .55f));
+                if (sl.Has) { Box(new Rect(r.x + 4, r.yMax - 8, r.width - 8, 4), new Color(0, 0, 0, .6f)); Box(new Rect(r.x + 4, r.yMax - 8, (r.width - 8) * Mathf.Clamp01(sl.Dur), 4), Color.Lerp(new Color(1f, .3f, .2f), new Color(.5f, 1f, .6f), sl.Dur)); }
+                x += sw + gap;
+            }
+        }
+        static float AvgQ(List<Weapon> l) { float q = 0; foreach (var w in l) q += w.Q; return l.Count > 0 ? q / l.Count : 1; }
+
+        Vector2 ToScreen(Vec3 p, out bool front)
+        {
+            var v = Cam.WorldToScreenPoint(U.V(p)); front = v.z > 0.1f; return new Vector2(v.x, Screen.height - v.y);
+        }
+
+        void DrawMarkers(Actor P, float s)
+        {
+            if (Cam == null) return;
+            bool sense = Sim.Assist && !P.Dis;
+            // 锁定
+            if (P.Lock != null)
+            {
+                bool f; var sp = ToScreen(P.Lock.Chest, out f);
+                if (f) { var r = new Rect(sp.x - 22, sp.y - 22, 44, 44); Frame(r, new Color(1f, .35f, .25f), 2.5f); Text(new Rect(sp.x - 60, sp.y + 24, 120, 20), "锁定 " + P.Lock.Name + " " + Mathf.RoundToInt(P.Lock.Chest.DistanceTo(P.Chest)) + "m", _small, new Color(1f, .6f, .5f), TextAnchor.MiddleCenter); }
+            }
+            if (!sense) return;
+            // 神识: 敌人标记
+            for (int i = 0; i < Sim.Actors.Count; i++)
+            {
+                var B = Sim.Actors[i]; if (B == P || B.Dead || B.Gone || B.Hid || !Sim.SenseOK(P, B)) continue;
+                bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.2f, 0), out f); if (!f) continue;
+                var c = B.Team == P.Team ? new Color(.5f, 1f, .6f) : new Color(1f, .45f, .4f);
+                Box(new Rect(sp.x - 4, sp.y - 4, 8, 8), c);
+            }
+            // 来剑威胁
+            for (int i = 0; i < P.NThr && i < P.Threats.Count; i++)
+            {
+                var t = P.Threats[i]; if (t.Blind) continue; bool f; var sp = ToScreen(t.Pos, out f); if (!f) continue;
+                var col = t.Eta < .5f ? new Color(1f, .3f, .2f) : new Color(1f, .8f, .3f);
+                Frame(new Rect(sp.x - 10, sp.y - 10, 20, 20), col, 2); Text(new Rect(sp.x - 30, sp.y + 10, 60, 16), t.Eta.ToString("0.0") + "s", _small, col, TextAnchor.MiddleCenter);
+            }
+        }
+    }
+}
