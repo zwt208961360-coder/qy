@@ -21,3 +21,6 @@ CoreTests/obj/
 NetTests/bin/
 NetTests/obj/
 *.zip
+cmd/done.flag
+cmd/shot.json
+cmd/refresh.flag
