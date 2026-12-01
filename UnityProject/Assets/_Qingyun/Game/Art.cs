@@ -654,7 +654,7 @@ namespace Qingyun.Game
             if (cloud) CloudLayer(T, -10f, 240, 28, 6, new Color(.72f, .88f, 1f, .3f), 30, 58, -.35f);
             if (cloud) { CloudLayer(T, 28f, 220, 18, 8, new Color(.8f, .92f, 1f, .35f), 40, 80, .3f); CloudLayer(T, 78f, 230, 14, 9, new Color(.85f, .95f, 1f, .3f), 50, 90, -.2f); }
             Moon(T, new Vector3(-.5f, .25f, 1f), 200);
-            SwordRain(T);
+            // 雨已取消(不再生成 SwordRain)
             return root;
         }
     }

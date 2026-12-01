@@ -21,9 +21,9 @@ Shader "Qingyun/NightSky"
                 float3 d = normalize(i.d); float y = d.y;
                 half3 c = lerp(_Hor.rgb, _Mid.rgb, smoothstep(-0.05, 0.25, y)); c = lerp(c, _Top.rgb, smoothstep(0.2, 0.9, y));
                 if (y < 0) c = lerp(_Hor.rgb, _Mid.rgb * 0.4, saturate(-y * 3));
-                float2 uv = float2(atan2(d.x, d.z) * 0.159, y) * float2(420, 220);
+                float2 uv = d.xz / (abs(y) + 0.45) * 70.0;      // 平面投影: 星点为圆点, 不再被拉成斜线
                 float2 g = floor(uv), f = frac(uv); float r = h21(g);
-                float s = step(0.992, r) * smoothstep(0.5, 0.0, length(f - 0.5)) * _Stars * smoothstep(0.1, 0.4, y);
+                float s = step(0.993, r) * smoothstep(0.32, 0.0, length(f - 0.5)) * _Stars * smoothstep(0.1, 0.4, y);
                 c += s * (0.6 + 0.4 * h21(g + 7));
                 return half4(c, 1);
             }
