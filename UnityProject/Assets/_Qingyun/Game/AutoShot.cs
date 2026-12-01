@@ -49,6 +49,9 @@ namespace Qingyun.Game
                     else if (c == "realm") { G.Local.Realm = int.Parse(a[1]); G.Sim.ApplyRealm(G.Local); }
                     else if (c == "look") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var d = A.Chest - G.Local.Chest; G.Ctl.Yaw = MathUtil.LookYaw(d.X, d.Z); G.Ctl.Pitch = -.02f; break; } }
                     else if (c == "foes") { foreach (var A in G.Sim.Actors) log += A.Name + " pos=" + A.Pos + " hid=" + A.Hid + " inMist=" + (A.InMist != null) + " sees=" + (A != G.Local && G.Sim.SenseSees(G.Local, A)) + " dist=" + A.Chest.DistanceTo(G.Local.Chest) + " | "; }
+                    else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
+                    else if (c == "ch3") G.StartChapter3Entry();
+                    else if (c == "pinfo") log += "pos=" + G.Local.Pos + " assist=" + G.Sim.Assist + " gf=" + G.Sim.GongfaLv(G.Local, "guanwei") + " env=" + G.Sim.Env.Kind + " cols=" + G.Sim.Env.Colliders.Count + " | ";
                     else if (c == "sense") { G.Sim.Assist = true; }
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
                     else if (c == "log") log += "fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";

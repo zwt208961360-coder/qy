@@ -28,7 +28,9 @@ namespace Qingyun.Game
         }
         public static ArenaEnv MakeTown(string kind, float radius)
         {
-            return new ArenaEnv { Kind = kind, Radius = radius, SpawnX = 0, SpawnZ = 9 };
+            var e = new ArenaEnv { Kind = kind, Radius = radius, SpawnX = 0, SpawnZ = 9 };
+            if (kind == "mortal_town") TownBuilder.MortalColliders(e.Colliders);
+            return e;
         }
     }
 }

@@ -293,7 +293,7 @@ namespace Qingyun.Game
             // ---------------- 五官
             for (int s = -1; s <= 1; s += 2)
             {
-                Part("ear" + s, headRig, Lathe(new List<Ring> { new Ring(.012f, 1.605f, skin), new Ring(.028f, 1.648f, skin), new Ring(.03f, 1.672f, skin), new Ring(.012f, 1.7f, skin) }, 10), mat, new Vector3(.112f * s, 0, -.004f), null, new Vector3(.85f, 1f, .62f));
+                Part("ear" + s, headRig, Lathe(new List<Ring> { new Ring(.012f, 0.115f, skin), new Ring(.028f, 0.152f, skin), new Ring(.03f, 0.178f, skin), new Ring(.012f, 0.215f, skin) }, 10), mat, new Vector3(.112f * s, 0, -.004f), null, new Vector3(.85f, 1f, .62f));
             }
             // 脸: 用脸贴图贴在头部曲面上(几何五官做不出人味, 改成贴图)
             var faceTex = Resources.Load<Texture2D>("Faces/face");

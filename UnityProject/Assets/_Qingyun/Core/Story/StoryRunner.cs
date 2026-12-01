@@ -56,7 +56,8 @@ namespace Qingyun.Core
         public void StartChapter3(StoryLines L3)
         {
             var P = _sim.Player; Steps = Chapter3(L3); Step = 0; _sim.Sandbox = false;
-            P.Realm = 2; P.Stage = 0; _sim.RemoveEnemies(); _sim.ApplyRealm(P); P.Hp = P.MaxHp; P.Ling = P.MaxLing; NextStep();
+            P.Realm = 2; P.Stage = 0; if (P.Gongfa.FindIndex(x => x.Id == "guanwei") < 0) P.Gongfa.Add(new GongfaLv("guanwei", 1)); _sim.Assist = true;      // 第三章起主角已会神识, 进场即开
+            _sim.RemoveEnemies(); _sim.ApplyRealm(P); P.Hp = P.MaxHp; P.Ling = P.MaxLing; NextStep();
         }
 
         /// <summary>第一章开场: 仅装备青云心法1, 筑基初期</summary>

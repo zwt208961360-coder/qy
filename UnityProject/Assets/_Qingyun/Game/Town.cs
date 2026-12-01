@@ -136,6 +136,25 @@ namespace Qingyun.Game
             return info;
         }
 
+        public const int MortalMountains = 14; public const float MortalMountainRing = 134f;
+        static float MortalPeakR(int i) { return 24f + (i % 3) * 4f; }
+        /// <summary>凡人城镇的碰撞体(Core 坐标): 废屋、血池石柱、外围山脉。</summary>
+        public static void MortalColliders(System.Collections.Generic.List<Qingyun.Core.Collider> list)
+        {
+            for (int i = 0; i < 18; i++)
+            {
+                float a = i * 2.39996f, r = 42 + (i % 3) * 12, w = 9 + (i % 3) * 2, h = 4 + (i % 4) * .6f;
+                list.Add(new Qingyun.Core.Collider(Mathf.Cos(a) * r, Mathf.Sin(a) * r, w * .55f, -2, h + 4));
+            }
+            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; list.Add(new Qingyun.Core.Collider(Mathf.Cos(a) * 18, Mathf.Sin(a) * 18, .6f, -2, 5.2f)); }
+            for (int i = 0; i < MortalMountains; i++)
+            {
+                float a = i * Mathf.PI * 2 / MortalMountains, x = Mathf.Cos(a) * MortalMountainRing, z = Mathf.Sin(a) * MortalMountainRing, r = MortalPeakR(i);
+                list.Add(new Qingyun.Core.Collider(x, z, r * .78f, -30, 200));
+                Vector3 fl = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)); list.Add(new Qingyun.Core.Collider(x + fl.x * r * .46f, z + fl.z * r * .46f, r * .6f, -30, 200));
+            }
+        }
+
         static TownInfo BuildMortalTown(TownInfo info)
         {
             var root = new GameObject("Town_MortalRuins"); info.Root = root; var t = root.transform;
@@ -210,10 +229,11 @@ namespace Qingyun.Game
                 if (i % 2 == 0) Cyl(house.transform, stone, -w, 0, 4, .65f, 1.2f);
             }
             var ridgeStone=Mats.Toon(new Color(.42f,.45f,.48f),.3f,new Color(.08f,.06f,.075f),.12f);
-            for (int i = 0; i < 14; i++)
+            // 外围山脉: 整体在可行走半径(110)之外, 出生点(0,82)不会落进山里; 碰撞体与此处同源(MortalColliders)
+            for (int i = 0; i < MortalMountains; i++)
             {
-                float a=i*Mathf.PI*2/14f, x=Mathf.Cos(a)*103f, z=Mathf.Sin(a)*103f;
-                float h=27f+(i%4)*5.5f, r=32f+(i%3)*7f;
+                float a=i*Mathf.PI*2/MortalMountains, x=Mathf.Cos(a)*MortalMountainRing, z=Mathf.Sin(a)*MortalMountainRing;
+                float h=27f+(i%4)*5.5f, r=MortalPeakR(i);
                 Art.Peak(t,P(x,-4,z),h,r,1100+i,false,ridgeStone);
                 Vector3 flank=new Vector3(-Mathf.Sin(a),0,Mathf.Cos(a));
                 Art.Peak(t,P(x+flank.x*r*.46f,-4,z+flank.z*r*.46f),h*.58f,r*.76f,1200+i,false,ridgeStone);

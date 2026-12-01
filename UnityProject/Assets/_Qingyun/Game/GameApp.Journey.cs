@@ -67,8 +67,8 @@ namespace Qingyun.Game
             Journey.SetFlagTrue("exam_started"); Journey.SetFlagTrue("exam_done"); Journey.SetFlagTrue("ch2_done");
             Sim.Sandbox = false; Runner = MakeRunner();
             var P = Sim.Player;
-            P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 2) }; Journey.GongfaLevels["qingyun"] = 2;
-            P.Realm = 2; P.Stage = 0; Sim.ResetActor(P); Sim.ApplyRealm(P);
+            P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 2), new GongfaLv("guanwei", 1) }; Journey.GongfaLevels["qingyun"] = 2; Journey.GongfaLevels["guanwei"] = 1;      // 第三章起即会神识
+            P.Realm = 2; P.Stage = 0; Sim.ResetActor(P); Sim.ApplyRealm(P); Sim.Assist = true;
             EnterSite("plaza");
         }
 
