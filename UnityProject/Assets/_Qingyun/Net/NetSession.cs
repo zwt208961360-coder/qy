@@ -608,7 +608,7 @@ namespace Qingyun.Net
         {
             if (mode == NetGameMode.Arena3v3)
             {
-                MaxPlayers = 6;
+                MaxPlayers = RoomState.SeatCount;
                 if (Room == null)
                 {
                     Room = new RoomModel(_nm.LocalClientId, LocalNick, Environment.TickCount);
@@ -673,7 +673,7 @@ namespace Qingyun.Net
                 {
                     ulong id = _roster.Entries[i].ClientId;
                     if (id == LocalClientId) continue;
-                    SendRaw(MsgRoster, id, data, NetworkDelivery.ReliableSequenced);
+                    SendRaw(MsgRoster, id, data, NetworkDelivery.ReliableFragmentedSequenced);
                 }
             }
             RaiseRoster();
@@ -701,7 +701,7 @@ namespace Qingyun.Net
             {
                 ulong id = _roster.Entries[i].ClientId;
                 if (id == LocalClientId) continue;
-                SendRaw(MsgRoomState, id, data, NetworkDelivery.ReliableSequenced);
+                SendRaw(MsgRoomState, id, data, NetworkDelivery.ReliableFragmentedSequenced);
             }
             RaiseRoomChanged();
             if (Room.PendingKicks.Count > 0)
@@ -796,7 +796,7 @@ namespace Qingyun.Net
             {
                 ulong id = _roster.Entries[i].ClientId;
                 if (id == LocalClientId) continue;
-                SendRaw(MsgResult, id, data, NetworkDelivery.ReliableSequenced);
+                SendRaw(MsgResult, id, data, NetworkDelivery.ReliableFragmentedSequenced);
             }
         }
 

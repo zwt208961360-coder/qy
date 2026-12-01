@@ -79,8 +79,13 @@ namespace Qingyun.Game
 
         void Place(Actor a, int team, int index, bool friendly)
         {
-            var sim = S; bool air = sim.AirOnly;
-            float x = friendly ? (index - 1) * 6f : (index - 1) * 14f + (team == 0 ? 3f : -3f), z = team == 0 ? 9f : -27f, y = air ? 10f + index * 2.5f : 0f;
+            // 出生点: 同队按「每行 8 人」排开, 超出则往后加行; 双方隔着场地相对。人数不限。
+            var sim = S; bool air = sim.AirOnly; bool ruin = sim.Env.Kind == "mortal_town";
+            int col = index % 8, row = index / 8; float spread = friendly ? 3.2f : 7f;
+            float x = (col - 3.5f) * spread; if (!friendly) x += team == 0 ? 3f : -3f;
+            float baseZ = ruin ? (team == 0 ? 78f : -78f) : (team == 0 ? 9f : -27f);
+            float z = baseZ + (team == 0 ? row * 3.2f : -row * 3.2f);
+            float y = air ? 10f + (index % 4) * 2.5f + row * 2f : 0f;
             a.Pos = new Vec3(x, air ? y : sim.Env.TerrainH(x, z), z); a.Yaw = team == 0 ? Mathf.PI : 0f; a.Vel = Vec3.Zero;
             if (air && sim.T.REALMS[a.Realm].Fly) { a.Fly = true; a.OnGround = false; }
             else { a.Fly = false; a.OnGround = true; }
@@ -291,8 +296,7 @@ namespace Qingyun.Game
             for (int i = 0; i < into.Rows.Count; i++)
             {
                 var row = into.Rows[i]; Actor a = null;
-                foreach (var kv in _planOf) if (kv.Value.Team == row.Team && kv.Value.SeatId % 3 == row.Seat % 3 && kv.Value.SeatId == (row.Team * 3 + row.Seat % 3)) a = kv.Key;
-                if (a == null) { foreach (var kv in _planOf) if (kv.Value.SeatId == row.Seat) a = kv.Key; }
+                foreach (var kv in _planOf) if (kv.Value.SeatId == row.Seat) a = kv.Key;
                 if (a == null) continue; int k, d; float dm; _kills.TryGetValue(a, out k); _deaths.TryGetValue(a, out d); _dmg.TryGetValue(a, out dm);
                 row.Kills = (ushort)k; row.Deaths = (ushort)d; row.Damage = dm > 0 ? dm : Mathf.Max(0, a.MaxHp - a.Hp); row.PerfectDefs = (ushort)a.NPerfect; row.HpFrac = a.MaxHp > 0 ? Mathf.Clamp01(a.Hp / a.MaxHp) : 0; into.Rows[i] = row;
             }

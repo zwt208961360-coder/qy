@@ -79,7 +79,7 @@ namespace Qingyun.Game
             Ctl.OnToggleCultivation = ToggleCultivation;
             Ctl.OnToggleDev = () => { Dev.Open = !Dev.Open; Ctl.InputBlocked = Dev.Open; if (Dev.Open) Ctl.SetCursor(false); };
             Ctl.OnInteract = OnInteract; Ctl.OnSpar = TrySpar;
-            Ctl.OnEscape = () => { if (_cultivationOpen) { _cultivationOpen = false; Ctl.InputBlocked = false; Ctl.SetCursor(true); } else if (Phase != Phase.Title && Phase != Phase.Net) { if (!Hud.InDialogue) ToTitle(); } };
+            Ctl.OnEscape = () => { if (Phase == Phase.Net) { ToggleNetMenu(); return; } if (_cultivationOpen) { _cultivationOpen = false; Ctl.InputBlocked = false; Ctl.SetCursor(true); } else if (Phase != Phase.Title && Phase != Phase.Net) { if (!Hud.InDialogue) ToTitle(); } };
 
             NewSim();
             Scenery.SetupLight(transform, new Color(1f, .95f, .85f), 1.2f, new Color(.62f, .66f, .74f), new Color(.79f, .84f, .91f), .0055f, new Color(.5f, .7f, .95f));

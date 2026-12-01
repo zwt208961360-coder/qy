@@ -150,8 +150,9 @@ namespace Qingyun.Net.Wire
 
     public sealed class RoomState
     {
-        public const int SeatsPerTeam = 3;
-        public const int SeatCount = 6;
+        /// <summary>每方座位上限(实际不限人数: 32 人对 32 人以内都可)。座位号 = 队伍*SeatsPerTeam + 队内序号。</summary>
+        public const int SeatsPerTeam = 16;
+        public const int SeatCount = SeatsPerTeam * 2;
 
         public ushort Version;
         public ArenaPhase Phase;

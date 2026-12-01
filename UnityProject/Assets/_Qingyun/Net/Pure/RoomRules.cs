@@ -360,7 +360,7 @@ namespace Qingyun.Net.Wire
 
         public static bool BalanceOk(int humansZheng, int humansXie, bool aiFill)
         {
-            return aiFill || Math.Abs(humansZheng - humansXie) <= 1;
+            return true;      // 双方人数不限, 不再要求平衡
         }
 
         /// <summary>

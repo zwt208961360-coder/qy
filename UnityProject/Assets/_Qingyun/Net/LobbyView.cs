@@ -33,7 +33,7 @@ namespace Qingyun.Net
         private GUIStyle _title, _label, _small, _btn, _field, _box;
         private int _lastStyleSize;
 
-        private static readonly string[] ModeNames = { "合作·云海群战", "对战·演武场", "云海正邪 3v3" };
+        private static readonly string[] ModeNames = { "合作·云海群战", "对战·演武场", "云海正邪 · 不限人数" };
 
         public void Bind(NetSession session, NetGameDirector director)
         {

@@ -39,13 +39,17 @@ namespace Qingyun.Net.Wire
             int idx = RoomState.IndexOf(seatId);
             int realm = State.Options.UniformRealm ? State.Options.UniRealm : 1;
             int stage = State.Options.UniformRealm ? State.Options.UniStage : 2;
-            seat.Cfg.Preset = (byte)idx;
-            seat.Cfg.Loadout.CopyFrom(LoadoutTable.Get(team, idx, realm, stage));
-            seat.Cfg.AiSkill = RoomRules.DefaultAiSkill(team, idx);
+            int pi = idx % LoadoutTable.PresetCount;
+            seat.Cfg.Preset = (byte)pi;
+            seat.Cfg.Loadout.CopyFrom(LoadoutTable.Get(team, pi, realm, stage));
+            seat.Cfg.AiSkill = RoomRules.DefaultAiSkill(team, pi);
             seat.Cfg.AiSense = true;
         }
 
         private int HumansIn(int team) { return State.Count(team, SeatKind.Human); }
+        private int TeamOccupied(int team) { int n = 0; for (int i = 0; i < RoomState.SeatsPerTeam; i++) if (!State.Seats[RoomState.SeatId(team, i)].IsEmpty) n++; return n; }
+        public const int AiFillMin = 3;
+        private int AiFillTarget() { return Math.Max(AiFillMin, Math.Max(TeamOccupied(0), TeamOccupied(1))); }
 
         private int PalmCount(int team, int exceptSeat)
         {
@@ -519,13 +523,13 @@ namespace Qingyun.Net.Wire
                 SeatInfo s = State.Seats[i];
                 int t = RoomState.TeamOf(i);
                 if (!s.IsEmpty) actors[t]++;
-                else if (State.Options.AiFill && !s.Locked) actors[t]++;
                 if (!s.IsEmpty)
                 {
                     string err;
                     if (!CheckSeatLoadout(i, s.Cfg, out err)) return TeamId.Name((byte)t) + "第" + (RoomState.IndexOf(i) + 1) + "席: " + err;
                 }
             }
+            if (State.Options.AiFill) { int tg = AiFillTarget(); for (int t = 0; t < 2; t++) if (actors[t] < tg) actors[t] = tg; }
             if (actors[0] < 1 || actors[1] < 1) return "双方至少各需要一名参战者 (可添加 AI 或开启 AI 补位)";
             return null;
         }
@@ -562,8 +566,17 @@ namespace Qingyun.Net.Wire
         {
             if (State.Options.AiFill)
             {
-                for (int i = 0; i < RoomState.SeatCount; i++)
-                    if (State.Seats[i].IsEmpty && !State.Seats[i].Locked) FillAi(i, true);
+                // 每方补到「双方现有人数较大者(至少 3 人)」, 不再固定补满座位
+                int target = AiFillTarget();
+                for (int t = 0; t < 2; t++)
+                {
+                    int have = TeamOccupied(t);
+                    for (int i = 0; i < RoomState.SeatsPerTeam && have < target; i++)
+                    {
+                        int sid = RoomState.SeatId(t, i);
+                        if (State.Seats[sid].IsEmpty && !State.Seats[sid].Locked) { FillAi(sid, true); have++; }
+                    }
+                }
             }
             return PlanFromState(State);
         }

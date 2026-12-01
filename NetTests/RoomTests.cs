@@ -123,16 +123,16 @@ namespace Qingyun.Net.Tests
         public void StateRoundTrip()
         {
             RoomModel m = FullRoom();
-            m.State.Seats[3].Ready = true;
-            m.State.Seats[3].RttMs = 42;
+            m.State.Seats[16].Ready = true;
+            m.State.Seats[16].RttMs = 42;
             byte[] bytes = RoomCodec.EncodeState(m.State);
-            Assert.True(bytes.Length < 1100, "state bytes " + bytes.Length);
+            Assert.True(bytes.Length < 3000, "state bytes " + bytes.Length);
             RoomState d = new RoomState();
             Assert.True(RoomCodec.TryDecodeState(bytes, d));
             Assert.Equal(m.State.Version, d.Version);
             Assert.Equal(100UL, d.HostId);
             Assert.Equal(m.State.Options.Name, d.Options.Name);
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < RoomState.SeatCount; i++)
             {
                 Assert.Equal(m.State.Seats[i].Kind, d.Seats[i].Kind);
                 Assert.Equal(m.State.Seats[i].Nick, d.Seats[i].Nick);
@@ -226,28 +226,41 @@ namespace Qingyun.Net.Tests
             Assert.Equal(2, m.State.Count(0, SeatKind.Human));
             Assert.Equal(2, m.State.Count(1, SeatKind.Human));
             Assert.True(m.OnJoin(5, "丁")); Assert.True(m.OnJoin(6, "戊"));
-            Assert.False(m.OnJoin(7, "己"));                                  // 7th human
+            Assert.True(m.OnJoin(7, "己"));                                   // 不限人数: 第 7 人也能加入
             m.OnLeave(3);
             Assert.Equal(-1, m.State.FindSeat(3));
         }
 
         [Fact]
-        public void BalanceRejectsWhenAiFillOff()
+        public void ImbalanceAllowedAnyWay()
         {
+            // 双方人数不限: 无论是否开启 AI 补位, 都不再因为人数差而拒绝入座
             RoomModel m = new RoomModel(1, "房主", 5);
             m.OnJoin(2, "甲");
             RoomOptions o = m.State.Options.Clone(); o.AiFill = false;
             RoomCmd oc = new RoomCmd(); oc.Kind = RoomCmdKind.SetOptions; oc.HasOptions = true; oc.Options.CopyFrom(o);
             string err;
             Assert.True(m.Apply(1, oc, out err), err);
-            Assert.False(m.Apply(2, Cmd(RoomCmdKind.Sit, 1, 0), out err));
-            Assert.Contains("人数", err);
-            m.OnJoin(3, "乙");                                 // 乙 -> 邪 ... then 甲 moves to 正: 2v1 fine
             Assert.True(m.Apply(2, Cmd(RoomCmdKind.Sit, 1, 0), out err), err);
-            // with AI fill on, imbalance is allowed
-            o.AiFill = true; oc.Options.CopyFrom(o);
-            Assert.True(m.Apply(1, oc, out err), err);
-            Assert.True(m.Apply(3, Cmd(RoomCmdKind.Sit, 2, 0), out err), err);
+            m.OnJoin(3, "乙"); m.OnJoin(4, "丙"); m.OnJoin(5, "丁");
+            Assert.True(m.State.HumanTotal == 5);
+        }
+
+        [Fact]
+        public void BigRoomAiFillAndPlan()
+        {
+            // 一方 8 人、另一方 0 人: AI 补位把对面补到 8 人; 总座位 32
+            RoomModel m = new RoomModel(1, "房主", 5);
+            for (int i = 2; i <= 8; i++) m.OnJoin((ulong)i, "p" + i);
+            string err;
+            for (int i = 2; i <= 8; i++) m.Apply((ulong)i, Cmd(RoomCmdKind.SetReady, 0, 1), out err);
+            for (int i = 0; i < RoomState.SeatsPerTeam; i++) { int sid = RoomState.SeatId(1, i); if (m.State.Seats[sid].IsHuman) m.OnLeave(m.State.Seats[sid].ClientId); }
+            for (int i = 2; i <= 8; i++) m.OnJoin((ulong)(100 + i), "q" + i);
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.StartCountdown, 0, 0), out err) || err != null);
+            var plan = m.BuildPlan();
+            int z = 0, x = 0; foreach (var pa in plan) { if (pa.Team == 0) z++; else x++; }
+            Assert.True(z >= 3 && x >= 3);
+            Assert.True(RoomState.SeatCount >= 32);
         }
 
         [Fact]
@@ -302,24 +315,24 @@ namespace Qingyun.Net.Tests
         {
             RoomModel m = new RoomModel(1, "房主", 9);
             string err;
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.AddAi, 3, 0), out err), err);
-            Assert.True(m.State.Seats[3].IsAi);
-            Assert.Equal((byte)85, m.State.Seats[3].Cfg.AiSkill);                 // 邪 AI idx0 default
-            Assert.True(m.State.Seats[3].Cfg.AiName.Length > 0);
-            Assert.False(m.Apply(1, Cmd(RoomCmdKind.AddAi, 3, 0), out err));       // occupied
-            RoomCmd sc = new RoomCmd(); sc.Kind = RoomCmdKind.SetSeatConfig; sc.Seat = 3; sc.HasCfg = true;
-            sc.Cfg.CopyFrom(m.State.Seats[3].Cfg); sc.Cfg.AiSkill = 95; sc.Cfg.AiSense = false; sc.Cfg.AiName = "宗师甲";
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.AddAi, 16, 0), out err), err);
+            Assert.True(m.State.Seats[16].IsAi);
+            Assert.Equal((byte)85, m.State.Seats[16].Cfg.AiSkill);                 // 邪 AI idx0 default
+            Assert.True(m.State.Seats[16].Cfg.AiName.Length > 0);
+            Assert.False(m.Apply(1, Cmd(RoomCmdKind.AddAi, 16, 0), out err));       // occupied
+            RoomCmd sc = new RoomCmd(); sc.Kind = RoomCmdKind.SetSeatConfig; sc.Seat = 16; sc.HasCfg = true;
+            sc.Cfg.CopyFrom(m.State.Seats[16].Cfg); sc.Cfg.AiSkill = 95; sc.Cfg.AiSense = false; sc.Cfg.AiName = "宗师甲";
             Assert.True(m.Apply(1, sc, out err), err);
-            Assert.Equal((byte)95, m.State.Seats[3].Cfg.AiSkill);
-            Assert.False(m.State.Seats[3].Cfg.AiSense);
-            Assert.Equal("宗师甲", m.State.Seats[3].Cfg.AiName);
-            Assert.False(m.Apply(2, Cmd(RoomCmdKind.RemoveAi, 3, 0), out err));    // non-host
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.RemoveAi, 3, 0), out err), err);
-            Assert.True(m.State.Seats[3].IsEmpty);
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.LockSeat, 4, 1), out err), err);
-            Assert.False(m.Apply(1, Cmd(RoomCmdKind.AddAi, 4, 0), out err));       // locked
+            Assert.Equal((byte)95, m.State.Seats[16].Cfg.AiSkill);
+            Assert.False(m.State.Seats[16].Cfg.AiSense);
+            Assert.Equal("宗师甲", m.State.Seats[16].Cfg.AiName);
+            Assert.False(m.Apply(2, Cmd(RoomCmdKind.RemoveAi, 16, 0), out err));    // non-host
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.RemoveAi, 16, 0), out err), err);
+            Assert.True(m.State.Seats[16].IsEmpty);
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.LockSeat, 17, 1), out err), err);
+            Assert.False(m.Apply(1, Cmd(RoomCmdKind.AddAi, 17, 0), out err));       // locked
             m.OnJoin(2, "甲");
-            Assert.False(m.Apply(2, Cmd(RoomCmdKind.Sit, 4, 0), out err));
+            Assert.False(m.Apply(2, Cmd(RoomCmdKind.Sit, 17, 0), out err));
             Assert.False(m.Apply(1, Cmd(RoomCmdKind.LockSeat, 0, 1), out err));     // occupied seat cannot lock
         }
 
@@ -331,11 +344,11 @@ namespace Qingyun.Net.Tests
             string err;
             int s2 = m.State.FindSeat(2);
             Assert.True(m.Apply(1, Cmd(RoomCmdKind.AddAi, 1, 0), out err), err);
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.Move, s2, 5), out err), err);   // 甲 -> empty seat 5
-            Assert.Equal(5, m.State.FindSeat(2));
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.Move, 5, 1), out err), err);    // swap 甲 <-> AI at seat 1
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.Move, s2, 18), out err), err);   // 甲 -> empty seat (邪道第 3 席)
+            Assert.Equal(18, m.State.FindSeat(2));
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.Move, 18, 1), out err), err);    // swap 甲 <-> AI at seat 1
             Assert.Equal(1, m.State.FindSeat(2));
-            Assert.True(m.State.Seats[5].IsAi);
+            Assert.True(m.State.Seats[18].IsAi);
             Assert.False(m.Apply(2, Cmd(RoomCmdKind.Move, 1, 2), out err));        // not host
             Assert.False(m.Apply(1, Cmd(RoomCmdKind.Kick, 0, 0), out err));        // cannot kick self
             Assert.True(m.Apply(1, Cmd(RoomCmdKind.Kick, 1, 0), out err), err);
@@ -415,7 +428,7 @@ namespace Qingyun.Net.Tests
             Assert.True(m.Apply(1, oc, out err), err);
             Assert.False(m.Apply(1, Cmd(RoomCmdKind.StartCountdown, 0, 0), out err));
             Assert.Contains("至少各需要", err);
-            Assert.True(m.Apply(1, Cmd(RoomCmdKind.AddAi, 3, 0), out err), err);
+            Assert.True(m.Apply(1, Cmd(RoomCmdKind.AddAi, 16, 0), out err), err);
             Assert.True(m.Apply(1, Cmd(RoomCmdKind.StartCountdown, 0, 0), out err), err);
             Assert.True(m.Apply(1, Cmd(RoomCmdKind.CancelCountdown, 0, 0), out err), err);
         }

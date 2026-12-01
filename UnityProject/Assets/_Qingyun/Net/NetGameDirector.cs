@@ -591,6 +591,8 @@ namespace Qingyun.Net
                 TeamActorStatus a = _status.Actors[i];
                 if (a.Team == me.Team && a.Alive && a.ActorId != me.ActorId) allies.Add(a.ActorId);
             }
+            if (allies.Count == 0)      // 己方全部阵亡: 改为观战敌方存活者
+                for (int i = 0; i < _status.Actors.Count; i++) { TeamActorStatus a = _status.Actors[i]; if (a.Team != me.Team && a.Alive) allies.Add(a.ActorId); }
             ApplySpectate(!me.Alive, allies);
         }
 
@@ -606,6 +608,8 @@ namespace Qingyun.Net
                 ActorState a = m.Actors[i];
                 if (a.Team == me.Team && (a.Flags & ActorFlags.Dead) == 0 && a.Id != me.Id) allies.Add(a.Id);
             }
+            if (allies.Count == 0)
+                for (int i = 0; i < m.Actors.Count; i++) { ActorState a = m.Actors[i]; if (a.Team != me.Team && (a.Flags & ActorFlags.Dead) == 0) allies.Add(a.Id); }
             ApplySpectate((me.Flags & ActorFlags.Dead) != 0, allies);
         }
 
@@ -619,9 +623,9 @@ namespace Qingyun.Net
                 return;
             }
             _spectating = true;
+            _specAllies.Clear(); _specAllies.AddRange(livingAllies);
             if (livingAllies.Count == 0) { if (_specTarget != -1) { _specTarget = -1; tb.ClientSpectate(-1); } return; }
             if (!livingAllies.Contains(_specTarget)) { _specTarget = livingAllies[0]; tb.ClientSpectate(_specTarget); }
-            _specAllies.Clear(); _specAllies.AddRange(livingAllies);
         }
 
         private readonly List<int> _specAllies = new List<int>();

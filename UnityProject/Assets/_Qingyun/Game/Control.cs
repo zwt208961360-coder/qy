@@ -21,7 +21,7 @@ namespace Qingyun.Game
         public Sim Sim;
         // 联机用: 本帧一次性动作的回调(客人把动作发给房主, 不直接调用 Sim)
         public Action<string> OnAct;                // 若非空: 动作交给它(联机客人), 不在本地 Sim 执行
-        public bool WantLock; public bool NoSense;
+        public bool WantLock; public bool NoSense; public bool EscapeOpensMenu;      // 联机对局中 Esc 直接打开「离开对局」菜单
         Vector2 _mouseDelta;
 
         static bool Pressed(Key k) { var kb = Keyboard.current; return kb != null && kb[k].wasPressedThisFrame; }
@@ -41,7 +41,7 @@ namespace Qingyun.Game
             var kb = Keyboard.current; var mouse = Mouse.current; var P = LocalActor != null ? LocalActor() : null;
             if (kb == null || mouse == null) return;
             if (Pressed(Key.F2) && OnToggleDev != null) OnToggleDev();
-            if (Pressed(Key.Escape)) { if (CursorLocked) SetCursor(false); else if (OnEscape != null) OnEscape(); }
+            if (Pressed(Key.Escape)) { if (CursorLocked && !EscapeOpensMenu) SetCursor(false); else if (OnEscape != null) OnEscape(); }
             if (Pressed(Key.B) && OnToggleGongfa != null && !InputBlocked) OnToggleGongfa();
             if (Pressed(Key.I) && OnToggleCultivation != null && !InputBlocked) OnToggleCultivation();
             if (Pressed(Key.Digit9) && !InputBlocked && GameAudio.Instance != null) GameAudio.Instance.ToggleBgm();

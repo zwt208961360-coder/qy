@@ -174,7 +174,7 @@ namespace Qingyun.Net
             // title bar
             string addr = !string.IsNullOrEmpty(_s.RelayJoinCode) ? "Relay 房间码 " + _s.RelayJoinCode
                 : (host ? "房号 " + FirstIp() + ":" + _s.ListenPort : "已连接房主");
-            GUI.Label(new Rect(r.x + 14f, r.y + 6f, 460f, 34f), "云海正邪 3v3 · " + st.Options.Name, _title);
+            GUI.Label(new Rect(r.x + 14f, r.y + 6f, 460f, 34f), "云海正邪 · " + st.Options.Name, _title);
             GUI.Label(new Rect(r.x + 480f, r.y + 12f, 380f, 24f), addr, _lbl);
             if (host && GUI.Button(new Rect(r.x + 840f, r.y + 10f, 56f, 24f), "复制", _btn)) GUIUtility.systemCopyBuffer = FirstIp() + ":" + _s.ListenPort;
             GUI.Label(new Rect(r.xMax - 270f, r.y + 12f, 150f, 24f), host ? "房主" : "延迟 " + _s.LocalRttMs + " ms", _lbl);
@@ -222,22 +222,37 @@ namespace Qingyun.Net
         }
 
         // ------------------------------------------------------------------ team columns
+        private readonly Vector2[] _teamScroll = new Vector2[2];
         private void DrawTeams(Rect r, RoomState st)
         {
             float colW = (r.width - 8f) * 0.5f;
+            const float cardH = 118f, gap = 4f;
             for (int team = 0; team < 2; team++)
             {
                 Rect col = new Rect(r.x + team * (colW + 8f), r.y, colW, r.height);
                 GUI.color = TeamColor(team);
-                GUI.Label(new Rect(col.x + 4f, col.y, col.width, 24f),
-                    TeamId.Name((byte)team) + " · " + TeamId.Sect((byte)team) + "  (" + (st.Count(team, SeatKind.Human) + st.Count(team, SeatKind.Ai)) + "/3)", _lbl);
+                int total = st.Count(team, SeatKind.Human) + st.Count(team, SeatKind.Ai);
+                GUI.Label(new Rect(col.x + 4f, col.y, col.width, 24f), TeamId.Name((byte)team) + " · " + TeamId.Sect((byte)team) + "  (" + total + " 人, 不限人数)", _lbl);
                 GUI.color = Color.white;
-                float cardH = (col.height - 28f) / 3f - 4f;
-                for (int i = 0; i < 3; i++)
+                // 显示: 已有人/已锁定的座位 + 1 个空座, 避免 16 个空位铺满屏幕
+                List<int> shown = new List<int>();
+                bool showedEmpty = false;
+                for (int i = 0; i < RoomState.SeatsPerTeam; i++)
                 {
-                    Rect card = new Rect(col.x, col.y + 28f + i * (cardH + 4f), col.width, cardH);
-                    DrawSeat(card, st, RoomState.SeatId(team, i));
+                    int sid = RoomState.SeatId(team, i);
+                    SeatInfo si = st.Seats[sid];
+                    if (!si.IsEmpty || si.Locked) { shown.Add(sid); continue; }
+                    if (!showedEmpty) { shown.Add(sid); showedEmpty = true; }
                 }
+                Rect view = new Rect(col.x, col.y + 28f, col.width, col.height - 28f);
+                Rect content = new Rect(0, 0, view.width - 16f, shown.Count * (cardH + gap));
+                _teamScroll[team] = GUI.BeginScrollView(view, _teamScroll[team], content);
+                for (int k = 0; k < shown.Count; k++)
+                {
+                    Rect card = new Rect(0, k * (cardH + gap), content.width, cardH);
+                    DrawSeat(card, st, shown[k]);
+                }
+                GUI.EndScrollView();
             }
         }
 
@@ -327,7 +342,7 @@ namespace Qingyun.Net
 
         private static int FirstOpenSeat(RoomState st, int team)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < RoomState.SeatsPerTeam; i++)
             {
                 int id = RoomState.SeatId(team, i);
                 if (st.Seats[id].IsEmpty && !st.Seats[id].Locked) return id;
@@ -363,7 +378,7 @@ namespace Qingyun.Net
             bool lobby = st.Phase == ArenaPhase.Lobby;
             GUI.enabled = host && lobby;
             RoomOptions o = _opt;
-            bool changed = false;
+            bool changed = false, applyNow = false;      // applyNow: 修为/境界一改立即生效, 不必再点「应用房间设置」
 
             GUILayout.BeginHorizontal(); Row("房间名", 70f);
             string nn = GUILayout.TextField(o.Name ?? "", 16, _field);
@@ -375,13 +390,13 @@ namespace Qingyun.Net
             if (map != o.Map) { o.Map = (byte)map; changed = true; }
 
             bool uni = GUILayout.Toggle(o.UniformRealm, " 统一修为 (全员同一境界)", _lbl);
-            if (uni != o.UniformRealm) { o.UniformRealm = uni; changed = true; }
+            if (uni != o.UniformRealm) { o.UniformRealm = uni; changed = true; applyNow = true; }
             if (o.UniformRealm)
             {
                 int ur = GUILayout.Toolbar(o.UniRealm, Catalog.RealmNames, _btn);
-                if (ur != o.UniRealm) { o.UniRealm = (byte)ur; changed = true; }
+                if (ur != o.UniRealm) { o.UniRealm = (byte)ur; changed = true; applyNow = true; }
                 int us = GUILayout.Toolbar(o.UniStage, Catalog.StageNames, _btn);
-                if (us != o.UniStage) { o.UniStage = (byte)us; changed = true; }
+                if (us != o.UniStage) { o.UniStage = (byte)us; changed = true; applyNow = true; }
             }
             else GUILayout.Label("关闭统一修为: 每个座位在「我的法宝功法」里自选境界", _small);
 
@@ -418,6 +433,11 @@ namespace Qingyun.Net
 
             if (changed) _optDirty = true;
             GUI.enabled = true;
+            if (applyNow && host && lobby)
+            {
+                RoomCmd ac = new RoomCmd(); ac.Kind = RoomCmdKind.SetOptions; ac.HasOptions = true; ac.Options.CopyFrom(_opt);
+                _s.SendRoomCmd(ac); _optDirty = false; _seenVersion = 0xFFFF;
+            }
             if (host && lobby)
             {
                 GUILayout.BeginHorizontal();
@@ -456,7 +476,7 @@ namespace Qingyun.Net
             GUILayout.Label("正在编辑: " + TeamId.Name((byte)team) + "第" + (RoomState.IndexOf(seat) + 1) + "席 · " + who + (canEdit ? "" : " (只读)"), _lbl);
             GUI.enabled = canEdit;
             Loadout l = _cfg.Loadout;
-            bool changed = false;
+            bool changed = false, realmApply = false;
             bool presetClicked = false;
 
             // role presets
@@ -483,10 +503,10 @@ namespace Qingyun.Net
             {
                 GUILayout.Label("修为", _lbl);
                 int r = GUILayout.Toolbar(l.Realm, Catalog.RealmNames, _btn);
-                if (r != l.Realm) { l.Realm = (byte)r; LoadoutRules.StripGated(l); changed = true; }
+                if (r != l.Realm) { l.Realm = (byte)r; LoadoutRules.StripGated(l); changed = true; realmApply = true; }
                 GUI.enabled = canEdit && l.Realm > 0;
                 int sg = GUILayout.Toolbar(l.Stage, Catalog.StageNames, _btn);
-                if (sg != l.Stage) { l.Stage = (byte)sg; changed = true; }
+                if (sg != l.Stage) { l.Stage = (byte)sg; changed = true; realmApply = true; }
                 GUI.enabled = canEdit;
             }
             int effRealm = st.Options.UniformRealm ? st.Options.UniRealm : l.Realm;
@@ -533,6 +553,16 @@ namespace Qingyun.Net
                 }
             }
             if (changed) { _cfgDirty = true; if (!presetClicked) _cfg.Preset = SeatConfig.PresetCustom; }
+            if (realmApply && canEdit)
+            {
+                // 改境界/小境界: 校验通过就直接发给房主生效(不必再点「应用到座位」)
+                Loadout rc = _cfg.Loadout.Clone(); List<string> e0 = new List<string>(), w0 = new List<string>();
+                if (LoadoutRules.Validate(rc, e0, w0))
+                {
+                    RoomCmd c0 = new RoomCmd(); c0.Kind = RoomCmdKind.SetSeatConfig; c0.Seat = (byte)seat; c0.HasCfg = true; c0.Cfg.CopyFrom(_cfg);
+                    _s.SendRoomCmd(c0); _cfgDirty = false; _cfgSeat = -2;
+                }
+            }
 
             // validation (against the EFFECTIVE realm)
             Loadout chk = l.Clone();
@@ -756,6 +786,7 @@ namespace Qingyun.Net
         private void DrawResults(Rect r, RoomState st)
         {
             MatchResultMsg res = _d.LastResult;
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;      // 结算界面必须有鼠标, 否则点不了「离开」
             GUI.color = new Color(0f, 0f, 0f, 0.6f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
@@ -795,6 +826,7 @@ namespace Qingyun.Net
             }
             else GUI.Label(new Rect(r.x + 20f, by + 4f, 400f, 26f), "等待房主选择「再来一局」或「回到房间」...", _small);
             if (GUI.Button(new Rect(r.xMax - 140f, by, 120f, 34f), "离开", _btn)) _d.LeaveSession();
+            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape) { Event.current.Use(); _d.LeaveSession(); }
         }
     }
 }
