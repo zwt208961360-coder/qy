@@ -38,7 +38,7 @@ namespace Qingyun.Net.Wire
         public byte Swords = 3;         // 飞剑
         public byte Orbs;               // 控水珠 (Core: Loadout.Orb)
         public bool Guard, Jade, Qi;    // 随身剑 / 玉盾 / 黑煞真气
-        public bool Blink;              // 乾坤梭
+        public bool Blink;              // 人剑合一
         public bool Wave, Mist, Pofog, Palm;   // 剑气 / 聚云 / 破雾 / 破雾掌
         public readonly List<GongfaLv> Gongfa = new List<GongfaLv>();
 

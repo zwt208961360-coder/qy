@@ -84,7 +84,7 @@ namespace Qingyun.Core
         {
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null) return;      // 御剑中: 不能举盾/再发剑
             if (act == "sword" && AtkList(P).TrueForAll(s => s.State != WState.Orbit || s.Broken)) return;
-            if (act == "wave" && (P.WaveCd > 0 || P.Ling < 30)) return;
+            if (act == "wave") { if (P.WaveCd > 0) return; if (P.Ling < 30) { NoMana(P); return; } RunAct(P, act, null); return; }      // 剑气: 立即出手, 不排队等来剑
             if (act == "shield" && !P.ShieldUp && P.SlashT <= 0 && MeleeTarget(P, T.MISC.MELEE_RANGE) != null) { MeleeSlash(P); return; }
             if ((act == "shield" || act == "jade" || act == "qi") && (P.ShieldCd > 0 || P.ShieldUp)) return;
             Threat th = null;
@@ -141,10 +141,11 @@ namespace Qingyun.Core
             else Text(P.Chest, "凡人不能腾空", "hurt");
         }
 
-        /// <summary>E: 以身合剑，沿镜头方向以御剑速度飞行，持续时间随境界增长。</summary>
+        /// <summary>E: 人剑合一，沿镜头方向以御剑速度飞行，随时可再按 E / 右键退出。</summary>
         public bool KeyBlink(Actor P)
         {
             if (Mode != GameMode.Fight || P.CtlW != null) return false;
+            if (P.MergeT > 0) { EndSwordMerge(P); return true; }      // 人剑合一中再按 E: 随时退出
             return StartSwordMerge(P);
         }
 
@@ -156,6 +157,8 @@ namespace Qingyun.Core
             var ap = AimPoint(P); if (palm) FireWave(P, ap.P, ap.Act, true, size); else FireSword(P, ap.P, ap.Act, null, true);
         }
 
+        /// <summary>剑气/破雾掌蓄力: 按住超过该秒数即进入蓄力(与御剑长按时间无关)</summary>
+        public const float ChargeHold = .3f;
         public void BeginSkillCharge(Actor P, bool palm)
         {
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null || P.SkillChargeHeld) return;
@@ -165,10 +168,10 @@ namespace Qingyun.Core
         void TickSkillCharge(Actor P, float dt)
         {
             if (!P.SkillChargeHeld) return;
-            var C = T.Ctrl; float oldT = P.SkillChargeT, maxT = C.Hold + 1.5f;
+            var C = T.Ctrl; float oldT = P.SkillChargeT, maxT = ChargeHold + 1.5f;
             float nextT = MathF.Min(maxT, oldT + dt);
-            float startCost = !P.SkillChargePaid && oldT < C.Hold && nextT >= C.Hold ? C.Start : 0;
-            float drain = MathF.Max(0, nextT - MathF.Max(oldT, C.Hold)) * C.Cost;
+            float startCost = !P.SkillChargePaid && oldT < ChargeHold && nextT >= ChargeHold ? C.Start : 0;
+            float drain = MathF.Max(0, nextT - MathF.Max(oldT, ChargeHold)) * C.Cost;
             if (P.Ling < startCost + drain) { P.SkillChargeHeld = false; return; }
             if (startCost + drain > 0) P.Ling -= startCost + drain;
             if (startCost > 0) P.SkillChargePaid = true;
@@ -178,13 +181,14 @@ namespace Qingyun.Core
         public void ReleaseSkillCharge(Actor P, bool palm)
         {
             if (!P.SkillChargeArmed) return;
-            bool charged = P.SkillChargePaid && P.SkillChargeT >= T.Ctrl.Hold;
-            float size = charged ? 1f + MathF.Min(1.5f, P.SkillChargeT - T.Ctrl.Hold) * .8f : 1f;
+            bool charged = P.SkillChargePaid && P.SkillChargeT >= ChargeHold;
+            float size = charged ? 1f + MathF.Min(1.5f, P.SkillChargeT - ChargeHold) * .8f : 1f;
             P.SkillChargeHeld = false; P.SkillChargeArmed = false; P.SkillChargePaid = false; P.SkillChargeT = 0;
             if (Mode != GameMode.Fight) return;
-            if (charged) KeyCastSpell(P, palm, size);
-            else if (palm) KeyCastSpell(P, true);
-            else KeyWave(P);
+            if (palm) { KeyCastSpell(P, true, charged ? size : 1f); return; }
+            if (!charged) { KeyWave(P); return; }
+            if (P.WaveCd > 0) return; if (P.Ling < 30) { NoMana(P); return; }
+            var ap = AimPoint(P); FireWave(P, ap.P, ap.Act, false, size);      // 蓄力剑气: 更大更痛(原先误触发成破雾)
         }
 
         public void CancelSkillCharge(Actor P)
@@ -216,6 +220,7 @@ namespace Qingyun.Core
         {
             if (Mode != GameMode.Fight) return;
             if (P.CtlW != null) { CtlStop(P.CtlW, false); P.LmbHandled = true; return; }
+            if (P.MergeT > 0) { EndSwordMerge(P); return; }      // 人剑合一中右键: 退出
             GuardDown(P, DefKind.Sword);
         }
         public void RmbRelease(Actor P) => GuardUp(P, DefKind.Sword);
@@ -226,6 +231,19 @@ namespace Qingyun.Core
         // ================= 每帧 =================
         void SyncAim(Actor P) { P.AimDir = AimFrom(P.Input.CamYaw, P.Input.CamPitch); }
 
+        // ================= 凡人城镇: 靠近地图边缘的角色内心独白 =================
+        bool _edgeSaid;
+        public void ResetEdgeThought() { _edgeSaid = false; }
+        /// <summary>废城地图边缘(半径 ~92 米): 单人第三章 / 正道 → "我要保护城里的凡人！"; 联机中的邪修 → "保护血池！"(只触发一次)</summary>
+        void EdgeThought(Actor P)
+        {
+            if (_edgeSaid || Env.Kind != "mortal_town" || !P.IsPlayer) return;
+            if (P.Pos.X * P.Pos.X + P.Pos.Z * P.Pos.Z < 92f * 92f) return;
+            _edgeSaid = true;
+            bool story = FightKind == "town_blood_pit";
+            Events.Bark("心声", !story && P.Evil ? "保护血池！" : "我要保护城里的凡人！");
+        }
+
         void UpdatePlayer(Actor P, float dt)
         {
             SyncAim(P);
@@ -235,6 +253,7 @@ namespace Qingyun.Core
             var I = P.Input;
             P.JumpBuf = MathF.Max(0, P.JumpBuf - dt);
             if (Ready > 0) return;
+            EdgeThought(P);
             if (I.QiChannel) QiChannel(P, dt);      // 按住 3: 法力→护体真气
             TickSkillCharge(P, dt);
             if (P.LmbDown && !P.LmbHandled && P.CtlW == null) { P.LmbT += dt; if (P.LmbT >= T.Ctrl.Hold) { P.LmbHandled = true; CtlStart(P, null); } }

@@ -121,10 +121,18 @@ namespace Qingyun.Game
             var bodyMat = _bodyMat = Mats.Toon(Color.white, .38f, null, .42f);
             var gsh = Shader.Find("Qingyun/Ghost"); _ghostMat = gsh != null ? new Material(gsh) : null;
             _hunched = L.Hunch;
-            var rig = LP.Humanoid(_body.transform, U.Col(L.Robe), U.Col(L.Trim), U.Col(L.Hair), bodyMat, 1f, L.Female, L.LongHair, L.Beard || L.Elder, L.Heavy, L.HairStyle, L.Hunch,
-                L.Headband == 0 ? (Color?)null : U.Col(L.Headband), L.Outer == 0 ? (Color?)null : U.Col(L.Outer), L.Belt == 0 ? (Color?)null : U.Col(L.Belt));
-            _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
-            if (a.Kind == "blood_bird") AddBloodBird(_body.transform);
+            if (a.Kind == "blood_bird")
+            {
+                // 妖禽不是人形: 不搭人体, 用专门的低模禽类; 肢体变量指向占位节点以免动画空引用
+                Transform wl, wr; BirdArt.Build(_body.transform, bodyMat, out wl, out wr);
+                _torso = Prim.Empty("torso", _body.transform).transform; _head = Prim.Empty("head", _body.transform).transform; _armL = Prim.Empty("armL", _body.transform).transform; _armR = Prim.Empty("armR", _body.transform).transform; _legL = Prim.Empty("legL", _body.transform).transform; _legR = Prim.Empty("legR", _body.transform).transform;
+            }
+            else
+            {
+                var rig = LP.Humanoid(_body.transform, U.Col(L.Robe), U.Col(L.Trim), U.Col(L.Hair), bodyMat, 1f, L.Female, L.LongHair, L.Beard || L.Elder, L.Heavy, L.HairStyle, L.Hunch,
+                    L.Headband == 0 ? (Color?)null : U.Col(L.Headband), L.Outer == 0 ? (Color?)null : U.Col(L.Outer), L.Belt == 0 ? (Color?)null : U.Col(L.Belt));
+                _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
+            }
             foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
 
             _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
@@ -300,7 +308,7 @@ namespace Qingyun.Game
                 _rideSword = Prim.Empty("MergedSwordRide", _fpHands.transform);
                 SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
             }
-            bool riding = actor.MergeT > 0;
+            bool riding = actor.MergeT > 0; if (actor.CtlW != null) visible = false;      // 御剑视角不显示人物的手
             _fpHands.SetActive(visible || riding); _fpPose.SetActive(visible && !riding); _rideSword.SetActive(riding);
             if (visible || riding)
             {

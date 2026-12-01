@@ -32,7 +32,7 @@ namespace Qingyun.Core
         public void LoadScene(string kind)
         {
             Env = EnvFactory != null ? EnvFactory(kind) : DefaultEnv(kind);
-            ClearMists();
+            ClearMists(); ResetEdgeThought();
         }
 
         public static WorldEnv DefaultEnv(string kind)
@@ -180,6 +180,7 @@ namespace Qingyun.Core
             bool group = kind == "cloudgroup", townFight = kind == "town_blood_pit"; string want = townFight ? "mortal_town" : group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
             RemoveEnemies();
             if (Env.Kind != want) LoadScene(want);
+            ResetEdgeThought();
             if (!sandbox) { if (group) Ch2Player(P); else if (townFight) { P.Realm = 2; P.Stage = 0; } else { P.Realm = Tuning.R_JIDI; P.Stage = 0; } EnemyRealm = Tuning.R_JIDI; }
             ApplyRealm(P);
             float sx = Env.SpawnX, sz = Env.SpawnZ;

@@ -77,7 +77,7 @@ namespace Qingyun.Core
             A.Ling -= F.Cost; if (palm) A.PalmCd = F.Cd; else A.WaveCd = F.Cd; A.CastT = .45f; if (A.IsPlayer) Events.Banner(palm ? "破雾掌" : "剑气", 1);
             Vec3 tp = point - A.Chest; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); tp = tp.Normalized();
             w.Pos = A.Chest + tp * (palm ? 2.8f : 1.4f); w.Dir = tp; w.State = WState.Fly; w.Team = A.Team; w.Speed = F.Speed * A.St.Wspd; w.Life = 40; w.VisualScale = scale;
-            w.R = (palm ? T.Palm.R : MathF.Max(.2f, T.Wave.R)) * scale;
+            w.R = (palm ? T.Palm.R : MathF.Max(1.3f, T.Wave.R)) * scale;
             w.Dmg = F.Dmg * scale * A.St.Pow * A.St.SwordK; w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = A.IsPlayer && !SenseAim(A) ? .12f : .25f; w.Hit.Clear(); w.Age = 0;
             Sfx("wave"); if (A.IsPlayer) DoShake(palm ? .4f : .25f); Burst(w.Pos, 0xbff4ff, 14, 8, .4f, .6f); return true;
         }
@@ -97,36 +97,33 @@ namespace Qingyun.Core
         public bool Blink(Actor A, Vec3 dir)
         {
             if (A.Evil) return BloodEscape(A, dir);
-            if (A.IsPlayer) return StartSwordMerge(A);
-            if (!A.Loadout.Blink || A.BlinkCd > 0 || A.Ling < T.Blink.Cost || A.Dead || A.Stagger > 0) return false;
-            float maxD = T.Blink.Dist * MathF.Sqrt(A.St.Spd); float d = 0; Vec3 from = A.Pos;
-            for (int s = 1; s <= maxD; s++)
-            {
-                Vec3 test = from + dir * s; float g = Env.TerrainH(test.X, test.Z);
-                if (A.Fly) { if (test.Y < MathF.Max(g, -6) + .25f || test.Y > 90) break; }
-                else { if (!Env.Walkable(test.X, test.Z)) break; if (g - from.Y > 3.2f) break; }
-                bool blocked = false;
-                foreach (var c in Env.Colliders) if (MathF.Sqrt((test.X - c.X) * (test.X - c.X) + (test.Z - c.Z) * (test.Z - c.Z)) < c.R + .45f && test.Y < c.Y1 && test.Y + 1.7f > c.Y0) { blocked = true; break; }
-                if (blocked) break; d = s;
-            }
-            if (d < 1.5f) return false;
-            A.Ling -= T.Blink.Cost; A.BlinkCd = T.Blink.Cd; A.Invuln = MathF.Max(A.Invuln, T.Blink.Inv);
-            A.Pos = from + dir * d; A.Pos.Y = MathF.Max(A.Pos.Y, Env.TerrainH(A.Pos.X, A.Pos.Z)); A.Vy = MathF.Max(A.Vy, 0);
-            if (A.Fly) A.Vel = new Vec3(dir.X * 6, dir.Y * 6, dir.Z * 6); else { A.Vel.X = dir.X * 6; A.Vel.Z = dir.Z * 6; }
-            UpdateBoxes(A);
-            Sfx("blink"); if (A.IsPlayer) DoShake(.15f); Burst(A.Chest, 0xbfe8ff, 16, 6, .4f, .7f); return true;
+            // 乾坤梭已统一换成人剑合一(玩家与 AI 同一套); 邪修仍走血遁
+            if (A.BlinkCd > 0) return false;
+            if (!A.IsPlayer && dir.LengthSq > .01f) A.AimDir = dir.Normalized();
+            bool ok = StartSwordMerge(A); if (ok && !A.IsPlayer) A.BlinkCd = 6; return ok;
         }
 
+        public const float MergeCost = 6f, MergeDrain = 2.5f;
+        /// <summary>人剑合一: 化身飞剑沿镜头方向高速飞行; 持续随境界增长, 耗法力; 随时可退出(再按 E / 右键)。</summary>
         public bool StartSwordMerge(Actor A)
         {
-            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.MergeT > 0 || A.Realm <= 0) return false;
-            A.MergeMax = .5f + .5f * MathF.Max(0, A.Realm - 1);
+            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.MergeT > 0 || A.Realm <= 0 || A.Ling < MergeCost) return false;
+            A.Ling -= MergeCost;
+            A.MergeMax = A.IsPlayer ? 3f + 1.5f * MathF.Max(0, A.Realm - 1) : 1.3f;
             A.MergeT = A.MergeMax; A.MergeDir = A.AimDir.LengthSq > .01f ? A.AimDir.Normalized() : new Vec3(0, 0, -1); A.MergeHit.Clear();
             A.Fly = true; A.CloudBroken = false; A.OnGround = false; A.WantLand = false;
             A.ShieldUp = false; A.ShieldHeld = A.JadeHeld = A.QiHeld = false;
             A.Vel = A.MergeDir * (T.Ctrl.Speed * A.St.Wspd); A.Vy = 0; A.CastT = .25f;
-            if (A.IsPlayer) { Events.Banner("以身合剑", 1); DoShake(.22f); }
+            if (A.IsPlayer) { Events.Banner("人剑合一", 1); DoShake(.22f); }
             Burst(A.Chest, 0x9feaff, 24, 10, .5f, .9f); Sfx("blink"); return true;
+        }
+
+        /// <summary>退出人剑合一(保留当前速度, 自然滑落)</summary>
+        public void EndSwordMerge(Actor A)
+        {
+            if (A.MergeT <= 0) return;
+            A.MergeT = 0; A.CastT = .15f; A.Vel *= .5f; A.BlinkCd = MathF.Max(A.BlinkCd, .8f);
+            Burst(A.Chest, 0x9feaff, 12, 6, .4f, .6f);
         }
 
         public bool BloodEscape(Actor A, Vec3 dir)

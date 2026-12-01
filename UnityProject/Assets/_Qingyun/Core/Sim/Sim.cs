@@ -107,7 +107,7 @@ namespace Qingyun.Core
             var w = new Weapon
             {
                 Owner = owner, Team = owner.Team, Kind = kind, I = i, State = kind == WeaponKind.Wave ? WState.Idle : WState.Orbit,
-                Hl = kind == WeaponKind.Wave ? 1.35f : .4f, R = kind == WeaponKind.Wave ? .35f : .2f,
+                Hl = kind == WeaponKind.Wave ? 1.35f : .4f, R = kind == WeaponKind.Wave ? 1.3f : .5f,      // 判定半径加大: 飞剑/剑气更好命中
                 MaxDur = kind == WeaponKind.Wave ? float.PositiveInfinity : 75, Dur = 75, Name = kind == WeaponKind.Wave ? "剑气" : "飞剑",
             };
             if (style == WStyle.Palm) { w.Style = WStyle.Palm; w.Hl = T.Palm.Hl; w.R = T.Palm.R; w.Name = "破雾掌"; }

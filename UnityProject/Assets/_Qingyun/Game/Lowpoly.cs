@@ -53,7 +53,7 @@ namespace Qingyun.Game
 
         // ---------------------------------------------------------------- 人物
         /// <summary>单位球(半径1), 用 Part 的非等比缩放压成椭球, 比 Block 少很多方块感。</summary>
-        static Mesh Ball(Color c, int sides = 12, int steps = 6)
+        public static Mesh Ball(Color c, int sides = 12, int steps = 6)
         {
             var rings = new List<Ring>();
             for (int i = 0; i <= steps; i++)

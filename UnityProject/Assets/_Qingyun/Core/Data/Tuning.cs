@@ -142,11 +142,11 @@ namespace Qingyun.Core
                 ["qi"] = new FabaoDef { Name = "黑煞真气", Win = 0, BlockK = .6f, WearP = 0, WearN = 4.3f, Hold = .9f, Slow = .85f, R = 1.7f, Perfect = false, HurtAtk = false, Pre = .22f, Tag = "全向稳挡, 无精防" },
                 ["blink"] = new FabaoDef { Name = "以身合剑", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
                 ["wave"] = new FabaoDef { Name = "剑气", Cost = 30, Cd = 2.2f, Dmg = 30, Speed = 34 },
-                ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .3f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
-                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .15f, Home = .6f, Bind = 1.2f },
-                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = .6f, Disperse = 3 },
+                ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .6f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
+                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .45f, Home = .6f, Bind = 1.2f },
+                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3 },
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
-                ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .3f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
+                ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .7f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
                 ["mist"] = new FabaoDef { Name = "聚云", Cost = 25, Cd = 10, Dur = 13, R = 16 },
             };
         }

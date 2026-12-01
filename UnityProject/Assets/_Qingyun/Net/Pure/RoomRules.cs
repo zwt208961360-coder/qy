@@ -50,7 +50,7 @@ namespace Qingyun.Net.Wire
             new ItemDef("guard", "随身剑", SlotKind.Defense, 0),
             new ItemDef("jade", "玉盾", SlotKind.Defense, 0),
             new ItemDef("qi", "黑煞真气", SlotKind.Defense, 1),
-            new ItemDef("blink", "乾坤梭", SlotKind.Func, 1),
+            new ItemDef("blink", "人剑合一", SlotKind.Func, 1),
             new ItemDef("wave", "剑气", SlotKind.Spell, 1),
             new ItemDef("mist", "聚云", SlotKind.Spell, 1),
             new ItemDef("pofog", "破雾", SlotKind.Spell, 1),
@@ -240,7 +240,7 @@ namespace Qingyun.Net.Wire
                 if (Catalog.GongfaMinRealm[l.Gongfa[i].Id] > l.Realm) l.Gongfa.RemoveAt(i);
         }
 
-        /// <summary>One-line chips for seat cards, e.g. "飞剑×3 随身剑 玉盾 乾坤梭 剑气 聚云".</summary>
+        /// <summary>One-line chips for seat cards, e.g. "飞剑×3 随身剑 玉盾 人剑合一 剑气 聚云".</summary>
         public static List<string> Chips(Loadout l)
         {
             List<string> c = new List<string>();
@@ -249,7 +249,7 @@ namespace Qingyun.Net.Wire
             if (l.Guard) c.Add("随身剑");
             if (l.Jade) c.Add("玉盾");
             if (l.Qi) c.Add("黑煞真气");
-            if (l.Blink) c.Add("乾坤梭");
+            if (l.Blink) c.Add("人剑合一");
             if (l.Wave) c.Add("剑气");
             if (l.Mist) c.Add("聚云");
             if (l.Pofog) c.Add("破雾");
@@ -266,7 +266,7 @@ namespace Qingyun.Net.Wire
         public const int PresetCount = 3;
         private static readonly string[] ZhengNames = { "剑修", "守御", "游走" };
         private static readonly string[] XieNames = { "控水", "雾遁", "破雾" };
-        private static readonly string[] ZhengDesc = { "飞剑×3 随身剑+玉盾 剑气 聚云; 青云心法2", "飞剑×2 随身剑+玉盾; 青云锻体诀2 厚血", "飞剑×3 随身剑 乾坤梭; 青云心法2 聚云诀2" };
+        private static readonly string[] ZhengDesc = { "飞剑×3 随身剑+玉盾 剑气 聚云; 青云心法2", "飞剑×2 随身剑+玉盾; 青云锻体诀2 厚血", "飞剑×3 随身剑 人剑合一; 青云心法2 聚云诀2" };
         private static readonly string[] XieDesc = { "控水珠×3 玉盾+黑煞真气 破雾 聚云; 雾都心法2", "控水珠×2 玉盾+黑煞真气 破雾 聚云; 雾都心法2 九幽雾诀", "控水珠×2 黑煞真气 破雾+破雾掌 聚云; 雾都心法2" };
 
         public static string PresetName(byte team, int preset)

@@ -71,7 +71,7 @@ namespace Qingyun.Game
             I.CamYaw = Yaw; I.CamPitch = Pitch;
             // 移动键
             I.Forward = Held(Key.W); I.Back = Held(Key.S); I.Left = Held(Key.A); I.Right = Held(Key.D);
-            I.Up = Held(Key.Space); I.Down = Held(Key.C); I.Dash = Held(Key.LeftShift) || Held(Key.RightShift);
+            I.Up = Held(Key.Space); I.Down = Held(Key.C); I.Dash = Held(Key.LeftShift) || Held(Key.RightShift) || (P.CtlW != null && mouse.middleButton.isPressed);      // 御剑中: 按住鼠标中键加速
             I.ArrowLeft = Held(Key.LeftArrow); I.ArrowRight = Held(Key.RightArrow); I.ArrowUp = Held(Key.UpArrow); I.ArrowDown = Held(Key.DownArrow);
             I.QiChannel = Held(Key.Digit3);
             if (Pressed(Key.H) && OnSpar != null) OnSpar("puppet"); if (Pressed(Key.Y) && OnSpar != null) OnSpar("zhaoling");
@@ -104,7 +104,7 @@ namespace Qingyun.Game
                 if (mouse.leftButton.wasReleasedThisFrame) Do("lmb-", () => Sim.LmbRelease(P));
                 if (mouse.rightButton.wasPressedThisFrame) Do("rmb+", () => Sim.RmbPress(P));
                 if (mouse.rightButton.wasReleasedThisFrame) Do("rmb-", () => Sim.RmbRelease(P));
-                if (mouse.middleButton.wasPressedThisFrame) Do("lock", () => Sim.LockPress(P));
+                if (mouse.middleButton.wasPressedThisFrame && P.CtlW == null) Do("lock", () => Sim.LockPress(P));      // 御剑中中键=加速, 不触发锁定
                 float sc = mouse.scroll.ReadValue().y; if (Mathf.Abs(sc) > .01f && P.CtlW != null) Do(sc > 0 ? "wheel+" : "wheel-", () => Sim.CtlWheel(P, -sc));
             }
             // 沙盒/调试键(同网页, 仅演武场)
