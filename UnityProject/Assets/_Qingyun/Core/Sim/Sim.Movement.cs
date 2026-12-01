@@ -120,6 +120,7 @@ namespace Qingyun.Core
             if (A.Dead) return;
             A.BeamCd = MathF.Max(0, A.BeamCd - dt); A.PalmCd = MathF.Max(0, A.PalmCd - dt);
             if (A.MergeT > 0) { A.MergeT = MathF.Max(0, A.MergeT - dt); A.Ling -= MergeDrain * A.MergeK * dt; if (A.Ling <= 0) { A.Ling = 0; A.MergeT = 0; } if (A.MergeT <= 0) A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd); } A.BloodDashT = MathF.Max(0, A.BloodDashT - dt);
+            TickBlood(A, dt);
             if (A.Bind > 0) A.Bind -= dt;
             A.MistCd = MathF.Max(0, A.MistCd - dt); A.Invuln = MathF.Max(0, A.Invuln - dt); A.ShieldCd = MathF.Max(0, A.ShieldCd - dt); A.WaveCd = MathF.Max(0, A.WaveCd - dt);
             A.BlinkCd = MathF.Max(0, A.BlinkCd - dt); A.SwordCd = MathF.Max(0, A.SwordCd - dt); A.CastT = MathF.Max(0, A.CastT - dt);

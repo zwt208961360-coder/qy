@@ -178,6 +178,7 @@ namespace Qingyun.Net
             GUI.Label(new Rect(r.x + 480f, r.y + 12f, 380f, 24f), addr, _lbl);
             if (host && GUI.Button(new Rect(r.x + 840f, r.y + 10f, 56f, 24f), "复制", _btn)) GUIUtility.systemCopyBuffer = FirstIp() + ":" + _s.ListenPort;
             GUI.Label(new Rect(r.xMax - 270f, r.y + 12f, 150f, 24f), host ? "房主" : "延迟 " + _s.LocalRttMs + " ms", _lbl);
+            { int pz, px; RoomModel.PlannedCounts(st, out pz, out px); GUI.Label(new Rect(r.xMax - 430f, r.y + 12f, 150f, 24f), "开局 " + pz + " v " + px, _lbl); }
             if (GUI.Button(new Rect(r.xMax - 110f, r.y + 10f, 96f, 26f), host ? "关闭房间" : "离开", _btn))
                 _d.LeaveSession();
 
@@ -387,7 +388,7 @@ namespace Qingyun.Net
 
             GUILayout.Label("地图", _lbl);
             int map = GUILayout.Toolbar(o.Map, ArenaMaps.Names, _btn);
-            if (map != o.Map) { o.Map = (byte)map; changed = true; }
+            if (map != o.Map) { o.Map = (byte)map; changed = true; applyNow = true; }
 
             bool uni = GUILayout.Toggle(o.UniformRealm, " 统一修为 (全员同一境界)", _lbl);
             if (uni != o.UniformRealm) { o.UniformRealm = uni; changed = true; applyNow = true; }
@@ -401,7 +402,7 @@ namespace Qingyun.Net
             else GUILayout.Label("关闭统一修为: 每个座位在「我的法宝功法」里自选境界", _small);
 
             bool aif = GUILayout.Toggle(o.AiFill, " 开局时 AI 补位空座位", _lbl);
-            if (aif != o.AiFill) { o.AiFill = aif; changed = true; }
+            if (aif != o.AiFill) { o.AiFill = aif; changed = true; applyNow = true; }
 
             GUILayout.BeginHorizontal(); Row("回合 " + o.RoundSeconds / 60 + ":" + (o.RoundSeconds % 60).ToString("00"), 100f);
             float rs = GUILayout.HorizontalSlider(o.RoundSeconds, RoomRules.MinRoundSeconds, RoomRules.MaxRoundSeconds);
@@ -409,7 +410,7 @@ namespace Qingyun.Net
             GUILayout.EndHorizontal();
 
             bool rp = GUILayout.Toggle(o.RespawnOn, " 允许复活", _lbl);
-            if (rp != o.RespawnOn) { o.RespawnOn = rp; changed = true; }
+            if (rp != o.RespawnOn) { o.RespawnOn = rp; changed = true; applyNow = true; }
             if (o.RespawnOn)
             {
                 GUILayout.BeginHorizontal(); Row("复活次数 " + o.RespawnMax, 100f);
@@ -420,11 +421,11 @@ namespace Qingyun.Net
             else GUILayout.Label("不复活: 阵亡后可旁观队友 (第三人称跟随)", _small);
 
             bool ff = GUILayout.Toggle(o.FriendlyFire, " 友伤", _lbl);
-            if (ff != o.FriendlyFire) { o.FriendlyFire = ff; changed = true; }
+            if (ff != o.FriendlyFire) { o.FriendlyFire = ff; changed = true; applyNow = true; }
             bool sl = GUILayout.Toggle(o.SenseLimit == 1, " 神识限制 (全员禁用神识)", _lbl);
-            if (sl != (o.SenseLimit == 1)) { o.SenseLimit = (byte)(sl ? 1 : 0); changed = true; }
+            if (sl != (o.SenseLimit == 1)) { o.SenseLimit = (byte)(sl ? 1 : 0); changed = true; applyNow = true; }
             bool fs = GUILayout.Toggle(o.FriendlySpawn, " 同队出生在一起", _lbl);
-            if (fs != o.FriendlySpawn) { o.FriendlySpawn = fs; changed = true; }
+            if (fs != o.FriendlySpawn) { o.FriendlySpawn = fs; changed = true; applyNow = true; }
 
             GUILayout.BeginHorizontal(); Row("战前倒计时 " + o.CountdownSeconds + " 秒", 130f);
             int cd = Mathf.RoundToInt(GUILayout.HorizontalSlider(o.CountdownSeconds, 1, 10));
@@ -433,6 +434,7 @@ namespace Qingyun.Net
 
             if (changed) _optDirty = true;
             GUI.enabled = true;
+            if (_optDirty && host && lobby && Event.current.type == EventType.MouseUp) applyNow = true;      // 滑条/房间名: 松开鼠标即生效
             if (applyNow && host && lobby)
             {
                 RoomCmd ac = new RoomCmd(); ac.Kind = RoomCmdKind.SetOptions; ac.HasOptions = true; ac.Options.CopyFrom(_opt);
@@ -531,6 +533,7 @@ namespace Qingyun.Net
             changed |= ToggleItem("mist", ref l.Mist, effRealm);
             changed |= ToggleItem("pofog", ref l.Pofog, effRealm);
             changed |= ToggleItem("palm", ref l.Palm, effRealm);
+            if (team == TeamId.Xie) changed |= ToggleItem("blood", ref l.Blood, effRealm);      // 汲血: 邪修专属
             GUILayout.EndHorizontal();
 
             // gongfa

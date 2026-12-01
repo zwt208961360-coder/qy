@@ -297,16 +297,16 @@ namespace Qingyun.Net.Tests
         {
             RoomModel m = new RoomModel(1, "房主", 5);
             string err;
-            RoomCmd add = new RoomCmd(); add.Kind = RoomCmdKind.AddAi; add.Seat = 3;
+            RoomCmd add = new RoomCmd(); add.Kind = RoomCmdKind.AddAi; add.Seat = 16;
             Assert.True(m.Apply(1, add, out err), err);
-            add.Seat = 4; Assert.True(m.Apply(1, add, out err), err);
+            add.Seat = 17; Assert.True(m.Apply(1, add, out err), err);
             // set both xie AIs to palm: second must be refused
             RoomOptions o = m.State.Options.Clone(); o.UniRealm = 2; RoomCmd oc = new RoomCmd(); oc.Kind = RoomCmdKind.SetOptions; oc.HasOptions = true; oc.Options.CopyFrom(o);
             Assert.True(m.Apply(1, oc, out err), err);
             RoomCmd sc = new RoomCmd(); sc.Kind = RoomCmdKind.SetSeatConfig; sc.HasCfg = true;
             sc.Cfg.Loadout.CopyFrom(LoadoutTable.Get(1, 2, 2, 2));
-            sc.Seat = 3; Assert.True(m.Apply(1, sc, out err), err);
-            sc.Seat = 4; Assert.False(m.Apply(1, sc, out err));
+            sc.Seat = 16; Assert.True(m.Apply(1, sc, out err), err);
+            sc.Seat = 17; Assert.False(m.Apply(1, sc, out err));
             Assert.Contains("破雾掌", err);
         }
 

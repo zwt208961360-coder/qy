@@ -49,6 +49,14 @@ namespace Qingyun.Net.Wire
         private int HumansIn(int team) { return State.Count(team, SeatKind.Human); }
         private int TeamOccupied(int team) { int n = 0; for (int i = 0; i < RoomState.SeatsPerTeam; i++) if (!State.Seats[RoomState.SeatId(team, i)].IsEmpty) n++; return n; }
         public const int AiFillMin = 3;
+        /// <summary>按当前座位和「AI 补位」设置, 开局时双方各有多少人(界面预览用)。</summary>
+        public static void PlannedCounts(RoomState st, out int zheng, out int xie)
+        {
+            int[] occ = new int[2];
+            for (int t = 0; t < 2; t++) for (int i = 0; i < RoomState.SeatsPerTeam; i++) if (!st.Seats[RoomState.SeatId(t, i)].IsEmpty) occ[t]++;
+            if (st.Options.AiFill) { int tg = Math.Max(AiFillMin, Math.Max(occ[0], occ[1])); for (int t = 0; t < 2; t++) { int free = 0; for (int i = 0; i < RoomState.SeatsPerTeam; i++) { SeatInfo s = st.Seats[RoomState.SeatId(t, i)]; if (s.IsEmpty && !s.Locked) free++; } occ[t] = Math.Max(occ[t], Math.Min(tg, occ[t] + free)); } }
+            zheng = occ[0]; xie = occ[1];
+        }
         private int AiFillTarget() { return Math.Max(AiFillMin, Math.Max(TeamOccupied(0), TeamOccupied(1))); }
 
         private int PalmCount(int team, int exceptSeat)
@@ -123,6 +131,7 @@ namespace Qingyun.Net.Wire
             List<string> warns = new List<string>();
             if (!LoadoutRules.Validate(l, errs, warns)) { err = errs[0]; return false; }
             int team = RoomState.TeamOf(seatId);
+            if (l.Blood && team != TeamId.Xie) { err = "汲血是邪修(邪道)专属神通"; return false; }
             if (l.Palm && RoomRules.MaxPalmPerTeam > 0 && PalmCount(team, seatId) >= RoomRules.MaxPalmPerTeam)
             {
                 err = "破雾掌每队至多 " + RoomRules.MaxPalmPerTeam + " 人携带";

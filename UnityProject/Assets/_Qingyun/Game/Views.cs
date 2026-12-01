@@ -66,7 +66,7 @@ namespace Qingyun.Game
         TextMesh _name; Transform _nameT, _hpBg, _hpFg;
         Material _qiMat, _jadeMat, _swordMat, _puffMat, _bindMat, _bodyMat, _ghostMat; bool _ghost;
         // VRM 真人比例模型(替换程序低模身体): 沿用程序骨架的摆动角度驱动 VRM 骨骼
-        GameObject _vrm; Transform _vArmL, _vArmR, _vLegL, _vLegR; Quaternion _rArmL, _rArmR, _rLegL, _rLegR; readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
+        GameObject _vrm; VrmPose _pose; Transform _vHead; Vector3 _headScale = Vector3.one; float _poseW; Transform _vArmL, _vArmR, _vLegL, _vLegR; Quaternion _rArmL, _rArmR, _rLegL, _rLegR; readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
         List<Renderer> _bodyRenders = new List<Renderer>();
         float _phase, _deadK, _qiFlash, _puffK; bool _hunched;
         public float QiFlash { set { _qiFlash = Mathf.Max(_qiFlash, value); } }
@@ -206,8 +206,11 @@ namespace Qingyun.Game
             float armSw = Mathf.Sin(_phase) * sw * .8f; float armUp = 0;
             if (a.SlashT > 0) armUp = -90; else if (a.ShieldUp || a.CastT > 0 || a.CtlW != null) armUp = -70;
             _armR.localRotation = Quaternion.Euler(armUp != 0 ? armUp : -armSw, 0, 0); _armL.localRotation = Quaternion.Euler(a.ShieldUp && a.DefKind == DefKind.Jade ? -70 : armSw, 0, 0);
-            foreach (var r in _bodyRenders) if (r != null) r.enabled = !hideBody;
+            bool riding0 = a.MergeT > 0;
+            if (_vrm != null) { bool fullHide = riding0 || a.Dead && false; foreach (var r in _bodyRenders) if (r != null) r.enabled = !fullHide; if (_vHead != null) _vHead.localScale = (hideBody && !riding0) ? Vector3.zero : _headScale; }
+            else foreach (var r in _bodyRenders) if (r != null) r.enabled = !hideBody;
             MirrorVrm();
+            UpdatePose(cam, hideBody, a);
             UpdateFirstPersonHands(cam, hideBody, a);
             // 云
             _puffK = Mathf.MoveTowards(_puffK, a.Fly && !a.Dead ? 1 : 0, dt * 4);
@@ -223,6 +226,13 @@ namespace Qingyun.Game
                 {
                     _sword.transform.position = U.V(sh.C); var dd = U.V(sh.Dir);
                     if (dd.sqrMagnitude > 1e-4f) _sword.transform.rotation = Quaternion.LookRotation(dd.normalized, Vector3.up);
+                    _sword.transform.localScale = Vector3.one * .62f;
+                }
+                else if (_pose != null)
+                {
+                    // 拄剑: 剑尖朝下立在身体左前方, 柄端约及腰腹, 左手握柄
+                    _sword.transform.position = Root.transform.TransformPoint(new Vector3(-.27f, .90f, .34f));
+                    _sword.transform.rotation = Root.transform.rotation * Quaternion.Euler(93f, 0f, 0f);
                     _sword.transform.localScale = Vector3.one * .62f;
                 }
                 else
@@ -288,6 +298,28 @@ namespace Qingyun.Game
             finger.transform.localRotation = Quaternion.FromToRotation(Vector3.up, direction);
         }
 
+        /// <summary>平时: 右手剑指掐胸前、左手拄剑; 出招/举盾/御剑/合体时放开由原动画接管。第一人称: 头部隐藏, 手臂用模型自己的手。</summary>
+        void UpdatePose(Camera cam, bool firstPerson, Actor a)
+        {
+            if (_pose == null) return;
+            bool idle = !a.Dead && a.CastT <= 0 && !a.ShieldUp && a.SlashT <= 0 && a.CtlW == null && a.MergeT <= 0 && a.Bind <= 0 && a.Loadout.Guard;
+            _poseW = Mathf.MoveTowards(_poseW, idle ? 1f : 0f, Time.deltaTime * 6f);
+            var rt = Root.transform;
+            if (_pose.R != null)
+            {
+                _pose.R.Weight = _poseW;
+                if (firstPerson && cam != null) { _pose.R.Target = cam.transform.TransformPoint(new Vector3(.05f, -.15f, .55f)); _pose.R.Pole = cam.transform.TransformPoint(new Vector3(.4f, -.6f, .1f)); }
+                else { _pose.R.Target = rt.TransformPoint(new Vector3(.05f, 1.30f, .21f)); _pose.R.Pole = rt.TransformPoint(new Vector3(.42f, .95f, .05f)); }
+                _pose.R.Roll = 0f;
+            }
+            if (_pose.L != null)
+            {
+                _pose.L.Weight = _poseW;
+                _pose.L.Target = _sword != null ? _sword.transform.TransformPoint(new Vector3(0, 0, -.10f)) : rt.TransformPoint(new Vector3(-.27f, .92f, .34f));
+                _pose.L.Pole = rt.TransformPoint(new Vector3(-.5f, .85f, -.1f));
+            }
+        }
+
         /// <summary>加载 VRM 并替换程序低模身体; 失败则保留低模。</summary>
         System.Collections.IEnumerator AttachVrm()
         {
@@ -304,7 +336,10 @@ namespace Qingyun.Game
             foreach (var r in _bodyRenders) if (r != null) r.enabled = false;      // 隐藏低模
             _bodyRenders.Clear(); _origMats.Clear();
             foreach (var r in go.GetComponentsInChildren<Renderer>()) { _bodyRenders.Add(r); _origMats[r] = r.sharedMaterials; r.shadowCastingMode = ShadowCastingMode.On; }
-            _vrm = go;
+            _vrm = go; _vHead = an.GetBoneTransform(HumanBodyBones.Head); if (_vHead != null) _headScale = _vHead.localScale;
+            _pose = go.AddComponent<VrmPose>();
+            if (VrmPose.Setup(_pose.R, an, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand) == null) _pose.R = null; else { VrmPose.SetupFingers(_pose.R, an, true); _pose.R.CurlK = 1f; }
+            if (VrmPose.Setup(_pose.L, an, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand) == null) _pose.L = null;
             _head = an.GetBoneTransform(HumanBodyBones.Head) ?? _head;
         }
 
@@ -345,7 +380,7 @@ namespace Qingyun.Game
                 SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
             }
             bool riding = actor.MergeT > 0; if (actor.CtlW != null) visible = false;      // 御剑视角不显示人物的手
-            _fpHands.SetActive(visible || riding); _fpPose.SetActive(visible && !riding); _rideSword.SetActive(riding);
+            _fpHands.SetActive((visible && _vrm == null) || riding); _fpPose.SetActive(visible && !riding && _vrm == null); _rideSword.SetActive(riding);
             if (visible || riding)
             {
                 _fpHands.transform.localPosition = new Vector3(.012f * Mathf.Sin(Time.time * 7f), riding ? -.02f : 0f, 0);

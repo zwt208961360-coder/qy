@@ -54,7 +54,8 @@ namespace Qingyun.Net.Wire
             new ItemDef("wave", "剑气", SlotKind.Spell, 1),
             new ItemDef("mist", "聚云", SlotKind.Spell, 1),
             new ItemDef("pofog", "破雾", SlotKind.Spell, 1),
-            new ItemDef("palm", "破雾掌", SlotKind.Spell, 2)
+            new ItemDef("palm", "破雾掌", SlotKind.Spell, 2),
+            new ItemDef("blood", "汲血", SlotKind.Spell, 1)
         };
 
         public static ItemDef Item(string key)
@@ -184,6 +185,7 @@ namespace Qingyun.Net.Wire
             CheckItem(l, "mist", l.Mist, errors);
             CheckItem(l, "pofog", l.Pofog, errors);
             CheckItem(l, "palm", l.Palm, errors);
+            CheckItem(l, "blood", l.Blood, errors);
 
             // ---- warnings ----
             if (!Catalog.RealmFly[l.Realm]) warnings.Add("凡人不能腾空/施法: 无法聚云、腾云与御剑, 在空战地图上极其吃亏");
@@ -236,6 +238,7 @@ namespace Qingyun.Net.Wire
             if (l.Mist && Catalog.Item("mist").MinRealm > l.Realm) l.Mist = false;
             if (l.Pofog && Catalog.Item("pofog").MinRealm > l.Realm) l.Pofog = false;
             if (l.Palm && Catalog.Item("palm").MinRealm > l.Realm) l.Palm = false;
+            if (l.Blood && Catalog.Item("blood").MinRealm > l.Realm) l.Blood = false;
             for (int i = l.Gongfa.Count - 1; i >= 0; i--)
                 if (Catalog.GongfaMinRealm[l.Gongfa[i].Id] > l.Realm) l.Gongfa.RemoveAt(i);
         }
@@ -254,6 +257,7 @@ namespace Qingyun.Net.Wire
             if (l.Mist) c.Add("聚云");
             if (l.Pofog) c.Add("破雾");
             if (l.Palm) c.Add("破雾掌");
+            if (l.Blood) c.Add("汲血");
             for (int i = 0; i < l.Gongfa.Count; i++)
                 if (l.Gongfa[i].Id < Catalog.GongfaNames.Length) c.Add(Catalog.GongfaNames[l.Gongfa[i].Id] + l.Gongfa[i].Lv);
             return c;
@@ -289,7 +293,7 @@ namespace Qingyun.Net.Wire
             l.Swords = 0; l.Orbs = 0;
             if (team == TeamId.Xie)
             {
-                l.Blink = true; l.Pofog = true; l.Mist = true;
+                l.Blink = true; l.Pofog = true; l.Mist = true; l.Blood = true;
                 l.Gongfa.Add(new GongfaLv(6, 2));
                 l.Gongfa.Add(new GongfaLv(2, 1));
                 if (preset == 0) { l.Orbs = 3; l.Jade = true; l.Qi = true; }

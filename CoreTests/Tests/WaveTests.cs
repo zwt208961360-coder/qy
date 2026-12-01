@@ -49,3 +49,27 @@ namespace Qingyun.Core.Tests
         }
     }
 }
+namespace Qingyun.Core.Tests
+{
+    public class BloodTests
+    {
+        [Fact] public void Blood_drains_enemy_and_heals_caster_evil_only()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; var e = H.Foe(sim, 0, -15);
+            p.Loadout.Blood = true; p.Evil = false; p.Ling = p.MaxLing; p.Hp = p.MaxHp - 20;
+            Assert.False(sim.StartBlood(p, e));                    // 正道不能用
+            p.Evil = true; float hp0 = e.Hp, mine = p.Hp, ling0 = p.Ling;
+            Assert.True(sim.StartBlood(p, e)); Assert.True(p.Ling < ling0);
+            sim.Run(1.5f);
+            if (!(e.Hp < hp0 && p.Hp > mine)) throw new System.Exception("e " + hp0 + "->" + e.Hp + " me " + mine + "->" + p.Hp + " bloodT=" + p.BloodT + " tgt=" + (p.BloodTgt != null) + " stag=" + p.Stagger + " ling=" + p.Ling + " dead=" + e.Dead);
+            sim.Run(5f); Assert.Equal(0f, p.BloodT);                // 到时自动结束
+            Assert.False(sim.StartBlood(p, e));                    // 冷却中
+        }
+        [Fact] public void Blood_needs_range_and_target()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; var far = H.Foe(sim, 0, -60); far.Ai = null;
+            p.Evil = true; p.Loadout.Blood = true; p.Ling = p.MaxLing;
+            Assert.False(sim.StartBlood(p, far)); Assert.False(sim.StartBlood(p, null));
+        }
+    }
+}

@@ -40,11 +40,12 @@ namespace Qingyun.Net.Wire
         public bool Guard, Jade, Qi;    // 随身剑 / 玉盾 / 黑煞真气
         public bool Blink;              // 人剑合一
         public bool Wave, Mist, Pofog, Palm;   // 剑气 / 聚云 / 破雾 / 破雾掌
+        public bool Blood;              // 汲血(邪修专属)
         public readonly List<GongfaLv> Gongfa = new List<GongfaLv>();
 
         public int AttackCount { get { return Swords + Orbs; } }
         public int DefenseCount { get { return (Guard ? 1 : 0) + (Jade ? 1 : 0) + (Qi ? 1 : 0); } }
-        public int SpellCount { get { return (Wave ? 1 : 0) + (Mist ? 1 : 0) + (Pofog ? 1 : 0) + (Palm ? 1 : 0); } }
+        public int SpellCount { get { return (Wave ? 1 : 0) + (Mist ? 1 : 0) + (Pofog ? 1 : 0) + (Palm ? 1 : 0) + (Blood ? 1 : 0); } }
 
         public int GongfaLevel(int id)
         {
@@ -56,7 +57,7 @@ namespace Qingyun.Net.Wire
         {
             Realm = o.Realm; Stage = o.Stage; Swords = o.Swords; Orbs = o.Orbs;
             Guard = o.Guard; Jade = o.Jade; Qi = o.Qi; Blink = o.Blink;
-            Wave = o.Wave; Mist = o.Mist; Pofog = o.Pofog; Palm = o.Palm;
+            Wave = o.Wave; Mist = o.Mist; Pofog = o.Pofog; Palm = o.Palm; Blood = o.Blood;
             Gongfa.Clear(); Gongfa.AddRange(o.Gongfa);
         }
 
@@ -66,7 +67,7 @@ namespace Qingyun.Net.Wire
         {
             if (Realm != o.Realm || Stage != o.Stage || Swords != o.Swords || Orbs != o.Orbs) return false;
             if (Guard != o.Guard || Jade != o.Jade || Qi != o.Qi || Blink != o.Blink) return false;
-            if (Wave != o.Wave || Mist != o.Mist || Pofog != o.Pofog || Palm != o.Palm) return false;
+            if (Wave != o.Wave || Mist != o.Mist || Pofog != o.Pofog || Palm != o.Palm || Blood != o.Blood) return false;
             if (Gongfa.Count != o.Gongfa.Count) return false;
             for (int i = 0; i < Gongfa.Count; i++)
                 if (Gongfa[i].Id != o.Gongfa[i].Id || Gongfa[i].Lv != o.Gongfa[i].Lv) return false;

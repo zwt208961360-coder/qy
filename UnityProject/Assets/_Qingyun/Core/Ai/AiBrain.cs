@@ -146,6 +146,9 @@ namespace Qingyun.Core
             }
             else ai.Tactic = 0;
             var T2 = PickTarget(A, w); A.Target = T2;
+            // —— 缠斗: 看见有人法力被打空(枯竭/近乎空), 提着随身剑欺身近战 ——
+            bool brawl = T2 != null && A.Loadout.Guard && !T2.Dead && !T2.Hid && (T2.Dry || T2.Ling <= T2.MaxLing * .04f) && A.Hp > A.MaxHp * .25f && ai.Tactic != 2 && ai.Tactic != 3;
+            if (brawl) { want = 2.8f; aggression *= 1.5f; }
             // —— 腾空管理(与玩家同样耗法力) ——
             if (w.AirOnly)
             {
@@ -253,6 +256,17 @@ namespace Qingyun.Core
                 if (go && act.CastMist(A, null)) { ai.MistT = 12 + rng.Range(0, 3); fr.Mist = true; }
             }
             if (T2 == null) return fr;
+            // —— 汲血(雾都成名绝技, 邪修专属): 冷却一好就用, 射程内、法力够即发 ——
+            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling > A.MaxLing * .2f)
+            {
+                ai.BloodChk -= dt;
+                if (ai.BloodChk <= 0)
+                {
+                    ai.BloodChk = .35f;
+                    float bd = A.Chest.DistanceTo(T2.Chest);
+                    if (bd <= 30f && (A.Lock == T2 || !ai.Sense || bd <= 20f) && rng.Next() < .9f) { if (act.StartBlood(A, T2)) fr.Blood = true; }
+                }
+            }
             // —— 近身斩: 目标进入近身范围时按技能概率挥随身剑(同玩家冷却/法力) ——
             if (A.Loadout.Guard && A.MeleeCd <= 0 && A.SlashT <= 0)
             {
@@ -260,7 +274,8 @@ namespace Qingyun.Core
                 if (ai.MeleeT <= 0)
                 {
                     ai.MeleeT = .2f;
-                    if (rng.Next() < T.MISC.MELEE_AI_P * (.3f + sk * .7f) && w.MeleeTarget(A, T.MISC.MELEE_RANGE) != null)
+                    float mp = T.MISC.MELEE_AI_P * (.3f + sk * .7f); if (brawl) { mp = MathF.Max(mp, .95f); ai.MeleeT = .1f; }
+                    if (rng.Next() < mp && w.MeleeTarget(A, T.MISC.MELEE_RANGE) != null)
                     { if (A.ShieldUp && A.NThr > 0) ai.MeleeT = .2f; else if (act.MeleeSlash(A)) fr.Melee = true; }
                 }
             }

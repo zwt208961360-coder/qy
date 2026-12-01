@@ -91,6 +91,7 @@ namespace Qingyun.Game
             if (Pressed(Key.R) && !ctl) Do("wave+", () => Sim.BeginSkillCharge(P, false));
             if (Released(Key.R)) Do("wave-", () => Sim.ReleaseSkillCharge(P, false));
             if (Pressed(Key.Digit1) && !ctl) Do("spell1", () => Sim.KeyCastSpell(P, false));
+            if (Pressed(Key.Digit4) && !ctl) Do("blood", () => Sim.KeyBlood(P));
             if (Pressed(Key.Digit2) && !ctl) Do("spell2+", () => Sim.BeginSkillCharge(P, true));
             if (Released(Key.Digit2)) Do("spell2-", () => Sim.ReleaseSkillCharge(P, true));
             if (Pressed(Key.X) && !ctl) Do("mist", () => Sim.KeyMist(P));
@@ -128,7 +129,7 @@ namespace Qingyun.Game
         public Camera Cam; public PlayerControl Ctl;
         float _ctlBlend; Vector3 _smooth; bool _hasSmooth; public bool Snap;
         public float Dist = 6.4f; public float DebugFront;
-        Vector3 _cbase;
+        Vector3 _cbase; Qingyun.Core.PlayerInput _specInput;
 
         public CameraRig(Camera cam, PlayerControl ctl) { Cam = cam; Ctl = ctl; }
 
@@ -137,7 +138,7 @@ namespace Qingyun.Game
         public void Update(Sim sim, Actor P, float dt, bool cine, Vector3 cineCenter, bool fightMode)
         {
             var c = Cam; if (P == null) return;
-            var I = P.Input;
+            var I = P.Input ?? (_specInput ?? (_specInput = new Qingyun.Core.PlayerInput()));      // 观战 AI 时目标没有 Input(原先会每帧空引用, 相机卡死)
             bool ctl = P.CtlW != null && fightMode;
             _ctlBlend = Mathf.Clamp01(_ctlBlend + (ctl ? dt / .25f : -dt / .4f));
             var T = sim.T;

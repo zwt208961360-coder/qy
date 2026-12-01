@@ -6,7 +6,7 @@ namespace Qingyun.Net.Wire
     /// <summary>Binary codec for room state, commands, chat and match results. All reliable-channel messages.</summary>
     public static class RoomCodec
     {
-        public const byte Version = 2;
+        public const byte Version = 3;
 
         // ---------------------------------------------------------------- loadout / seat config
         private const int F_Guard = 1, F_Jade = 2, F_Qi = 4, F_Blink = 8, F_Wave = 16, F_Mist = 32, F_Pofog = 64, F_Palm = 128;
@@ -21,6 +21,7 @@ namespace Qingyun.Net.Wire
             if (l.Guard) f |= F_Guard; if (l.Jade) f |= F_Jade; if (l.Qi) f |= F_Qi; if (l.Blink) f |= F_Blink;
             if (l.Wave) f |= F_Wave; if (l.Mist) f |= F_Mist; if (l.Pofog) f |= F_Pofog; if (l.Palm) f |= F_Palm;
             w.WriteByte((byte)f);
+            w.WriteByte((byte)(l.Blood ? 1 : 0));
             int n = l.Gongfa.Count; if (n > 8) n = 8;
             w.WriteByte((byte)n);
             for (int i = 0; i < n; i++) { w.WriteByte(l.Gongfa[i].Id); w.WriteByte(l.Gongfa[i].Lv); }
@@ -35,6 +36,7 @@ namespace Qingyun.Net.Wire
             int f = r.ReadByte();
             l.Guard = (f & F_Guard) != 0; l.Jade = (f & F_Jade) != 0; l.Qi = (f & F_Qi) != 0; l.Blink = (f & F_Blink) != 0;
             l.Wave = (f & F_Wave) != 0; l.Mist = (f & F_Mist) != 0; l.Pofog = (f & F_Pofog) != 0; l.Palm = (f & F_Palm) != 0;
+            l.Blood = (r.ReadByte() & 1) != 0;
             int n = r.ReadByte();
             if (n > 8) throw new FormatException("gongfa count");
             l.Gongfa.Clear();

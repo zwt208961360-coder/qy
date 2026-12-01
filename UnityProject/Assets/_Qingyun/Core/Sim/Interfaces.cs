@@ -19,6 +19,8 @@ namespace Qingyun.Core
         /// <summary>战术位移动作；邪修转为血遁，玩家转为以身合剑。</summary>
         bool Blink(Actor a, Vec3 dir);
         bool CastMist(Actor a, Vec3? at);
+        /// <summary>汲血(邪修专属): 远程锁定 tgt 吸取其血液</summary>
+        bool StartBlood(Actor a, Actor tgt);
         bool MeleeSlash(Actor a);
         /// <summary>御剑(精细控制法宝)起手</summary>
         bool CtlStart(Actor a, Actor tgt);
@@ -75,8 +77,8 @@ namespace Qingyun.Core
     public struct InputFrame
     {
         public Vec3 Move; public bool Dash; public float Yaw; public bool WantLand;
-        public bool Sword, Wave, Palm, Beam, Blink, Mist, Melee, CtlStart, QiChannel, CloudCast, LockOn, LockOff;
+        public bool Sword, Wave, Palm, Beam, Blink, Mist, Melee, CtlStart, QiChannel, CloudCast, LockOn, LockOff, Blood;
         public DefKind? Guard;
-        public bool AnyAction => Sword || Wave || Palm || Beam || Blink || Mist || Melee || CtlStart || QiChannel || CloudCast || Guard.HasValue;
+        public bool AnyAction => Blood || Sword || Wave || Palm || Beam || Blink || Mist || Melee || CtlStart || QiChannel || CloudCast || Guard.HasValue;
     }
 }

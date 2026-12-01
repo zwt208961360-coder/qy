@@ -26,7 +26,7 @@ namespace Qingyun.Core
     public class Loadout
     {
         public int Swords = 3;
-        public bool Guard = true, Jade = true, Blink = true, Wave = true, Mist, Qi, Palm;
+        public bool Guard = true, Jade = true, Blink = true, Wave = true, Mist, Qi, Palm, Blood;      // Blood: 汲血(邪修专属神通)
         public int Orb, Pofog;
 
         public Loadout Clone() => (Loadout)MemberwiseClone();
@@ -103,7 +103,7 @@ namespace Qingyun.Core
     /// <summary>AI 参数与内部状态(aiDef)。</summary>
     public class AiState
     {
-        public float Skill = .7f; public bool Sense, CanFly; public float Want = 10, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1, WaveP = .15f, DefP = 1;
+        public float BloodChk; public float Skill = .7f; public bool Sense, CanFly; public float Want = 10, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1, WaveP = .15f, DefP = 1;
         public string Prefer; public bool Cover, MistUse;
         public float BeamP, PalmP;
         public float Strafe = 1, StrafeT = 1, Dy, AtkT = 2; public int BurstN; public float BurstT;
@@ -145,6 +145,7 @@ namespace Qingyun.Core
         public Loadout Loadout = new Loadout();
         public bool CloudBroken, WantLand, Mslow, Mheal, Evil, LowBark, Phase2;
         public float WindT, NoManaT = -9, LowAltitudeWarnT;
+        public float BloodT, BloodCd, BloodVictimT, BloodFxT; public Actor BloodTgt;      // 汲血: 施术剩余/冷却/被汲血剩余/特效计时/目标
         public float MergeT, MergeMax, MergeK = 1f; public Vec3 MergeDir; public HashSet<Actor> MergeHit = new HashSet<Actor>();
         public float BloodDashT; public Vec3 BloodDashDir;
         public Actor Lock;

@@ -8,6 +8,7 @@ namespace Qingyun.Net.Wire
     public class LoadoutDto
     {
         public string name = "";
+        public bool blood;
         public int realm = 1, stage = 2, swords = 3, orbs;
         public bool guard, jade, qi, blink, wave, mist, pofog, palm;
         public List<string> gongfa = new List<string>();     // "wudu:2" ...
@@ -20,7 +21,7 @@ namespace Qingyun.Net.Wire
             Loadout l = c.Loadout;
             d.name = name; d.realm = l.Realm; d.stage = l.Stage; d.swords = l.Swords; d.orbs = l.Orbs;
             d.guard = l.Guard; d.jade = l.Jade; d.qi = l.Qi; d.blink = l.Blink;
-            d.wave = l.Wave; d.mist = l.Mist; d.pofog = l.Pofog; d.palm = l.Palm;
+            d.wave = l.Wave; d.mist = l.Mist; d.pofog = l.Pofog; d.palm = l.Palm; d.blood = l.Blood;
             for (int i = 0; i < l.Gongfa.Count; i++)
                 d.gongfa.Add(Catalog.GongfaIds[l.Gongfa[i].Id] + ":" + l.Gongfa[i].Lv);
             d.aiSkill = c.AiSkill; d.aiSense = c.AiSense;
@@ -38,7 +39,7 @@ namespace Qingyun.Net.Wire
             l.Swords = (byte)Math.Max(0, Math.Min(3, swords));
             l.Orbs = (byte)Math.Max(0, Math.Min(3, orbs));
             l.Guard = guard; l.Jade = jade; l.Qi = qi; l.Blink = blink;
-            l.Wave = wave; l.Mist = mist; l.Pofog = pofog; l.Palm = palm;
+            l.Wave = wave; l.Mist = mist; l.Pofog = pofog; l.Palm = palm; l.Blood = blood;
             l.Gongfa.Clear();
             if (gongfa != null)
             {

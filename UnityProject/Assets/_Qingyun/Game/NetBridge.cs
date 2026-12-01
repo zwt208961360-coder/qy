@@ -69,7 +69,7 @@ namespace Qingyun.Game
         // ------------------------------------------------------------ 房主: 生成
         ActorSpec SpecFromPlan(PlannedActor p, bool forMirror)
         {
-            var L = p.Loadout; var cl = new CLoadout { Swords = L.Swords, Orb = L.Orbs, Guard = L.Guard, Jade = L.Jade, Qi = L.Qi, Blink = L.Blink, Wave = L.Wave, Mist = L.Mist, Pofog = L.Pofog ? 2 : 0, Palm = L.Palm };
+            var L = p.Loadout; var cl = new CLoadout { Swords = L.Swords, Orb = L.Orbs, Guard = L.Guard, Jade = L.Jade, Qi = L.Qi, Blink = L.Blink, Wave = L.Wave, Mist = L.Mist, Pofog = L.Pofog ? 2 : 0, Palm = L.Palm, Blood = L.Blood };
             var spec = new ActorSpec { IsPlayer = !p.IsAi, Team = p.Team == 0 ? CTeam.Player : CTeam.Enemy, Kind = p.IsAi ? "fighter" : "player", Name = p.Nick, Realm = L.Realm, Stage = L.Stage, Loadout = cl, Evil = p.Team == 1, HbR = p.IsAi ? .5f : .38f, Look = p.Team == 1 ? "evil" : "zheng" };
             foreach (var g in L.Gongfa) if (g.Id < Catalog.GongfaIds.Length) spec.Gongfa.Add(new CGongfa(Catalog.GongfaIds[g.Id], g.Lv));
             if (p.IsAi)
@@ -185,6 +185,7 @@ namespace Qingyun.Game
             {
                 case ActionKind.Sword: if (!ctl) sim.PressAct(A, "sword"); break;
                 case ActionKind.Wave: if (!ctl) sim.KeyWave(A); break;
+                case ActionKind.Blood: if (!ctl) sim.KeyBlood(A); break;
                 case ActionKind.Blink: if (!ctl) sim.KeyBlink(A); break;
                 case ActionKind.Mist: if (!ctl) { if (e.Arg == 0) sim.KeyMist(A); else sim.KeyCastSpell(A, e.Arg == 2); } break;
                 case ActionKind.CloudCast: if (!ctl) { if (e.Arg == 1) sim.KeyFly(A); else sim.KeyJump(A); } break;
@@ -293,13 +294,17 @@ namespace Qingyun.Game
         public void ServerCollectResults(MatchResultMsg into)
         {
             _over = true;
-            for (int i = 0; i < into.Rows.Count; i++)
+            into.Rows.Clear();
+            foreach (var kv in _planOf)
             {
-                var row = into.Rows[i]; Actor a = null;
-                foreach (var kv in _planOf) if (kv.Value.SeatId == row.Seat) a = kv.Key;
-                if (a == null) continue; int k, d; float dm; _kills.TryGetValue(a, out k); _deaths.TryGetValue(a, out d); _dmg.TryGetValue(a, out dm);
-                row.Kills = (ushort)k; row.Deaths = (ushort)d; row.Damage = dm > 0 ? dm : Mathf.Max(0, a.MaxHp - a.Hp); row.PerfectDefs = (ushort)a.NPerfect; row.HpFrac = a.MaxHp > 0 ? Mathf.Clamp01(a.Hp / a.MaxHp) : 0; into.Rows[i] = row;
+                var a = kv.Key; var p = kv.Value;
+                int k, d; float dm; _kills.TryGetValue(a, out k); _deaths.TryGetValue(a, out d); _dmg.TryGetValue(a, out dm);
+                var row = new ResultRow { Team = p.Team, Seat = (byte)p.SeatId, IsAi = p.IsAi, Nick = p.Nick ?? "" };
+                row.Kills = (ushort)k; row.Deaths = (ushort)d; row.Damage = dm > 0 ? dm : Mathf.Max(0, a.MaxHp - a.Hp);
+                row.PerfectDefs = (ushort)a.NPerfect; row.HpFrac = a.MaxHp > 0 ? Mathf.Clamp01(a.Hp / a.MaxHp) : 0;
+                into.Rows.Add(row);
             }
+            into.Rows.Sort((x, y) => x.Team != y.Team ? x.Team.CompareTo(y.Team) : y.Kills.CompareTo(x.Kills));
         }
 
         public void OnMatchResult(MatchResultMsg result)
@@ -327,7 +332,7 @@ namespace Qingyun.Game
                 var ev = new ActionEvt { Seq = 0 };
                 switch (a)
                 {
-                    case "sword": ev.Kind = (byte)ActionKind.Sword; break; case "wave": ev.Kind = (byte)ActionKind.Wave; break; case "blink": ev.Kind = (byte)ActionKind.Blink; break;
+                    case "blood": ev.Kind = (byte)ActionKind.Blood; break; case "sword": ev.Kind = (byte)ActionKind.Sword; break; case "wave": ev.Kind = (byte)ActionKind.Wave; break; case "blink": ev.Kind = (byte)ActionKind.Blink; break;
                     case "mist": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 0; break; case "spell1": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 1; break; case "spell2": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 2; break;
                     case "jump": ev.Kind = (byte)ActionKind.CloudCast; ev.Arg = 0; break; case "fly": ev.Kind = (byte)ActionKind.CloudCast; ev.Arg = 1; break;
                     case "gd+Q": ev.Kind = (byte)ActionKind.Jade; ev.Arg = 1; break; case "gd-Q": ev.Kind = (byte)ActionKind.Jade; ev.Arg = 0; break;

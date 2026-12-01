@@ -125,7 +125,8 @@ namespace Qingyun.Net.Wire
         Melee = 7,
         CtlStart = 8,
         CtlEnd = 9,
-        CloudCast = 10
+        CloudCast = 10,
+        Blood = 11
     }
 
     /// <summary>One-shot action produced by the client; resent in every input frame until acked.</summary>

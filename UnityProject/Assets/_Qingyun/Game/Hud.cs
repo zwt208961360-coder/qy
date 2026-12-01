@@ -203,6 +203,7 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "25" });
             slots.Add(new Slot { Key = "1", Name = "破雾", Has = L.Pofog > 0, Cd = P.BeamCd, CdMax = T.Pofog.Cd, Dur = 1 });
             slots.Add(new Slot { Key = "2", Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
+            if (L.Blood) slots.Add(new Slot { Key = "4", Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
             slots.Add(new Slot { Key = "3", Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
             float sw = 62 * s, gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;
             foreach (var sl in slots)
