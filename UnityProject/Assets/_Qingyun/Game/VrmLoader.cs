@@ -15,7 +15,7 @@ namespace Qingyun.Game
         public static IEnumerator Load(string path, Action<GameObject> done)
         {
             Task<Vrm10Instance> t = null; string err = null;
-            try { t = Vrm10.LoadPathAsync(path, true); } catch (Exception e) { err = e.Message; }
+            try { t = Vrm10.LoadPathAsync(path, true, ControlRigGenerationOption.None); } catch (Exception e) { err = e.Message; }
             if (t != null) while (!t.IsCompleted) yield return null;
             GameObject go = null;
             if (t != null)

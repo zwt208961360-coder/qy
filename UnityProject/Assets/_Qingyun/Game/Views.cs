@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Qingyun.Core;
 
 namespace Qingyun.Game
@@ -64,6 +65,8 @@ namespace Qingyun.Game
         LineRenderer[] _bindLines; Camera _fpCamera;
         TextMesh _name; Transform _nameT, _hpBg, _hpFg;
         Material _qiMat, _jadeMat, _swordMat, _puffMat, _bindMat, _bodyMat, _ghostMat; bool _ghost;
+        // VRM 真人比例模型(替换程序低模身体): 沿用程序骨架的摆动角度驱动 VRM 骨骼
+        GameObject _vrm; Transform _vArmL, _vArmR, _vLegL, _vLegR; Quaternion _rArmL, _rArmR, _rLegL, _rLegR; readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
         List<Renderer> _bodyRenders = new List<Renderer>();
         float _phase, _deadK, _qiFlash, _puffK; bool _hunched;
         public float QiFlash { set { _qiFlash = Mathf.Max(_qiFlash, value); } }
@@ -134,6 +137,7 @@ namespace Qingyun.Game
                 _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
             }
             foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
+            if (a.Kind == "player" && GameApp.I != null && System.IO.File.Exists(VrmLoader.DefaultPath)) GameApp.I.StartCoroutine(AttachVrm());
 
             _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
             _sword = Prim.Empty("carrySword", Root.transform);
@@ -179,7 +183,8 @@ namespace Qingyun.Game
             Root.SetActive(vis); if (!vis) return;
             if (ghost != _ghost)
             {
-                _ghost = ghost; foreach (var r in _bodyRenders) if (r != null) r.sharedMaterial = ghost ? _ghostMat : _bodyMat;
+                _ghost = ghost;
+                foreach (var r in _bodyRenders) { if (r == null) continue; Material[] orig; if (_origMats.TryGetValue(r, out orig)) { if (ghost) { var gm = new Material[orig.Length]; for (int gi = 0; gi < gm.Length; gi++) gm[gi] = _ghostMat; r.sharedMaterials = gm; } else r.sharedMaterials = orig; } else r.sharedMaterial = ghost ? _ghostMat : _bodyMat; }
             }
             if (ghost) { var gc = a.Team == observer.Team ? new Color(.35f, 1.3f, .6f, 1f) : new Color(1.5f, .35f, .3f, 1f); _ghostMat.SetColor("_Color", gc); }
             Root.transform.position = U.V(a.Pos); Root.transform.rotation = U.YawRot(a.Yaw);
@@ -202,6 +207,7 @@ namespace Qingyun.Game
             if (a.SlashT > 0) armUp = -90; else if (a.ShieldUp || a.CastT > 0 || a.CtlW != null) armUp = -70;
             _armR.localRotation = Quaternion.Euler(armUp != 0 ? armUp : -armSw, 0, 0); _armL.localRotation = Quaternion.Euler(a.ShieldUp && a.DefKind == DefKind.Jade ? -70 : armSw, 0, 0);
             foreach (var r in _bodyRenders) if (r != null) r.enabled = !hideBody;
+            MirrorVrm();
             UpdateFirstPersonHands(cam, hideBody, a);
             // 云
             _puffK = Mathf.MoveTowards(_puffK, a.Fly && !a.Dead ? 1 : 0, dt * 4);
@@ -280,6 +286,36 @@ namespace Qingyun.Game
             direction.Normalize();
             var finger = Prim.Make(PrimitiveType.Capsule, parent, skin, start + direction * (length * .5f), new Vector3(width, length * .5f, width), name);
             finger.transform.localRotation = Quaternion.FromToRotation(Vector3.up, direction);
+        }
+
+        /// <summary>加载 VRM 并替换程序低模身体; 失败则保留低模。</summary>
+        System.Collections.IEnumerator AttachVrm()
+        {
+            GameObject go = null; yield return VrmLoader.Load(VrmLoader.DefaultPath, g => go = g);
+            if (go == null || Root == null) { if (go != null) UnityEngine.Object.Destroy(go); yield break; }
+            var an = go.GetComponent<Animator>(); if (an == null) { UnityEngine.Object.Destroy(go); yield break; }
+            go.name = "vrmBody"; go.transform.SetParent(_body.transform, false); go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity; go.transform.localScale = Vector3.one * 1.04f;
+            VrmStyle.Apply(go, VrmStyle.Daoist);
+            // A 姿势: 手臂垂下(模型默认为 T 字姿势)
+            _vArmL = an.GetBoneTransform(HumanBodyBones.LeftUpperArm); _vArmR = an.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            _vLegL = an.GetBoneTransform(HumanBodyBones.LeftUpperLeg); _vLegR = an.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            if (_vArmL != null) _rArmL = _vArmL.localRotation * Quaternion.Euler(0, 0, 64); if (_vArmR != null) _rArmR = _vArmR.localRotation * Quaternion.Euler(0, 0, -64);
+            if (_vLegL != null) _rLegL = _vLegL.localRotation; if (_vLegR != null) _rLegR = _vLegR.localRotation;
+            foreach (var r in _bodyRenders) if (r != null) r.enabled = false;      // 隐藏低模
+            _bodyRenders.Clear(); _origMats.Clear();
+            foreach (var r in go.GetComponentsInChildren<Renderer>()) { _bodyRenders.Add(r); _origMats[r] = r.sharedMaterials; r.shadowCastingMode = ShadowCastingMode.On; }
+            _vrm = go;
+            _head = an.GetBoneTransform(HumanBodyBones.Head) ?? _head;
+        }
+
+        static float Signed(float deg) { return deg > 180f ? deg - 360f : deg; }
+        void MirrorVrm()
+        {
+            if (_vrm == null) return;
+            if (_vArmL != null) _vArmL.localRotation = Quaternion.Euler(Signed(_armL.localEulerAngles.x), 0, 0) * _rArmL;
+            if (_vArmR != null) _vArmR.localRotation = Quaternion.Euler(Signed(_armR.localEulerAngles.x), 0, 0) * _rArmR;
+            if (_vLegL != null) _vLegL.localRotation = Quaternion.Euler(Signed(_legL.localEulerAngles.x), 0, 0) * _rLegL;
+            if (_vLegR != null) _vLegR.localRotation = Quaternion.Euler(Signed(_legR.localEulerAngles.x), 0, 0) * _rLegR;
         }
 
         void UpdateFirstPersonHands(Camera cam, bool visible, Actor actor)
