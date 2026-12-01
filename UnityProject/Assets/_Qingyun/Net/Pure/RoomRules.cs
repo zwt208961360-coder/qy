@@ -353,7 +353,7 @@ namespace Qingyun.Net.Wire
         // ---- tunables ----
         public static byte[] ZhengAiSkill = { 80, 70, 60 };
         public static byte[] XieAiSkill = { 85, 75, 65 };
-        public static int MaxPalmPerTeam = 1;       // 0 = unlimited
+        public static int MaxPalmPerTeam = 0;       // 0 = 不限: 破雾掌是正邪通用功法(青云为对抗雾都所创, 多年交战双方皆已习得)
         public static int MinRoundSeconds = 60, MaxRoundSeconds = 900;
 
         public static byte DefaultAiSkill(byte team, int idx)

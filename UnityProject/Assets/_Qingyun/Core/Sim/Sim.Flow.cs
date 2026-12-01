@@ -114,7 +114,7 @@ namespace Qingyun.Core
             }
             bool ao = AirOnly;
             var Lp = Spot(sx + 3.5f, sz - .5f, ao ? 8 : 0); var Bp = Spot(sx - 3, sz - 27, ao ? 14 : 8); var Xp = Spot(sx + 7, sz - 19, ao ? 6 : 0); var Gp = Spot(sx - 8, sz - 22, ao ? 11 : 3);
-            var full = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = true };
+            var full = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = true, Palm = true, Pofog = 2 };      // 破雾掌: 青云为对抗雾都所创, 多年交战正邪都已习得
             var evilFull = new Loadout { Swords = 3, Guard = true, Jade = false, Qi = true, Blink = true, Wave = true, Mist = true, Blood = true };
             var list = new List<ActorSpec>();
             var lin = new ActorSpec { Kind = "lin", Name = "林霜", Team = Team.Player, Realm = 2, Stage = 1, Loadout = full, Fly = true, Look = "lin", X = Lp.X, Y = Lp.Y, Z = Lp.Z, HbR = .5f,
@@ -122,11 +122,11 @@ namespace Qingyun.Core
             lin.Gongfa.Add(new GongfaLv("qingyun", 3)); lin.Gongfa.Add(new GongfaLv("duanti", 2)); lin.Gongfa.Add(new GongfaLv("juyun", 2)); list.Add(lin);
             var ly = evilFull.Clone(); ly.Swords = 0; ly.Orb = 2; ly.Wave = false; ly.Pofog = 2;
             var yan = new ActorSpec { Kind = "yanwu", Name = "魇雾真人", Team = Team.Enemy, Realm = 2, Stage = 3, Loadout = ly, Fly = true, Evil = true, Look = "yanwu", X = Bp.X, Y = Bp.Y, Z = Bp.Z, HbR = .5f,
-                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .55f, DefP = 1, Prefer = "lin", MistUse = true } };
+                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .9f, DefP = 1, Prefer = "lin", MistUse = true } };
             yan.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(yan);
             var xue = new ActorSpec { Kind = "xueying", Name = "血影", Team = Team.Enemy, Realm = 1, Stage = 3, Evil = true, Look = "xueying", X = Xp.X, Y = Xp.Y, Z = Xp.Z, HbR = .5f,
                 Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = false, Blood = true },
-                Ai = new AiState { Skill = .7f, Sense = true, CanFly = true, Want = 7, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .7f, DefP = .7f, Prefer = "player" } };
+                Ai = new AiState { Skill = .7f, Sense = true, CanFly = true, Want = 7, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .9f, DefP = .7f, Prefer = "player" } };
             xue.Gongfa.Add(new GongfaLv("xuesha", 1)); xue.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(xue);
             var gui = new ActorSpec { Kind = "guishou", Name = "鬼手", Team = Team.Enemy, Realm = 1, Stage = 2, Evil = true, Fly = true, Look = "guishou", X = Gp.X, Y = Gp.Y, Z = Gp.Z, HbR = .5f,
                 Loadout = new Loadout { Swords = 0, Orb = 2, Palm = true, Guard = false, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false, Blood = true },

@@ -192,8 +192,9 @@ namespace Qingyun.Core.Tests
             var (sim, p, _) = H.World(); var e = H.Foe(sim, 0, 40); e.Realm = 2; sim.CalcStats(e); e.Loadout.Mist = true; e.Gongfa.Add(new GongfaLv("wudu", 1));
             e.Ling = 200; sim.UpdateBoxes(e); Assert.True(sim.CastMist(e, null)); Assert.Equal(175f, e.Ling, 2);
             sim.Run(.6f);
-            Assert.True(e.InMist != null); Assert.False(sim.CanSee(p, e)); Assert.False(sim.SenseOK(p, e));
-            p.Pos = new Vec3(0, 0, 28); sim.UpdateBoxes(p); sim.Run(.1f); Assert.True(p.Dis);      // 结丹的雾扰乱筑基神识
+            Assert.True(e.InMist != null); Assert.False(sim.CanSee(p, e));      // 云里的人肉眼仍看不见
+            p.Pos = new Vec3(0, 0, 28); sim.UpdateBoxes(p); sim.Run(.1f); Assert.False(p.Dis);      // 雾气不再屏蔽神识
+            sim.Assist = true; Assert.True(sim.SenseOK(p, e));
         }
         [Fact] public void Lock_requires_sense()
         {

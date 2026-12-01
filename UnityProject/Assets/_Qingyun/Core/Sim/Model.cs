@@ -143,7 +143,7 @@ namespace Qingyun.Core
         public string Tag = "";
         public float MistCd; public Mist InMist; public bool Dis, Hid, Gone;
         public Loadout Loadout = new Loadout();
-        public bool CloudBroken, WantLand, Mslow, Mheal, Evil, LowBark, Phase2;
+        public bool CloudBroken, WantLand, Mslow, Mheal, MFog, Evil, LowBark, Phase2;      // MFog: 化雾(雾都心法者在己方云里)
         public float WindT, NoManaT = -9, LowAltitudeWarnT;
         public float BloodT, BloodCd, BloodVictimT, BloodFxT; public Actor BloodTgt;      // 汲血: 施术剩余/冷却/被汲血剩余/特效计时/目标
         public float MergeT, MergeMax, MergeK = 1f; public Vec3 MergeDir; public HashSet<Actor> MergeHit = new HashSet<Actor>();

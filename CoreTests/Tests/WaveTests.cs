@@ -86,3 +86,19 @@ namespace Qingyun.Core.Tests
         }
     }
 }
+namespace Qingyun.Core.Tests
+{
+    public class TacticsTests
+    {
+        [Fact] public void Wudu_in_own_mist_gets_fog_reduction_and_heal()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; p.Evil = true; p.Realm = 2; sim.CalcStats(p); p.Loadout.Mist = true; p.Gongfa.Add(new GongfaLv("wudu", 1)); p.Ling = p.MaxLing;
+            Assert.True(sim.CastMist(p, null)); sim.Run(.7f);
+            Assert.True(p.MFog && p.Mheal);
+            float hp0 = p.Hp; p.Hp = p.MaxHp - 10; float before = p.Hp; sim.Run(1f); Assert.True(p.Hp > before);      // 回血
+            var c = new GongfaLv("wudu", 0); // 无雾都心法者不享受
+            var q = H.Foe(sim, 1, 1); q.Team = Team.Enemy; q.Evil = true; sim.UpdateBoxes(q);
+        }
+
+    }
+}

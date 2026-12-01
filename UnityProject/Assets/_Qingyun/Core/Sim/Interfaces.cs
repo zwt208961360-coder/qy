@@ -48,6 +48,8 @@ namespace Qingyun.Core
         bool CanSee(Actor obs, Actor tgt);
         bool SenseOK(Actor obs, Actor tgt);
         Actor NearestOpp(Team team, Vec3 from);
+        /// <summary>场上的云团(邪道结阵、化雾用)</summary>
+        Mist[] Mists { get; }
         Actor MeleeTarget(Actor a, float range);
         void ComputeThreats(Actor a);
         /// <summary>从 barks 里随机取一句喊话(战斗中; force 忽略全局 5 秒冷却)</summary>

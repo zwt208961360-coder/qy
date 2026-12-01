@@ -92,13 +92,13 @@ namespace Qingyun.Core
             MistN = n;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var A = Actors[i]; A.InMist = null; A.Dis = false; A.Mslow = false; A.Mheal = false; if (n == 0) continue;
+                var A = Actors[i]; A.InMist = null; A.Dis = false; A.Mslow = false; A.Mheal = false; A.MFog = false; if (n == 0) continue;
                 for (int k = 0; k < Mists.Length; k++)
                 {
                     var m = Mists[k]; if (!m.On || !m.Live || A.Chest.DistanceSq(m.C) >= m.R2) continue;
                     if (A.InMist == null || m.Tier > A.InMist.Tier) A.InMist = m;
-                    if (m.Tier > A.Realm) A.Dis = true;
-                    if (m.Wd) { if (m.Team != A.Team) A.Mslow = true; else if (m.Owner == A) A.Mheal = true; }      // 雾都心法·控水: 云内敌人减速 / 施云者自己回血
+                    if (m.Wd && m.Team != A.Team) A.Mslow = true;
+                    if (m.Team == A.Team && GongfaLv(A, "wudu") > 0) { A.MFog = true; A.Mheal = true; }      // 化雾: 雾都心法者身处己方云里 → 伤害减免 + 回血      // 雾都心法·控水: 云内敌人减速 / 施云者自己回血
                 }
             }
             var P = Player;
@@ -122,7 +122,7 @@ namespace Qingyun.Core
         /// <summary>神识能否感知目标: 观察者未被扰乱, 且目标不在更高境界的云里。</summary>
         public bool SenseOK(Actor obs, Actor tgt)
         {
-            if (obs.Dis || (tgt.InMist != null && tgt.InMist.Tier > obs.Realm)) return false;
+            if (obs.Dis) return false;      // 雾气不再屏蔽神识(只看距离/神识是否开启)
             float r = SenseRange(obs); return obs.Chest.DistanceSq(tgt.Chest) <= r * r;
         }
         /// <summary>神识范围(米): 境界决定, 观微诀每层再 +10%。凡人几乎无神识。</summary>
@@ -132,7 +132,7 @@ namespace Qingyun.Core
         /// <summary>神识"看见"目标: 开启、范围内、未被更高境界的云遮断; 不受墙体/云雾视线影响(云内的人也只是看不清, 神识仍可见其身影与气血)。</summary>
         public bool SenseSees(Actor obs, Actor tgt) => obs != tgt && !tgt.Dead && !tgt.Gone && SenseOn(obs) && SenseOK(obs, tgt);
         /// <summary>神识看不见这把来剑(被扰乱, 或剑/其主人处于更高境界的云里)</summary>
-        public bool BlindTo(Actor obs, Weapon w) => obs.Dis || HigherMistAt(w.Pos, obs.Realm) || HigherMistAt(w.Owner.Chest, obs.Realm);
+        public bool BlindTo(Actor obs, Weapon w) => obs.Dis;
         /// <summary>云里的东西, 云外 &gt;6 米看不见</summary>
         public bool PosHidden(Vec3 pos, Actor obs)
         {

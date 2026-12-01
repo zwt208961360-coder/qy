@@ -106,7 +106,7 @@ namespace Qingyun.Core
                 Fly = true, Look = "seat" + s.Seat,
             };
             if (s.IsAi)
-                spec.Ai = new AiState { Skill = MathUtil.Clamp(s.AiSkill, .1f, 1f), Sense = s.AiSense && Options.SenseAllowed, CanFly = true, Want = 10 + 4 * s.AiSkill, AtkMin = 1.8f - .5f * s.AiSkill, AtkMax = 3.2f - .8f * s.AiSkill, WaveP = .15f, DefP = 1, MistUse = s.Loadout.Mist, BeamP = s.Loadout.Pofog > 0 ? .55f : 0, PalmP = s.Loadout.Palm ? .5f : 0 };
+                spec.Ai = new AiState { Skill = MathUtil.Clamp(s.AiSkill, .1f, 1f), Sense = s.AiSense && Options.SenseAllowed, CanFly = true, Want = 10 + 4 * s.AiSkill, AtkMin = 1.8f - .5f * s.AiSkill, AtkMax = 3.2f - .8f * s.AiSkill, WaveP = .15f, DefP = 1, MistUse = s.Loadout.Mist, BeamP = s.Loadout.Pofog > 0 ? (spec.Evil ? .9f : .55f) : 0, PalmP = s.Loadout.Palm ? .5f : 0 };
             return spec;
         }
 

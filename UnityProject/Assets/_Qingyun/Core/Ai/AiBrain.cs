@@ -147,10 +147,32 @@ namespace Qingyun.Core
             else ai.Tactic = 0;
             var T2 = PickTarget(A, w); A.Target = T2;
             // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
-            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Ling < Sim.BloodCost + 14f;
+            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * .8f && A.Ling < Sim.BloodCost + 14f;
             // —— 缠斗: 看见有人法力被打空(枯竭/近乎空), 提着随身剑欺身近战 ——
-            bool brawl = T2 != null && A.Loadout.Guard && !T2.Dead && !T2.Hid && (T2.Dry || T2.Ling <= T2.MaxLing * .04f) && A.Hp > A.MaxHp * .25f && ai.Tactic != 2 && ai.Tactic != 3;
+            bool linHunt = A.Kind == "lin" && T2 != null && !T2.Dead;
+            bool brawl0 = linHunt && (T2.Kind == "yanwu" || T2.BloodDashT > 0 || T2.BloodDashDir.LengthSq > .01f && T2.BloodDashT > 0);      // 林霜: 第二章一直近身缠斗邪道金丹; 邪修血遁逃走则以身合剑追上
+            bool brawl = T2 != null && A.Loadout.Guard && !T2.Dead && !T2.Hid && ((T2.Dry || T2.Ling <= T2.MaxLing * .04f) || brawl0) && A.Hp > A.MaxHp * .2f && ai.Tactic != 2 && ai.Tactic != 3;
             if (brawl) { want = 2.8f; aggression *= 1.5f; }
+            // —— 邪道弟子: 正面战场人多时起雾, 聚在雾里结阵抵抗 ——
+            Mist fm = null; bool bigFight = false;
+            if (A.Evil)
+            {
+                int living = 0; for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }
+                bigFight = living >= 6;
+                var ms = w.Mists; for (int i = 0; i < ms.Length; i++) { var m0 = ms[i]; if (m0.On && m0.Live && m0.Team == A.Team && A.Chest.DistanceSq(m0.C) < 45f * 45f) { fm = m0; break; } }
+                if (bigFight && fm == null && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && !bloodReserve)
+                {
+                    Vec3 sum = A.Chest; int cnt = 1;
+                    for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (o != A && !o.Dead && !o.Gone && o.Team == A.Team && o.Chest.DistanceSq(A.Chest) < 24f * 24f) { sum = sum + o.Chest; cnt++; } }
+                    if (act.CastMist(A, sum / cnt)) fr.Mist = true;
+                }
+            }
+            if (linHunt && A.Loadout.Blink && T2 != null)
+            {
+                float hd = A.Chest.DistanceTo(T2.Chest);
+                if (A.MergeT <= 0 && A.BlinkCd <= 0 && A.Ling > Sim.MergeCost + 4 && hd > 7f && (T2.BloodDashT > 0 || T2.Kind == "yanwu" && hd > 14f)) { if (act.Blink(A, (T2.Chest - A.Chest).Normalized())) fr.Blink = true; }
+                if (A.MergeT > 0) { A.MergeDir = (T2.Chest - A.Chest).Normalized(); if (hd < 3.2f) { A.MergeT = 0; A.BlinkCd = Sim.MergeCd; } }      // 合体追击: 一路咬住目标, 贴身即现身缠斗
+            }
             // —— 腾空管理(与玩家同样耗法力) ——
             if (w.AirOnly)
             {
@@ -164,9 +186,10 @@ namespace Qingyun.Core
                 if (!blocked && act.CloudCast(A)) { A.Vel.Y = 2; fr.CloudCast = true; }
             }
             A.WantLand = !A.Fly;
-            Vec3 mv = Vec3.Zero;
+            Vec3 mv = Vec3.Zero; Vec3 ad0 = new Vec3(0, 0, 1);
             if (T2 != null)
             {
+                ad0 = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); if (ad0.LengthSq > 1e-6f) ad0 = ad0.Normalized(); else ad0 = new Vec3(0, 0, 1);
                 ai.HasLast = true; ai.LastPos = T2.Pos; ai.LostT = 0;
                 Vec3 ad = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); float dist = ad.Length; if (dist > 1e-4f) ad = ad / dist;
                 A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
@@ -208,6 +231,13 @@ namespace Qingyun.Core
             if (ai.Tactic == 2 && ai.TacticT > 0 && T2 != null) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : -new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)); A.WantDash = A.Ling > 6; }
             else if (ai.Tactic == 3 && ai.TacticT > 0) { if (T2 != null && A.Pos.DistanceTo(T2.Pos) < 22) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : Vec3.Zero; } A.WantDash = false; }
             else if (ai.OrderT > 0) { mv = ai.OrderMove; ai.OrderT = MathF.Max(0, ai.OrderT - dt); }
+            if (A.Evil && bigFight && fm != null && !brawl && ai.Tactic != 2 && ai.Tactic != 3)
+            {
+                float ang = (A.Id * 2.39996323f) % (MathF.PI * 2), rr = MathF.Max(3f, fm.R * .5f);
+                Vec3 slot = new Vec3(fm.C.X + MathF.Cos(ang) * rr - A.Pos.X, 0, fm.C.Z + MathF.Sin(ang) * rr - A.Pos.Z);
+                float sl = slot.Length; if (sl > 2.2f) mv = slot.Normalized() * (sl > 9f ? 1f : .6f); else mv = new Vec3(-ad0.Z * ai.Strafe, 0, ad0.X * ai.Strafe) * .25f;
+                if (A.Fly) mv.Y = MathUtil.Clamp((fm.C.Y - A.Pos.Y) * .4f, -.6f, .6f);
+            }
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
             // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
@@ -259,7 +289,7 @@ namespace Qingyun.Core
             }
             if (T2 == null) return fr;
             // —— 汲血(雾都成名绝技, 邪修专属): 冷却一好就用, 射程内、法力够即发 ——
-            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling >= Sim.BloodCost + 2f)
+            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling >= Sim.BloodCost + 2f && A.Hp <= A.MaxHp * .75f)      // 邪道弟子平时主打破雾, 掉血到 75% 后才汲血回血
             {
                 ai.BloodChk -= dt;
                 if (ai.BloodChk <= 0)

@@ -293,21 +293,19 @@ namespace Qingyun.Net.Tests
         }
 
         [Fact]
-        public void PalmLimitPerTeam()
+        public void PalmIsUniversal()
         {
-            RoomModel m = new RoomModel(1, "房主", 5);
-            string err;
-            RoomCmd add = new RoomCmd(); add.Kind = RoomCmdKind.AddAi; add.Seat = 16;
-            Assert.True(m.Apply(1, add, out err), err);
-            add.Seat = 17; Assert.True(m.Apply(1, add, out err), err);
-            // set both xie AIs to palm: second must be refused
+            // 破雾掌: 青云为对抗雾都所创, 多年交战正邪都会 —— 每队不限携带人数
+            RoomModel m = new RoomModel(1, "房主", 5); string err;
             RoomOptions o = m.State.Options.Clone(); o.UniRealm = 2; RoomCmd oc = new RoomCmd(); oc.Kind = RoomCmdKind.SetOptions; oc.HasOptions = true; oc.Options.CopyFrom(o);
             Assert.True(m.Apply(1, oc, out err), err);
-            RoomCmd sc = new RoomCmd(); sc.Kind = RoomCmdKind.SetSeatConfig; sc.HasCfg = true;
-            sc.Cfg.Loadout.CopyFrom(LoadoutTable.Get(1, 2, 2, 2));
-            sc.Seat = 16; Assert.True(m.Apply(1, sc, out err), err);
-            sc.Seat = 17; Assert.False(m.Apply(1, sc, out err));
-            Assert.Contains("破雾掌", err);
+            for (int seat = 16; seat <= 17; seat++)
+            {
+                RoomCmd add = new RoomCmd(); add.Kind = RoomCmdKind.AddAi; add.Seat = (byte)seat; Assert.True(m.Apply(1, add, out err), err);
+                RoomCmd sc = new RoomCmd(); sc.Kind = RoomCmdKind.SetSeatConfig; sc.HasCfg = true; sc.Seat = (byte)seat; sc.Cfg.Loadout.CopyFrom(LoadoutTable.Get(1, 2, 2, 2));
+                Assert.True(m.Apply(1, sc, out err), err);
+                Assert.True(m.State.Seats[seat].Cfg.Loadout.Palm);
+            }
         }
 
         [Fact]

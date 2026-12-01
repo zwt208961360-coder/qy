@@ -31,6 +31,7 @@ namespace Qingyun.Core
         public bool HurtActor(Actor B, float dmg, Vec3 from)
         {
             if (B.Invuln > 0 || B.Dead || (B.IsPlayer && T.God)) return false;
+            if (B.MFog) { dmg *= .65f; if (Time - B.NoManaT > 1.5f) { Text(B.Chest, "化雾", "qi"); B.NoManaT = Time - .5f; } }      // 化雾: 伤害减免 35%
             B.QiHitT = Time;
             if (B.Qi > 0)
             {

@@ -73,7 +73,7 @@ namespace Qingyun.Game
             var spec = new ActorSpec { IsPlayer = !p.IsAi, Team = p.Team == 0 ? CTeam.Player : CTeam.Enemy, Kind = p.IsAi ? "fighter" : "player", Name = p.Nick, Realm = L.Realm, Stage = L.Stage, Loadout = cl, Evil = p.Team == 1, HbR = p.IsAi ? .5f : .38f, Look = p.Team == 1 ? "evil" : "zheng" };
             foreach (var g in L.Gongfa) if (g.Id < Catalog.GongfaIds.Length) spec.Gongfa.Add(new CGongfa(Catalog.GongfaIds[g.Id], g.Lv));
             if (p.IsAi)
-                spec.Ai = new AiState { Skill = p.Skill, Sense = p.Sense, CanFly = true, Want = 10 + p.Skill * 4, AtkMin = 1.8f - p.Skill * .6f, AtkMax = 3.4f - p.Skill, Aggr = 1, WaveP = .18f, DefP = Mathf.Clamp01(.5f + p.Skill * .5f), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? .4f : 0, PalmP = cl.Palm ? .35f : 0 };
+                spec.Ai = new AiState { Skill = p.Skill, Sense = p.Sense, CanFly = true, Want = 10 + p.Skill * 4, AtkMin = 1.8f - p.Skill * .6f, AtkMax = 3.4f - p.Skill, Aggr = 1, WaveP = .18f, DefP = Mathf.Clamp01(.5f + p.Skill * .5f), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? (p.Team == 1 ? .9f : .4f) : 0, PalmP = cl.Palm ? .35f : 0 };
             return spec;
         }
 

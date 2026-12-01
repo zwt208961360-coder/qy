@@ -20,6 +20,7 @@ namespace Qingyun.Core
         public readonly List<Actor> Actors = new List<Actor>();
         public readonly List<Weapon> Weapons = new List<Weapon>();
         public readonly Mist[] Mists = new Mist[6];
+        Mist[] IWorldView.Mists => Mists;
         public int MistN;
         IReadOnlyList<Actor> IWorldView.Actors => Actors;
 

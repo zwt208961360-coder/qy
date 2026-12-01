@@ -58,7 +58,7 @@ namespace Qingyun.Core
             var B = A.BloodTgt;
             if (A.Dead || A.Stagger > 0 || A.Ling <= 0 || B == null || B.Dead || B.Gone || A.Chest.DistanceTo(B.Chest) > BloodRange * 1.25f) { EndBlood(A); return; }
             A.BloodT -= dt; A.Ling -= BloodUpkeep * dt;
-            float amt = B.MaxHp * BloodRate * A.St.Pow * dt;
+            float amt = B.MaxHp * BloodRate * A.St.Pow * dt * (B.MFog ? .65f : 1f);
             float before = B.Hp; BloodHit(B, amt); float got = MathF.Max(0, before - MathF.Max(B.Hp, 0));
             A.Hp = MathF.Min(A.MaxHp, A.Hp + got * BloodHeal);
             B.BloodVictimT = .35f;
