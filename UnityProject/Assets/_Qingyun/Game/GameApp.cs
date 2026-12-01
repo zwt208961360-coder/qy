@@ -17,7 +17,7 @@ namespace Qingyun.Game
     public partial class GameApp : MonoBehaviour
     {
         public static GameApp I;
-        public Sim Sim; public StoryLines S1, S2; public NpcDatabase Npcs; public JourneyState Journey; public StoryRunner Runner;
+        public Sim Sim; public StoryLines S1, S2, S3; public NpcDatabase Npcs; public JourneyState Journey; public StoryRunner Runner;
         public GameEvents Ev; public GameAudio Audio; public Fx Fx; public Hud Hud; public PlayerControl Ctl; public CameraRig Rig; public WorldView World; public DevPanel Dev;
         public Camera Cam; public Phase Phase = Phase.Title;
         public bool StepSim = true;                 // 联机客人: 关闭本地模拟
@@ -53,11 +53,12 @@ namespace Qingyun.Game
         void Init()
         {
             if (_inited) return; _inited = true;
-            string j1 = ReadData("story1_lines.json"), j2 = ReadData("story2_lines.json"), jn = ReadData("npcs.json");
+            string j1 = ReadData("story1_lines.json"), j2 = ReadData("story2_lines.json"), j3 = ReadData("story3_lines.json"), jn = ReadData("npcs.json");
             try { if (j1 != null) S1 = StoryLines.Parse(j1); } catch (Exception e) { Debug.LogWarning("[Qingyun] story1: " + e.Message); }
             try { if (j2 != null) S2 = StoryLines.Parse(j2); } catch (Exception e) { Debug.LogWarning("[Qingyun] story2: " + e.Message); }
+            try { if (j3 != null) S3 = StoryLines.Parse(j3); } catch (Exception e) { Debug.LogWarning("[Qingyun] story3: " + e.Message); }
             try { Npcs = jn != null ? NpcDatabase.Parse(jn) : new NpcDatabase(); } catch (Exception e) { Debug.LogWarning("[Qingyun] npcs: " + e.Message); Npcs = new NpcDatabase(); }
-            if (S1 == null) S1 = new StoryLines(); if (S2 == null) S2 = new StoryLines();
+            if (S1 == null) S1 = new StoryLines(); if (S2 == null) S2 = new StoryLines(); if (S3 == null) S3 = new StoryLines();
 
             // 相机 / 听者
             Cam = Camera.main;
@@ -75,9 +76,10 @@ namespace Qingyun.Game
             World = new WorldView(_viewRoot); Ev.World = World;
             Dev = new DevPanel { Hud = Hud, StartArena = k => StartArena(k) };
             Ctl.OnToggleGongfa = () => Hud.ShowGongfa = !Hud.ShowGongfa;
+            Ctl.OnToggleCultivation = ToggleCultivation;
             Ctl.OnToggleDev = () => { Dev.Open = !Dev.Open; Ctl.InputBlocked = Dev.Open; if (Dev.Open) Ctl.SetCursor(false); };
             Ctl.OnInteract = OnInteract; Ctl.OnSpar = TrySpar;
-            Ctl.OnEscape = () => { if (Phase != Phase.Title && Phase != Phase.Net) { if (!Hud.InDialogue) ToTitle(); } };
+            Ctl.OnEscape = () => { if (_cultivationOpen) { _cultivationOpen = false; Ctl.InputBlocked = false; Ctl.SetCursor(true); } else if (Phase != Phase.Title && Phase != Phase.Net) { if (!Hud.InDialogue) ToTitle(); } };
 
             NewSim();
             Scenery.SetupLight(transform, new Color(1f, .95f, .85f), 1.2f, new Color(.62f, .66f, .74f), new Color(.79f, .84f, .91f), .0055f, new Color(.5f, .7f, .95f));
@@ -90,7 +92,7 @@ namespace Qingyun.Game
         {
             var t = Tuning.Default(); Dev.LoadSaved(t);
             Sim = new Sim(t, ArenaEnv.Make("plaza"), Ev, new Rng(Environment.TickCount));
-            Sim.Story1 = S1; Sim.Story2 = S2; Sim.EnvFactory = MakeEnv; Sim.OnSparEnd = won => { if (won) Hud.ShowBanner("切磋 · 获胜", 1); };
+            Sim.Story1 = S1; Sim.Story2 = S2; Sim.Story3 = S3; Sim.EnvFactory = MakeEnv; Sim.OnSparEnd = won => { if (won) Hud.ShowBanner("切磋 · 获胜", 1); };
             Sim.CreatePlayer(); Sim.Player.Input.CamPos = new Vec3(0, 3, 12);
             Ctl.Sim = Sim; Hud.Sim = Sim; Dev.Sim = Sim; Ev.OnPlayerDefeated = () => { }; Ev.OnKilled = a => { };
             World.Clear(); LocalOverride = null; StepSim = true;
@@ -112,6 +114,8 @@ namespace Qingyun.Game
             _sceneKind = kind; _town = null; _exitMarker = null;
             if (kind == "cloud") { _sceneRoot = Scenery.BuildBattle("cloud"); }
             else { _town = TownBuilder.Build(kind); _sceneRoot = _town.Root; }
+            if (Npcs != null && Npcs.Locations.TryGetValue(kind, out var residents)) foreach (var nd in residents.Npcs) SpawnNpc(nd);
+            if (kind == "plaza" && !_npcs.Exists(n => n.Def != null && n.Def.Id == "exam_deacon")) SpawnExamDeaconFallback();
             _sceneRoot.transform.SetParent(transform, false);
             _cineCenter = kind == "cloud" ? new Vector3(10, 4, -6) : new Vector3(0, 0, 5);
         }
@@ -128,10 +132,11 @@ namespace Qingyun.Game
         void Update()
         {
             if (Sim == null) return; float dt = Mathf.Min(Time.deltaTime, .1f);
+            if (Phase == Phase.Map && Keyboard.current != null && Keyboard.current[Key.I].wasPressedThisFrame) ToggleCultivation();
             var P = Local;
             bool fighting = Sim.Mode == GameMode.Fight && (Phase == Phase.Arena || Phase == Phase.Story || Phase == Phase.Net || Phase == Phase.Town);
             bool town = Sim.Mode == GameMode.Town && Phase == Phase.Town;
-            Ctl.Enabled = !Hud.InDialogue && _choice == null && Phase != Phase.Title && Phase != Phase.Map;
+            Ctl.Enabled = !Hud.InDialogue && _choice == null && !_cultivationOpen && Phase != Phase.Title && Phase != Phase.Map;
             Ctl.Sim = Sim;
             if (Phase != Phase.Title && Phase != Phase.Map) Ctl.Poll(dt, fighting, town);
             Hud.Sim = Sim; Hud.Tick(dt);
@@ -144,7 +149,7 @@ namespace Qingyun.Game
             if (Phase == Phase.Town && Sim.Mode == GameMode.Dialogue && Hud.InDialogue) cine = false;
             Ctl.FirstPerson = Ctl.FirstPerson && !cine;
             if (P != null) { var camA = (SpectateActor != null && P.Dead && Sim.Actors.Contains(SpectateActor)) ? SpectateActor : P; if (!P.Dead) SpectateActor = null; Rig.Update(Sim, camA, dt, cine, _cineCenter, fighting); }
-            World.HideLocalBody = Ctl.FirstPerson && !cine;
+            World.HideLocalBody = (Ctl.FirstPerson || (Local != null && Local.MergeT > 0)) && !cine;
             World.Sync(Sim, dt, Cam, P);
             foreach (var n in _npcs) { UpdateNpc(n, dt, P); }
             if (!Application.isFocused && P != null) Ctl.LoseFocus();
@@ -170,9 +175,11 @@ namespace Qingyun.Game
             if (Phase == Phase.Title && !lobby) DrawTitle();
             else if (Phase == Phase.Map) DrawMap();
             else if (Phase == Phase.Town) DrawTownHud();
+            if (_cultivationOpen) DrawCultivationMenu();
             if (Phase == Phase.Net) DrawNetHud();
             DrawChoice();
             if (Dev != null) Dev.Draw();
+            DrawNpcCommandHud();
         }
 
         // ------------------------------------------------------------ 开局 / 演武场
@@ -216,3 +223,4 @@ namespace Qingyun.Game
         }
     }
 }
+

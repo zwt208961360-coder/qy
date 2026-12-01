@@ -22,11 +22,14 @@ namespace Qingyun.Core
         public void MoveActor(Actor A, Vec3 mv, bool dashWant, float dt)
         {
             if (AirOnly && !A.Dead && !A.CloudBroken) { A.Fly = true; A.OnGround = false; }
+            bool merging = A.MergeT > 0, bloodDashing = A.BloodDashT > 0; Vec3 moveFrom = A.Pos;
+            if (merging) { mv = A.MergeDir; dashWant = false; }
+            else if (bloodDashing) { mv = A.BloodDashDir; dashWant = false; }
             bool moving = mv.LengthSq > .0001f;
-            float spd = T.MISC.BASE_RUN * A.St.Spd;
+            float spd = merging ? T.Ctrl.Speed * A.St.Wspd : T.MISC.BASE_RUN * A.St.Spd * (bloodDashing ? 2.4f : 1f);
             A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0;         // 举盾时也可以遁
             if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
-            if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow;
+            if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; }
             float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
             A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
             float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
@@ -50,7 +53,48 @@ namespace Qingyun.Core
             }
             else if (A.OnGround) { if (g < A.Pos.Y - .7f) A.OnGround = false; else A.Pos.Y = g; }
             if (!A.OnGround && !A.Fly) { A.Vy -= 22 * dt; A.Pos.Y += A.Vy * dt; if (A.Pos.Y <= g && A.Vy <= 0) { A.Pos.Y = g; A.Vy = 0; A.OnGround = true; } }
+            if (AirOnly)
+            {
+                // 云海战场的安全高度下限：云散坠落也会被托住，不能落到村落上空。
+                const float cloudFloor = -5.75f;
+                if (A.Pos.Y < cloudFloor) { A.Pos.Y = cloudFloor; A.Vy = 0; if (A.Vel.Y < 0) A.Vel.Y = 0; }
+                A.LowAltitudeWarnT = MathF.Max(0, A.LowAltitudeWarnT - dt);
+                if (A.Pos.Y < -3.2f && A.LowAltitudeWarnT <= 0 && (A.IsPlayer || A.Evil))
+                {
+                    string warning = A.Evil ? "下面有凡人，这次行动需要掩人耳目，不能暴露太多行迹" : "下面有凡人，不能把邪修引过去";
+                    Events.Bark(A.Name, warning); if (A.IsPlayer) Events.Hint(warning, 3.5f); A.LowAltitudeWarnT = 7f;
+                }
+            }
+            if (merging) { UpdateBoxes(A); MergeContact(A, moveFrom, A.Pos); }
             A.Hspeed = A.Vel.Length;
+        }
+
+        void MergeContact(Actor A, Vec3 from, Vec3 to)
+        {
+            float vx = to.X - from.X, vy = to.Y - from.Y, vz = to.Z - from.Z;
+            float lenSq = vx * vx + vy * vy + vz * vz;
+            foreach (var B in Actors)
+            {
+                if (B == A || B.Dead || B.Team == A.Team || A.MergeHit.Contains(B)) continue;
+                Vec3 c = B.Chest; float t = lenSq > .0001f ? MathUtil.Clamp(((c.X - from.X) * vx + (c.Y - from.Y) * vy + (c.Z - from.Z) * vz) / lenSq, 0, 1) : 0;
+                float dx = c.X - (from.X + vx * t), dy = c.Y - (from.Y + vy * t), dz = c.Z - (from.Z + vz * t); float rr = B.HbR + .72f;
+                if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+                A.MergeHit.Add(B);
+                float dmg = T.Sword.Dmg * 2f * A.St.Pow * A.St.SwordK;
+                if (B.ShieldUp && GuardCovers(B, A))
+                {
+                    var def = DefObjOf(B); var fab = FabOf(B); float pk = MathUtil.Clamp(dmg / T.Sword.Dmg, .4f, 6);
+                    float cost = dmg * fab.BlockK * CostK(def.Q); B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
+                    B.Ling -= cost; DefHit(B, def, fab.WearN * pk, A.St.Pow * A.St.SwordK);
+                    Text((A.Chest + B.Chest) * .5f, "合剑被挡", "clash"); BlockSfx(B); Burst(B.Chest, 0xdff4ff, 14, 8, .35f, .55f);
+                    if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
+                }
+                else if (HurtActor(B, dmg / MathF.Max(.1f, B.St.Pow), A.Chest))
+                {
+                    B.Stagger = MathF.Max(B.Stagger, .45f); Burst(B.Chest, 0x9feaff, 24, 12, .45f, .9f);
+                    if (A.IsPlayer || B.IsPlayer) { DoShake(.45f); Hitstop(.1f); }
+                }
+            }
         }
 
         /// <summary>高空罡风: 飞得越高掉血越快(玩家与 AI 同样; 直接伤气血, 不经护体真气)。AI 会避开罡风区。</summary>
@@ -75,6 +119,7 @@ namespace Qingyun.Core
             UpdateBoxes(A);
             if (A.Dead) return;
             A.BeamCd = MathF.Max(0, A.BeamCd - dt); A.PalmCd = MathF.Max(0, A.PalmCd - dt);
+            A.MergeT = MathF.Max(0, A.MergeT - dt); A.BloodDashT = MathF.Max(0, A.BloodDashT - dt);
             if (A.Bind > 0) A.Bind -= dt;
             A.MistCd = MathF.Max(0, A.MistCd - dt); A.Invuln = MathF.Max(0, A.Invuln - dt); A.ShieldCd = MathF.Max(0, A.ShieldCd - dt); A.WaveCd = MathF.Max(0, A.WaveCd - dt);
             A.BlinkCd = MathF.Max(0, A.BlinkCd - dt); A.SwordCd = MathF.Max(0, A.SwordCd - dt); A.CastT = MathF.Max(0, A.CastT - dt);

@@ -107,6 +107,7 @@ namespace Qingyun.Core
             ["elder_after_exam"] = new List<DialogueLine> { new DialogueLine("沈长老", "陆沉，你这一手剑，比前几日稳了。"), new DialogueLine("沈长老", "内门名额已定。不过宗门里还有些事，你先去问剑台找林霜师姐，她等你有一阵了。"), new DialogueLine("陆沉", "弟子这就去。") },
             ["lin_shuang_call"] = new List<DialogueLine> { new DialogueLine("林霜", "来了？云海那边出了点事，邪修混在渡口的云雾里。随我走一趟。"), new DialogueLine("陆沉", "弟子领命。") },
             ["ch2_epilogue"] = new List<DialogueLine> { new DialogueLine("林霜", "今日多亏有你。回山再说。") },
+            ["town_epilogue"] = new List<DialogueLine> { new DialogueLine("试剑执事", "你救下了城中幸存者。邪修背后还有主使，此事尚未了结。") },
         };
 
         public IEnumerable<DialogueLine> AllLines()
@@ -153,7 +154,7 @@ namespace Qingyun.Core
                         }
                     db.Locations[lp.Name] = L;
                 }
-            foreach (var key in new[] { "lin_shuang_call", "elder_after_exam", "ch2_epilogue" })
+            foreach (var key in new[] { "lin_shuang_call", "elder_after_exam", "ch2_epilogue", "town_epilogue" })
                 if (root[key] is JArray) db.Scripts[key] = StoryLines.Lines(root[key]);
             return db;
         }

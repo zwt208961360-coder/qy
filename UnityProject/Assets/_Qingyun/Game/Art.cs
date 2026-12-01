@@ -269,13 +269,136 @@ namespace Qingyun.Game
         public static GameObject Peak(Transform parent, Vector3 pos, float h, float r, int seed, bool detail = true)
         {
             var g = Prim.Empty("peak", parent); g.transform.position = pos;
-            MeshObj("rock", g.transform, RockMesh(seed, h, r), Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one);
+            MeshObj("rock", g.transform, RockMesh(seed, h, r, 20, 24), Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one);
             if (!detail) return g;
-            var rnd = new System.Random(seed + 1); float topR = r * .22f; int np = 3 + rnd.Next(4);
-            for (int i = 0; i < np; i++) { float a = (float)(rnd.NextDouble() * 6.28), d = (float)rnd.NextDouble() * topR * 2.4f; Pine(g.transform, new Vector3(Mathf.Cos(a) * d, h * .995f, Mathf.Sin(a) * d), .8f + (float)rnd.NextDouble() * .7f, seed * 7 + i); }
-            if (r > 6 && rnd.NextDouble() < .75) Pavilion(g.transform, new Vector3(topR * .6f, h * .99f, 0), 1.1f);
-            for (int i = 0; i < 4; i++) { float t = .35f + (float)rnd.NextDouble() * .3f, a = (float)(rnd.NextDouble() * 6.28); float prof = Mathf.Pow(1 - t, .7f) * .85f + .15f * (1 - t); Pine(g.transform, new Vector3(Mathf.Cos(a) * r * prof * .85f, h * t, Mathf.Sin(a) * r * prof * .85f), 1.1f, seed * 13 + i); }
+            var rnd = new System.Random(seed + 1); float topR = r * .2f; int np = 1 + rnd.Next(3);
+            for (int i = 0; i < np; i++) { float a = (float)(rnd.NextDouble() * 6.28), d = (float)rnd.NextDouble() * topR * 1.4f; Pine(g.transform, new Vector3(Mathf.Cos(a) * d, h * .94f, Mathf.Sin(a) * d), .75f + (float)rnd.NextDouble() * .45f, seed * 7 + i); }
+            // Mountain summits stay natural: temples and houses belong in the valley settlement.
+            for (int i = 0; i < 5; i++) { float t = .28f + (float)rnd.NextDouble() * .38f, a = (float)(rnd.NextDouble() * 6.28); float prof = Mathf.Pow(1 - t, .7f) * .85f + .15f * (1 - t); Pine(g.transform, new Vector3(Mathf.Cos(a) * r * prof * .78f, h * t, Mathf.Sin(a) * r * prof * .78f), .9f + (float)rnd.NextDouble() * .35f, seed * 13 + i); }
             return g;
+        }
+
+        static Mesh CloudGroundMesh(int seed, float radius)
+        {
+            const int rings = 24, seg = 72; var v = new List<Vector3>(); var tri = new List<int>(); var uv = new List<Vector2>();
+            for (int i = 0; i <= rings; i++)
+            {
+                float t = i / (float)rings;
+                for (int j = 0; j < seg; j++)
+                {
+                    float a = j * Mathf.PI * 2 / seg, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    float noise = Mathf.PerlinNoise(seed + ca * 2.2f + 3f, seed + sa * 2.2f + 7f) - .5f;
+                    float rr = radius * t * (1f + noise * .08f);
+                    float hills = t < .2f ? 0f : (Mathf.Sin(a * 3f + seed) * 1.7f + noise * 5f) * Mathf.SmoothStep(.2f, 1f, t);
+                    v.Add(new Vector3(ca * rr, hills, sa * rr)); uv.Add(new Vector2(ca * rr / 22f, sa * rr / 22f));
+                }
+            }
+            for (int i = 0; i < rings; i++) for (int j = 0; j < seg; j++)
+            {
+                int a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
+                tri.Add(a); tri.Add(b); tri.Add(c); tri.Add(b); tri.Add(d); tri.Add(c);
+            }
+            var m = new Mesh { name = "CloudSeaValleyGround" }; m.indexFormat = IndexFormat.UInt32; m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds(); return m;
+        }
+
+        static GameObject VillageHouse(Transform parent, Vector3 pos, float scale, int seed)
+        {
+            var g = Prim.Empty("valleyVillageHouse", parent); g.transform.localPosition = pos;
+            Color[] walls = { new Color(.72f,.55f,.37f), new Color(.62f,.47f,.34f), new Color(.8f,.67f,.46f) };
+            Color[] roofs = { new Color(.28f,.19f,.15f), new Color(.36f,.22f,.16f), new Color(.18f,.25f,.25f) };
+            var wall = Mats.Toon(walls[seed % walls.Length], .55f); var roof = Mats.Toon(roofs[seed % roofs.Length], .62f); var wood = Mats.Toon(new Color(.2f,.12f,.09f));
+            var stone = Mats.Toon(new Color(.39f,.35f,.29f));
+            Prim.Make(PrimitiveType.Cube,g.transform,stone,new Vector3(0,.14f*scale,0),new Vector3(2.36f,.28f,2.05f)*scale,"stone foundation");
+            Prim.Make(PrimitiveType.Cube, g.transform, wall, new Vector3(0,.83f*scale,0), new Vector3(2.2f,1.38f,1.9f)*scale,"plastered walls");
+            MeshObj("deep eaved thatch roof",g.transform,RoofMesh(),roof,new Vector3(0,1.47f*scale,0),new Vector3(1.72f*scale,.95f*scale,1.54f*scale));
+            // Front porch with two posts and a low raised threshold; the door remains visible from the road.
+            Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,.34f*scale,1.34f*scale),new Vector3(1.55f,.16f,.72f)*scale,"porch step");
+            for(int side=-1;side<=1;side+=2) Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(side*.63f*scale,.77f*scale,1.39f*scale),new Vector3(.09f,1.0f,.09f)*scale,"porch post");
+            Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,1.27f*scale,1.4f*scale),new Vector3(1.55f,.12f,.12f)*scale,"porch lintel");
+            Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,.59f*scale,.965f*scale),new Vector3(.43f,.9f,.07f)*scale,"wood door");
+            Prim.Make(PrimitiveType.Sphere,g.transform,Mats.Toon(new Color(.73f,.53f,.2f)),new Vector3(.13f*scale,.58f*scale,1.01f*scale),Vector3.one*.055f*scale,"door knob");
+            var window=Mats.Toon(new Color(.83f,.62f,.31f),.2f,new Color(.8f,.4f,.1f));
+            foreach(float side in new[]{-1f,1f})
+            {
+                float x=side*.72f*scale;
+                Prim.Make(PrimitiveType.Cube,g.transform,window,new Vector3(x,1.0f*scale,.976f*scale),new Vector3(.36f,.34f,.05f)*scale,"warm window");
+                Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,1.0f*scale,1.015f*scale),new Vector3(.045f,.43f,.045f)*scale,"window mullion");
+                Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,1.0f*scale,1.017f*scale),new Vector3(.42f,.045f,.045f)*scale,"window crossbar");
+                Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,.79f*scale,1.035f*scale),new Vector3(.5f,.055f,.18f)*scale,"window sill");
+            }
+            Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,1.86f*scale,0),new Vector3(.1f,.1f,2.72f)*scale,"roof ridge beam");
+            if(seed%3==0) Prim.Make(PrimitiveType.Cube,g.transform,stone,new Vector3(.72f*scale,1.95f*scale,-.35f*scale),new Vector3(.28f,.55f,.3f)*scale,"short chimney");
+            if(seed%2==0)
+            {
+                Prim.Make(PrimitiveType.Cylinder,g.transform,wood,new Vector3(-1.55f*scale,.34f*scale,.4f*scale),new Vector3(.52f,.68f,.52f)*scale,"rain barrel");
+                Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(1.48f*scale,.18f*scale,-.38f*scale),new Vector3(.75f,.28f,.52f)*scale,"wood stack");
+                for(int k=0;k<3;k++) Prim.Make(PrimitiveType.Cylinder,g.transform,wood,new Vector3((1.22f+k*.23f)*scale,.38f*scale,-.38f*scale),new Vector3(.16f,.85f,.16f)*scale,"firewood");
+            }
+            return g;
+        }
+
+        static void BuildCloudGround(Transform parent)
+        {
+            const float groundY = -6.3f; const float radius = 360f;
+            var g = new GameObject("ValleyGroundAndVillage"); g.transform.SetParent(parent,false); g.transform.localPosition = new Vector3(0,groundY,0);
+            var terrain = new GameObject("rollingGrassland"); terrain.transform.SetParent(g.transform,false);
+            terrain.AddComponent<MeshFilter>().sharedMesh = CloudGroundMesh(19,radius);
+            var rr = terrain.AddComponent<MeshRenderer>(); rr.sharedMaterial = Mats.Textured(LP.GrassTex,new Color(.78f,.84f,.63f),15,15,.82f); rr.shadowCastingMode = ShadowCastingMode.Off;
+            // 山体按重叠的山群生成：基座宽、峰线错落，避免地平线像一圈等距尖柱。
+            for (int i=0;i<10;i++)
+            {
+                float a=i*Mathf.PI*2/10f, d=278f+(i%3)*16f, h=25f+(i%4)*4f, r=54f+(i%3)*7f;
+                var center = new Vector3(Mathf.Cos(a)*d,-8.2f,Mathf.Sin(a)*d);
+                Peak(g.transform,center,h,r,700+i,false);
+                var side = new Vector3(-Mathf.Sin(a),0,Mathf.Cos(a));
+                Peak(g.transform,center+side*r*.46f,h*.55f,r*.78f,740+i,false);
+                Peak(g.transform,center-side*r*.42f,h*.48f,r*.72f,780+i,false);
+            }
+            var road=Mats.Textured(LP.DirtTex,new Color(.68f,.56f,.4f),1,1,.5f); var pathStone=Mats.Toon(new Color(.43f,.4f,.34f));
+            Vector3 prevPath=new Vector3(4f,0,-124f);
+            for(int i=1;i<=11;i++)
+            {
+                float t=i/11f; Vector3 p=new Vector3(4f+Mathf.Sin(t*3.2f)*9f,0,-124f+t*54f);
+                var seg=Prim.Make(PrimitiveType.Cube,g.transform,road,(prevPath+p)*.5f+Vector3.up*.015f,new Vector3(3.6f,.07f,Vector3.Distance(prevPath,p)+.8f),"winding dirt road");
+                seg.transform.rotation=Quaternion.LookRotation((p-prevPath).normalized,Vector3.up); prevPath=p;
+            }
+            // Repeated but irregular edge stones keep the path bounded without making a perfect geometric border.
+            for(int i=0;i<24;i++)
+            {
+                float t=i/23f, z=-122f+t*51f, x=4f+Mathf.Sin(t*3.2f)*9f, side=i%2==0?-1f:1f;
+                var stone=Prim.Make(PrimitiveType.Cube,g.transform,pathStone,new Vector3(x+side*(2.1f+(i%3)*.2f),.08f,z),new Vector3(.38f,.15f,.55f),"roadside stone");
+                stone.transform.localRotation=Quaternion.Euler(0,(i*37)%360,0);
+            }
+            for(int i=0;i<9;i++)
+            {
+                float a=i*Mathf.PI*2/9f, d=21f+(i%3)*5f; Vector3 p=new Vector3(10f+Mathf.Cos(a)*d,0,-72f+Mathf.Sin(a)*d);
+                var house=VillageHouse(g.transform,p,1.05f+(i%3)*.12f,i);
+                Vector3 toward=new Vector3(10f-p.x,0,-72f-p.z); if(toward.sqrMagnitude>.1f) house.transform.rotation=Quaternion.LookRotation(toward.normalized,Vector3.up);
+            }
+            // Small, bounded kitchen gardens make the village read as a lived-in place rather than props scattered on grass.
+            var earth=Mats.Toon(new Color(.3f,.22f,.14f)); var cropA=Mats.Toon(new Color(.3f,.47f,.2f)); var cropB=Mats.Toon(new Color(.57f,.63f,.27f)); var fence=Mats.Toon(new Color(.28f,.19f,.12f));
+            for(int plot=0;plot<3;plot++)
+            {
+                float x=-20f+plot*20f,z=-47f;
+                Prim.Make(PrimitiveType.Cube,g.transform,earth,new Vector3(x,.055f,z),new Vector3(7f,.11f,5f),"garden soil");
+                for(int row=0;row<3;row++)
+                {
+                    Prim.Make(PrimitiveType.Cube,g.transform,row%2==0?cropA:cropB,new Vector3(x-2.2f+row*2.2f,.24f,z),new Vector3(.22f,.36f,3.8f),"crop row");
+                    for(int leaf=0;leaf<5;leaf++) Prim.Make(PrimitiveType.Sphere,g.transform,leaf%2==0?cropA:cropB,new Vector3(x-2.2f+row*2.2f,.43f,z-1.5f+leaf*.7f),new Vector3(.44f,.24f,.5f),"crop leaves");
+                }
+                for(int post=0;post<4;post++)
+                {
+                    float px=x-3.6f+(post%2)*7.2f,pz=z-2.6f+(post/2)*5.2f;
+                    Prim.Make(PrimitiveType.Cube,g.transform,fence,new Vector3(px,.42f,pz),new Vector3(.12f,.84f,.12f),"garden fence post");
+                }
+                for(int side=-1;side<=1;side+=2) Prim.Make(PrimitiveType.Cube,g.transform,fence,new Vector3(x+side*3.6f,.34f,z),new Vector3(.1f,.1f,5.1f),"garden rail");
+            }
+            // A shared stone well and a footpath anchor the village centre.
+            var wellStone=Mats.Toon(new Color(.48f,.46f,.39f));
+            for(int i=0;i<10;i++){float a=i*Mathf.PI*2/10f;var block=Prim.Make(PrimitiveType.Cube,g.transform,wellStone,new Vector3(10+Mathf.Cos(a)*2.3f,.42f,-72+Mathf.Sin(a)*2.3f),new Vector3(1.05f,.85f,.5f),"village well");block.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);}
+            Prim.Make(PrimitiveType.Cylinder,g.transform,Mats.Glass(new Color(.12f,.23f,.27f,.85f)),new Vector3(10,.4f,-72),new Vector3(3.2f,.08f,3.2f),"well water");
+            for(int i=0;i<10;i++) { float a=i*2.4f; Pine(g.transform,new Vector3(10f+Mathf.Cos(a)*39f,.1f,-72f+Mathf.Sin(a)*35f),.75f+(i%3)*.16f,900+i); }
+            for(int i=0;i<5;i++) Lantern(g.transform,new Vector3(-8f+i*7f,.1f,-92f+(i%2)*6f),.9f);
         }
 
         // ---------------------------------------------------------------- 云海
@@ -405,12 +528,13 @@ namespace Qingyun.Game
         public static GameObject Island(Transform parent, Vector3 pos, float r, int seed, bool temple)
         {
             var g = Prim.Empty("island", parent); g.transform.position = pos;
-            MeshObj("under", g.transform, RockMesh(seed, r * 1.7f, r * .98f, 10, 10), Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one, Quaternion.Euler(180, 0, 0));
+            MeshObj("under", g.transform, RockMesh(seed, r * .82f, r * 1.04f, 12, 14), Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one, Quaternion.Euler(180, 0, 0));
             Prim.Make(PrimitiveType.Cylinder, g.transform, Mats.Toon(new Color(.2f, .42f, .26f), .6f), new Vector3(0, .12f, 0), new Vector3(r * 2f, .14f, r * 2f), "grass");
-            var rnd = new System.Random(seed); int np = 2 + rnd.Next(4);
-            for (int i = 0; i < np; i++) { float a = (float)(rnd.NextDouble() * 6.28), d = (float)rnd.NextDouble() * r * .7f; Pine(g.transform, new Vector3(Mathf.Cos(a) * d, .2f, Mathf.Sin(a) * d), .8f + (float)rnd.NextDouble() * .6f, seed + i); }
+            var rnd = new System.Random(seed); int np = 1 + rnd.Next(2);
+            for (int i = 0; i < np; i++) { float a = (float)(rnd.NextDouble() * 6.28), d = (float)rnd.NextDouble() * r * .48f; Pine(g.transform, new Vector3(Mathf.Cos(a) * d, .2f, Mathf.Sin(a) * d), .58f + (float)rnd.NextDouble() * .32f, seed + i); }
             if (temple) Pavilion(g.transform, new Vector3(0, .2f, 0), 1.2f);
-            Prim.Make(PrimitiveType.Cube, g.transform, Mats.ToonAlpha(new Color(.75f, .95f, 1f, .5f), .8f), new Vector3(r * .85f, -r * .95f, 0), new Vector3(.9f, r * 1.9f, .5f), "waterfall");
+            var fall = Mats.ToonAlpha(new Color(.65f, .86f, .92f, .2f), .8f);
+            Prim.Make(PrimitiveType.Cube, g.transform, fall, new Vector3(r * .7f, -r * .44f, 0), new Vector3(.35f, r * .9f, .32f), "waterfall");
             return g;
         }
 
@@ -428,6 +552,15 @@ namespace Qingyun.Game
                 Prim.Make(PrimitiveType.Cylinder, T, dark, new Vector3(0, -.5f, -8), new Vector3(20, .56f, 20), "inlay");
                 Prim.Make(PrimitiveType.Cylinder, T, stone, new Vector3(0, -.48f, -8), new Vector3(17, .6f, 17), "inlay2");
                 Prim.Make(PrimitiveType.Cylinder, T, Mats.Glow(new Color(.4f, 1f, 1f, .55f), 1.6f, false), new Vector3(0, -.19f, -8), new Vector3(18.5f, .01f, 18.5f), "glowRing");
+                // Eight low-profile jade sigils make the dueling array readable at ground level.
+                var runeMat = Mats.Toon(new Color(.3f, .85f, .9f), .15f, new Color(.18f, .8f, 1.1f));
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.PI * .25f; Vector3 p = new Vector3(Mathf.Cos(a) * 12f, -.12f, -8f + Mathf.Sin(a) * 12f);
+                    var mark = Prim.Make(PrimitiveType.Cube, T, runeMat, p, new Vector3(.22f, .025f, 1.25f), "arraySigil");
+                    mark.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
+                    Prim.Make(PrimitiveType.Sphere, T, runeMat, p + new Vector3(Mathf.Cos(a) * .85f, .14f, Mathf.Sin(a) * .85f), Vector3.one * .16f, "arrayBead");
+                }
                 MeshObj("underrock", T, RockMesh(77, R * 1.5f, R * .98f, 12, 12), rock, new Vector3(0, -1.1f, 0), Vector3.one, Quaternion.Euler(180, 0, 0));
                 for (int i = 0; i < 8; i++)
                 {
@@ -445,20 +578,25 @@ namespace Qingyun.Game
                 for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + .8f; Banner(T, new Vector3(Mathf.Cos(a) * 17f, 0, -8 + Mathf.Sin(a) * 17f), i % 2 == 0 ? new Color(.5f, .1f, .12f) : new Color(.12f, .3f, .38f), 7f); }
                 for (int i = 0; i < 2; i++) { float a = i * Mathf.PI + 1.6f; var from = new Vector3(Mathf.Cos(a) * (R - 1), -.1f, Mathf.Sin(a) * (R - 1)); var to = new Vector3(Mathf.Cos(a) * (R + 55), 6f + i * 5, Mathf.Sin(a) * (R + 55)); Bridge(T, from, to); }
             }
+            if (cloud) BuildCloudGround(T);
             var rnd = new System.Random(cloud ? 3 : 11);
             for (int k = 0; k < 3; k++)
             {
-                int n = 9 + k * 5; float dist = 95 + k * 70;
+                int n = 7 + k * 3; float dist = 145 + k * 95;
                 for (int i = 0; i < n; i++)
                 {
-                    double a = i * (Math.PI * 2 / n) + rnd.NextDouble() * .5; float d = dist + (float)rnd.NextDouble() * 45, h = 40 + (float)rnd.NextDouble() * 90 + k * 25, r = 8 + (float)rnd.NextDouble() * 12;
-                    Peak(T, new Vector3((float)(Math.Cos(a) * d), -24 + (float)rnd.NextDouble() * 18 - k * 8, (float)(Math.Sin(a) * d)), h, r, 100 + k * 40 + i, k == 0);
+                    double a = i * (Math.PI * 2 / n) + rnd.NextDouble() * .35; float d = dist + (float)rnd.NextDouble() * 35, h = 26 + (float)rnd.NextDouble() * 23 + k * 7, r = 34 + (float)rnd.NextDouble() * 24;
+                    Vector3 center = new Vector3((float)(Math.Cos(a) * d), -16 + (float)rnd.NextDouble() * 3 - k * 1.5f, (float)(Math.Sin(a) * d));
+                    Peak(T, center, h, r, 100 + k * 40 + i, false);
+                    Vector3 side = new Vector3(-(float)Math.Sin(a), 0, (float)Math.Cos(a));
+                    Peak(T, center + side * (r * .52f), h * .56f, r * .78f, 400 + k * 40 + i, false);
+                    if ((i + k) % 2 == 0) Peak(T, center - side * (r * .48f), h * .44f, r * .7f, 600 + k * 40 + i, false);
                 }
             }
-            for (int i = 0; i < 7; i++) { double a = i * .9 + .3; float d = 55 + (i % 3) * 22; Island(T, new Vector3((float)(Math.Cos(a) * d), 10 + (i % 4) * 7, (float)(Math.Sin(a) * d)), 5 + (i % 3) * 2, 300 + i, i % 2 == 0); }
+            for (int i = 0; i < 4; i++) { double a = i * 1.42 + .3; float d = 64 + (i % 2) * 24; Island(T, new Vector3((float)(Math.Cos(a) * d), 8 + (i % 3) * 5, (float)(Math.Sin(a) * d)), 7 + (i % 2) * 2, 300 + i, i == 0); }
             MistFloor(T, cloud ? -11f : -16f, 420, new Color(.16f, .32f, .4f, .95f));
-            CloudLayer(T, cloud ? -9f : -14f, 260, 70, 5, new Color(.8f, .95f, 1f, .8f), 40, 80, .5f);
-            CloudLayer(T, -2f, 240, 28, 6, new Color(.7f, .9f, 1f, .5f), 40, 80, -.35f);
+            CloudLayer(T, cloud ? -16f : -14f, 260, 70, 5, new Color(.8f, .95f, 1f, .8f), 40, 80, .5f);
+            CloudLayer(T, cloud ? -10f : -2f, 240, 28, 6, new Color(.7f, .9f, 1f, cloud ? .32f : .5f), 40, 80, -.35f);
             if (cloud) { CloudLayer(T, 28f, 220, 18, 8, new Color(.8f, .92f, 1f, .35f), 40, 80, .3f); CloudLayer(T, 78f, 230, 14, 9, new Color(.85f, .95f, 1f, .3f), 50, 90, -.2f); }
             Moon(T, new Vector3(-.5f, .25f, 1f), 200);
             SwordRain(T);

@@ -67,10 +67,13 @@ namespace Qingyun.Core
                 }
                 if (rec.Plan == null && now - rec.T >= rec.React)
                 {
-                    bool canBlink = A.Loadout.Blink && A.BlinkCd <= 0 && A.Ling > 14;
+                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f : A.BlinkCd <= 0 && A.Ling > 14);
+                    bool heavyAttack = wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f;
                     bool canCounter = false; if (wp.Kind == WeaponKind.Sword) foreach (var s in A.Swords) if (s.State == WState.Orbit && !s.Broken) { canCounter = true; break; }
                     int nClose = 0; for (int j = 0; j < A.NThr; j++) if (!A.Threats[j].Blind && MathF.Abs(A.Threats[j].Eta - th.Eta) < .6f) nClose++;
-                    if (rng.Next() < pDef)
+                    if (heavyAttack && A.Evil && canBlink && rng.Next() < .55f + .4f * sk)
+                    { rec.Plan = "blink"; rec.Trig = .62f; }
+                    else if (rng.Next() < pDef)
                     {
                         var kind = PickDefense(A, th, nClose, wp.Kind != WeaponKind.Wave || !canBlink, T);
                         if (kind.HasValue)
@@ -99,7 +102,14 @@ namespace Qingyun.Core
                         rec.Done = true;
                         if (rec.Plan == "blink")
                         {
-                            Vec3 perp = new Vec3(-wp.Dir.Z, 0, wp.Dir.X) * (rng.Next() < .5f ? 1 : -1); if (A.Fly) perp.Y = rng.Range(-.4f, .6f);
+                            float side = rng.Next() < .5f ? 1 : -1;
+                            Vec3 perp = new Vec3(-wp.Dir.Z, 0, wp.Dir.X) * side;
+                            if (wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f)
+                            {
+                                Vec3 away = new Vec3(A.Chest.X - wp.Pos.X, 0, A.Chest.Z - wp.Pos.Z).Normalized();
+                                perp = (perp + away * .8f).Normalized();
+                            }
+                            if (A.Fly) perp.Y = rng.Range(-.4f, .6f);
                             if (act.Blink(A, perp.Normalized())) fr.Blink = true;
                         }
                         else if (rec.Plan == "counter") { if (act.FireSword(A, null, null, wp, false)) fr.Sword = true; }
@@ -126,6 +136,15 @@ namespace Qingyun.Core
         public static InputFrame Think(Actor A, float dt, IWorldView w, IActorActions act)
         {
             var fr = new InputFrame(); var ai = A.Ai; var T = w.T; var rng = w.Rng; var env = w.Env; float sk = ai.Skill; float now = w.Time;
+            float want = ai.Want, aggression = ai.Aggr;
+            if (ai.TacticT > 0)
+            {
+                ai.TacticT = MathF.Max(0, ai.TacticT - dt);
+                if (ai.Tactic == 1) { want = 3.2f; aggression *= 1.5f; }
+                else if (ai.Tactic == 2) { want = 28; aggression *= .15f; }
+                else if (ai.Tactic == 3) { want = 22; aggression *= .25f; }
+            }
+            else ai.Tactic = 0;
             var T2 = PickTarget(A, w); A.Target = T2;
             // —— 腾空管理(与玩家同样耗法力) ——
             if (w.AirOnly)
@@ -148,9 +167,19 @@ namespace Qingyun.Core
                 A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
                 // —— 走位: 保持距离 + 左右/上下游斗 ——
                 ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.2f, 2.6f); ai.StrafeT = rng.Range(1.3f, 2.8f); }
-                if (dist > ai.Want + 1.5f) mv = ad; else if (dist < ai.Want - 2.2f) mv = ad * -.8f; else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .8f;
+                int packSize = 0; for (int i = 0; i < w.Actors.Count; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
+                if (packSize >= 2)
+                {
+                    // 多人战优先占据目标周围不同方位，避免所有敌人挤成一团从正面排队。
+                    float angle = (A.Id * 2.39996323f) % (MathF.PI * 2), radius = MathF.Max(5f, want);
+                    Vec3 orbit = new Vec3(T2.Pos.X + MathF.Cos(angle) * radius, T2.Pos.Y, T2.Pos.Z + MathF.Sin(angle) * radius);
+                    Vec3 slot = new Vec3(orbit.X - A.Pos.X, 0, orbit.Z - A.Pos.Z);
+                    if (slot.Length > 2.2f) mv = slot.Normalized();
+                    else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .75f;
+                }
+                else if (dist > want + 1.5f) mv = ad; else if (dist < want - 2.2f) mv = ad * -.8f; else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .8f;
                 if (A.Fly) { float wantY = MathF.Max(env.TerrainH(A.Pos.X, A.Pos.Z) + 1, T2.Pos.Y + ai.Dy); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .6f, -1, 1); }
-                A.WantDash = dist > ai.Want + 6 && A.Ling > A.MaxLing * .5f;
+                A.WantDash = dist > want + 6 && A.Ling > A.MaxLing * .5f;
             }
             else
             {                                     // 看不见任何敌人(云雾遮蔽): 向最后已知位置慢速搜索, 到了再朝最近的敌人摸去
@@ -171,6 +200,9 @@ namespace Qingyun.Core
                 mv = ad; mv.Y = A.Fly ? MathUtil.Clamp((A.InMist.C.Y - A.Pos.Y) * .15f, -.4f, .4f) : 0;
                 A.WantDash = A.Ling > 6; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 6));
             }
+            if (ai.Tactic == 2 && ai.TacticT > 0 && T2 != null) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : -new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)); A.WantDash = A.Ling > 6; }
+            else if (ai.Tactic == 3 && ai.TacticT > 0) { if (T2 != null && A.Pos.DistanceTo(T2.Pos) < 22) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : Vec3.Zero; } A.WantDash = false; }
+            else if (ai.OrderT > 0) { mv = ai.OrderMove; ai.OrderT = MathF.Max(0, ai.OrderT - dt); }
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
             // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
@@ -184,7 +216,8 @@ namespace Qingyun.Core
             w.ComputeThreats(A); AiDefend(A, ai, sk, w, act, ref fr);
             {          // 脱险时转化真气(技能越高越积极), 转到 95% 才停
                 bool calm = A.NThr == 0 || A.Threats[0].Eta > 1.6f;
-                if (calm && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
+                if (ai.Tactic == 3 && calm && A.Ling < A.MaxLing * .98f && act.QiChannel(A, dt)) fr.QiChannel = true;
+                if (ai.Tactic != 2 && ai.Tactic != 3 && calm && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
             }
             if (now % 1f < dt) { List<Weapon> rm = null; foreach (var kv in ai.Seen) if (kv.Key.State != WState.Fly || kv.Key.Team == A.Team) (rm ?? (rm = new List<Weapon>())).Add(kv.Key); if (rm != null) foreach (var k in rm) ai.Seen.Remove(k); }
             if (A.ShieldUp && now > ai.GuardUntil) act.LowerGuard(A);
@@ -245,8 +278,8 @@ namespace Qingyun.Core
                 }
             }
             // —— 进攻: 飞剑连发 / 剑气 / 破雾 / 破雾掌 ——
-            ai.AtkT -= dt;
-            if (ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f)               // 举着盾也能进攻(与玩家一样)
+            if (ai.Tactic != 2 && ai.Tactic != 3) ai.AtkT -= dt;
+            if (ai.Tactic != 2 && ai.Tactic != 3 && ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f)               // 举着盾也能进攻(与玩家一样)
             {
                 float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
                 ai.AtkT = rng.Range(ai.AtkMin, ai.AtkMax) / ai.Aggr * (1 - .55f * rich) * (A.Hp < A.MaxHp * .4f ? 1.3f : 1);
@@ -262,7 +295,7 @@ namespace Qingyun.Core
                 { Vec3 lead = T2.Chest + T2.Vel * (.25f * sk); if (act.FireWave(A, lead, T2, false)) fr.Wave = true; }
                 else { ai.BurstN = 1 + (sk > .5f ? rng.Int(3) : 0) + (rich > .5f ? 1 + rng.Int(3) : 0); ai.BurstT = 0; }
             }
-            if (ai.BurstN > 0)
+            if (ai.Tactic != 2 && ai.Tactic != 3 && ai.BurstN > 0)
             {
                 ai.BurstT -= dt;
                 if (ai.BurstT <= 0)
@@ -279,3 +312,5 @@ namespace Qingyun.Core
         static float SwordSpeedOf(Actor A, Tuning T) => A.Loadout.Swords > 0 ? T.Sword.Speed : T.Orb.Speed;
     }
 }
+
+

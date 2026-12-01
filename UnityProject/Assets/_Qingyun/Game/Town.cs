@@ -28,7 +28,8 @@ namespace Qingyun.Game
             var t = new TownInfo { Kind = kind };
             switch (kind)
             {
-                case "plaza": t.Name = "山门广场"; t.Radius = 44; t.SpawnX = 0; t.SpawnZ = 6; t.ExitX = 0; t.ExitZ = 30; t.ExitLabel = "下山 · 回地图"; t.Spots.AddRange(new[] { new Vector2(-6, -6), new Vector2(7, -9), new Vector2(0, -16), new Vector2(-12, 2), new Vector2(12, 3), new Vector2(0, 14) }); break;
+                case "mortal_town": t.Name = "凡人城镇"; t.Radius = 110; t.SpawnX = 0; t.SpawnZ = 82; t.ExitX = 0; t.ExitZ = 99; t.ExitLabel = "离开废城"; t.Spots.AddRange(new[] { new Vector2(-43, 8), new Vector2(43, 9), new Vector2(-50, 48) }); break;
+                case "plaza": t.Name = "山门广场"; t.Radius = 44; t.SpawnX = 0; t.SpawnZ = 6; t.ExitX = 0; t.ExitZ = 30; t.ExitLabel = "下山 · 回地图"; t.Spots.AddRange(new[] { new Vector2(-6, -6), new Vector2(7, -9), new Vector2(0, -16), new Vector2(-12, 2), new Vector2(12, 3), new Vector2(0, 14), new Vector2(0, 0) }); break;
                 case "hall": t.Name = "传功殿"; t.Radius = 30; t.SpawnX = 0; t.SpawnZ = 9; t.ExitX = 0; t.ExitZ = 16.2f; t.ExitLabel = "出殿"; t.Spots.AddRange(new[] { new Vector2(-6, -6), new Vector2(6, -6), new Vector2(0, -12), new Vector2(-10, 0), new Vector2(10, 0), new Vector2(0, 2) }); break;
                 case "quiet": t.Name = "静心院"; t.Radius = 28; t.SpawnX = -2; t.SpawnZ = 19; t.ExitX = 10; t.ExitZ = 26.2f; t.ExitLabel = "出院"; t.Spots.AddRange(new[] { new Vector2(-6, 6), new Vector2(6, 2), new Vector2(0, -6), new Vector2(-10, -4), new Vector2(10, -6), new Vector2(0, 12) }); break;
                 case "herb": t.Name = "灵药圃"; t.Radius = 34; t.SpawnX = 0; t.SpawnZ = 17; t.ExitX = 0; t.ExitZ = 25.6f; t.ExitLabel = "出圃"; t.Spots.AddRange(new[] { new Vector2(-7, 4), new Vector2(7, 4), new Vector2(0, -6), new Vector2(-12, -6), new Vector2(12, -6), new Vector2(0, 8) }); break;
@@ -42,13 +43,40 @@ namespace Qingyun.Game
         static void Cyl(Transform p, Material m, float x, float y, float z, float r, float h) { Prim.Make(PrimitiveType.Cylinder, p, m, P(x, y + h / 2, z), new Vector3(r * 2, h / 2, r * 2)); }
         static void Roof(Transform p, Material m, float x, float y, float z, float w, float h) { var g = MeshLib.MakeCone(p, m, P(x, y, z), new Vector3(w, h, w)); g.transform.rotation = Quaternion.Euler(0, 45, 0); }
 
+        static void RuinGable(Transform p, Material roof, Material wood, float x, float y, float z, float w, int seed)
+        {
+            float half = w * .57f, rise = w * .32f, panelLen = w * .88f;
+            float angle = Mathf.Atan2(rise, half) * Mathf.Rad2Deg;
+            var left = Prim.Make(PrimitiveType.Cube,p,roof,P(x-half*.5f,y+rise*.5f,z),new Vector3(half*1.16f,.34f,panelLen),"left roof slope");
+            var right = Prim.Make(PrimitiveType.Cube,p,roof,P(x+half*.5f,y+rise*.5f,z),new Vector3(half*1.16f,.34f,panelLen),"right roof slope");
+            left.transform.localRotation=Quaternion.Euler(0,0,angle); right.transform.localRotation=Quaternion.Euler(0,0,-angle);
+            var ridge=Prim.Make(PrimitiveType.Cube,p,wood,P(x,y+rise+.07f,z),new Vector3(.2f,.24f,panelLen*1.08f),"exposed roof ridge");
+            if(seed%3==0)
+            {
+                right.transform.localPosition+=new Vector3(.55f,.05f,.15f);
+                right.transform.localRotation*=Quaternion.Euler(0,0,18f);
+            }
+            if(seed%4==0)
+            {
+                var hole=Prim.Make(PrimitiveType.Cube,p,Mats.Solid(new Color(.09f,.075f,.075f)),P(x-half*.2f,y+rise*.63f,z),new Vector3(half*.3f,.08f,panelLen*.42f),"collapsed roof opening");
+                hole.transform.localRotation=Quaternion.Euler(0,0,angle);
+            }
+            for(int slat=0;slat<4;slat++)
+            {
+                float zz=z-panelLen*.36f+slat*(panelLen*.24f);
+                var beam=Prim.Make(PrimitiveType.Cube,p,wood,P(x,y+rise*.32f,zz),new Vector3(w*1.15f,.12f,.1f),"broken roof rafter");
+                beam.transform.localRotation=Quaternion.Euler(0,0,angle*.55f);
+            }
+        }
+
         public static TownInfo Build(string kind)
         {
             var info = Info(kind);
             if (kind == "plaza")
             {
-                var r0 = Scenery.BuildBattle("plaza"); info.Root = r0; AddGate(r0.transform, 0, -26); AddGate(r0.transform, 0, 30); return info;
+                var r0 = Scenery.BuildBattle("plaza"); info.Root = r0; AddGate(r0.transform, 0, -26); AddGate(r0.transform, 0, 30); AddPlazaDetails(r0.transform); return info;
             }
+            if (kind == "mortal_town") return BuildMortalTown(info);
             var root = new GameObject("Town_" + kind); info.Root = root; var t = root.transform;
             if (Scenery.Night) { ArtTown.Build(kind, info, t); AddGate(t, info.ExitX, info.ExitZ + 1); return info; }
             Color floorC = kind == "dock" ? new Color(.55f, .42f, .3f) : kind == "herb" ? new Color(.5f, .6f, .4f) : kind == "quiet" ? new Color(.7f, .72f, .66f) : new Color(.74f, .73f, .7f);
@@ -92,6 +120,108 @@ namespace Qingyun.Game
             }
             AddGate(t, info.ExitX, info.ExitZ + 1);
             return info;
+        }
+
+        static TownInfo BuildMortalTown(TownInfo info)
+        {
+            var root = new GameObject("Town_MortalRuins"); info.Root = root; var t = root.transform;
+            Scenery.SetupLight(t, new Color(.55f, .58f, .68f), .72f, new Color(.25f, .2f, .22f), new Color(.3f, .28f, .32f), .015f, new Color(.45f, .12f, .13f));
+            var dirt = Mats.Solid(new Color(.19f, .17f, .16f)); var road = Mats.Solid(new Color(.32f, .29f, .27f));
+            var stone = Mats.Solid(new Color(.36f, .32f, .29f)); var wood = Mats.Solid(new Color(.24f, .15f, .12f));
+            var roof = Mats.Solid(new Color(.18f, .2f, .22f)); var blood = Mats.Glow(new Color(.42f, .018f, .028f), 1.2f);
+            Prim.Make(PrimitiveType.Cube, t, dirt, P(0, -1.3f, 0), new Vector3(220, 2, 220), "earth");
+            Prim.Make(PrimitiveType.Cube, t, road, P(0, -.2f, 0), new Vector3(15, .25f, 178), "main road");
+            Prim.Make(PrimitiveType.Cube, t, road, P(0, -.18f, 2), new Vector3(174, .25f, 15), "cross road");
+            Prim.Make(PrimitiveType.Cylinder, t, stone, P(0, -.02f, 0), new Vector3(62, .4f, 62), "square");
+            var basalt = Mats.Solid(new Color(.23f,.2f,.22f)); var rimStone = Mats.Solid(new Color(.43f,.36f,.34f));
+            Prim.Make(PrimitiveType.Cylinder, t, basalt, P(0, .13f, 0), new Vector3(28.8f, .24f, 28.8f), "basin foundation");
+            Prim.Make(PrimitiveType.Cylinder, t, rimStone, P(0, .29f, 0), new Vector3(26.2f, .2f, 26.2f), "cut stone outer lip");
+            Prim.Make(PrimitiveType.Cylinder, t, Mats.Solid(new Color(.14f, .1f, .11f)), P(0, .39f, 0), new Vector3(24.8f, .22f, 24.8f), "inner basin");
+            Prim.Make(PrimitiveType.Cylinder, t, blood, P(0, .53f, 0), new Vector3(20.8f, .1f, 20.8f), "blood pool surface");
+            Prim.Make(PrimitiveType.Cylinder, t, Mats.Glow(new Color(.19f,.012f,.024f),.35f), P(0, .591f, 0), new Vector3(15.4f, .025f, 15.4f), "dark pool heart");
+            for(int ring=0;ring<2;ring++) for(int i=0;i<24;i++)
+            {
+                float a=i*Mathf.PI*2/24f, r=ring==0?12.7f:14.3f;
+                var inlay=Prim.Make(PrimitiveType.Cube,t,ring==0?blood:rimStone,P(Mathf.Cos(a)*r,.66f,Mathf.Sin(a)*r),new Vector3(.92f,.045f,.18f));
+                inlay.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);
+            }
+            // Four broad steps give the basin a clear approach and a believable scale for people.
+            for(int side=0;side<4;side++)
+            {
+                float a=side*Mathf.PI*.5f; Vector3 dir=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                for(int step=0;step<3;step++)
+                {
+                    float dist=14.7f+step*1.35f; var stair=Prim.Make(PrimitiveType.Cube,t,step==2?rimStone:stone,P(dir.x*dist,.13f+step*.075f,dir.z*dist),new Vector3(4.2f,.26f,1.4f));
+                    stair.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);
+                }
+            }
+            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4, x = Mathf.Cos(a) * 18, z = Mathf.Sin(a) * 18; Cyl(t, wood, x, 0, z, .55f, 4.5f); Box(t, blood, x, 4.8f, z, .3f, .2f, .3f); }
+            var cloth = Mats.Solid(new Color(.42f, .035f, .055f)); var lantern = Mats.Glow(new Color(1f, .2f, .08f), 1.5f);
+            for (int i = 0; i < 10; i++)
+            {
+                float z = -78 + i * 17;
+                foreach (float side in new[] { -10f, 10f })
+                {
+                    Cyl(t, wood, side, 0, z, .18f, 3.6f); Box(t, lantern, side, 3.9f, z, .48f, .6f, .48f);
+                }
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * .5f + .35f, x = Mathf.Cos(a) * 23, z = Mathf.Sin(a) * 23;
+                var rag = Prim.Make(PrimitiveType.Cube, t, cloth, P(x, 2.1f, z), new Vector3(.12f, 2.7f, 1.1f)); rag.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 8 + i * 2);
+                for (int k = 0; k < 5; k++) { float off = (k - 2) * .65f; var stoneChip = Prim.Make(PrimitiveType.Cube, t, stone, P(x + off, .12f, z + off * .7f), new Vector3(.8f + .2f * (k % 2), .22f, .45f)); stoneChip.transform.rotation = Quaternion.Euler(0, i * 17 + k * 11, 0); }
+            }
+            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; var line = Prim.Make(PrimitiveType.Cube, t, blood, P(Mathf.Cos(a) * 12, .025f, Mathf.Sin(a) * 12), new Vector3(20, .035f, .18f)); line.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0); }
+            for (int i = 0; i < 18; i++)
+            {
+                float a = i * 2.39996f, r = 42 + (i % 3) * 12, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+                float w = 9 + (i % 3) * 2, h = 4 + (i % 4) * .6f;
+                Box(t, stone, x, h * .5f, z, w, h, w * .72f); Box(t, wood, x + w * .35f, 1.4f, z + w * .37f, .14f, 2.8f, .16f);
+                RuinGable(t,roof,wood,x,h+.15f,z,w,i);
+                if (i % 3 != 1) Box(t, wood, x - w * .25f, h * .48f, z - w * .38f, w * .24f, h * .9f, .2f);
+                // Add readable facade structure: lintel, broken shutters, and a dark open doorway.
+                Box(t, wood, x, 2.65f, z + w * .365f, w * .44f, .22f, .26f);
+                Box(t, Mats.Solid(new Color(.09f,.075f,.075f)), x + w*.1f, 1.15f, z + w*.367f, w*.24f, 2.2f, .11f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Box(t, wood, x + side*w*.29f, 1.15f, z + w*.39f, .18f, 2.45f, .2f);
+                    if((i+side)%3!=0) { var shutter=Prim.Make(PrimitiveType.Cube,t,wood,P(x+side*w*.56f,2.15f,z+w*.39f),new Vector3(w*.18f,.9f,.16f)); shutter.transform.rotation=Quaternion.Euler(0,side*14,side*8); }
+                }
+                Box(t, stone, x, .24f, z + w*.5f, w*.72f, .28f, .72f);
+                var beam = Prim.Make(PrimitiveType.Cube, t, wood, P(x + w * .8f, .3f, z + 1), new Vector3(w * .9f, .35f, .45f)); beam.transform.rotation = Quaternion.Euler(0, i * 23, 9);
+                if (i % 2 == 0) Cyl(t, stone, x - w, 0, z + 4, .65f, 1.2f);
+            }
+            for (int i = 0; i < 14; i++) { float a = i * Mathf.PI * 2 / 14, x = Mathf.Cos(a) * 103, z = Mathf.Sin(a) * 103; MeshLib.MakeCone(t, Mats.Solid(new Color(.1f, .12f, .15f)), P(x, -4, z), new Vector3(30 + (i % 3) * 8, 25 + (i % 4) * 6, 28 + (i % 2) * 10)); }
+            AddGate(t, info.ExitX, info.ExitZ); return info;
+        }
+
+        static void AddPlazaDetails(Transform t)
+        {
+            var tileA = Mats.Solid(new Color(.57f, .59f, .63f), .12f); var tileB = Mats.Solid(new Color(.43f, .47f, .53f), .18f);
+            var gold = Mats.Solid(new Color(.72f, .55f, .29f)); var light = Mats.Glow(new Color(.72f, .83f, 1f), 1.1f);
+            // 三道环形石砖和细金属嵌线，让广场中央有明确的礼仪中轴与尺度。
+            for (int ring = 0; ring < 3; ring++)
+            {
+                float radius = 12 + ring * 6;
+                for (int i = 0; i < 32; i++)
+                {
+                    float a = i * Mathf.PI * 2 / 32, x = Mathf.Cos(a) * radius, z = Mathf.Sin(a) * radius;
+                    var slab = Prim.Make(PrimitiveType.Cube, t, (i + ring) % 3 == 0 ? tileB : tileA, P(x, .025f, z), new Vector3(3.35f, .08f, .82f));
+                    slab.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
+                }
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI / 4, x = Mathf.Cos(a) * 27, z = Mathf.Sin(a) * 27;
+                Cyl(t, gold, x, 0, z, .62f, .28f); Cyl(t, tileA, x, .18f, z, .28f, 3.3f);
+                var lamp = Prim.Make(PrimitiveType.Sphere, t, light, P(x, 3.75f, z), Vector3.one * .55f, "云纹灯"); lamp.AddComponent<Drift>().Speed = 5;
+            }
+            for (int i = -4; i <= 4; i++)
+            {
+                if (i == 0) continue;
+                Box(t, tileB, i * 2.1f, .07f, -31 + (i % 2) * 1.1f, 1.7f, .14f, 2.2f);
+                Box(t, tileA, i * 2.1f, .07f, 31 - (i % 2) * 1.1f, 1.7f, .14f, 2.2f);
+            }
         }
 
         static void AddGate(Transform t, float x, float z)

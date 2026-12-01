@@ -259,6 +259,7 @@ namespace Qingyun.Core
                     w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
                     HurtActor(B, w.Dmg / B.St.Pow, w.Pos);
                     if (w.IsOrb) BindActor(B, w);
+                    if (w.IsBeam) BindActor(B, w, T.Pofog.Bind);
                     if (B.IsPlayer || w.Owner.IsPlayer) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }
                     Burst(B.Chest, wave ? 0xbff4ff : 0xffe28a, 18, 10, .5f, .7f);
                     if (!wave) { HitDur(w, T.MISC.DUR_BODY, B.St.Pow); EndFly(w); return; }
@@ -267,9 +268,9 @@ namespace Qingyun.Core
         }
 
         /// <summary>控水珠命中: 束缚(遁速大减、不能疾遁), 时长随雾都心法控水。</summary>
-        void BindActor(Actor B, Weapon w)
+        void BindActor(Actor B, Weapon w, float duration = 0)
         {
-            float t = T.Orb.Bind * (w.Owner.St.WaterK > 0 ? w.Owner.St.WaterK : 1); bool fresh = !(B.Bind > 0);
+            float t = duration > 0 ? duration : T.Orb.Bind * (w.Owner.St.WaterK > 0 ? w.Owner.St.WaterK : 1); bool fresh = !(B.Bind > 0);
             B.Bind = MathF.Max(B.Bind, t); B.BindMax = t;
             if (fresh) { Text(B.Chest, "束缚", "stun"); Burst(B.Chest, 0x9fdcff, 22, 6, .6f, .8f); if (B.IsPlayer) DoShake(.15f); }
         }

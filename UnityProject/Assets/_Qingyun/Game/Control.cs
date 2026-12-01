@@ -16,7 +16,7 @@ namespace Qingyun.Game
         public bool CursorLocked;
         public bool Enabled = true;                 // 对白/菜单时关闭
         public bool InputBlocked;                   // IMGUI 面板占用(F2)
-        public Action OnToggleGongfa, OnToggleDev, OnEscape, OnInteract; public Action<string> OnSpar;
+        public Action OnToggleGongfa, OnToggleCultivation, OnToggleDev, OnEscape, OnInteract; public Action<string> OnSpar;
         public Func<Actor> LocalActor;
         public Sim Sim;
         // 联机用: 本帧一次性动作的回调(客人把动作发给房主, 不直接调用 Sim)
@@ -43,6 +43,7 @@ namespace Qingyun.Game
             if (Pressed(Key.F2) && OnToggleDev != null) OnToggleDev();
             if (Pressed(Key.Escape)) { if (CursorLocked) SetCursor(false); else if (OnEscape != null) OnEscape(); }
             if (Pressed(Key.B) && OnToggleGongfa != null && !InputBlocked) OnToggleGongfa();
+            if (Pressed(Key.I) && OnToggleCultivation != null && !InputBlocked) OnToggleCultivation();
             if (Pressed(Key.Digit9) && !InputBlocked && GameAudio.Instance != null) GameAudio.Instance.ToggleBgm();
             if (Pressed(Key.V) && !InputBlocked) FirstPerson = !FirstPerson;
             if (P == null || Sim == null) return;
@@ -76,7 +77,8 @@ namespace Qingyun.Game
             if (Pressed(Key.H) && OnSpar != null) OnSpar("puppet"); if (Pressed(Key.Y) && OnSpar != null) OnSpar("zhaoling");
             if (town)
             {
-                if (Pressed(Key.E) || Pressed(Key.Enter) || Pressed(Key.F)) { if (OnInteract != null) OnInteract(); }
+                if (Pressed(Key.E) || Pressed(Key.Enter)) { if (OnInteract != null) OnInteract(); }
+                if (Pressed(Key.F)) Sim.KeyFly(P);
                 if (Pressed(Key.Space) && !Held(Key.F)) Sim.KeyJump(P);
                 return;
             }
@@ -86,9 +88,11 @@ namespace Qingyun.Game
             if (Pressed(Key.Space) && !ctl) Do("jump", () => Sim.KeyJump(P));
             if (Pressed(Key.F) && !ctl) Do("fly", () => Sim.KeyFly(P));
             if (Pressed(Key.E) && !ctl) Do("blink", () => Sim.KeyBlink(P));
-            if (Pressed(Key.R) && !ctl) Do("wave", () => Sim.KeyWave(P));
+            if (Pressed(Key.R) && !ctl) Do("wave+", () => Sim.BeginSkillCharge(P, false));
+            if (Released(Key.R)) Do("wave-", () => Sim.ReleaseSkillCharge(P, false));
             if (Pressed(Key.Digit1) && !ctl) Do("spell1", () => Sim.KeyCastSpell(P, false));
-            if (Pressed(Key.Digit2) && !ctl) Do("spell2", () => Sim.KeyCastSpell(P, true));
+            if (Pressed(Key.Digit2) && !ctl) Do("spell2+", () => Sim.BeginSkillCharge(P, true));
+            if (Released(Key.Digit2)) Do("spell2-", () => Sim.ReleaseSkillCharge(P, true));
             if (Pressed(Key.X) && !ctl) Do("mist", () => Sim.KeyMist(P));
             if (Pressed(Key.J) && !ctl) Do("sword", () => Sim.PressAct(P, "sword"));
             if (Pressed(Key.K) && !ctl) Do("gd+K", () => Sim.GuardDown(P, DefKind.Sword)); if (Released(Key.K)) Do("gd-K", () => Sim.GuardUp(P, DefKind.Sword));
@@ -137,7 +141,8 @@ namespace Qingyun.Game
             bool ctl = P.CtlW != null && fightMode;
             _ctlBlend = Mathf.Clamp01(_ctlBlend + (ctl ? dt / .25f : -dt / .4f));
             var T = sim.T;
-            float sp = Mathf.Max(0, P.Hspeed - 6.5f); float baseFov = Ctl.FirstPerson ? 76 : 58; float fov = baseFov + Mathf.Clamp(sp * .7f, 0, 16);
+            bool merging = P.MergeT > 0;
+            float sp = Mathf.Max(0, P.Hspeed - 6.5f); float baseFov = Ctl.FirstPerson ? 76 : 58; float fov = merging ? 84 + Mathf.Clamp(sp * .25f, 0, 6) : baseFov + Mathf.Clamp(sp * .7f, 0, 16);
             if (_ctlBlend > 0) fov = Mathf.Lerp(fov, T.Ctrl.Fov + Mathf.Clamp((P.CtlK - 1) * 28, -6, 22), _ctlBlend);
             c.fieldOfView = Mathf.Lerp(c.fieldOfView, fov, 1 - Mathf.Exp(-dt * 6));
             if (cine)
@@ -176,6 +181,12 @@ namespace Qingyun.Game
             }
             if (DebugFront > 0) { Vector3 fw = U.V(new Vec3(Mathf.Sin(P.Yaw), 0, Mathf.Cos(P.Yaw))); Vector3 tgt = U.V(P.Pos) + Vector3.up * 1.05f; Vector3 pp = tgt + fw * DebugFront + Vector3.up * .25f + Vector3.Cross(Vector3.up, fw) * .5f; c.transform.position = pp; c.transform.rotation = Quaternion.LookRotation((tgt - pp).normalized, Vector3.up); return; }
             c.transform.position = pos; c.transform.rotation = Quaternion.LookRotation((head + f * 30 - pos).normalized, Vector3.up);
+            if (merging)
+            {
+                Vector3 ride = U.V(P.MergeDir).normalized; if (ride.sqrMagnitude < .01f) ride = f;
+                c.transform.position = head - ride * 1.35f + Vector3.up * .12f;
+                c.transform.rotation = Quaternion.LookRotation(ride, Vector3.up);
+            }
             if (sim.Shake > 0) c.transform.position += UnityEngine.Random.insideUnitSphere * sim.Shake * .12f;
             // 御剑视角
             if (_ctlBlend > .001f && P.CtlLast != null)

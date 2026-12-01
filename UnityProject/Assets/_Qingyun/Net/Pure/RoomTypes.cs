@@ -119,13 +119,13 @@ namespace Qingyun.Net.Wire
 
     public static class ArenaMaps
     {
-        public static readonly string[] Names = { "云海", "演武场", "广场" };
+        public static readonly string[] Names = { "云海", "演武场", "废城" };
     }
 
     public sealed class RoomOptions
     {
         public string Name = "云海正邪";
-        public byte Map;                         // 0 云海(全程空战) 1 演武场 2 广场
+        public byte Map;                         // 0 云海(全程空战) 1 演武场 2 废城
         public bool UniformRealm = true;         // 统一修为
         public byte UniRealm = 1;                // 统一修为时全员境界
         public byte UniStage = 2;                // 统一修为时全员小境界 (后期)

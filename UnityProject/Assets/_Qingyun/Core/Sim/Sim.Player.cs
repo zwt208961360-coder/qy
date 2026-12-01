@@ -5,7 +5,7 @@ namespace Qingyun.Core
     /// <summary>
     /// 玩家控制: 输入快照(Actor.Input) + 按键事件 → 与 AI 共用的同一套动作。
     /// 键位同网页: WASD 移动 / Space 跳·升·腾空 / C 降 / Shift 遁 / 左键 发剑(按住=御剑) / 右键 近身斩·举盾 / Q 玉盾 / Z 黑煞 /
-    /// R 剑气 / E 乾坤梭 / F 腾空开关 / X 聚云 / 1 破雾 / 2 破雾掌 / 3 转真气 / G 神识 / 中键 锁定。
+    /// R 剑气 / E 以身合剑 / F 腾云开关 / X 聚云 / 1 破雾 / 2 破雾掌 / 3 转真气 / G 神识 / 中键 锁定。
     /// </summary>
     public partial class Sim
     {
@@ -141,23 +141,55 @@ namespace Qingyun.Core
             else Text(P.Chest, "凡人不能腾空", "hurt");
         }
 
-        /// <summary>E: 乾坤梭, 朝当前移动键方向(无移动键则朝镜头前方)</summary>
+        /// <summary>E: 以身合剑，沿镜头方向以御剑速度飞行，持续时间随境界增长。</summary>
         public bool KeyBlink(Actor P)
         {
             if (Mode != GameMode.Fight || P.CtlW != null) return false;
-            var I = P.Input; Vec3 f = P.AimDir, r = new Vec3(MathF.Cos(I.CamYaw), 0, -MathF.Sin(I.CamYaw));
-            Vec3 bs = P.Fly ? f : new Vec3(f.X, 0, f.Z).Normalized();
-            Vec3 mv = new Vec3((I.Right ? 1 : 0) - (I.Left ? 1 : 0), 0, (I.Back ? 1 : 0) - (I.Forward ? 1 : 0));
-            Vec3 dir = mv.LengthSq > 0 ? (bs * (-mv.Z) + r * mv.X).Normalized() : bs;
-            return Blink(P, dir);
+            return StartSwordMerge(P);
         }
 
         /// <summary>1 破雾 / 2 破雾掌</summary>
-        public void KeyCastSpell(Actor P, bool palm)
+        public void KeyCastSpell(Actor P, bool palm, float size = 1f)
         {
             if (Ready > 0 || P.Dead || P.CtlW != null) return;
             if (!(palm ? P.Loadout.Palm : P.Loadout.Pofog > 0)) { Text(P.Chest, palm ? "未装备破雾掌" : "未装备破雾", "hurt"); return; }
-            var ap = AimPoint(P); if (palm) FireWave(P, ap.P, ap.Act, true); else FireSword(P, ap.P, ap.Act, null, true);
+            var ap = AimPoint(P); if (palm) FireWave(P, ap.P, ap.Act, true, size); else FireSword(P, ap.P, ap.Act, null, true);
+        }
+
+        public void BeginSkillCharge(Actor P, bool palm)
+        {
+            if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null || P.SkillChargeHeld) return;
+            P.SkillChargeHeld = true; P.SkillChargeArmed = true; P.SkillChargePaid = false; P.SkillChargePalm = palm; P.SkillChargeT = 0;
+        }
+
+        void TickSkillCharge(Actor P, float dt)
+        {
+            if (!P.SkillChargeHeld) return;
+            var C = T.Ctrl; float oldT = P.SkillChargeT, maxT = C.Hold + 1.5f;
+            float nextT = MathF.Min(maxT, oldT + dt);
+            float startCost = !P.SkillChargePaid && oldT < C.Hold && nextT >= C.Hold ? C.Start : 0;
+            float drain = MathF.Max(0, nextT - MathF.Max(oldT, C.Hold)) * C.Cost;
+            if (P.Ling < startCost + drain) { P.SkillChargeHeld = false; return; }
+            if (startCost + drain > 0) P.Ling -= startCost + drain;
+            if (startCost > 0) P.SkillChargePaid = true;
+            P.SkillChargeT = nextT;
+        }
+
+        public void ReleaseSkillCharge(Actor P, bool palm)
+        {
+            if (!P.SkillChargeArmed) return;
+            bool charged = P.SkillChargePaid && P.SkillChargeT >= T.Ctrl.Hold;
+            float size = charged ? 1f + MathF.Min(1.5f, P.SkillChargeT - T.Ctrl.Hold) * .8f : 1f;
+            P.SkillChargeHeld = false; P.SkillChargeArmed = false; P.SkillChargePaid = false; P.SkillChargeT = 0;
+            if (Mode != GameMode.Fight) return;
+            if (charged) KeyCastSpell(P, palm, size);
+            else if (palm) KeyCastSpell(P, true);
+            else KeyWave(P);
+        }
+
+        public void CancelSkillCharge(Actor P)
+        {
+            P.SkillChargeHeld = false; P.SkillChargeArmed = false; P.SkillChargePaid = false; P.SkillChargeT = 0;
         }
 
         public void KeyMist(Actor P) { if (Mode != GameMode.Fight || P.CtlW != null) return; CastMist(P, null); }
@@ -189,7 +221,7 @@ namespace Qingyun.Core
         public void RmbRelease(Actor P) => GuardUp(P, DefKind.Sword);
         public void KeyWave(Actor P) => PressAct(P, "wave");
         /// <summary>丢失焦点: 清空所有按住状态</summary>
-        public void ReleaseAll(Actor P) { P.LmbDown = false; P.LmbHandled = false; P.ShieldHeld = false; P.JadeHeld = false; P.QiHeld = false; }
+        public void ReleaseAll(Actor P) { P.LmbDown = false; P.LmbHandled = false; P.ShieldHeld = false; P.JadeHeld = false; P.QiHeld = false; CancelSkillCharge(P); }
 
         // ================= 每帧 =================
         void SyncAim(Actor P) { P.AimDir = AimFrom(P.Input.CamYaw, P.Input.CamPitch); }
@@ -204,11 +236,17 @@ namespace Qingyun.Core
             P.JumpBuf = MathF.Max(0, P.JumpBuf - dt);
             if (Ready > 0) return;
             if (I.QiChannel) QiChannel(P, dt);      // 按住 3: 法力→护体真气
+            TickSkillCharge(P, dt);
             if (P.LmbDown && !P.LmbHandled && P.CtlW == null) { P.LmbT += dt; if (P.LmbT >= T.Ctrl.Hold) { P.LmbHandled = true; CtlStart(P, null); } }
             if (P.CtlW != null)          // 御剑中: 身体定住(仍可被击中), 不能举盾/近身斩/移动
             {
                 P.ShieldHeld = P.JadeHeld = P.QiHeld = false; P.Q = null; P.Dashing = false; if (P.ShieldUp) { P.ShieldUp = false; P.ShieldCd = T.MISC.GUARD_CD; }
                 MoveActor(P, Vec3.Zero, false, dt); return;
+            }
+            if (P.MergeT > 0)
+            {
+                P.MergeDir = P.AimDir.LengthSq > .01f ? P.AimDir.Normalized() : P.MergeDir;
+                MoveActor(P, P.MergeDir, false, dt); return;
             }
             // 防御法宝按住期间升起
             if (P.ShieldHeld && P.SlashT <= 0 && !(P.ShieldUp && P.NThr > 0 && P.Threats[0].Eta < .5f) && MeleeTarget(P, T.MISC.MELEE_RANGE) != null) MeleeSlash(P);

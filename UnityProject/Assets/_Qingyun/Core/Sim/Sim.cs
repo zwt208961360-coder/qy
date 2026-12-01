@@ -15,7 +15,7 @@ namespace Qingyun.Core
         public WorldEnv Env { get; set; }
         public SimEvents Events { get; set; }
         public IRng Rng { get; set; }
-        public StoryLines Story1, Story2;       // 喊话来源(story2 优先, 同 barkKey)
+        public StoryLines Story1, Story2, Story3;       // 分章节台词与战斗喊话
 
         public readonly List<Actor> Actors = new List<Actor>();
         public readonly List<Weapon> Weapons = new List<Weapon>();
@@ -108,7 +108,7 @@ namespace Qingyun.Core
             {
                 Owner = owner, Team = owner.Team, Kind = kind, I = i, State = kind == WeaponKind.Wave ? WState.Idle : WState.Orbit,
                 Hl = kind == WeaponKind.Wave ? 1.35f : .4f, R = kind == WeaponKind.Wave ? .35f : .2f,
-                MaxDur = kind == WeaponKind.Wave ? float.PositiveInfinity : 100, Dur = 100, Name = kind == WeaponKind.Wave ? "剑气" : "飞剑",
+                MaxDur = kind == WeaponKind.Wave ? float.PositiveInfinity : 75, Dur = 75, Name = kind == WeaponKind.Wave ? "剑气" : "飞剑",
             };
             if (style == WStyle.Palm) { w.Style = WStyle.Palm; w.Hl = T.Palm.Hl; w.R = T.Palm.R; w.Name = "破雾掌"; }
             else if (kind == WeaponKind.Sword && style != WStyle.None)

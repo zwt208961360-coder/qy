@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Qingyun.Core
 {
-    public enum StepType { Dialogue, Fight, Scene, Fn, End, End2 }
+    public enum StepType { Dialogue, Fight, Scene, Fn, End, End2, End3 }
 
     public sealed class StoryStep
     {
@@ -18,7 +18,7 @@ namespace Qingyun.Core
     {
         readonly Sim _sim; public List<StoryStep> Steps; public int Step;
         public Action<List<DialogueLine>> ShowDialogue;
-        public Action OnEnd, OnEnd2;
+        public Action OnEnd, OnEnd2, OnEnd3;
         /// <summary>非空时, 战斗步骤交给 UI 询问: (战斗类型, 迎战, 跳过战斗)。</summary>
         public Action<string, Action, Action> BeforeFight;
 
@@ -40,15 +40,30 @@ namespace Qingyun.Core
             new StoryStep { Type = StepType.Dialogue, Lines = L2.Section("ch2_intro") },
             new StoryStep { Type = StepType.Fight, Arg = "cloudgroup" },
             new StoryStep { Type = StepType.Dialogue, Lines = L2.Section("ch2_end") },
-            new StoryStep { Type = StepType.Fn, Fn = () => { var P = _sim.Player; _sim.LevelGongfa(P, "juyun", 1); _sim.LevelGongfa(P, "qingyun", 1); } },
+            new StoryStep { Type = StepType.Fn, Fn = () => { var P = _sim.Player; _sim.LevelGongfa(P, "qingyun", 1); } },
             new StoryStep { Type = StepType.End2 },
         };
 
-        /// <summary>第一章开场: 青云心法1 + 观微诀1, 筑基初期</summary>
+        public List<StoryStep> Chapter3(StoryLines L3) => new List<StoryStep>
+        {
+            new StoryStep { Type = StepType.Scene, Arg = "mortal_town" },
+            new StoryStep { Type = StepType.Dialogue, Lines = L3.Section("town_intro") },
+            new StoryStep { Type = StepType.Fight, Arg = "town_blood_pit" },
+            new StoryStep { Type = StepType.Dialogue, Lines = L3.Section("town_end") },
+            new StoryStep { Type = StepType.End3 },
+        };
+
+        public void StartChapter3(StoryLines L3)
+        {
+            var P = _sim.Player; Steps = Chapter3(L3); Step = 0; _sim.Sandbox = false;
+            P.Realm = 2; P.Stage = 0; _sim.RemoveEnemies(); _sim.ApplyRealm(P); P.Hp = P.MaxHp; P.Ling = P.MaxLing; NextStep();
+        }
+
+        /// <summary>第一章开场: 仅装备青云心法1, 筑基初期</summary>
         public void StartChapter1(StoryLines L1)
         {
             var P = _sim.Player; Steps = Chapter1(L1); Step = 0;
-            P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 1), new GongfaLv("guanwei", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 0;
+            P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 0;
             _sim.RemoveEnemies(); if (_sim.Env.Kind != "plaza") _sim.LoadScene("plaza"); _sim.ResetActor(P); _sim.ApplyRealm(P); NextStep();
         }
 
@@ -56,7 +71,8 @@ namespace Qingyun.Core
         public void StartChapter2(StoryLines L2)
         {
             var P = _sim.Player; Steps = Chapter2(L2); Step = 0; _sim.Sandbox = false;
-            P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 2), new GongfaLv("guanwei", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 2;
+            int q = P.Gongfa.FindIndex(x => x.Id == "qingyun"); if (q < 0) P.Gongfa.Add(new GongfaLv("qingyun", 2)); else if (P.Gongfa[q].Lv < 2) P.Gongfa[q] = new GongfaLv("qingyun", 2);
+            P.Realm = Tuning.R_JIDI; P.Stage = 2;
             _sim.RemoveEnemies(); _sim.ApplyRealm(P); P.Hp = P.MaxHp; P.Ling = P.MaxLing; NextStep();
         }
 
@@ -79,6 +95,7 @@ namespace Qingyun.Core
                 case StepType.Fn: st.Fn?.Invoke(); NextStep(); break;
                 case StepType.End: OnEnd?.Invoke(); break;
                 case StepType.End2: OnEnd2?.Invoke(); break;
+                case StepType.End3: OnEnd3?.Invoke(); break;
             }
         }
     }

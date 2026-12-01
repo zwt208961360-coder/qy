@@ -41,7 +41,7 @@ namespace Qingyun.Core
         public float Cost, Dmg, Speed, Cd;
         public float Win, BlockK, WearP, WearN, Hold, Slow, Pre, R;
         public bool Perfect, HurtAtk;
-        public float Dist, Inv;                       // 乾坤梭
+        public float Dist, Inv;                       // 位移技能兼容参数 / AI 血遁距离
         public float Hl, Home, Bind, Disperse;        // 控水珠/破雾/破雾掌
         public float Drain, Regather;                 // 腾云
         public float Dur, Start, WheelMin, WheelMax, WheelStep, Turn, Fast, Boost, BoostCost, CamBack, CamUp, Fov, AiGap, AiSkill;   // 御剑 / 聚云(Dur)
@@ -140,10 +140,10 @@ namespace Qingyun.Core
                 ["guard"] = new FabaoDef { Name = "随身剑", Win = .3f, BlockK = .8f, WearP = 1.1f, WearN = 5.5f, Hold = .6f, Slow = .8f, Perfect = true, HurtAtk = true, Tag = "精防(附加效果由功法决定: 青云心法=弹刀灌注, 雾都心法=召回迟滞, 无功法=击落+僵直), 挡剑损敌法宝" },
                 ["jade"] = new FabaoDef { Name = "玉盾", Win = 0, BlockK = .5f, WearP = 0, WearN = 3.6f, Hold = .6f, Slow = .7f, Perfect = false, HurtAtk = false, Pre = .25f, Tag = "稳挡, 无精防" },
                 ["qi"] = new FabaoDef { Name = "黑煞真气", Win = 0, BlockK = .6f, WearP = 0, WearN = 4.3f, Hold = .9f, Slow = .85f, R = 1.7f, Perfect = false, HurtAtk = false, Pre = .22f, Tag = "全向稳挡, 无精防" },
-                ["blink"] = new FabaoDef { Name = "乾坤梭", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
+                ["blink"] = new FabaoDef { Name = "以身合剑", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
                 ["wave"] = new FabaoDef { Name = "剑气", Cost = 30, Cd = 2.2f, Dmg = 30, Speed = 34 },
                 ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .3f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
-                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .15f, Home = .6f },
+                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .15f, Home = .6f, Bind = 1.2f },
                 ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = .6f, Disperse = 3 },
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
                 ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .3f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },

@@ -19,6 +19,10 @@ namespace Qingyun.Core
         { ["plaza"] = "山门广场", ["hall"] = "传功殿", ["quiet"] = "静心院", ["herb"] = "灵药圃", ["duel"] = "问剑台", ["dock"] = "云海渡口" };
 
         public bool Active; public string Stage = "menu", Site = "plaza"; public bool Busy;
+        public int Day = 1;
+        public List<string> Manuals = new List<string>();
+        public Dictionary<string, int> GongfaLevels = new Dictionary<string, int>();
+        public Dictionary<string, int> TimedEvents = new Dictionary<string, int>();
         public Dictionary<string, bool> Visited = new Dictionary<string, bool>();
         /// <summary>旗标: 值为 1/true 才算置位(与网页 truthy 语义一致)</summary>
         public Dictionary<string, JToken> Flags = new Dictionary<string, JToken>();
@@ -29,6 +33,18 @@ namespace Qingyun.Core
         public bool Flag(string key) { if (!Flags.TryGetValue(key, out var v) || v == null) return false; switch (v.Type) { case JTokenType.Boolean: return (bool)v; case JTokenType.Integer: return (long)v != 0; case JTokenType.Float: return (double)v != 0; case JTokenType.String: return ((string)v).Length > 0; default: return false; } }
         public void SetFlag(string key) => Flags[key] = new JValue(1);
         public void SetFlagTrue(string key) => Flags[key] = new JValue(true);
+
+        public bool HasManual(string id) => Manuals.Contains(id);
+        public bool HasLearned(string id) => GongfaLevels.ContainsKey(id);
+        public int LevelOf(string id) => GongfaLevels.TryGetValue(id, out var lv) ? lv : 0;
+        public void AddManual(string id) { if (!HasManual(id) && !HasLearned(id)) Manuals.Add(id); }
+        public void ScheduleEvent(string id, int daysFromNow) { TimedEvents[id] = Day + Math.Max(1, daysFromNow); }
+        public void AdvanceDays(int days)
+        {
+            Day += Math.Max(0, days);
+            var due = new List<string>(); foreach (var e in TimedEvents) if (e.Value <= Day) due.Add(e.Key);
+            foreach (var id in due) { TimedEvents.Remove(id); SetFlagTrue(id + "_ready"); }
+        }
 
         /// <summary>
         /// 条件: null/"" 恒真; 数组=全部满足; "flag"=旗标已置位; "!flag"=旗标未置位。
@@ -52,7 +68,11 @@ namespace Qingyun.Core
         /// </summary>
         public TalkPick PickTalk(NpcDef nd)
         {
-            if (nd.Id == "lin_shuang" && !Flag("ch2_done")) return new TalkPick { Lines = Npcs.Script("lin_shuang_call"), Trigger = true };
+            if (nd.Id == "lin_shuang" && !Flag("ch2_done"))
+            {
+                if (!Flag("lin_invitation_ready")) return new TalkPick { Lines = new List<DialogueLine> { new DialogueLine("林霜", "这几日我还要等掌门的调令，过些时日再来问剑台寻我。") } };
+                return new TalkPick { Lines = Npcs.Script("lin_shuang_call"), Trigger = true };
+            }
             foreach (var t in nd.Talk)
             {
                 string key = "told_" + nd.Id + "_" + t.Id;
@@ -65,24 +85,28 @@ namespace Qingyun.Core
 
         public string QuestLine()
         {
+            if (Stage == "await_deacon") return "与试剑执事交谈，报名参加选拔。";
             if (!Flag("exam_done")) return "";
-            if (!Flag("ch2_done")) return Site == "duel" && Stage == "town" ? "与林霜师姐交谈。" : "去问剑台，寻林霜师姐。";
-            return "云海一战已毕。宗门各处走走，听听弟子们怎么说。";
+            if (!Flag("ch2_done")) return Flag("lin_invitation_ready") ? (Site == "duel" && Stage == "town" ? "与林霜师姐交谈。" : "去问剑台，寻林霜师姐。") : "在宗门修行，待调令送到（第" + (TimedEvents.TryGetValue("lin_invitation", out var d) ? d : Day + 1) + "日）。";
+            if (!Flag("jindan_breakthrough")) return "闭关冲击结丹：第" + (TimedEvents.TryGetValue("jindan_breakthrough", out var j) ? j : Day + 30) + "日。";
+            if (!Flag("town_story_done")) return "结丹后，回山门广场与试剑执事交谈。";
+            return "凡人城镇一战已毕。回山门休整，再追查被掳百姓的下落。";
         }
         public int VisitedCount() { int n = 0; foreach (var k in Order) if (Visited.TryGetValue(k, out var v) && v) n++; return n; }
 
         // ---- 流程钩子 ----
-        public void NewGame() { Active = true; Stage = "exam"; Site = "plaza"; Visited = new Dictionary<string, bool>(); Flags = new Dictionary<string, JToken>(); Busy = false; }
+        public void NewGame() { Active = true; Stage = "exam"; Site = "plaza"; Visited = new Dictionary<string, bool>(); Flags = new Dictionary<string, JToken>(); Busy = false; Day = 1; Manuals = new List<string>(); GongfaLevels = new Dictionary<string, int> { ["qingyun"] = 1 }; TimedEvents = new Dictionary<string, int>(); }
         /// <summary>第一章打完: stage=elder, exam_done</summary>
-        public List<DialogueLine> OnExamEnd() { Stage = "elder"; SetFlagTrue("exam_done"); return Npcs.Script("elder_after_exam"); }
+        public List<DialogueLine> OnExamEnd() { Stage = "elder"; SetFlagTrue("exam_done"); AddManual("guanwei"); ScheduleEvent("lin_invitation", 1); return Npcs.Script("elder_after_exam"); }
         /// <summary>第二章打完: stage=epilogue, ch2_done</summary>
-        public List<DialogueLine> OnCh2End() { Stage = "epilogue"; SetFlagTrue("ch2_done"); return Npcs.Script("ch2_epilogue"); }
+        public List<DialogueLine> OnCh2End() { Stage = "epilogue"; SetFlagTrue("ch2_done"); AddManual("juyun"); ScheduleEvent("jindan_breakthrough", 30); return Npcs.Script("ch2_epilogue"); }
+        public List<DialogueLine> OnCh3End() { Stage = "epilogue"; SetFlagTrue("town_story_done"); return Npcs.Script("town_epilogue"); }
         /// <summary>林霜召唤说完: lin_called, stage=ch2</summary>
         public void OnLinCalled() { SetFlagTrue("lin_called"); Stage = "ch2"; }
         /// <summary>第二章失败时是否追加「回宗门地图」: 已过第一章且打的是云海群战</summary>
         public bool CanReturnToMapOnDefeat(string fightKind) => Flag("exam_done") && fightKind == "cloudgroup";
 
-        // ---- 存档: {"v":3,"stage","site","visited","flags","pg":[[id,lv]],"pr","ps"} ----
+        // ---- 存档: v3 兼容扩展: 日历/秘籍/已学层数/定时事件 ----
         public string Save(Actor player)
         {
             if (!Active) return null;
@@ -91,14 +115,17 @@ namespace Qingyun.Core
                 ["v"] = 3, ["stage"] = Stage, ["site"] = Site,
                 ["visited"] = new JObject(), ["flags"] = new JObject(),
                 ["pg"] = new JArray(), ["pr"] = player.Realm, ["ps"] = player.Stage,
+                ["day"] = Day, ["manuals"] = new JArray(Manuals), ["levels"] = new JObject(), ["events"] = new JObject(),
             };
             foreach (var kv in Visited) ((JObject)o["visited"])[kv.Key] = kv.Value;
             foreach (var kv in Flags) ((JObject)o["flags"])[kv.Key] = kv.Value.DeepClone();
             foreach (var g in player.Gongfa) ((JArray)o["pg"]).Add(new JArray(g.Id, g.Lv));
+            foreach (var kv in GongfaLevels) ((JObject)o["levels"])[kv.Key] = kv.Value;
+            foreach (var kv in TimedEvents) ((JObject)o["events"])[kv.Key] = kv.Value;
             return o.ToString(Newtonsoft.Json.Formatting.None);
         }
 
-        public sealed class SaveData { public int V; public string Stage, Site; public Dictionary<string, bool> Visited; public Dictionary<string, JToken> Flags; public List<GongfaLv> Gongfa; public int Realm, PStage; }
+        public sealed class SaveData { public int V, Day; public string Stage, Site; public Dictionary<string, bool> Visited; public Dictionary<string, JToken> Flags; public List<GongfaLv> Gongfa; public List<string> Manuals; public Dictionary<string, int> Levels, Events; public int Realm, PStage; }
 
         /// <summary>读存档; 版本不为 3 或损坏返回 null(同 readSave)。缺省功法 青云2+观微1, 境界缺省筑基初期。</summary>
         public static SaveData ReadSave(string json)
@@ -107,11 +134,15 @@ namespace Qingyun.Core
             {
                 if (string.IsNullOrEmpty(json)) return null;
                 var o = JObject.Parse(json); if (o["v"] == null || (int)o["v"] != 3) return null;
-                var s = new SaveData { V = 3, Stage = (string)o["stage"], Site = (string)o["site"] ?? "plaza", Visited = new Dictionary<string, bool>(), Flags = new Dictionary<string, JToken>(), Gongfa = new List<GongfaLv>() };
+                var s = new SaveData { V = 3, Stage = (string)o["stage"], Site = (string)o["site"] ?? "plaza", Visited = new Dictionary<string, bool>(), Flags = new Dictionary<string, JToken>(), Gongfa = new List<GongfaLv>(), Manuals = new List<string>(), Levels = new Dictionary<string, int>(), Events = new Dictionary<string, int>(), Day = o["day"] != null ? (int)o["day"] : 1 };
                 if (o["visited"] is JObject vo) foreach (var p in vo.Properties()) s.Visited[p.Name] = p.Value.Type == JTokenType.Boolean ? (bool)p.Value : true;
                 if (o["flags"] is JObject fo) foreach (var p in fo.Properties()) s.Flags[p.Name] = p.Value.DeepClone();
                 if (o["pg"] is JArray pg) foreach (JArray g in pg) s.Gongfa.Add(new GongfaLv((string)g[0], (int)g[1]));
                 else { s.Gongfa.Add(new GongfaLv("qingyun", 2)); s.Gongfa.Add(new GongfaLv("guanwei", 1)); }
+                if (o["manuals"] is JArray ma) foreach (var m in ma) s.Manuals.Add((string)m);
+                if (o["levels"] is JObject le) foreach (var p in le.Properties()) s.Levels[p.Name] = (int)p.Value;
+                else foreach (var g in s.Gongfa) if (g.Lv > 0) s.Levels[g.Id] = g.Lv;
+                if (o["events"] is JObject ev) foreach (var p in ev.Properties()) s.Events[p.Name] = (int)p.Value;
                 s.Realm = o["pr"] != null ? (int)o["pr"] : Tuning.R_JIDI; s.PStage = o["ps"] != null ? (int)o["ps"] : 0;
                 return s;
             }
@@ -122,7 +153,11 @@ namespace Qingyun.Core
         public bool Continue(string json, Actor player)
         {
             var s = ReadSave(json); if (s == null) return false;
-            Active = true; Stage = "map"; Site = s.Site; Visited = s.Visited; Flags = s.Flags; Busy = false;
+            Active = true; Stage = "map"; Site = s.Site; Visited = s.Visited; Flags = s.Flags; Busy = false; Day = Math.Max(1, s.Day); Manuals = s.Manuals; GongfaLevels = s.Levels; TimedEvents = s.Events;
+            if (Flag("exam_done") && !Flag("ch2_done") && !Flag("lin_invitation_ready") && !TimedEvents.ContainsKey("lin_invitation")) ScheduleEvent("lin_invitation", 1);
+            if (Flag("ch2_done") && !Flag("jindan_breakthrough") && s.Realm >= 2) SetFlagTrue("jindan_breakthrough");
+            else if (Flag("ch2_done") && !Flag("jindan_breakthrough") && !Flag("jindan_breakthrough_ready") && !TimedEvents.ContainsKey("jindan_breakthrough")) ScheduleEvent("jindan_breakthrough", 30);
+            if (!Flag("exam_started")) Stage = "await_deacon";
             player.Gongfa = new List<GongfaLv>(s.Gongfa); player.Realm = s.Realm; player.Stage = s.PStage;
             return true;
         }

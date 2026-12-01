@@ -16,7 +16,7 @@ namespace Qingyun.Core
         bool RaiseGuard(Actor a, DefKind kind);
         /// <summary>放下防御法宝, 进入统一冷却 GUARD_CD</summary>
         void LowerGuard(Actor a);
-        /// <summary>乾坤梭挪移</summary>
+        /// <summary>战术位移动作；邪修转为血遁，玩家转为以身合剑。</summary>
         bool Blink(Actor a, Vec3 dir);
         bool CastMist(Actor a, Vec3? at);
         bool MeleeSlash(Actor a);

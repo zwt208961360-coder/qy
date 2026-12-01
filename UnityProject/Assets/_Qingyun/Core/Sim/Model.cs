@@ -36,7 +36,7 @@ namespace Qingyun.Core
     /// <summary>带耐久的物件(飞行法宝 / 防御法宝)。耐久越低: 伤害↓ 速度↓ 耗法力↑。</summary>
     public class Durable
     {
-        public float Dur = 100, MaxDur = 100, HitT = -99, RepairT;
+        public float Dur = 75, MaxDur = 75, HitT = -99, RepairT;
         public bool Broken;
         public string Name;
         public float Q => MathUtil.Clamp(Dur / MaxDur, 0, 1);
@@ -71,7 +71,7 @@ namespace Qingyun.Core
         public Actor Owner; public Team Team; public WeaponKind Kind; public int I;
         public WState State;
         public Vec3 Pos, Dir = new Vec3(0, 0, 1), Vel;
-        public float Speed, Age, DownT, Life, Hl = .4f, R = .2f, Dmg, AtkPow = 1; public bool Smart;
+        public float Speed, Age, DownT, Life, Hl = .4f, R = .2f, Dmg, AtkPow = 1, VisualScale = 1; public bool Smart;
         public HashSet<Actor> Hit = new HashSet<Actor>();
         public bool Reflected;
         public Vec3 A, B;                     // 碰撞线段端点(segOf)
@@ -111,6 +111,7 @@ namespace Qingyun.Core
         public float GuardUntil; public bool WantFly; public float MistT = 5, CoverT = 1, CoverMistT;
         public Vec3 LastPos; public bool HasLast; public float LostT, CloudT, LockT, MeleeT;
         public float CtlT; public bool CtlInit;
+        public Vec3 OrderMove; public float OrderT; public int Tactic; public float TacticT;
         public AiState Clone() { var c = (AiState)MemberwiseClone(); c.Seen = new Dictionary<Weapon, ThreatRec>(); return c; }
     }
 
@@ -143,12 +144,15 @@ namespace Qingyun.Core
         public float MistCd; public Mist InMist; public bool Dis, Hid, Gone;
         public Loadout Loadout = new Loadout();
         public bool CloudBroken, WantLand, Mslow, Mheal, Evil, LowBark, Phase2;
-        public float WindT, NoManaT = -9;
+        public float WindT, NoManaT = -9, LowAltitudeWarnT;
+        public float MergeT, MergeMax; public Vec3 MergeDir; public HashSet<Actor> MergeHit = new HashSet<Actor>();
+        public float BloodDashT; public Vec3 BloodDashDir;
         public Actor Lock;
         // 玩家专用
         public Vec3 CtlUp = new Vec3(0, 1, 0); public float CtlK = 1; public bool CtlBoost; public Weapon CtlLast;
         public bool ShieldHeld, JadeHeld, QiHeld; public QueuedAct Q; public float JumpBuf;
         public bool LmbDown, LmbHandled; public float LmbT;
+        public bool SkillChargeHeld, SkillChargeArmed, SkillChargePaid, SkillChargePalm; public float SkillChargeT;
         /// <summary>玩家瞄准方向(镜头), 供防御法宝朝向/发射/锁定使用; AI 不用。</summary>
         public Vec3 AimDir = new Vec3(0, 0, -1);
         /// <summary>玩家输入快照(由控制层写入; AI 为 null)</summary>
@@ -186,8 +190,12 @@ namespace Qingyun.Core
         {
             var A = w.Owner; float s = (w.I % 2 == 0) ? 1 : -1;
             Vec3 fwd = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)), rg = new Vec3(MathF.Cos(A.Yaw), 0, -MathF.Sin(A.Yaw));
-            pos = A.Pos + new Vec3(0, 1.0f, 0) + rg * (s * .4f) + fwd * .35f;
+            pos = A.Pos + new Vec3(0, 1.28f, 0) + rg * (s * .28f) + fwd * .78f;
             dir = fwd;
         }
     }
 }
+
+
+
+

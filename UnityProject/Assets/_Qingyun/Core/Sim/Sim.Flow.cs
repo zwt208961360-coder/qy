@@ -17,7 +17,7 @@ namespace Qingyun.Core
         /// <summary>从 story2(优先)/story1 的 barks 里随机取一句; 仅战斗中有效。</summary>
         public bool BarkKey(string key, bool force)
         {
-            var arr = Story2?.Bark(key); if (arr == null || arr.Count == 0) arr = Story1?.Bark(key);
+            var arr = Story3?.Bark(key); if (arr == null || arr.Count == 0) arr = Story2?.Bark(key); if (arr == null || arr.Count == 0) arr = Story1?.Bark(key);
             if (arr == null || arr.Count == 0 || Mode != GameMode.Fight) return false;
             var l = arr[Rng.Int(arr.Count)]; return Bark(l.Who, l.Text, force);
         }
@@ -44,35 +44,35 @@ namespace Qingyun.Core
         // ================= 复位 / 玩家 =================
         public void ResetActor(Actor A)
         {
+            A.SkillChargeHeld = A.SkillChargeArmed = A.SkillChargePaid = false; A.SkillChargePalm = false; A.SkillChargeT = 0;
             A.MistCd = 0; A.InMist = null; A.Dis = false; A.Hid = false; A.Gone = false; A.LowBark = false; A.Invuln = 0; A.ShieldUp = false; A.ShieldT = 9; A.ShieldCd = 0; A.Grace = 0;
-            A.WaveCd = 0; A.BlinkCd = 0; A.SwordCd = 0; A.CastT = 0; A.Stagger = 0; A.Dashing = false; A.Dead = false; A.Vy = 0; A.OnGround = true; A.Fly = false; A.ManaLock = 0; A.Dry = false;
+            A.WaveCd = 0; A.BlinkCd = 0; A.MergeT = 0; A.MergeMax = 0; A.MergeDir = Vec3.Zero; A.MergeHit.Clear(); A.BloodDashT = 0; A.BloodDashDir = Vec3.Zero; A.SwordCd = 0; A.CastT = 0; A.Stagger = 0; A.Dashing = false; A.Dead = false; A.Vy = 0; A.OnGround = true; A.Fly = false; A.ManaLock = 0; A.Dry = false;
             A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
             A.Vel = Vec3.Zero; A.Kb = Vec3.Zero; A.Hp = A.MaxHp; A.Ling = A.MaxLing; A.Qi = A.MaxQi; A.DefKind = DefKind.Sword;
             foreach (var w in Weapons)
                 if (w.Owner == A)
                 {
                     w.State = w.Kind == WeaponKind.Wave ? WState.Idle : WState.Orbit; w.Team = A.Team; w.Reflected = false; w.Ctl = null; w.Tint = false; w.SlowR = false;
-                    w.Dur = w.MaxDur; w.Broken = false; w.RepairT = 0; w.HitT = -99; w.Hit.Clear();
+                    w.Dur = w.MaxDur; w.Broken = false; w.RepairT = 0; w.HitT = -99; w.VisualScale = 1; w.Hit.Clear();
                 }
             foreach (var o in new[] { A.Def.Shield, A.Def.Jade, A.Def.Qi }) { o.Dur = o.MaxDur; o.Broken = false; o.RepairT = 0; o.HitT = -99; o.Pulse = 0; }
             A.GuardAim = null; A.MeleeCd = 0; A.SlashT = 0; A.NPerfect = 0; A.NBlock = 0;
         }
 
-        /// <summary>创建主角陆沉(筑基初期, 青云心法1 + 观微诀1)。</summary>
+        /// <summary>创建主角陆沉(筑基初期, 仅有青云心法1)。</summary>
         public Actor CreatePlayer(string name = "陆沉")
         {
             var s = new ActorSpec { IsPlayer = true, Team = Team.Player, Kind = "player", Name = name, Realm = Tuning.R_JIDI, Stage = 0, HbR = .38f };
-            s.Gongfa.Add(new GongfaLv("qingyun", 1)); s.Gongfa.Add(new GongfaLv("guanwei", 1));
+            s.Gongfa.Add(new GongfaLv("qingyun", 1));
             var P = CreateActor(s); P.Pos = new Vec3(0, 0, 7); return P;
         }
 
-        /// <summary>第二章开场的主角: 筑基后期 + 青云心法≥2 + 观微诀(聚云需剧情获得)</summary>
+        /// <summary>第二章开场的主角: 筑基后期 + 青云心法≥2, 保留玩家已学并装备的功法。</summary>
         public void Ch2Player(Actor P)
         {
             P.Realm = Tuning.R_JIDI; P.Stage = 2;
             int i = P.Gongfa.FindIndex(x => x.Id == "qingyun");
             if (i < 0) P.Gongfa.Add(new GongfaLv("qingyun", 2)); else P.Gongfa[i] = new GongfaLv("qingyun", Math.Max(P.Gongfa[i].Lv, 2));
-            if (GongfaLv(P, "guanwei") == 0) P.Gongfa.Add(new GongfaLv("guanwei", 1));
         }
 
         // ================= 敌人 / 阵容 =================
@@ -122,13 +122,31 @@ namespace Qingyun.Core
                 Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .55f, DefP = 1, Prefer = "lin", MistUse = true } };
             yan.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(yan);
             var xue = new ActorSpec { Kind = "xueying", Name = "血影", Team = Team.Enemy, Realm = 1, Stage = 3, Evil = true, Look = "xueying", X = Xp.X, Y = Xp.Y, Z = Xp.Z, HbR = .5f,
-                Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false },
-                Ai = new AiState { Skill = .7f, Sense = true, CanFly = false, Want = 5, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .7f, DefP = .7f, Prefer = "player" } };
+                Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = false },
+                Ai = new AiState { Skill = .7f, Sense = true, CanFly = true, Want = 7, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .7f, DefP = .7f, Prefer = "player" } };
             xue.Gongfa.Add(new GongfaLv("xuesha", 1)); xue.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(xue);
             var gui = new ActorSpec { Kind = "guishou", Name = "鬼手", Team = Team.Enemy, Realm = 1, Stage = 2, Evil = true, Fly = true, Look = "guishou", X = Gp.X, Y = Gp.Y, Z = Gp.Z, HbR = .5f,
                 Loadout = new Loadout { Swords = 0, Orb = 2, Palm = true, Guard = false, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false },
                 Ai = new AiState { Skill = .65f, Sense = false, CanFly = true, Want = 12, AtkMin = 1.2f, AtkMax = 2.4f, WaveP = 0, PalmP = .5f, DefP = .6f, Prefer = "player" } };
             gui.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(gui);
+            return list;
+        }
+
+        /// <summary>第三章: 五名筑基邪修与一只结丹血羽妖禽。</summary>
+        public List<ActorSpec> TownBloodRoster()
+        {
+            var list = new List<ActorSpec>(); float[,] p = { { -24, 0 }, { 24, 0 }, { -14, 26 }, { 14, 26 }, { 0, -30 } };
+            string[] names = { "血池邪修", "炼魂邪修", "黑袍邪修", "血祭邪修", "守阵邪修" };
+            for (int i = 0; i < 5; i++)
+            {
+                var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = i % 2 == 0 ? 2 : 3, Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = p[i, 0], Y = 3 + i * 1.1f, Z = p[i, 1],
+                    Loadout = new Loadout { Swords = 2, Guard = true, Jade = i == 0, Qi = false, Blink = true, Wave = true },
+                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = .18f, DefP = .7f, Prefer = "player" } };
+                e.Gongfa.Add(new GongfaLv("xuesha", 1)); list.Add(e);
+            }
+            list.Add(new ActorSpec { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_bird", HbR = .72f, X = 0, Y = 12, Z = -12,
+                Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
+                Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, Want = 11, AtkMin = 2.4f, AtkMax = 4.2f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f, Prefer = "player" } });
             return list;
         }
 
@@ -155,17 +173,18 @@ namespace Qingyun.Core
         }
 
         // ================= 开战 =================
-        /// <summary>kind: puppet / zhaoling / cloudgroup。非演武场会按章节设定主角境界; 云海群战自动切到 cloud 场景。</summary>
+        /// <summary>剧情战斗: puppet / zhaoling / cloudgroup / town_blood_pit。</summary>
         public void StartFight(string kind, bool sandbox = false)
         {
             var P = Player; FightKind = kind; Sandbox = sandbox;
-            bool group = kind == "cloudgroup"; string want = group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
+            bool group = kind == "cloudgroup", townFight = kind == "town_blood_pit"; string want = townFight ? "mortal_town" : group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
             RemoveEnemies();
             if (Env.Kind != want) LoadScene(want);
-            if (!sandbox) { if (group) Ch2Player(P); else { P.Realm = Tuning.R_JIDI; P.Stage = 0; } EnemyRealm = Tuning.R_JIDI; }
+            if (!sandbox) { if (group) Ch2Player(P); else if (townFight) { P.Realm = 2; P.Stage = 0; } else { P.Realm = Tuning.R_JIDI; P.Stage = 0; } EnemyRealm = Tuning.R_JIDI; }
             ApplyRealm(P);
             float sx = Env.SpawnX, sz = Env.SpawnZ;
             if (group) foreach (var d in CloudRoster()) SpawnUnit(d);
+            else if (townFight) foreach (var d in TownBloodRoster()) SpawnUnit(d);
             else SpawnEnemy(kind, sandbox ? EnemyRealm : Tuning.R_JIDI, kind == "zhaoling" ? 3 : 0, new Vec3(sx, 0, sz - 15));
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = GongfaLv(P, "guanwei") > 0;
             P.Pos = new Vec3(sx, Env.TerrainH(sx, sz), sz); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.12f;
@@ -173,11 +192,12 @@ namespace Qingyun.Core
             UpdateBoxes(P);
             Group = group; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 1.8f;
             Mode = GameMode.Fight; Ready = sandbox ? .5f : 2.0f; FightT = 0; BarkLast = -99; Script = null;
-            if (group)
+            if (group || townFight)
             {
-                var sc = new List<ScriptedBark>(); var b = Story2;
+                var sc = new List<ScriptedBark>(); var b = group ? Story2 : Story3;
                 var st = b?.Bark("start"); if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .5f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
-                var mi = b?.Bark("minion"); if (mi != null) for (int i = 0; i < mi.Count; i++) sc.Add(new ScriptedBark { T = 6.5f + i * 3, Who = mi[i].Who, Text = mi[i].Text });
+                var mi = b?.Bark(group ? "minion" : "enemy"); if (mi != null) for (int i = 0; i < mi.Count; i++) sc.Add(new ScriptedBark { T = 6.5f + i * 3, Who = mi[i].Who, Text = mi[i].Text });
+                var bird = townFight ? b?.Bark("bird") : null; if (bird != null) for (int i = 0; i < bird.Count; i++) sc.Add(new ScriptedBark { T = 12 + i * 8, Who = bird[i].Who, Text = bird[i].Text });
                 Script = sc;
             }
         }

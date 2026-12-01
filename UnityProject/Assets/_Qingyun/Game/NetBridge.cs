@@ -104,7 +104,7 @@ namespace Qingyun.Game
         {
             _opt = room.Options.Clone(); _timer = _opt.RoundSeconds;
             var sim = S;
-            string scene = _opt.Map == 0 ? "cloud" : "plaza";
+            string scene = _opt.Map == 0 ? "cloud" : _opt.Map == 2 ? "mortal_town" : "plaza";
             if (sim.Env.Kind != scene) { sim.LoadScene(scene); }
             sim.Mode = GameMode.Fight; sim.Assist = _opt.SenseLimit == 0; _app.Ctl.NoSense = _opt.SenseLimit == 1;
             if (!_host)

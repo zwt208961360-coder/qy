@@ -38,7 +38,7 @@ namespace Qingyun.Core
             var r = T.REALMS[A.Realm]; float s = T.STAGES[A.Stage].K; var gm = ModsOf(A);
             A.St = new Stats
             {
-                Pow = r.Pow * s, Spd = r.Spd * (1 + (s - 1) * .6f) * (1 + gm.Spd), Wspd = MathF.Pow(r.Spd * s, .6f),
+                Pow = r.Pow * s, Spd = r.Spd * (1 + (s - 1) * .6f) * (1 + gm.Spd), Wspd = MathF.Pow(r.Spd * s, .8f),
                 SwordK = 1 + gm.Sw, WaterK = 1 + gm.Water, MistK = 1 + gm.Mist, MistDur = gm.MDur, CanFly = r.Fly,
             };
             A.MaxHp = MathUtil.JsRound(r.Hp * (1 + gm.Hp)); A.MaxLing = r.Ling * s;

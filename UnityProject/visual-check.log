@@ -1,0 +1,402 @@
+VBCSCompilerPreWarmer: watching VBCSCompiler (PID 37736)
+VBCSCompilerPreWarmer: pre-warm launched (dotnet PID 40328)
+VBCSCompiler prewarm took 7.67 ms
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.6/staging' branch; Version is '6000.6.11f1 (34837772f4f8) revision 3441527'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'zh' Physical Memory: 32538 MB
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Administrator" at "2026-12-01T01:55:45.9429682Z"
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-12-01T01:55:45Z
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 27028, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.2.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              4316a12c235b47bcaadccc4a5a3c12e0
+  Correlation Id:          54ade8bbc5bf96ab2a2b44d0732e1618
+  External correlation Id: 3043894465482309298
+  Machine Id:              4/Db97xVxK///GEzK7rwnuUZ9r8=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-Administrator" (connect: 0.00s, validation: 0.00s, handshake: 0.03s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Administrator-notifications" at "2026-12-01T01:55:45.9751681Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 20067693893006-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.03s
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Unity.exe
+-batchmode
+-nographics
+-quit
+-projectPath
+E:\wentao\青云\qy-main\UnityProject
+-logFile
+E:\wentao\青云\qy-main\UnityProject\visual-check.log
+Successfully changed project path to: E:\wentao\青云\qy-main\UnityProject
+E:/wentao/青云/qy-main/UnityProject
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-main-allocator-mimalloc-enabled=1"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+Logging is directed to a specific file, skipping project log.
+Player connection [40416]  Target information:
+
+Player connection [40416]  * "[IP] 192.168.0.124 [Port] 55504 [Flags] 2 [Guid] 1620353898 [EditorId] 1620353898 [Version] 1048832 [Id] WindowsEditor(7,PC-20251023WSGH) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [40416]  * "[IP] 9.9.9.19 [Port] 55504 [Flags] 2 [Guid] 1620353898 [EditorId] 1620353898 [Version] 1048832 [Id] WindowsEditor(7,PC-20251023WSGH) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [40416] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [40416] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialising UDS system complete:
+  - System type: Client
+  - Resource namespace: 25f04d3599fb93bb16c911120ef6e11b
+  - Shared memory size: 1073741824
+  - Command buffer id: 1052576
+  - Command buffer size: 8192
+  - Hashmap size: 4194304
+  - Service connected: false
+[Package Manager] Connected to IPC stream "Upm-30132" after 0.2 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+Launching Unity Data Store - C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Tools/Unity.DataStore.exe 
+Unity Data Store artifact dir = Library/DataStore, working dir = E:/wentao/青云/qy-main/UnityProjectUnity Data Store running and initialised
+[Physics::Module] Selected backend (deferred post-plugins).
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Initialize engine version: 6000.6.11f1 (34837772f4f8)
+[EntityIdStore] init: VM path (explicit commit), pageSize=4096, blockCount=262144, entitiesPerBlock=1024, blocksPerSlotPage=0, slots reserved=4294967296 bytes
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path E:/wentao/青云/qy-main/UnityProject/Assets
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/BCLExtensions/runtime/netstandard2.1'
+Mono path[2] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56132
+CodeReloadManager initialized
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.001032 seconds.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.543 seconds
+Domain Reload Profiling: 937ms
+	BeginReloadAssembly (109ms)
+		CreateAndSetChildDomain (20ms)
+	RebuildCommonClasses (4ms)
+	RebuildNativeTypeToScriptingClass (12ms)
+	initialDomainReloadingComplete (42ms)
+	LoadAllAssembliesAndSetupDomain (226ms)
+		LoadAssemblies (88ms)
+		TypeCache.Refresh (150ms)
+			TypeCache.ScanAssembly (140ms)
+		AnalyzeDomain (0ms)
+	FinalizeReload (544ms)
+		SetupLoadedEditorAssemblies (0ms)
+			InitializePlatformSupportModulesInManaged (3ms)
+			BeforeProcessingInitializeOnLoad (95ms)
+			ProcessInitializeOnLoadAttributes (121ms)
+			ProcessInitializeOnLoadMethodAttributes (157ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 39 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.inputsystem@1.20.1 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.nuget.newtonsoft-json@3.2.1 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.nuget.newtonsoft-json@74deb55db2a0)
+    com.unity.netcode.gameobjects@2.14.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.netcode.gameobjects@297aac4ac093)
+    com.unity.searcher@4.9.5 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.nuget.mono-cecil@1.11.6 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.splines@2.9.2 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.splines@c3dd4719f1ee)
+    com.unity.profiling.core@1.0.3 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.profiling.core@8a49f7027d06)
+    com.unity.settings-manager@2.1.2 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.settings-manager@a15de55d281e)
+  Built-in packages:
+    com.unity.cinemachine@6.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.cinemachine@39083c3c55f9)
+    com.unity.render-pipelines.universal@17.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.render-pipelines.universal@dd3d9560a6c5)
+    com.unity.ugui@2.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.ugui@94a7352bff9c)
+    com.unity.test-framework@1.8.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.test-framework@01a8b42f9cf6)
+    com.unity.timeline@6.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.timeline@da5138fccaf6)
+    com.unity.shadergraph@17.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.shadergraph@807b608040c3)
+    com.unity.modules.animation@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.audio@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.physics@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.particlesystem@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.ui@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.unitywebrequest@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.imgui@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.screencapture@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.imageconversion@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.hierarchycore@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.render-pipelines.core@17.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.render-pipelines.core@8e1845564a47)
+    com.unity.graph-authoring@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.graph-authoring@cfd2588851ee)
+    com.unity.modules.director@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.director)
+    com.unity.ext.nunit@2.1.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.ext.nunit@0198eae3b53e)
+    com.unity.modules.physics2d@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.render-pipelines.universal-config@17.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.render-pipelines.universal-config@561422b74439)
+    com.unity.transport@6.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.transport@0b38fd057a73)
+    com.unity.burst@2.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.burst@626e66ab421b)
+    com.unity.collections@6.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.collections@c70d71c1212e)
+    com.unity.modules.physicscore2d@1.0.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.modules.physicscore2d)
+    com.unity.mathematics@1.4.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.mathematics@8306a64d0cd6)
+    com.unity.test-framework.performance@6.6.0 (location: E:\wentao\青云\qy-main\UnityProject\Library\PackageCache\com.unity.test-framework.performance@816c370aad5b)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.00 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+[ScriptCompilation] Requested script compilation because: AssetDatabase observed changes in script compilation related files
+Starting: C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: E:/wentao/青云/qy-main/UnityProject
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 1s988ms
+[703/914    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[902/914    1s] Csc Library/Bee/artifacts/1900b0aE.dag/Qingyun.Core.dll (+2 others)
+[905/914    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Qingyun.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Qingyun.Editor.dll, with 147 defines and 307 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Netcode.Editor.CodeGen.INetworkMessageILPP, Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP, Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP, Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Netcode.Editor.CodeGen.INetworkMessageILPP
+
+running Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP
+
+running Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP
+
+running Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP
+[906/914    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Qingyun.Core.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Qingyun.Core.dll, with 149 defines and 133 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Netcode.Editor.CodeGen.INetworkMessageILPP, Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP, Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP, Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Netcode.Editor.CodeGen.INetworkMessageILPP
+
+running Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP
+
+running Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP
+
+running Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP
+[908/914    0s] CopyFiles Library/ScriptAssemblies/Qingyun.Core.pdb
+[910/914    0s] CopyFiles Library/ScriptAssemblies/Qingyun.Core.dll
+[911/914    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Qingyun.Game.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Qingyun.Game.dll, with 149 defines and 276 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Netcode.Editor.CodeGen.INetworkMessageILPP, Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP, Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP, Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Netcode.Editor.CodeGen.INetworkMessageILPP
+
+running Unity.Netcode.Editor.CodeGen.INetworkSerializableILPP
+
+running Unity.Netcode.Editor.CodeGen.NetworkBehaviourILPP
+
+running Unity.Netcode.Editor.CodeGen.RuntimeAccessModifiersILPP
+*** Tundra build success (1.96 seconds), 7 items updated, 914 evaluated
+Total cache size 50844472
+Total cache size after purge 50844472, took 00:00:00.0361826
+AssetDatabase: script compilation time: 2.431608s
+Begin MonoManager ReloadAssembly
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.render-pipelines.core/Editor/Deprecated.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.render-pipelines.core/Editor/Deprecated.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.574 seconds
+Domain Reload Profiling: 1127ms
+	BeginReloadAssembly (166ms)
+		DisableScriptedObjects (18ms)
+		CreateAndSetChildDomain (31ms)
+	RebuildCommonClasses (6ms)
+	RebuildNativeTypeToScriptingClass (11ms)
+	initialDomainReloadingComplete (32ms)
+	LoadAllAssembliesAndSetupDomain (337ms)
+		LoadAssemblies (199ms)
+		TypeCache.Refresh (77ms)
+			TypeCache.ScanAssembly (67ms)
+		AnalyzeDomain (36ms)
+			BuildScriptInfoCaches (29ms)
+			ResolveRequiredComponents (5ms)
+	FinalizeReload (575ms)
+		SetupLoadedEditorAssemblies (0ms)
+			BeforeProcessingInitializeOnLoad (73ms)
+			ProcessInitializeOnLoadAttributes (108ms)
+			ProcessInitializeOnLoadMethodAttributes (190ms)
+			AfterProcessingInitializeOnLoad (4ms)
+		AwakeInstancesAfterBackupRestoration (18ms)
+Starting new worker id: 0 with log in E:/wentao/青云/qy-main/UnityProject/Logs/AssetImportWorkerHW0.log
+
+Asset Pipeline Refresh (id=9731f37b0a500174e81169a64eaea9ce): Total: 4.015 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	(Values over 0.05ms)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=853 ms
+		Asset DB Callback time: managed=110 ms, native=7 ms
+		Scripting: domain reloads=1, domain reload time=578 ms, compile time=2433 ms, other=32 ms
+		Project Asset Count: scripts=1107, non-scripts=2099
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokePackagesCallback: 5.735ms
+	ApplyChangesToAssetFolders: 0.313ms
+	Scan: 70.310ms
+	Collect global state as custom dependencies: 14.499ms
+	OnSourceAssetsModified: 0.458ms
+	CategorizeScriptCompilationAssets: 13.694ms
+	ProcessAssetsWithTransientArtifactChanges: 39.289ms
+	CategorizeAssets: 32.314ms
+	CompileScripts: 2433.074ms
+	ImportOutOfDateAssets: 585.425ms (577.782ms without children)
+		UnloadImportedAssets: 1.530ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.517ms
+		ImportSchedulerStart: 5.568ms
+	PostProcessAllAssets: 111.643ms
+		VCAutoAddAssetPostprocess 0.730ms
+		XRBuildSystem.XRAssetImported 0.156ms
+		MonoPostProcessAllAssets: 110.374ms
+			AssetPostprocessor.OnPostprocessAllAssets 63.499ms
+			UniversalRenderPipelineGlobalSettingsPostprocessor.OnPostprocessAllAssets 11.232ms
+			StyleCatalogPostProcessor.OnPostprocessAllAssets 9.847ms
+			BuilderAssetPostprocessor.OnPostprocessAllAssets 3.821ms
+			NetworkPrefabProcessor.OnPostprocessAllAssets 1.823ms
+			ShaderGraphAssetPostProcessor.OnPostprocessAllAssets 1.233ms
+			SpeedTree9Postprocessor.OnPostprocessAllAssets 1.231ms
+			WindowAssetPostprocessingWatcher.OnPostprocessAllAssets 1.207ms
+			AssetChangedListener.OnPostprocessAllAssets 1.169ms
+			RetainedModeAssetPostprocessor.OnPostprocessAllAssets 1.016ms
+			SyncVS.PostprocessSyncProject 0.932ms
+			EditModeScopePostprocessor.OnPostprocessAllAssets 0.832ms
+			ArtifactBrowserPostProcessor.OnPostprocessAllAssets 0.679ms
+			MaterialPostprocessor.OnPostprocessAllAssets 0.518ms
+			RenderPipelineGlobalSettingsPostprocessor.OnPostprocessAllAssets 0.490ms
+			ShaderReflectionAssetPostProcessor.OnPostprocessAllAssets 0.409ms
+			AudioMixerPostprocessor.OnPostprocessAllAssets 0.264ms
+			InputActionAssetPostprocessor.OnPostprocessAllAssets 0.247ms
+			TextAssetPostProcessor.OnPostprocessAllAssets 0.238ms
+			ReferencedClipsPostProcessor.OnPostprocessAllAssets 0.225ms
+			PostProcessor.OnPostprocessAllAssets 0.220ms
+			InputActionJsonNameModifierAssetProcessor.OnPostprocessAllAssets 0.193ms
+			TMPro_TexturePostProcessor.OnPostprocessAllAssets 0.186ms
+			AssetEvents.OnPostprocessAllAssets 0.172ms
+			CinemachineSettings.OnPostprocessAllAssets 0.169ms
+			DomainReloadProcessor.OnPostprocessAllAssets 0.142ms
+			TerrainToolbarOverlayPostProcessor.OnPostprocessAllAssets 0.139ms
+			ConfigAssetsTracker.OnPostprocessAllAssets 0.119ms
+			AssetDatabaseCallbacks.OnPostprocessAllAssets 0.111ms
+			SpeedTreePostProcessor.OnPostprocessAllAssets 0.108ms
+			ProjectSettingsPostprocessor.OnPostprocessAllAssets 0.107ms
+			SamplePostprocessor.OnPostprocessAllAssets 0.094ms
+			ThemePostprocessor.OnPostprocessAllAssets 0.089ms
+			ScenarioDriftAssetsTracker.OnPostprocessAllAssets 0.082ms
+			AudioContainerPostProcessor.OnPostprocessAllAssets 0.069ms
+	PostAssetChangesProfiler: 0.986ms
+	UnloadStreamsBegin: 0.984ms
+	PersistCurrentRevisions: 0.086ms
+	GenerateScriptTypeHashes: 0.913ms
+	GenerateScriptTypeSerializationHashes: 1.783ms
+	Untracked: 685.844ms
+
+Application.AssetDatabase Initial Refresh End
+Shader Hidden/ChartRasterizerHardware is not supported: GPU does not support conservative rasterization
+Shader Hidden/ChartRasterizerHardware is not supported: GPU does not support conservative rasterization
+Scanning for USB devices : 3.103ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-UnityProject
+Unloading 74 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 5001 unused Assets / (7.2 MB). Loaded Objects now: 5906.
+Memory consumption went from 357.0 MB to 349.8 MB.
+Total: 7.391900 ms (FindLiveObjects: 0.723200 ms CreateObjectMapping: 0.194100 ms MarkObjects: 3.955000 ms  DeleteObjects: 2.341900 ms)
+
+Batchmode quit successfully invoked - shutting down!
+Curl error 42: Callback aborted
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-Administrator-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-Administrator channel disconnected successfully.
+Unity Data Store service was successfully shut down
+UDS shutting down local client system
+Shut down UDS service system complete
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+CodeReloadManager destroyed
+Exiting batchmode successfully now!
+[ExitDontLaunchBugReporter] Exiting without the bug reporter. Application will exit with return code 0
