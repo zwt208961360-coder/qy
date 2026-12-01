@@ -192,15 +192,19 @@ namespace Qingyun.Game
             Color bot = new Color(.07f, .14f, .21f), mid = new Color(.13f, .32f, .35f), top = new Color(.2f, .4f, .27f), lite = new Color(.32f, .56f, .52f);
             for (int i = 0; i <= rings; i++)
             {
-                float t = i / (float)rings, y = t * h;
-                float prof = Mathf.Max(Mathf.Pow(1 - t, .7f) * .85f + .15f * (1 - t), .05f);
-                float belly = 1 + .25f * Mathf.Sin(t * 9 + s0) * (1 - t);
+                float t = i / (float)rings;
+                // Broad shoulders and a fractured, multi-point crest read as an eroded mountain range,
+                // instead of a stack of identical pointed cones.
+                float prof = Mathf.Max(.12f + .62f * Mathf.Pow(1 - t, .72f) + .26f * (1 - t), .065f);
+                float belly = 1 + .17f * Mathf.Sin(t * 8 + s0) * (1 - t);
                 for (int j = 0; j < seg; j++)
                 {
                     float a = j / (float)seg * Mathf.PI * 2, nx = Mathf.Cos(a), nz = Mathf.Sin(a);
                     float n = Mathf.PerlinNoise(s0 + nx * 1.7f + t * 2.2f, s1 + nz * 1.7f) * 1.3f - .5f;
-                    float ridge = Mathf.Abs(Mathf.Sin(a * 5 + s1 + t * 3)) * .22f;
-                    float rr = r * prof * belly * (1 + n * .5f + ridge);
+                    float ridge = Mathf.Abs(Mathf.Sin(a * 4 + s1 + t * 2.4f)) * .13f + Mathf.Abs(Mathf.Sin(a * 7 + s0 - t)) * .055f;
+                    float rr = r * prof * belly * (1 + n * .34f + ridge);
+                    float crest = Mathf.Sin(a * 3 + s1) * .48f + Mathf.Sin(a * 5 + s0 * .7f) * .2f;
+                    float y = t * h + crest * h * .105f * Mathf.SmoothStep(.68f, 1f, t);
                     vs.Add(new Vector3(nx * rr, y, nz * rr));
                     float up = Mathf.Clamp01(t * 1.3f); Color c = up < .5f ? Color.Lerp(bot, mid, up * 2) : Color.Lerp(mid, top, (up - .5f) * 2);
                     c = Color.Lerp(c, lite, Mathf.Clamp01(ridge * 2.2f) * .45f); float strata = Mathf.Sin(y * 1.9f + s0) * .5f + .5f; c *= .88f + strata * .2f; c.a = 1;
@@ -212,7 +216,8 @@ namespace Qingyun.Game
                 int a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
                 tri.Add(a); tri.Add(c); tri.Add(b); tri.Add(b); tri.Add(c); tri.Add(d);
             }
-            int ctr = vs.Count; vs.Add(new Vector3(0, h * 1.02f, 0)); cs.Add(top);
+            // Close the summit below the ridgeline, leaving a small fractured crown rather than a sharp apex.
+            int ctr = vs.Count; vs.Add(new Vector3(0, h * .9f, 0)); cs.Add(top);
             for (int j = 0; j < seg; j++) { tri.Add(rings * seg + j); tri.Add(ctr); tri.Add(rings * seg + (j + 1) % seg); }
             int bc = vs.Count; vs.Add(new Vector3(0, 0, 0)); cs.Add(bot);
             for (int j = 0; j < seg; j++) { tri.Add(bc); tri.Add(j); tri.Add((j + 1) % seg); }
@@ -248,11 +253,13 @@ namespace Qingyun.Game
         public static GameObject Pine(Transform parent, Vector3 pos, float s, int seed)
         {
             var g = Prim.Empty("pine", parent); g.transform.localPosition = pos; var rnd = new System.Random(seed);
-            var bark = Mats.Toon(new Color(.2f, .12f, .1f), .6f); var leaf = Mats.Toon(new Color(.1f, .32f, .22f), .6f);
+            var bark = _pineBark ?? (_pineBark = Mats.Toon(new Color(.2f, .12f, .1f), .6f));
+            var leaf = _pineLeaf ?? (_pineLeaf = Mats.Toon(new Color(.1f, .32f, .22f), .6f));
             Prim.Make(PrimitiveType.Cylinder, g.transform, bark, new Vector3(0, 1.4f * s, 0), new Vector3(.22f * s, 1.4f * s, .22f * s));
             for (int i = 0; i < 4; i++) { float k = 1 - i * .2f; MeshLib.MakeCone(g.transform, leaf, new Vector3((float)(rnd.NextDouble() - .5) * .3f * s, (1.6f + i * .95f) * s, 0), new Vector3(3.2f * k * s, 1.9f * s, 3.2f * k * s)); }
             g.transform.localRotation = Quaternion.Euler(0, (float)rnd.NextDouble() * 360, 0); return g;
         }
+        static Material _pineBark, _pineLeaf;
         public static GameObject Pavilion(Transform parent, Vector3 pos, float s)
         {
             var g = Prim.Empty("pavilion", parent); g.transform.localPosition = pos;
@@ -266,10 +273,10 @@ namespace Qingyun.Game
             return g;
         }
         /// <summary>青绿山峰: 岩体 + 顶部松树 + 亭台 + 山腰松树。</summary>
-        public static GameObject Peak(Transform parent, Vector3 pos, float h, float r, int seed, bool detail = true)
+        public static GameObject Peak(Transform parent, Vector3 pos, float h, float r, int seed, bool detail = true, Material surface = null)
         {
             var g = Prim.Empty("peak", parent); g.transform.position = pos;
-            MeshObj("rock", g.transform, RockMesh(seed, h, r, 20, 24), Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one);
+            MeshObj("rock", g.transform, RockMesh(seed, h, r, 20, 24), surface ?? Mats.Toon(Color.white, .5f, null, .22f), Vector3.zero, Vector3.one);
             if (!detail) return g;
             var rnd = new System.Random(seed + 1); float topR = r * .2f; int np = 1 + rnd.Next(3);
             for (int i = 0; i < np; i++) { float a = (float)(rnd.NextDouble() * 6.28), d = (float)rnd.NextDouble() * topR * 1.4f; Pine(g.transform, new Vector3(Mathf.Cos(a) * d, h * .94f, Mathf.Sin(a) * d), .75f + (float)rnd.NextDouble() * .45f, seed * 7 + i); }
@@ -301,13 +308,25 @@ namespace Qingyun.Game
             var m = new Mesh { name = "CloudSeaValleyGround" }; m.indexFormat = IndexFormat.UInt32; m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds(); return m;
         }
 
+        static Material[] _villageWalls, _villageRoofs;
+        static Material _villageWood, _villageStone, _villageWindow;
+        static void EnsureVillageMaterials()
+        {
+            if(_villageWalls!=null) return;
+            Color[] walls={new Color(.72f,.55f,.37f),new Color(.62f,.47f,.34f),new Color(.8f,.67f,.46f)};
+            Color[] roofs={new Color(.28f,.19f,.15f),new Color(.36f,.22f,.16f),new Color(.18f,.25f,.25f)};
+            _villageWalls=new Material[walls.Length]; _villageRoofs=new Material[roofs.Length];
+            for(int i=0;i<walls.Length;i++) _villageWalls[i]=Mats.Toon(walls[i],.55f);
+            for(int i=0;i<roofs.Length;i++) _villageRoofs[i]=Mats.Toon(roofs[i],.62f);
+            _villageWood=Mats.Toon(new Color(.2f,.12f,.09f)); _villageStone=Mats.Toon(new Color(.39f,.35f,.29f));
+            _villageWindow=Mats.Toon(new Color(.83f,.62f,.31f),.2f,new Color(.8f,.4f,.1f));
+        }
         static GameObject VillageHouse(Transform parent, Vector3 pos, float scale, int seed)
         {
             var g = Prim.Empty("valleyVillageHouse", parent); g.transform.localPosition = pos;
-            Color[] walls = { new Color(.72f,.55f,.37f), new Color(.62f,.47f,.34f), new Color(.8f,.67f,.46f) };
-            Color[] roofs = { new Color(.28f,.19f,.15f), new Color(.36f,.22f,.16f), new Color(.18f,.25f,.25f) };
-            var wall = Mats.Toon(walls[seed % walls.Length], .55f); var roof = Mats.Toon(roofs[seed % roofs.Length], .62f); var wood = Mats.Toon(new Color(.2f,.12f,.09f));
-            var stone = Mats.Toon(new Color(.39f,.35f,.29f));
+            EnsureVillageMaterials();
+            var wall = _villageWalls[seed % _villageWalls.Length]; var roof = _villageRoofs[seed % _villageRoofs.Length]; var wood = _villageWood;
+            var stone = _villageStone;
             Prim.Make(PrimitiveType.Cube,g.transform,stone,new Vector3(0,.14f*scale,0),new Vector3(2.36f,.28f,2.05f)*scale,"stone foundation");
             Prim.Make(PrimitiveType.Cube, g.transform, wall, new Vector3(0,.83f*scale,0), new Vector3(2.2f,1.38f,1.9f)*scale,"plastered walls");
             MeshObj("deep eaved thatch roof",g.transform,RoofMesh(),roof,new Vector3(0,1.47f*scale,0),new Vector3(1.72f*scale,.95f*scale,1.54f*scale));
@@ -317,11 +336,10 @@ namespace Qingyun.Game
             Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,1.27f*scale,1.4f*scale),new Vector3(1.55f,.12f,.12f)*scale,"porch lintel");
             Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(0,.59f*scale,.965f*scale),new Vector3(.43f,.9f,.07f)*scale,"wood door");
             Prim.Make(PrimitiveType.Sphere,g.transform,Mats.Toon(new Color(.73f,.53f,.2f)),new Vector3(.13f*scale,.58f*scale,1.01f*scale),Vector3.one*.055f*scale,"door knob");
-            var window=Mats.Toon(new Color(.83f,.62f,.31f),.2f,new Color(.8f,.4f,.1f));
             foreach(float side in new[]{-1f,1f})
             {
                 float x=side*.72f*scale;
-                Prim.Make(PrimitiveType.Cube,g.transform,window,new Vector3(x,1.0f*scale,.976f*scale),new Vector3(.36f,.34f,.05f)*scale,"warm window");
+                Prim.Make(PrimitiveType.Cube,g.transform,_villageWindow,new Vector3(x,1.0f*scale,.976f*scale),new Vector3(.36f,.34f,.05f)*scale,"warm window");
                 Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,1.0f*scale,1.015f*scale),new Vector3(.045f,.43f,.045f)*scale,"window mullion");
                 Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,1.0f*scale,1.017f*scale),new Vector3(.42f,.045f,.045f)*scale,"window crossbar");
                 Prim.Make(PrimitiveType.Cube,g.transform,wood,new Vector3(x,.79f*scale,1.035f*scale),new Vector3(.5f,.055f,.18f)*scale,"window sill");
@@ -349,37 +367,40 @@ namespace Qingyun.Game
             {
                 float a=i*Mathf.PI*2/10f, d=278f+(i%3)*16f, h=25f+(i%4)*4f, r=54f+(i%3)*7f;
                 var center = new Vector3(Mathf.Cos(a)*d,-8.2f,Mathf.Sin(a)*d);
-                Peak(g.transform,center,h,r,700+i,false);
+                Peak(g.transform,center,h,r,700+i,true);
                 var side = new Vector3(-Mathf.Sin(a),0,Mathf.Cos(a));
                 Peak(g.transform,center+side*r*.46f,h*.55f,r*.78f,740+i,false);
                 Peak(g.transform,center-side*r*.42f,h*.48f,r*.72f,780+i,false);
             }
             var road=Mats.Textured(LP.DirtTex,new Color(.68f,.56f,.4f),1,1,.5f); var pathStone=Mats.Toon(new Color(.43f,.4f,.34f));
-            Vector3 prevPath=new Vector3(4f,0,-124f);
+            Vector3 PathPoint(float t) => new Vector3(Mathf.Lerp(4f,10f,t)+Mathf.Sin(t*Mathf.PI*2f)*6f*(1f-t),0,Mathf.Lerp(-124f,-77f,t));
+            Vector3 prevPath=PathPoint(0);
             for(int i=1;i<=11;i++)
             {
-                float t=i/11f; Vector3 p=new Vector3(4f+Mathf.Sin(t*3.2f)*9f,0,-124f+t*54f);
+                float t=i/11f; Vector3 p=PathPoint(t);
                 var seg=Prim.Make(PrimitiveType.Cube,g.transform,road,(prevPath+p)*.5f+Vector3.up*.015f,new Vector3(3.6f,.07f,Vector3.Distance(prevPath,p)+.8f),"winding dirt road");
                 seg.transform.rotation=Quaternion.LookRotation((p-prevPath).normalized,Vector3.up); prevPath=p;
             }
             // Repeated but irregular edge stones keep the path bounded without making a perfect geometric border.
             for(int i=0;i<24;i++)
             {
-                float t=i/23f, z=-122f+t*51f, x=4f+Mathf.Sin(t*3.2f)*9f, side=i%2==0?-1f:1f;
-                var stone=Prim.Make(PrimitiveType.Cube,g.transform,pathStone,new Vector3(x+side*(2.1f+(i%3)*.2f),.08f,z),new Vector3(.38f,.15f,.55f),"roadside stone");
+                float t=(i+.5f)/24f, side=i%2==0?-1f:1f; Vector3 p=PathPoint(t), tangent=(PathPoint(Mathf.Min(1,t+.015f))-PathPoint(Mathf.Max(0,t-.015f))).normalized;
+                Vector3 normal=new Vector3(tangent.z,0,-tangent.x);
+                var stone=Prim.Make(PrimitiveType.Cube,g.transform,pathStone,p+normal*side*(2.1f+(i%3)*.2f)+Vector3.up*.08f,new Vector3(.38f,.15f,.55f),"roadside stone");
                 stone.transform.localRotation=Quaternion.Euler(0,(i*37)%360,0);
             }
-            for(int i=0;i<9;i++)
+            // Keep an open southern approach so the road reaches the shared well instead of running through a doorway.
+            for(int i=0;i<8;i++)
             {
-                float a=i*Mathf.PI*2/9f, d=21f+(i%3)*5f; Vector3 p=new Vector3(10f+Mathf.Cos(a)*d,0,-72f+Mathf.Sin(a)*d);
-                var house=VillageHouse(g.transform,p,1.05f+(i%3)*.12f,i);
+                float a=(i+.5f)*Mathf.PI*2/8f, d=22f+(i%3)*4.5f; Vector3 p=new Vector3(10f+Mathf.Cos(a)*d,0,-72f+Mathf.Sin(a)*d);
+                var house=VillageHouse(g.transform,p,1.04f+(i%3)*.1f,i);
                 Vector3 toward=new Vector3(10f-p.x,0,-72f-p.z); if(toward.sqrMagnitude>.1f) house.transform.rotation=Quaternion.LookRotation(toward.normalized,Vector3.up);
             }
             // Small, bounded kitchen gardens make the village read as a lived-in place rather than props scattered on grass.
             var earth=Mats.Toon(new Color(.3f,.22f,.14f)); var cropA=Mats.Toon(new Color(.3f,.47f,.2f)); var cropB=Mats.Toon(new Color(.57f,.63f,.27f)); var fence=Mats.Toon(new Color(.28f,.19f,.12f));
             for(int plot=0;plot<3;plot++)
             {
-                float x=-20f+plot*20f,z=-47f;
+                float x=58f,z=-52f+plot*11f;
                 Prim.Make(PrimitiveType.Cube,g.transform,earth,new Vector3(x,.055f,z),new Vector3(7f,.11f,5f),"garden soil");
                 for(int row=0;row<3;row++)
                 {
@@ -395,8 +416,15 @@ namespace Qingyun.Game
             }
             // A shared stone well and a footpath anchor the village centre.
             var wellStone=Mats.Toon(new Color(.48f,.46f,.39f));
-            for(int i=0;i<10;i++){float a=i*Mathf.PI*2/10f;var block=Prim.Make(PrimitiveType.Cube,g.transform,wellStone,new Vector3(10+Mathf.Cos(a)*2.3f,.42f,-72+Mathf.Sin(a)*2.3f),new Vector3(1.05f,.85f,.5f),"village well");block.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);}
+            for(int i=0;i<10;i++){float a=i*Mathf.PI*2/10f;var block=Prim.Make(PrimitiveType.Cube,g.transform,wellStone,new Vector3(10+Mathf.Cos(a)*2.3f,.42f,-72+Mathf.Sin(a)*2.3f),new Vector3(1.48f,.85f,.55f),"village well");block.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg-90f,0);}
             Prim.Make(PrimitiveType.Cylinder,g.transform,Mats.Glass(new Color(.12f,.23f,.27f,.85f)),new Vector3(10,.4f,-72),new Vector3(3.2f,.08f,3.2f),"well water");
+            // Carry the road the last few steps into the village centre, with individual worn pavers.
+            for(int step=0;step<5;step++)
+            {
+                float z=-76.4f+step*.82f, x=10f+(step%2==0?-.14f:.14f);
+                var paver=Prim.Make(PrimitiveType.Cube,g.transform,wellStone,new Vector3(x,.075f,z),new Vector3(1.25f,.13f,.58f),"well approach paver");
+                paver.transform.localRotation=Quaternion.Euler(0,(step%2==0?-3f:3f),0);
+            }
             for(int i=0;i<10;i++) { float a=i*2.4f; Pine(g.transform,new Vector3(10f+Mathf.Cos(a)*39f,.1f,-72f+Mathf.Sin(a)*35f),.75f+(i%3)*.16f,900+i); }
             for(int i=0;i<5;i++) Lantern(g.transform,new Vector3(-8f+i*7f,.1f,-92f+(i%2)*6f),.9f);
         }
@@ -443,8 +471,12 @@ namespace Qingyun.Game
         public static void Moon(Transform parent, Vector3 dir, float size)
         {
             var g = Prim.Empty("moon2", parent); g.transform.position = dir.normalized * 700f; g.transform.localScale = Vector3.one * size;
+            // 外圈光晕: 加色软边, HDR 值让泛光继续向外扩散
+            var halo = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.Destroy(halo.GetComponent<UnityEngine.Collider>()); halo.transform.SetParent(g.transform, false);
+            halo.transform.localScale = Vector3.one * 3.2f;
+            var hm = halo.GetComponent<Renderer>(); hm.sharedMaterial = GlowTex(Mats.Soft, new Color(.72f, .82f, .92f, .55f)); hm.shadowCastingMode = ShadowCastingMode.Off; halo.AddComponent<Billboard>();
             var q = GameObject.CreatePrimitive(PrimitiveType.Quad); UnityEngine.Object.Destroy(q.GetComponent<UnityEngine.Collider>()); q.transform.SetParent(g.transform, false);
-            q.GetComponent<Renderer>().sharedMaterial = GlowTex(MoonTex, new Color(.9f, .92f, .88f, 1f)); q.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off; q.AddComponent<Billboard>();
+            q.GetComponent<Renderer>().sharedMaterial = GlowTex(MoonTex, new Color(1.02f, .98f, .9f, 1f)); q.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off; q.AddComponent<Billboard>();
         }
         public static GameObject SkyArray(Transform parent, Vector3 pos, float radius)
         {
@@ -468,8 +500,8 @@ namespace Qingyun.Game
             var rg = new GameObject("drops"); rg.transform.SetParent(g.transform, false); g.AddComponent<RainFollow>(); rg.transform.localPosition = new Vector3(0, 20, 0); rg.transform.localRotation = Quaternion.Euler(90, 0, 0);
             var ps = rg.AddComponent<ParticleSystem>(); ps.Stop();
             var mn = ps.main; mn.loop = true; mn.startLifetime = .9f; mn.startSpeed = new ParticleSystem.MinMaxCurve(30f, 48f); mn.startSize = new ParticleSystem.MinMaxCurve(.007f, .016f); mn.maxParticles = 1400; mn.simulationSpace = ParticleSystemSimulationSpace.World;
-            mn.startColor = new ParticleSystem.MinMaxGradient(new Color(1, 1, 1, .12f), new Color(1, 1, 1, .45f));
-            var em = ps.emission; em.rateOverTime = 900f;
+            mn.startColor = new ParticleSystem.MinMaxGradient(new Color(1, 1, 1, .08f), new Color(1, 1, 1, .3f));
+            var em = ps.emission; em.rateOverTime = 460f;
             var sp = ps.shape; sp.shapeType = ParticleSystemShapeType.Box; sp.scale = new Vector3(34, 34, 1); sp.rotation = new Vector3(10, 0, 0);
             var pr = rg.GetComponent<ParticleSystemRenderer>(); pr.renderMode = ParticleSystemRenderMode.Stretch; pr.lengthScale = 3.2f; pr.velocityScale = .0f; pr.sharedMaterial = rm; ps.Play();
             // 远处雨幕(两层, 不同速度)
@@ -495,6 +527,8 @@ namespace Qingyun.Game
             return g;
         }
 
+        static Color MulX(Color c, float k) { return new Color(c.r * k, c.g * k, c.b * k, c.a); }
+
         // ---------------------------------------------------------------- 云海夜战场景
         // 低模“山水”小件
         public static void Lantern(Transform parent, Vector3 p, float sc = 1f)
@@ -506,9 +540,18 @@ namespace Qingyun.Game
         }
         public static void Banner(Transform parent, Vector3 p, Color c, float h = 6f)
         {
-            Prim.Make(PrimitiveType.Cylinder, parent, Mats.Toon(new Color(.25f, .16f, .12f), .5f), p + new Vector3(0, h / 2, 0), new Vector3(.12f, h / 2, .12f));
-            Prim.Make(PrimitiveType.Cube, parent, Mats.Toon(c, .6f), p + new Vector3(.55f, h - 1.3f, 0), new Vector3(1.1f, 2.2f, .06f));
-            Prim.Make(PrimitiveType.Cube, parent, Mats.Toon(new Color(.9f, .75f, .3f), .4f), p + new Vector3(.55f, h - 2.4f, 0), new Vector3(1.1f, .12f, .08f));
+            var wood = Mats.Toon(new Color(.25f, .16f, .12f), .5f);
+            var gold = Mats.Toon(new Color(.86f, .7f, .3f), .35f, new Color(.12f, .08f, .02f));
+            Prim.Make(PrimitiveType.Cylinder, parent, wood, p + new Vector3(0, h / 2, 0), new Vector3(.1f, h / 2, .1f));
+            Prim.Make(PrimitiveType.Sphere, parent, gold, p + new Vector3(0, h + .06f, 0), Vector3.one * .17f);
+            // 横挑: 让幡布挂在杆上而不是悬空
+            var arm = Prim.Make(PrimitiveType.Cylinder, parent, wood, p + new Vector3(.42f, h - .5f, 0), new Vector3(.06f, .46f, .06f));
+            arm.transform.rotation = Quaternion.Euler(0, 0, 90);
+            Prim.Make(PrimitiveType.Cube, parent, Mats.Toon(c, .6f), p + new Vector3(.44f, h - 1.68f, 0), new Vector3(.72f, 2.24f, .05f), "bannerCloth");
+            Prim.Make(PrimitiveType.Cube, parent, gold, p + new Vector3(.44f, h - .56f, 0), new Vector3(.78f, .1f, .07f));
+            Prim.Make(PrimitiveType.Cube, parent, gold, p + new Vector3(.44f, h - 2.78f, 0), new Vector3(.76f, .11f, .07f));
+            for (int t = -1; t <= 1; t += 2)
+                Prim.Make(PrimitiveType.Cylinder, parent, Mats.Toon(MulX(c, .9f), .3f), p + new Vector3(.44f + t * .27f, h - 3.05f, 0), new Vector3(.045f, .12f, .045f));
         }
         public static GameObject Bridge(Transform parent, Vector3 from, Vector3 to)
         {
@@ -541,13 +584,18 @@ namespace Qingyun.Game
         public static GameObject BuildNightBattle(string kind)
         {
             var root = new GameObject("Scenery_" + kind); bool cloud = kind == "cloud";
-            var fog = new Color(.035f, .1f, .14f);
-            Scenery.SetupLight(root.transform, new Color(.55f, .7f, 1f), .8f, new Color(.12f, .18f, .24f), fog, cloud ? .0075f : .009f, new Color(.1f, .3f, .4f));
-            Scenery.Sun.transform.rotation = Quaternion.Euler(38, 150, 0);
+            var fog = new Color(.045f, .088f, .118f);
+            Scenery.SetupLight(root.transform, new Color(.62f, .74f, 1f), .95f, new Color(.13f, .17f, .21f), fog, cloud ? .0062f : .0072f, new Color(.09f, .24f, .33f));
+            Scenery.Sun.transform.rotation = Quaternion.Euler(24, 148, 0);
+            // 补光: 主光在角色背后, 正面全靠环境光会黑成剪影, 加一盏无阴影冷调补光
+            var fillGo = new GameObject("fillLight"); fillGo.transform.SetParent(root.transform, false);
+            var fill = fillGo.AddComponent<Light>(); fill.type = LightType.Directional;
+            fill.color = new Color(.56f, .72f, .96f); fill.intensity = .42f; fill.shadows = LightShadows.None;
+            fillGo.transform.rotation = Quaternion.Euler(16, -34, 0);
             var T = root.transform;
             if (!cloud)
             {
-                float R = 44; var stone = Mats.Textured(LP.StoneTex, new Color(.36f, .43f, .46f), 10, 10, .7f); var floor = Mats.Textured(LP.StoneTex, new Color(.3f, .37f, .4f), 22, 22, 0f); var dark = Mats.Textured(LP.StoneTex, new Color(.17f, .22f, .28f), 5, 5, .7f); var rock = Mats.Toon(Color.white, .5f, null, .22f);
+                float R = 44; var stone = Mats.Textured(LP.StoneTex, new Color(.36f, .40f, .41f), 8, 8, .5f); var floor = Mats.Textured(LP.StoneTex, new Color(.30f, .35f, .37f), 16, 16, 0f); var dark = Mats.Textured(LP.StoneTex, new Color(.17f, .22f, .28f), 5, 5, .7f); var rock = Mats.Toon(Color.white, .5f, null, .22f);
                 Prim.Make(PrimitiveType.Cylinder, T, floor, new Vector3(0, -.55f, 0), new Vector3(R * 2, .55f, R * 2), "platform");
                 Prim.Make(PrimitiveType.Cylinder, T, dark, new Vector3(0, -.5f, -8), new Vector3(20, .56f, 20), "inlay");
                 Prim.Make(PrimitiveType.Cylinder, T, stone, new Vector3(0, -.48f, -8), new Vector3(17, .6f, 17), "inlay2");
@@ -568,12 +616,19 @@ namespace Qingyun.Game
                     Prim.Make(PrimitiveType.Cube, T, stone, p + Vector3.up * .5f, new Vector3(3.2f, 1f, 3.2f), "base");
                     Prim.Make(PrimitiveType.Cylinder, T, stone, p + Vector3.up * 5f, new Vector3(2.0f, 4.0f, 2.0f), "pillar");
                     Prim.Make(PrimitiveType.Cube, T, dark, p + Vector3.up * 9.2f, new Vector3(3.2f, .5f, 3.2f), "cap");
-                    Prim.Make(PrimitiveType.Cube, T, Mats.Toon(new Color(.6f, 1f, 1f), 0, new Color(1.2f, 2.6f, 2.8f)), p + Vector3.up * 10.2f, new Vector3(.8f, .8f, .8f), "lamp");
+                    Prim.Make(PrimitiveType.Cube, T, dark, p + Vector3.up * 9.62f, new Vector3(1.15f, .3f, 1.15f), "lampBase");
+                    Prim.Make(PrimitiveType.Sphere, T, Mats.Toon(new Color(.6f, .98f, 1f), 0, new Color(1.05f, 2.2f, 2.4f)), p + Vector3.up * 9.98f, Vector3.one * .66f, "lamp");
                 }
-                for (int i = 0; i < 24; i++)
+                // 环形护栏: 96 段首尾相接, 避免过去 24 段稀疏摆放像散落的白色木板
+                const int segs = 96;
+                for (int i = 0; i < segs; i++)
                 {
-                    float a = i * Mathf.PI * 2 / 24; var q = Prim.Make(PrimitiveType.Cube, T, i % 2 == 0 ? stone : dark, new Vector3(Mathf.Cos(a) * (R - .3f), .45f, Mathf.Sin(a) * (R - .3f)), new Vector3(3.4f, .9f, .6f)); q.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
-                    if (i % 3 == 0) Lantern(T, new Vector3(Mathf.Cos(a) * (R - .6f), .9f, Mathf.Sin(a) * (R - .6f)), 1.4f);
+                    float a = i * Mathf.PI * 2 / segs;
+                    var qm = Prim.Make(PrimitiveType.Cube, T, i % 4 < 2 ? stone : dark, new Vector3(Mathf.Cos(a) * (R - .35f), .42f, Mathf.Sin(a) * (R - .35f)), new Vector3(2.95f, .84f, .56f), "rim");
+                    qm.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
+                    var rail = Prim.Make(PrimitiveType.Cube, T, dark, new Vector3(Mathf.Cos(a) * (R - .35f), .91f, Mathf.Sin(a) * (R - .35f)), new Vector3(3.0f, .16f, .72f), "rail");
+                    rail.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
+                    if (i % 12 == 0) Lantern(T, new Vector3(Mathf.Cos(a) * (R - .9f), .9f, Mathf.Sin(a) * (R - .9f)), 1.4f);
                 }
                 for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + .8f; Banner(T, new Vector3(Mathf.Cos(a) * 17f, 0, -8 + Mathf.Sin(a) * 17f), i % 2 == 0 ? new Color(.5f, .1f, .12f) : new Color(.12f, .3f, .38f), 7f); }
                 for (int i = 0; i < 2; i++) { float a = i * Mathf.PI + 1.6f; var from = new Vector3(Mathf.Cos(a) * (R - 1), -.1f, Mathf.Sin(a) * (R - 1)); var to = new Vector3(Mathf.Cos(a) * (R + 55), 6f + i * 5, Mathf.Sin(a) * (R + 55)); Bridge(T, from, to); }
@@ -595,8 +650,8 @@ namespace Qingyun.Game
             }
             for (int i = 0; i < 4; i++) { double a = i * 1.42 + .3; float d = 64 + (i % 2) * 24; Island(T, new Vector3((float)(Math.Cos(a) * d), 8 + (i % 3) * 5, (float)(Math.Sin(a) * d)), 7 + (i % 2) * 2, 300 + i, i == 0); }
             MistFloor(T, cloud ? -11f : -16f, 420, new Color(.16f, .32f, .4f, .95f));
-            CloudLayer(T, cloud ? -16f : -14f, 260, 70, 5, new Color(.8f, .95f, 1f, .8f), 40, 80, .5f);
-            CloudLayer(T, cloud ? -10f : -2f, 240, 28, 6, new Color(.7f, .9f, 1f, cloud ? .32f : .5f), 40, 80, -.35f);
+            CloudLayer(T, cloud ? -16f : -14f, 260, 70, 5, new Color(.5f, .68f, .84f, .42f), 34, 62, .5f);
+            if (cloud) CloudLayer(T, -10f, 240, 28, 6, new Color(.72f, .88f, 1f, .3f), 30, 58, -.35f);
             if (cloud) { CloudLayer(T, 28f, 220, 18, 8, new Color(.8f, .92f, 1f, .35f), 40, 80, .3f); CloudLayer(T, 78f, 230, 14, 9, new Color(.85f, .95f, 1f, .3f), 50, 90, -.2f); }
             Moon(T, new Vector3(-.5f, .25f, 1f), 200);
             SwordRain(T);

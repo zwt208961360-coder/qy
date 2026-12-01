@@ -21,7 +21,21 @@ namespace Qingyun.Game
     /// <summary>六个地点(山门广场/传功殿/静心院/灵药圃/问剑台/云海渡口)的基本几何体场景。坐标均为 Core 坐标(z 取反映射到 Unity)。</summary>
     public static class TownBuilder
     {
+        static Material _poolRippleMat;
         static Vector3 P(float x, float y, float z) { return new Vector3(x, y, -z); }
+
+        static void AddPoolRipple(Transform parent,float radius,float phase)
+        {
+            var g=new GameObject("blood surface ripple"); g.transform.SetParent(parent,false); g.transform.localPosition=P(0,.635f,0);
+            var lr=g.AddComponent<LineRenderer>(); lr.useWorldSpace=false; lr.loop=false; lr.positionCount=65; lr.startWidth=.09f; lr.endWidth=.045f; lr.numCapVertices=2; lr.numCornerVertices=2;
+            if(_poolRippleMat==null) _poolRippleMat=Mats.Glass(new Color(.88f,.055f,.09f,.7f));
+            lr.sharedMaterial=_poolRippleMat; lr.startColor=new Color(1f,.16f,.2f,.76f); lr.endColor=new Color(.45f,.015f,.035f,.22f);
+            for(int i=0;i<65;i++)
+            {
+                float a=i/64f*Mathf.PI*2f+phase, irregular=1f+.025f*Mathf.Sin(a*5f+phase);
+                lr.SetPosition(i,new Vector3(Mathf.Cos(a)*radius*irregular,0,Mathf.Sin(a)*radius*irregular));
+            }
+        }
 
         public static TownInfo Info(string kind)
         {
@@ -139,6 +153,7 @@ namespace Qingyun.Game
             Prim.Make(PrimitiveType.Cylinder, t, Mats.Solid(new Color(.14f, .1f, .11f)), P(0, .39f, 0), new Vector3(24.8f, .22f, 24.8f), "inner basin");
             Prim.Make(PrimitiveType.Cylinder, t, blood, P(0, .53f, 0), new Vector3(20.8f, .1f, 20.8f), "blood pool surface");
             Prim.Make(PrimitiveType.Cylinder, t, Mats.Glow(new Color(.19f,.012f,.024f),.35f), P(0, .591f, 0), new Vector3(15.4f, .025f, 15.4f), "dark pool heart");
+            AddPoolRipple(t,3.9f,.2f); AddPoolRipple(t,7.1f,1.1f); AddPoolRipple(t,9.65f,2.2f);
             for(int ring=0;ring<2;ring++) for(int i=0;i<24;i++)
             {
                 float a=i*Mathf.PI*2/24f, r=ring==0?12.7f:14.3f;
@@ -152,7 +167,7 @@ namespace Qingyun.Game
                 for(int step=0;step<3;step++)
                 {
                     float dist=14.7f+step*1.35f; var stair=Prim.Make(PrimitiveType.Cube,t,step==2?rimStone:stone,P(dir.x*dist,.13f+step*.075f,dir.z*dist),new Vector3(4.2f,.26f,1.4f));
-                    stair.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);
+                    stair.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg-90f,0);
                 }
             }
             for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4, x = Mathf.Cos(a) * 18, z = Mathf.Sin(a) * 18; Cyl(t, wood, x, 0, z, .55f, 4.5f); Box(t, blood, x, 4.8f, z, .3f, .2f, .3f); }
@@ -176,22 +191,33 @@ namespace Qingyun.Game
             {
                 float a = i * 2.39996f, r = 42 + (i % 3) * 12, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
                 float w = 9 + (i % 3) * 2, h = 4 + (i % 4) * .6f;
-                Box(t, stone, x, h * .5f, z, w, h, w * .72f); Box(t, wood, x + w * .35f, 1.4f, z + w * .37f, .14f, 2.8f, .16f);
-                RuinGable(t,roof,wood,x,h+.15f,z,w,i);
-                if (i % 3 != 1) Box(t, wood, x - w * .25f, h * .48f, z - w * .38f, w * .24f, h * .9f, .2f);
+                var house=Prim.Empty("ruined_house_"+i,t); house.transform.localPosition=P(x,0,z);
+                // Keep the broken facades and doorways oriented toward the blood-pool square.
+                house.transform.localRotation=Quaternion.LookRotation(new Vector3(x,0,-z).normalized,Vector3.up);
+                Box(house.transform, stone, 0, h * .5f, 0, w, h, w * .72f); Box(house.transform, wood, w * .35f, 1.4f, w * .37f, .14f, 2.8f, .16f);
+                RuinGable(house.transform,roof,wood,0,h+.15f,0,w,i);
+                if (i % 3 != 1) Box(house.transform, wood, -w * .25f, h * .48f, -w * .38f, w * .24f, h * .9f, .2f);
                 // Add readable facade structure: lintel, broken shutters, and a dark open doorway.
-                Box(t, wood, x, 2.65f, z + w * .365f, w * .44f, .22f, .26f);
-                Box(t, Mats.Solid(new Color(.09f,.075f,.075f)), x + w*.1f, 1.15f, z + w*.367f, w*.24f, 2.2f, .11f);
+                Box(house.transform, wood, 0, 2.65f, w * .365f, w * .44f, .22f, .26f);
+                Box(house.transform, Mats.Solid(new Color(.09f,.075f,.075f)), w*.1f, 1.15f, w*.367f, w*.24f, 2.2f, .11f);
                 for(int side=-1;side<=1;side+=2)
                 {
-                    Box(t, wood, x + side*w*.29f, 1.15f, z + w*.39f, .18f, 2.45f, .2f);
-                    if((i+side)%3!=0) { var shutter=Prim.Make(PrimitiveType.Cube,t,wood,P(x+side*w*.56f,2.15f,z+w*.39f),new Vector3(w*.18f,.9f,.16f)); shutter.transform.rotation=Quaternion.Euler(0,side*14,side*8); }
+                    Box(house.transform, wood, side*w*.29f, 1.15f, w*.39f, .18f, 2.45f, .2f);
+                    if((i+side)%3!=0) { var shutter=Prim.Make(PrimitiveType.Cube,house.transform,wood,P(side*w*.56f,2.15f,w*.39f),new Vector3(w*.18f,.9f,.16f)); shutter.transform.localRotation=Quaternion.Euler(0,side*14,side*8); }
                 }
-                Box(t, stone, x, .24f, z + w*.5f, w*.72f, .28f, .72f);
-                var beam = Prim.Make(PrimitiveType.Cube, t, wood, P(x + w * .8f, .3f, z + 1), new Vector3(w * .9f, .35f, .45f)); beam.transform.rotation = Quaternion.Euler(0, i * 23, 9);
-                if (i % 2 == 0) Cyl(t, stone, x - w, 0, z + 4, .65f, 1.2f);
+                Box(house.transform, stone, 0, .24f, w*.5f, w*.72f, .28f, .72f);
+                var beam = Prim.Make(PrimitiveType.Cube, house.transform, wood, P(w * .8f, .3f, 1), new Vector3(w * .9f, .35f, .45f)); beam.transform.localRotation = Quaternion.Euler(0, i * 23, 9);
+                if (i % 2 == 0) Cyl(house.transform, stone, -w, 0, 4, .65f, 1.2f);
             }
-            for (int i = 0; i < 14; i++) { float a = i * Mathf.PI * 2 / 14, x = Mathf.Cos(a) * 103, z = Mathf.Sin(a) * 103; MeshLib.MakeCone(t, Mats.Solid(new Color(.1f, .12f, .15f)), P(x, -4, z), new Vector3(30 + (i % 3) * 8, 25 + (i % 4) * 6, 28 + (i % 2) * 10)); }
+            var ridgeStone=Mats.Toon(new Color(.42f,.45f,.48f),.3f,new Color(.08f,.06f,.075f),.12f);
+            for (int i = 0; i < 14; i++)
+            {
+                float a=i*Mathf.PI*2/14f, x=Mathf.Cos(a)*103f, z=Mathf.Sin(a)*103f;
+                float h=27f+(i%4)*5.5f, r=32f+(i%3)*7f;
+                Art.Peak(t,P(x,-4,z),h,r,1100+i,false,ridgeStone);
+                Vector3 flank=new Vector3(-Mathf.Sin(a),0,Mathf.Cos(a));
+                Art.Peak(t,P(x+flank.x*r*.46f,-4,z+flank.z*r*.46f),h*.58f,r*.76f,1200+i,false,ridgeStone);
+            }
             AddGate(t, info.ExitX, info.ExitZ); return info;
         }
 

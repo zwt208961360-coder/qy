@@ -26,6 +26,36 @@ namespace Qingyun.Game
 
     public struct Look { public int Robe, Trim, Hair, Headband, Outer, Belt; public bool Female, LongHair, Beard, Heavy, Elder, Hunch; public float Scale; public string HairStyle; }
 
+    /// <summary>统一的三尺青锋: 收锋剑身 + 剑脊 + 护手 + 缠柄 + 剑首 + 剑穗。原点在握柄, 剑尖朝 +z。</summary>
+    public static class SwordArt
+    {
+        public static GameObject Build(Transform parent, string name, Color blade, Color metal, float len = 1f, bool glow = true, Material bladeMat = null, Material metalMat = null)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false);
+            var bm = bladeMat != null ? bladeMat : Mats.Toon(Color.white, .6f, glow ? new Color(blade.r * .4f, blade.g * .5f, blade.b * .62f) : new Color(0f, 0f, 0f), .95f);
+            var hm = metalMat != null ? metalMat : Mats.Toon(Color.white, .45f, new Color(.05f, .04f, .015f));
+            float L = len; float z = 0f;
+            float[] segLen = { .40f, .34f, .30f };
+            float[] segW = { .082f, .07f, .052f };
+            for (int i = 0; i < 3; i++)
+            {
+                float sl = segLen[i] * L;
+                var m = LP.Block(new Vector3(segW[i] * L, .03f * L, sl), i == 2 ? .16f : .84f, blade);
+                LP.Part("blade" + i, g.transform, m, bm, new Vector3(0, 0, z + sl * .5f));
+                z += sl;
+            }
+            LP.Part("ridge", g.transform, LP.Block(new Vector3(.013f * L, .014f * L, z - .1f * L), 1f, new Color(blade.r * .82f, blade.g * .88f, Mathf.Min(1f, blade.b * 1.05f))), bm, new Vector3(0, .018f * L, z * .48f));
+            LP.Part("guard", g.transform, LP.Block(new Vector3(.21f * L, .034f * L, .05f * L), .92f, metal), hm, new Vector3(0, 0, -.01f * L));
+            LP.Part("grip", g.transform, LP.Block(new Vector3(.04f * L, .044f * L, .185f * L), .95f, new Color(.16f, .09f, .07f)), hm, new Vector3(0, 0, -.13f * L));
+            for (int i = 0; i < 3; i++)
+                LP.Part("wrap" + i, g.transform, LP.Block(new Vector3(.046f * L, .048f * L, .015f * L), 1f, new Color(.6f, .5f, .32f)), hm, new Vector3(0, 0, (-.065f - i * .052f) * L));
+            Prim.Make(PrimitiveType.Sphere, g.transform, hm, new Vector3(0, 0, -.245f * L), Vector3.one * (.058f * L), "pommel");
+            var tas = Prim.Make(PrimitiveType.Cylinder, g.transform, Mats.Toon(new Color(.62f, .16f, .18f), .3f, new Color(.1f, .02f, .02f)), new Vector3(0, -.075f * L, -.25f * L), new Vector3(.012f * L, .07f * L, .012f * L), "tassel");
+            tas.transform.localRotation = Quaternion.Euler(0, 0, 6f);
+            return g;
+        }
+    }
+
     public class ActorView
     {
         public GameObject Root; public Actor A;
@@ -99,9 +129,7 @@ namespace Qingyun.Game
 
             _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
             _sword = Prim.Empty("carrySword", Root.transform);
-            Prim.Make(PrimitiveType.Cube, _sword.transform, _swordMat, new Vector3(0, 0, .15f), new Vector3(.07f, .02f, 1.5f), "blade");
-            Prim.Make(PrimitiveType.Cube, _sword.transform, Mats.Solid(new Color(.8f, .65f, .25f)), new Vector3(0, 0, -.62f), new Vector3(.22f, .04f, .06f), "guard");
-            Prim.Make(PrimitiveType.Cube, _sword.transform, Mats.Solid(new Color(.2f, .12f, .1f)), new Vector3(0, 0, -.8f), new Vector3(.05f, .05f, .24f), "grip");
+            SwordArt.Build(_sword.transform, "jian", Color.white, new Color(.82f, .66f, .28f), 1.3f, true, _swordMat);
 
             _jadeMat = Mats.Glass(new Color(.4f, 1f, .75f, .45f));
             _jade = Prim.Make(PrimitiveType.Cylinder, Root.transform, _jadeMat, Vector3.zero, new Vector3(1.6f, .03f, 1.6f), "jade");
@@ -254,27 +282,40 @@ namespace Qingyun.Game
                 if (_fpHands != null) UnityEngine.Object.Destroy(_fpHands);
                 _fpCamera = cam; _fpHands = new GameObject("FirstPersonSwordGestureAndRide"); _fpHands.transform.SetParent(cam.transform, false);
                 _fpPose = Prim.Empty("SwordFingerMudra", _fpHands.transform);
-                var sleeve = Mats.Toon(new Color(.12f, .22f, .42f), .8f, new Color(.08f, .14f, .3f));
-                var skin = Mats.Toon(new Color(.78f, .56f, .42f)); var trim = Mats.Toon(new Color(.78f, .65f, .32f));
-                var forearm = Prim.Make(PrimitiveType.Capsule, _fpPose.transform, sleeve, new Vector3(.46f, -.46f, .49f), new Vector3(.145f, .38f, .145f), "forearm");
-                forearm.transform.localRotation = Quaternion.Euler(-58, 0, -12);
-                Prim.Make(PrimitiveType.Cube, _fpPose.transform, trim, new Vector3(.34f, -.3f, .78f), new Vector3(.2f, .07f, .16f), "embroideredCuff").transform.localRotation = Quaternion.Euler(-22, 0, -12);
-                var palm = Prim.Make(PrimitiveType.Cube, _fpPose.transform, skin, new Vector3(.235f, -.235f, .91f), new Vector3(.205f, .12f, .24f), "palm");
-                palm.transform.localRotation = Quaternion.Euler(-12, 0, -16);
-                AddFinger(_fpPose.transform, skin, "indexFinger", new Vector3(.205f, -.195f, 1.00f), new Vector3(-.10f, .30f, 1f), .37f, .036f);
-                AddFinger(_fpPose.transform, skin, "middleFinger", new Vector3(.145f, -.205f, .99f), new Vector3(-.06f, .27f, 1f), .35f, .035f);
-                AddFinger(_fpPose.transform, skin, "ringFinger", new Vector3(.285f, -.245f, .98f), new Vector3(.02f, -.05f, .32f), .16f, .04f);
-                AddFinger(_fpPose.transform, skin, "littleFinger", new Vector3(.33f, -.255f, .95f), new Vector3(.04f, -.02f, .28f), .13f, .036f);
-                AddFinger(_fpPose.transform, skin, "thumb", new Vector3(.26f, -.2f, 1.0f), new Vector3(.55f, .2f, -.45f), .18f, .045f);
-                var gold = Mats.Toon(new Color(.78f, .65f, .32f));
-                Prim.Make(PrimitiveType.Cube, _fpPose.transform, gold, new Vector3(.34f, -.3f, .85f), new Vector3(.22f, .025f, .035f), "cuffLine");
+                var sleeveMat = Mats.Toon(new Color(.1f, .19f, .38f), .8f, new Color(.05f, .1f, .26f));
+                var skin = Mats.Toon(new Color(.87f, .67f, .53f), .45f, new Color(.1f, .06f, .05f), .55f);
+                var skinDark = Mats.Toon(new Color(.74f, .53f, .42f), .35f);
+                var trim = Mats.Toon(new Color(.8f, .67f, .34f), .5f, new Color(.16f, .11f, .03f));
+                var gold = Mats.Toon(new Color(.86f, .7f, .32f), .4f, new Color(.18f, .12f, .03f));
+                _fpPose.transform.localScale = Vector3.one * .62f;
+                _fpPose.transform.localPosition = new Vector3(.075f, -.055f, .03f);
+                var forearm = Prim.Make(PrimitiveType.Capsule, _fpPose.transform, sleeveMat, new Vector3(.50f, -.50f, .40f), new Vector3(.115f, .36f, .115f), "forearm");
+                forearm.transform.localRotation = Quaternion.Euler(-66, 0, -8);
+                var cuff = Prim.Make(PrimitiveType.Cube, _fpPose.transform, sleeveMat, new Vector3(.44f, -.39f, .62f), new Vector3(.175f, .175f, .18f), "wideCuff");
+                cuff.transform.localRotation = Quaternion.Euler(-56, 0, -8);
+                var cuffTrim = Prim.Make(PrimitiveType.Cube, _fpPose.transform, trim, new Vector3(.428f, -.358f, .70f), new Vector3(.178f, .042f, .055f), "cuffTrim");
+                cuffTrim.transform.localRotation = Quaternion.Euler(-56, 0, -8);
+                Prim.Make(PrimitiveType.Cube, _fpPose.transform, trim, new Vector3(.4f, -.325f, .745f), new Vector3(.045f, .026f, .13f), "cuffStripe").transform.localRotation = Quaternion.Euler(-32, 0, -10);
+                var palm = Prim.Make(PrimitiveType.Cube, _fpPose.transform, skin, new Vector3(.315f, -.265f, .88f), new Vector3(.15f, .072f, .2f), "palm");
+                palm.transform.localRotation = Quaternion.Euler(-8, 0, -24);
+                Prim.Make(PrimitiveType.Cube, _fpPose.transform, skinDark, new Vector3(.31f, -.295f, .875f), new Vector3(.142f, .026f, .18f), "palmShadow").transform.localRotation = Quaternion.Euler(-8, 0, -24);
+                AddFinger(_fpPose.transform, skin, "indexA", new Vector3(.282f, -.248f, .96f), new Vector3(-.12f, .1f, 1f), .17f, .03f);
+                AddFinger(_fpPose.transform, skin, "indexB", new Vector3(.262f, -.232f, 1.12f), new Vector3(-.1f, .06f, 1f), .15f, .026f);
+                AddFinger(_fpPose.transform, skin, "middleA", new Vector3(.238f, -.252f, .955f), new Vector3(-.07f, .06f, 1f), .165f, .029f);
+                AddFinger(_fpPose.transform, skin, "middleB", new Vector3(.222f, -.238f, 1.11f), new Vector3(-.05f, .04f, 1f), .145f, .025f);
+                AddFinger(_fpPose.transform, skin, "ringA", new Vector3(.352f, -.283f, .945f), new Vector3(.04f, -.46f, .58f), .11f, .03f);
+                AddFinger(_fpPose.transform, skin, "ringB", new Vector3(.367f, -.315f, .995f), new Vector3(.08f, -.6f, .16f), .075f, .027f);
+                AddFinger(_fpPose.transform, skin, "littleA", new Vector3(.382f, -.295f, .915f), new Vector3(.06f, -.48f, .46f), .095f, .027f);
+                AddFinger(_fpPose.transform, skin, "thumb", new Vector3(.335f, -.245f, .92f), new Vector3(.66f, .1f, -.36f), .14f, .038f);
+                Prim.Make(PrimitiveType.Cube, _fpPose.transform, gold, new Vector3(.398f, -.34f, .78f), new Vector3(.17f, .018f, .026f), "cuffLine");
+                var nail = Mats.Toon(new Color(.98f, .9f, .88f), .2f);
+                Prim.Make(PrimitiveType.Cube, _fpPose.transform, nail, new Vector3(.248f, -.222f, 1.245f), new Vector3(.03f, .012f, .035f), "nailIndex").transform.localRotation = Quaternion.Euler(-6, 0, 0);
+                Prim.Make(PrimitiveType.Cube, _fpPose.transform, nail, new Vector3(.212f, -.231f, 1.235f), new Vector3(.028f, .012f, .033f), "nailMiddle").transform.localRotation = Quaternion.Euler(-6, 0, 0);
+                var qi = Prim.Make(PrimitiveType.Sphere, _fpPose.transform, Mats.Glow(new Color(.55f, .85f, 1f, 1f), 1.2f), new Vector3(.232f, -.212f, 1.315f), new Vector3(.05f, .05f, .12f), "fingerQi");
+                qi.transform.localRotation = Quaternion.Euler(-4, 0, 0);
 
                 _rideSword = Prim.Empty("MergedSwordRide", _fpHands.transform);
-                var blade = Mats.Glow(new Color(.64f, .88f, 1f, 1f), .8f, false);
-                Prim.Make(PrimitiveType.Cube, _rideSword.transform, blade, new Vector3(0, 0, .52f), new Vector3(.065f, .022f, 1.05f), "blade");
-                MeshLib.MakeCone(_rideSword.transform, blade, new Vector3(0, 0, 1.08f), new Vector3(.065f, .08f, .065f)).transform.localRotation = Quaternion.Euler(90, 0, 0);
-                Prim.Make(PrimitiveType.Cylinder, _rideSword.transform, Mats.Toon(new Color(.22f, .13f, .09f)), new Vector3(0, 0, -.16f), new Vector3(.035f, .12f, .035f), "hilt").transform.localRotation = Quaternion.Euler(90, 0, 0);
-                Prim.Make(PrimitiveType.Sphere, _rideSword.transform, gold, new Vector3(0, 0, -.26f), Vector3.one * .07f, "pommel");
+                SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
             }
             bool riding = actor.MergeT > 0;
             _fpHands.SetActive(visible || riding); _fpPose.SetActive(visible && !riding); _rideSword.SetActive(riding);
@@ -350,11 +391,7 @@ namespace Qingyun.Game
             {
                 _m = Mats.Solid(new Color(.85f, .9f, 1f), .8f);
                 var core = Prim.Empty("sword", Root.transform); _core = core.transform;
-                Prim.Make(PrimitiveType.Cube, _core, _m, new Vector3(0, 0, .22f), new Vector3(.07f, .02f, .8f), "blade");
-                MeshLib.MakeCone(_core, _m, new Vector3(0, 0, .64f), new Vector3(.07f, .08f, .07f)).transform.localRotation = Quaternion.Euler(90, 0, 0);
-                var grip = Mats.Toon(new Color(.2f, .12f, .1f), .5f, new Color(.08f, .05f, .04f));
-                Prim.Make(PrimitiveType.Cylinder, _core, grip, new Vector3(0, 0, -.24f), new Vector3(.035f, .12f, .035f), "hilt").transform.localRotation = Quaternion.Euler(90, 0, 0);
-                Prim.Make(PrimitiveType.Sphere, _core, Mats.Solid(new Color(.78f, .63f, .3f)), new Vector3(0, 0, -.34f), Vector3.one * .065f, "pommel");
+                SwordArt.Build(_core, "jian", Color.white, new Color(.8f, .66f, .3f), 1f, false, _m);
             }
             _rs = Root.GetComponentsInChildren<Renderer>();
             if (w.Kind == WeaponKind.Sword && !w.IsBeam && !w.IsPalm)
@@ -379,7 +416,7 @@ namespace Qingyun.Game
             if (w.State == WState.Orbit)
             {
                 var flat = new Vector3(d.x, 0, d.z); if (flat.sqrMagnitude < 1e-4f) flat = Vector3.forward;
-                Root.transform.rotation = Quaternion.LookRotation(flat.normalized, Vector3.up) * Quaternion.Euler(-90, 0, 0);
+                Root.transform.rotation = Quaternion.LookRotation(flat.normalized, Vector3.up) * Quaternion.Euler(90, 0, 0) * Quaternion.Euler(0, 0, 0);
             }
             else if (d.sqrMagnitude > 1e-4f) Root.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
             if (w.IsBeam) _core.localScale = new Vector3(.22f, Mathf.Max(.5f, w.Hl), .22f);

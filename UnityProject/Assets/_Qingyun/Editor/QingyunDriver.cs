@@ -8,7 +8,8 @@ namespace Qingyun.EditorTools
     [InitializeOnLoad]
     public static class QingyunDriver
     {
-        const string Dir = "C:/QingyunUnity/cmd";
+        // 工程根目录/cmd (UnityProject 的上一级), 不绑定 C:/QingyunUnity
+        static readonly string Dir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath)), "cmd").Replace('\\', '/');
         static double _t; static bool _auto { get { return SessionState.GetBool("qy_auto", false); } set { SessionState.SetBool("qy_auto", value); } }
         static QingyunDriver() { EditorApplication.update += Tick; }
         static void Tick()

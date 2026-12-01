@@ -190,7 +190,8 @@ namespace Qingyun.Core
         {
             var A = w.Owner; float s = (w.I % 2 == 0) ? 1 : -1;
             Vec3 fwd = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)), rg = new Vec3(MathF.Cos(A.Yaw), 0, -MathF.Sin(A.Yaw));
-            pos = A.Pos + new Vec3(0, 1.28f, 0) + rg * (s * .28f) + fwd * .78f;
+            // 倒悬三剑: 悬在背后两侧肩高, 由低到高错开, 出鞘时朝正前
+            pos = A.Pos + new Vec3(0, 1.52f + w.I * .26f, 0) + rg * (s * (.34f + w.I * .06f)) - fwd * .34f;
             dir = fwd;
         }
     }

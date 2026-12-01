@@ -13,7 +13,8 @@ namespace Qingyun.Game
     /// </summary>
     public class AutoShot : MonoBehaviour
     {
-        public const string Dir = "C:/QingyunUnity/cmd";
+        // 工程根目录/cmd: 不绑定具体机器盘符, 换机器/换目录也能用。
+        public static readonly string Dir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath)), "cmd").Replace('\\', '/');
         public static bool Wanted() { return Application.isEditor && File.Exists(Dir + "/shot.json"); }
 
         IEnumerator Start()
@@ -41,6 +42,7 @@ namespace Qingyun.Game
                     else if (c == "cam") { G.Ctl.Yaw = float.Parse(a[1]); G.Ctl.Pitch = float.Parse(a[2]); }
                     else if (c == "walk") { var P = G.Local; P.Pos.X = float.Parse(a[1]); P.Pos.Z = float.Parse(a[2]); }
                     else if (c == "front") G.Rig.DebugFront = float.Parse(a[1]);
+                else if (c == "fp") G.Ctl.FirstPerson = a.Length > 1 ? float.Parse(a[1]) > .5f : true;
                     else if (c == "mist") G.Sim.KeyMist(G.Local);
                     else if (c == "emist") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var m = G.Sim.Mists[0]; m.On = true; m.Live = true; m.Age = 1; m.C = A.Chest; m.R = 14; m.R2 = 196; m.Life = m.Max = 40; m.Tier = A.Realm; m.Team = A.Team; m.Owner = A; G.Sim.MistN = 1; break; } }
                     else if (c == "palm") { G.Local.Loadout.Palm = true; G.Local.PalmCd = 0; G.Local.Ling = G.Local.MaxLing; G.Sim.KeyCastSpell(G.Local, true); }
