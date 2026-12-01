@@ -36,6 +36,16 @@ namespace Qingyun.Core.Tests
             var (sim, p, ev) = H.World(); sim.StartFight("town_blood_pit"); sim.Ready = 0; ev.Clear();
             p.Pos = new Vec3(0, 0, 95); sim.Step(1f / 60); sim.Step(1f / 60);
             Assert.Single(ev.Barks.FindAll(b => b.Contains("保护城里的凡人")));
+            p.Pos = new Vec3(0, 0, 50); sim.Step(1f / 60); sim.Run(3f); ev.Clear();      // 退回场内再走到边缘: 再次触发
+            p.Pos = new Vec3(0, 0, 95); sim.Step(1f / 60); sim.Step(1f / 60);
+            Assert.Single(ev.Barks.FindAll(b => b.Contains("保护城里的凡人")));
+        }
+        [Fact] public void Merge_costs_mana_and_has_cooldown_and_exits()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; p.Ling = p.MaxLing; p.AimDir = new Vec3(0, 0, 1);
+            Assert.True(sim.KeyBlink(p)); Assert.True(p.MergeT > 0); Assert.True(p.Ling <= p.MaxLing - Sim.MergeCost + .01f);
+            sim.KeyBlink(p); Assert.Equal(0f, p.MergeT); Assert.True(p.BlinkCd >= Sim.MergeCd - .01f);
+            p.Ling = p.MaxLing; Assert.False(sim.KeyBlink(p));
         }
     }
 }

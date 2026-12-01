@@ -198,7 +198,7 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = "右键", Name = "随身剑", Has = L.Guard, Active = P.ShieldUp && P.DefKind == DefKind.Sword, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Shield.Q, Sub = P.Def.Shield.Broken ? "损毁" : "" });
             slots.Add(new Slot { Key = "Q", Name = "玉盾", Has = L.Jade, Active = P.ShieldUp && P.DefKind == DefKind.Jade, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Jade.Q, Sub = P.Def.Jade.Broken ? "损毁" : "" });
             slots.Add(new Slot { Key = "Z", Name = "黑煞", Has = L.Qi, Active = P.ShieldUp && P.DefKind == DefKind.Qi, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Qi.Q, Sub = P.Def.Qi.Broken ? "损毁" : "" });
-            slots.Add(new Slot { Key = "E", Name = "人剑合一", Has = L.Blink, Active = P.MergeT > 0, Dur = P.MergeMax > 0 ? P.MergeT / P.MergeMax : 1, Sub = P.MergeT > 0 ? P.MergeT.ToString("0.0") + "秒" : "" });
+            slots.Add(new Slot { Key = "E", Name = "人剑合一", Has = L.Blink, Active = P.MergeT > 0, Cd = P.MergeT > 0 ? 0 : P.BlinkCd, CdMax = Sim.MergeCd, Dur = P.MergeMax > 0 ? P.MergeT / P.MergeMax : 1, Sub = P.MergeT > 0 ? P.MergeT.ToString("0.0") + "秒 ×" + P.MergeK.ToString("0.0") : "" });
             slots.Add(new Slot { Key = "R", Name = "剑气", Has = L.Wave, Cd = P.WaveCd, CdMax = T.Wave.Cd, Dur = 1, Sub = "30" });
             slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "25" });
             slots.Add(new Slot { Key = "1", Name = "破雾", Has = L.Pofog > 0, Cd = P.BeamCd, CdMax = T.Pofog.Cd, Dur = 1 });

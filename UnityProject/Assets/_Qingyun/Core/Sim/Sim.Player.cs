@@ -232,14 +232,17 @@ namespace Qingyun.Core
         void SyncAim(Actor P) { P.AimDir = AimFrom(P.Input.CamYaw, P.Input.CamPitch); }
 
         // ================= 凡人城镇: 靠近地图边缘的角色内心独白 =================
-        bool _edgeSaid;
-        public void ResetEdgeThought() { _edgeSaid = false; }
-        /// <summary>废城地图边缘(半径 ~92 米): 单人第三章 / 正道 → "我要保护城里的凡人！"; 联机中的邪修 → "保护血池！"(只触发一次)</summary>
+        bool _edgeSaid; float _edgeT = -99;
+        public void ResetEdgeThought() { _edgeSaid = false; _edgeT = -99; }
+        /// <summary>废城地图边缘(半径 ~92 米): 单人第三章 / 正道 → "我要保护城里的凡人！"; 联机中的邪修 → "保护血池！"。
+        /// 每次走到边缘都会触发(退回 86 米内重新武装, 另有 2.5 秒间隔防刷屏)。</summary>
         void EdgeThought(Actor P)
         {
-            if (_edgeSaid || Env.Kind != "mortal_town" || !P.IsPlayer) return;
-            if (P.Pos.X * P.Pos.X + P.Pos.Z * P.Pos.Z < 92f * 92f) return;
-            _edgeSaid = true;
+            if (Env.Kind != "mortal_town" || !P.IsPlayer) return;
+            float r2 = P.Pos.X * P.Pos.X + P.Pos.Z * P.Pos.Z;
+            if (r2 < 86f * 86f) { _edgeSaid = false; return; }
+            if (_edgeSaid || r2 < 92f * 92f || Time - _edgeT < 2.5f) return;
+            _edgeSaid = true; _edgeT = Time;
             bool story = FightKind == "town_blood_pit";
             Events.Bark("心声", !story && P.Evil ? "保护血池！" : "我要保护城里的凡人！");
         }

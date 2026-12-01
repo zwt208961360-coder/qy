@@ -19,8 +19,11 @@ namespace Qingyun.Core
         {
             var arr = Story3?.Bark(key); if (arr == null || arr.Count == 0) arr = Story2?.Bark(key); if (arr == null || arr.Count == 0) arr = Story1?.Bark(key);
             if (arr == null || arr.Count == 0 || Mode != GameMode.Fight) return false;
-            var l = arr[Rng.Int(arr.Count)]; return Bark(l.Who, l.Text, force);
+            if (!force && _barkKeyT.TryGetValue(key, out var last) && Time - last < BarkKeyGap(key)) return false;      // 同一类台词设最小间隔, 避免反复蹦出
+            var l = arr[Rng.Int(arr.Count)]; bool ok = Bark(l.Who, l.Text, force); if (ok) _barkKeyT[key] = Time; return ok;
         }
+        readonly Dictionary<string, float> _barkKeyT = new Dictionary<string, float>();
+        static float BarkKeyGap(string key) { switch (key) { case "ally_help": return 40f; case "hurt": return 18f; case "mist": return 25f; case "win_minion": return 15f; case "puppet_hit": return 12f; default: return 8f; } }
 
         void RunScript()
         {

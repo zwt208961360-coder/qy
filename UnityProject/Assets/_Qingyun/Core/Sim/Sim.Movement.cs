@@ -26,7 +26,7 @@ namespace Qingyun.Core
             if (merging) { mv = A.MergeDir; dashWant = false; }
             else if (bloodDashing) { mv = A.BloodDashDir; dashWant = false; }
             bool moving = mv.LengthSq > .0001f;
-            float spd = merging ? T.Ctrl.Speed * A.St.Wspd : T.MISC.BASE_RUN * A.St.Spd * (bloodDashing ? 2.4f : 1f);
+            float spd = merging ? T.Ctrl.Speed * A.St.Wspd * A.MergeK : T.MISC.BASE_RUN * A.St.Spd * (bloodDashing ? 2.4f : 1f);
             A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0;         // 举盾时也可以遁
             if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
             if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; }
@@ -119,7 +119,7 @@ namespace Qingyun.Core
             UpdateBoxes(A);
             if (A.Dead) return;
             A.BeamCd = MathF.Max(0, A.BeamCd - dt); A.PalmCd = MathF.Max(0, A.PalmCd - dt);
-            A.MergeT = MathF.Max(0, A.MergeT - dt); if (A.MergeT > 0) { A.Ling -= MergeDrain * dt; if (A.Ling <= 0) { A.Ling = 0; A.MergeT = 0; } } A.BloodDashT = MathF.Max(0, A.BloodDashT - dt);
+            if (A.MergeT > 0) { A.MergeT = MathF.Max(0, A.MergeT - dt); A.Ling -= MergeDrain * A.MergeK * dt; if (A.Ling <= 0) { A.Ling = 0; A.MergeT = 0; } if (A.MergeT <= 0) A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd); } A.BloodDashT = MathF.Max(0, A.BloodDashT - dt);
             if (A.Bind > 0) A.Bind -= dt;
             A.MistCd = MathF.Max(0, A.MistCd - dt); A.Invuln = MathF.Max(0, A.Invuln - dt); A.ShieldCd = MathF.Max(0, A.ShieldCd - dt); A.WaveCd = MathF.Max(0, A.WaveCd - dt);
             A.BlinkCd = MathF.Max(0, A.BlinkCd - dt); A.SwordCd = MathF.Max(0, A.SwordCd - dt); A.CastT = MathF.Max(0, A.CastT - dt);

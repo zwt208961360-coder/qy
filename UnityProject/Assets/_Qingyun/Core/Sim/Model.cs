@@ -145,7 +145,7 @@ namespace Qingyun.Core
         public Loadout Loadout = new Loadout();
         public bool CloudBroken, WantLand, Mslow, Mheal, Evil, LowBark, Phase2;
         public float WindT, NoManaT = -9, LowAltitudeWarnT;
-        public float MergeT, MergeMax; public Vec3 MergeDir; public HashSet<Actor> MergeHit = new HashSet<Actor>();
+        public float MergeT, MergeMax, MergeK = 1f; public Vec3 MergeDir; public HashSet<Actor> MergeHit = new HashSet<Actor>();
         public float BloodDashT; public Vec3 BloodDashDir;
         public Actor Lock;
         // 玩家专用

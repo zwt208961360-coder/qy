@@ -232,14 +232,14 @@ namespace Qingyun.Core
                     for (int k = 0; k < P.NThr; k++)
                     {
                         var th = P.Threats[k]; if (th.W.Kind != WeaponKind.Sword || th.Eta < .22f || th.Eta > .9f || th.W.Pos.DistanceSq(A.Chest) > 400 || rng.Next() > .4f) continue;
-                        if (act.FireSword(A, null, null, th.W, false)) { ai.CoverT = 1.4f; fr.Sword = true; if (rng.Next() < .5f) w.BarkKey("ally_help", false); break; }
+                        if (act.FireSword(A, null, null, th.W, false)) { ai.CoverT = 1.4f; fr.Sword = true; if (A.Kind == "lin" && rng.Next() < .3f) w.BarkKey("ally_help", false); break; }
                     }
                 }
                 ai.CoverMistT -= dt;
                 if (ai.CoverMistT <= 0 && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
                 {
                     float pd = A.Pos.DistanceTo(P.Pos);
-                    if (pd < 14 && (P.Hp < P.MaxHp * .5f || P.NThr >= 2)) { ai.CoverMistT = 6; if (act.CastMist(A, pd < 12 ? (A.Chest + P.Chest) * .5f : (Vec3?)null)) fr.Mist = true; w.BarkKey("ally_help", false); }
+                    if (pd < 14 && (P.Hp < P.MaxHp * .5f || P.NThr >= 2)) { ai.CoverMistT = 6; if (act.CastMist(A, pd < 12 ? (A.Chest + P.Chest) * .5f : (Vec3?)null)) fr.Mist = true; if (A.Kind == "lin") w.BarkKey("ally_help", false); }
                     else ai.CoverMistT = 1;
                 }
             }

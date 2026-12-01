@@ -100,15 +100,17 @@ namespace Qingyun.Core
             // 乾坤梭已统一换成人剑合一(玩家与 AI 同一套); 邪修仍走血遁
             if (A.BlinkCd > 0) return false;
             if (!A.IsPlayer && dir.LengthSq > .01f) A.AimDir = dir.Normalized();
-            bool ok = StartSwordMerge(A); if (ok && !A.IsPlayer) A.BlinkCd = 6; return ok;
+            bool ok = StartSwordMerge(A); return ok;
         }
 
-        public const float MergeCost = 6f, MergeDrain = 2.5f;
+        public const float MergeCost = 22f, MergeDrain = 9f, MergeCd = 12f;
         /// <summary>人剑合一: 化身飞剑沿镜头方向高速飞行; 持续随境界增长, 耗法力; 随时可退出(再按 E / 右键)。</summary>
         public bool StartSwordMerge(Actor A)
         {
-            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.MergeT > 0 || A.Realm <= 0 || A.Ling < MergeCost) return false;
-            A.Ling -= MergeCost;
+            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.MergeT > 0 || A.Realm <= 0) return false;
+            if (A.BlinkCd > 0) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "人剑合一冷却 " + MathF.Ceiling(A.BlinkCd) + "秒", "hurt"); A.NoManaT = Time; } return false; }
+            if (A.Ling < MergeCost) { NoMana(A); return false; }
+            A.Ling -= MergeCost; A.MergeK = 1f;
             A.MergeMax = A.IsPlayer ? 3f + 1.5f * MathF.Max(0, A.Realm - 1) : 1.3f;
             A.MergeT = A.MergeMax; A.MergeDir = A.AimDir.LengthSq > .01f ? A.AimDir.Normalized() : new Vec3(0, 0, -1); A.MergeHit.Clear();
             A.Fly = true; A.CloudBroken = false; A.OnGround = false; A.WantLand = false;
@@ -122,7 +124,7 @@ namespace Qingyun.Core
         public void EndSwordMerge(Actor A)
         {
             if (A.MergeT <= 0) return;
-            A.MergeT = 0; A.CastT = .15f; A.Vel *= .5f; A.BlinkCd = MathF.Max(A.BlinkCd, .8f);
+            A.MergeT = 0; A.CastT = .15f; A.Vel *= .5f; A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd);
             Burst(A.Chest, 0x9feaff, 12, 6, .4f, .6f);
         }
 

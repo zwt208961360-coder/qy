@@ -132,6 +132,7 @@ namespace Qingyun.Core
         /// <summary>滚轮调速(上滚加速 / 下滚减速), 倍率夹在 [wheelMin, wheelMax]。</summary>
         public void CtlWheel(Actor A, float deltaY)
         {
+            if (A.CtlW == null && A.MergeT > 0) { A.MergeK = MathUtil.Clamp(A.MergeK * (deltaY < 0 ? 1.12f : 1 / 1.12f), .5f, 2f); return; }      // 人剑合一: 滚轮调速(越快越耗法力)
             var cw = A.CtlW; var c = cw?.Ctl; if (c == null) return; var C = T.Ctrl;
             c.Wh = MathUtil.Clamp((c.Wh != 0 ? c.Wh : 1) * (deltaY < 0 ? C.WheelStep : 1 / C.WheelStep), C.WheelMin, C.WheelMax);
         }
