@@ -73,3 +73,16 @@ namespace Qingyun.Core.Tests
         }
     }
 }
+namespace Qingyun.Core.Tests
+{
+    public class BloodEscapeTests
+    {
+        [Fact] public void Blood_escape_costs_20pct_and_has_5s_cooldown()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; p.Evil = true; p.Loadout.Blink = true; p.Ling = p.MaxLing; p.Hp = p.MaxHp;
+            float hp0 = p.Hp; Assert.True(sim.BloodEscape(p, new Vec3(0, 0, 1)));
+            Assert.Equal(hp0 - p.MaxHp * .2f, p.Hp, 2); Assert.True(p.BlinkCd >= 4.9f);
+            Assert.False(sim.BloodEscape(p, new Vec3(0, 0, 1)));
+        }
+    }
+}

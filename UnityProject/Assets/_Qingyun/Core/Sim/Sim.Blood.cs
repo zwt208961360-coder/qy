@@ -8,7 +8,7 @@ namespace Qingyun.Core
     /// </summary>
     public partial class Sim
     {
-        public const float BloodCost = 26f, BloodUpkeep = 3f, BloodCooldown = 8f, BloodRange = 32f, BloodDuration = 3.4f, BloodRate = .05f, BloodHeal = .6f;
+        public const float BloodCost = 26f, BloodUpkeep = 3f, BloodCooldown = 10f, BloodRange = 32f, BloodDuration = 3.4f, BloodRate = .05f, BloodHeal = .6f;
 
         public bool CanBlood(Actor A) => A.Evil && A.Loadout.Blood;
 
@@ -22,7 +22,7 @@ namespace Qingyun.Core
             if (tgt == null || tgt.Dead || tgt.Gone || tgt.Team == A.Team) { if (A.IsPlayer) Events.Hint("汲血需先锁定敌人(中键锁定, 或准星对准)", 2.5f); return false; }
             if (A.Chest.DistanceTo(tgt.Chest) > BloodRange) { if (A.IsPlayer) Events.Hint("目标太远", 1.5f); return false; }
             if (A.Ling < BloodCost) { NoMana(A); return false; }
-            A.Ling -= BloodCost; A.BloodT = BloodDuration; A.BloodTgt = tgt; A.BloodCd = A.IsPlayer ? BloodCooldown : 5f;      // AI 冷却更短, 常用 A.CastT = .5f; A.BloodFxT = 0;
+            A.Ling -= BloodCost; A.BloodT = BloodDuration; A.BloodTgt = tgt; A.BloodCd = BloodCooldown; A.CastT = .5f; A.BloodFxT = 0;
             if (A.IsPlayer) { Events.Banner("汲血", 1); DoShake(.2f); }
             Text(A.Chest, "汲血", "stun"); Sfx("blink");
             Burst(A.Chest, 0xa90824, 16, 5, .6f, .9f);

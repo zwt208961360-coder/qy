@@ -130,10 +130,10 @@ namespace Qingyun.Core
 
         public bool BloodEscape(Actor A, Vec3 dir)
         {
-            float bloodCost = A.MaxHp * .10f, manaCost = A.MaxLing * .03f;      // 血遁: 消耗最大气血的 10%
-            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.Hp <= bloodCost || A.Ling < manaCost) return false;
+            float bloodCost = A.MaxHp * .20f, manaCost = A.MaxLing * .03f;      // 血遁: 消耗最大气血的 20%, 冷却 5 秒
+            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.BlinkCd > 0 || A.Hp <= bloodCost || A.Ling < manaCost) return false;
             if (dir.LengthSq < .001f) return false;
-            A.Hp -= bloodCost; A.Ling -= manaCost; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
+            A.Hp -= bloodCost; A.Ling -= manaCost; A.BlinkCd = 5f; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
             A.Invuln = MathF.Max(A.Invuln, .12f); A.Vel = A.BloodDashDir * (T.MISC.BASE_RUN * A.St.Spd * 2.4f);
             if (A.IsPlayer) Events.Banner("血遁", 1);
             Text(A.Chest, "血遁", "hurt"); Sfx("blink");

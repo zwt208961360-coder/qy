@@ -146,6 +146,8 @@ namespace Qingyun.Core
             }
             else ai.Tactic = 0;
             var T2 = PickTarget(A, w); A.Target = T2;
+            // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
+            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Ling < Sim.BloodCost + 14f;
             // —— 缠斗: 看见有人法力被打空(枯竭/近乎空), 提着随身剑欺身近战 ——
             bool brawl = T2 != null && A.Loadout.Guard && !T2.Dead && !T2.Hid && (T2.Dry || T2.Ling <= T2.MaxLing * .04f) && A.Hp > A.MaxHp * .25f && ai.Tactic != 2 && ai.Tactic != 3;
             if (brawl) { want = 2.8f; aggression *= 1.5f; }
@@ -247,7 +249,7 @@ namespace Qingyun.Core
                 }
             }
             // —— 聚云(首领): 被来剑锁定 / 气血<60% / 每 ~12 秒且与目标距离<22 ——
-            if (ai.MistUse && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null)
+            if (ai.MistUse && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null && !bloodReserve)
             {
                 ai.MistT -= dt; bool go = false;
                 if (A.NThr > 0 && A.Threats[0].Eta < 1.2f && !A.Threats[0].Blind) go = true;
@@ -280,7 +282,7 @@ namespace Qingyun.Core
                 }
             }
             // —— 御剑(skill ≥ aiSkill, 平均约每 aiGap 秒一次, 与玩家同样耗法力/同一套转向规则) ——
-            if (sk >= T.Ctrl.AiSkill && A.CtlW == null && A.Stagger <= 0)
+            if (sk >= T.Ctrl.AiSkill && A.CtlW == null && A.Stagger <= 0 && !bloodReserve)
             {
                 if (!ai.CtlInit) { ai.CtlInit = true; ai.CtlT = rng.Range(2, T.Ctrl.AiGap); }
                 ai.CtlT -= dt;
@@ -294,8 +296,6 @@ namespace Qingyun.Core
             }
             // —— 进攻: 飞剑连发 / 剑气 / 破雾 / 破雾掌 ——
             if (ai.Tactic != 2 && ai.Tactic != 3) ai.AtkT -= dt;
-            // 汲血是雾都绝技: 快冷却好时为它留足法力, 不被普通攻击耗光
-            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 1.5f && A.Ling < Sim.BloodCost + 10f;
             if (ai.Tactic != 2 && ai.Tactic != 3 && ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f && !bloodReserve)               // 举着盾也能进攻(与玩家一样)
             {
                 float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
