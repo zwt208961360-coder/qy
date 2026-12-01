@@ -43,7 +43,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Merge_costs_mana_and_has_cooldown_and_exits()
         {
             var (sim, p, _) = H.World(); sim.Ready = 0; p.Ling = p.MaxLing; p.AimDir = new Vec3(0, 0, 1);
-            Assert.True(sim.KeyBlink(p)); Assert.True(p.MergeT > 0); Assert.True(p.Ling <= p.MaxLing - Sim.MergeCost + .01f);
+            Assert.True(sim.KeyBlink(p)); Assert.True(p.MergeT > 0); Assert.Equal(sim.T.Sword.Speed * p.St.Wspd, p.Vel.Length, 1); Assert.True(p.Ling <= p.MaxLing - Sim.MergeCost + .01f);
             sim.KeyBlink(p); Assert.Equal(0f, p.MergeT); Assert.True(p.BlinkCd >= Sim.MergeCd - .01f);
             p.Ling = p.MaxLing; Assert.False(sim.KeyBlink(p));
         }
@@ -77,11 +77,11 @@ namespace Qingyun.Core.Tests
 {
     public class BloodEscapeTests
     {
-        [Fact] public void Blood_escape_costs_20pct_and_has_5s_cooldown()
+        [Fact] public void Blood_escape_costs_8pct_no_mana_and_has_5s_cooldown()
         {
             var (sim, p, _) = H.World(); sim.Ready = 0; p.Evil = true; p.Loadout.Blink = true; p.Ling = p.MaxLing; p.Hp = p.MaxHp;
-            float hp0 = p.Hp; Assert.True(sim.BloodEscape(p, new Vec3(0, 0, 1)));
-            Assert.Equal(hp0 - p.MaxHp * .2f, p.Hp, 2); Assert.True(p.BlinkCd >= 4.9f);
+            float hp0 = p.Hp, ling0 = p.Ling; Assert.True(sim.BloodEscape(p, new Vec3(0, 0, 1)));
+            Assert.Equal(hp0 - p.MaxHp * .08f, p.Hp, 2); Assert.Equal(ling0, p.Ling, 3); Assert.True(p.BlinkCd >= 4.9f);
             Assert.False(sim.BloodEscape(p, new Vec3(0, 0, 1)));
         }
     }

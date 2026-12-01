@@ -103,7 +103,7 @@ namespace Qingyun.Core
             bool ok = StartSwordMerge(A); return ok;
         }
 
-        public const float MergeCost = 22f, MergeDrain = 9f, MergeCd = 12f;
+        public const float MergeCost = 22f, MergeDrain = 9f, MergeCd = 5f;      // 冷却各境界相同; 速度 = 同境界飞剑速度
         /// <summary>人剑合一: 化身飞剑沿镜头方向高速飞行; 持续随境界增长, 耗法力; 随时可退出(再按 E / 右键)。</summary>
         public bool StartSwordMerge(Actor A)
         {
@@ -115,7 +115,7 @@ namespace Qingyun.Core
             A.MergeT = A.MergeMax; A.MergeDir = A.AimDir.LengthSq > .01f ? A.AimDir.Normalized() : new Vec3(0, 0, -1); A.MergeHit.Clear();
             A.Fly = true; A.CloudBroken = false; A.OnGround = false; A.WantLand = false;
             A.ShieldUp = false; A.ShieldHeld = A.JadeHeld = A.QiHeld = false;
-            A.Vel = A.MergeDir * (T.Ctrl.Speed * A.St.Wspd); A.Vy = 0; A.CastT = .25f;
+            A.Vel = A.MergeDir * (T.Sword.Speed * A.St.Wspd);      // 人剑合一速度 = 同境界飞剑(法宝)速度 A.Vy = 0; A.CastT = .25f;
             if (A.IsPlayer) { Events.Banner("人剑合一", 1); DoShake(.22f); }
             Burst(A.Chest, 0x9feaff, 24, 10, .5f, .9f); Sfx("blink"); return true;
         }
@@ -130,10 +130,10 @@ namespace Qingyun.Core
 
         public bool BloodEscape(Actor A, Vec3 dir)
         {
-            float bloodCost = A.MaxHp * .20f, manaCost = A.MaxLing * .03f;      // 血遁: 消耗最大气血的 20%, 冷却 5 秒
-            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.BlinkCd > 0 || A.Hp <= bloodCost || A.Ling < manaCost) return false;
+            float bloodCost = A.MaxHp * .08f;      // 血遁: 消耗最大气血的 8%, 不耗法力, 冷却 5 秒
+            if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.BlinkCd > 0 || A.Hp <= bloodCost) return false;
             if (dir.LengthSq < .001f) return false;
-            A.Hp -= bloodCost; A.Ling -= manaCost; A.BlinkCd = 5f; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
+            A.Hp -= bloodCost; A.BlinkCd = 5f; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
             A.Invuln = MathF.Max(A.Invuln, .12f); A.Vel = A.BloodDashDir * (T.MISC.BASE_RUN * A.St.Spd * 2.4f);
             if (A.IsPlayer) Events.Banner("血遁", 1);
             Text(A.Chest, "血遁", "hurt"); Sfx("blink");
