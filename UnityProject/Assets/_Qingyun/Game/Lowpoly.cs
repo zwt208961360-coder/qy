@@ -52,6 +52,109 @@ namespace Qingyun.Game
         }
 
         // ---------------------------------------------------------------- 人物
+        /// <summary>单位球(半径1), 用 Part 的非等比缩放压成椭球, 比 Block 少很多方块感。</summary>
+        static Mesh Ball(Color c, int sides = 12, int steps = 6)
+        {
+            var rings = new List<Ring>();
+            for (int i = 0; i <= steps; i++)
+            {
+                float a = (i / (float)steps - .5f) * Mathf.PI;
+                float r = Mathf.Cos(a); if (r < .02f) r = .02f;
+                rings.Add(new Ring(r, Mathf.Sin(a), c));
+            }
+            return Lathe(rings, sides);
+        }
+
+        /// <summary>贴着头部曲面的贴片, 坐标是 headRig 局部坐标(下巴 y0 -> 额头 y1), UV 的 v 由下到上。</summary>
+        public static Mesh FaceCurve(float halfW, float y0, float y1, float zScale)
+        {
+            const int nx = 12, ny = 16;
+            var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var cols = new List<Color>(); var tris = new List<int>();
+            float yc = (y0 + y1) * .5f, ry = (y1 - y0) * .56f, rx = halfW * 1.2f;
+            for (int j = 0; j <= ny; j++)
+            {
+                for (int i = 0; i <= nx; i++)
+                {
+                    float u = i / (float)nx, v = j / (float)ny;
+                    float x = (u * 2f - 1f) * halfW;
+                    float y = Mathf.Lerp(y0, y1, v);
+                    float ty = (y - .1775f) / .1725f;
+                    float hz = zScale * Mathf.Sqrt(Mathf.Max(.06f, 1f - ty * ty));
+                    float xr = Mathf.Max(.02f, hz * .92f);
+                    float z = (hz + .005f) * Mathf.Sqrt(Mathf.Max(.10f, 1f - (x / xr) * (x / xr)));
+                    verts.Add(new Vector3(x, y, z)); uvs.Add(new Vector2(u, v)); cols.Add(Color.white);
+                }
+            }
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, dd = c + 1;
+                    tris.Add(a); tris.Add(b); tris.Add(c); tris.Add(b); tris.Add(dd); tris.Add(c);
+                }
+            var m = new Mesh { name = "facePanel" };
+            m.SetVertices(verts); m.SetUVs(0, uvs); m.SetColors(cols); m.SetTriangles(tris, 0);
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>程序化右手: 原点在腕, 手指朝 +Z, 掌心朝 -Y, 拇指在 -X 侧。
+        /// 比例按真人手(掌长 10cm, 掌宽 9cm, 中指约 8cm), jianZhi=true 时摆剑指。</summary>
+        public static GameObject Hand(Transform parent, Color skinCol, bool jianZhi = true)
+        {
+            var mat = Mats.Toon(Color.white, .3f, null, .38f);
+            var g = new GameObject("hand").transform;
+            g.SetParent(parent, false);
+            var nailC = new Color(.99f, .94f, .9f);
+            var crease = Mul(skinCol, .88f);
+
+            // 掌: 先沿 Y 建旋转体, 再绕 X 转 90 度让手指方向变 +Z, 横截面压扁成掌形
+            Part("palm", g, Lathe(new List<Ring> {
+                new Ring(.028f, -.034f, skinCol, 1f, .8f),
+                new Ring(.036f, .0f, skinCol, 1f, .74f),
+                new Ring(.043f, .04f, skinCol, 1f, .66f),
+                new Ring(.046f, .075f, skinCol, 1f, .62f),
+                new Ring(.043f, .104f, skinCol, 1f, .6f) }, 14), mat, Vector3.zero, Quaternion.Euler(90, 0, 0));
+            Part("thenar", g, Ball(skinCol, 10, 6), mat, new Vector3(-.027f, -.012f, .034f), null, new Vector3(.021f, .016f, .038f));
+            Part("wrist", g, Ball(skinCol, 10, 6), mat, new Vector3(0, 0, -.026f), null, new Vector3(.031f, .026f, .03f));
+
+            void Finger(string nm, Vector3 start, Vector3[] dirs, float[] lens, float r0, float r1)
+            {
+                var p = start; float rA = r0;
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    var dir = dirs[i].normalized; float L = lens[i];
+                    float rB = Mathf.Lerp(r0, r1, (i + 1) / (float)dirs.Length);
+                    Part(nm + i, g, Ball(skinCol, 10, 6), mat, p + dir * (L * .5f), Quaternion.FromToRotation(Vector3.up, dir), new Vector3(rA, L * .56f, rA * .95f));
+                    p += dir * L; rA = rB;
+                    if (i < dirs.Length - 1) Part(nm + "j" + i, g, Ball(crease, 8, 5), mat, p, null, Vector3.one * (rA * 1.08f));
+                }
+            }
+
+            var a1 = new Vector3(0, .06f, 1f); var a2 = new Vector3(0, .1f, 1f); var a3 = new Vector3(0, .14f, 1f);
+            // 食指 / 中指: 并拢伸直
+            Finger("index", new Vector3(-.03f, 0, .096f), new[] { a1, a2, a3 }, new[] { .031f, .026f, .019f }, .0104f, .0082f);
+            Finger("middle", new Vector3(-.007f, 0, .1f), new[] { a1, a2, a3 }, new[] { .034f, .028f, .021f }, .0108f, .0086f);
+            // 无名指 / 小指: 剑指时蜷进掌心, 否则伸直
+            if (jianZhi)
+            {
+                Finger("ring", new Vector3(.015f, 0, .098f), new[] { new Vector3(0, -.72f, .7f), new Vector3(0, -.88f, -.4f), new Vector3(0, -.55f, -.84f) }, new[] { .028f, .022f, .014f }, .0102f, .0084f);
+                Finger("little", new Vector3(.034f, 0, .09f), new[] { new Vector3(0, -.78f, .63f), new Vector3(0, -.9f, -.34f), new Vector3(0, -.55f, -.83f) }, new[] { .024f, .019f, .012f }, .0092f, .0076f);
+            }
+            else
+            {
+                Finger("ring", new Vector3(.015f, 0, .098f), new[] { a1, a2, a3 }, new[] { .032f, .026f, .02f }, .0102f, .0084f);
+                Finger("little", new Vector3(.034f, 0, .09f), new[] { a1, a2, a3 }, new[] { .024f, .019f, .014f }, .0092f, .0076f);
+            }
+            // 拇指: 从掌侧翻过来横压在蜷起的四五指上
+            Finger("thumb", new Vector3(-.034f, -.012f, .018f), new[] { new Vector3(.42f, -.32f, .85f), new Vector3(.86f, -.3f, .4f), new Vector3(.94f, -.18f, -.2f) }, new[] { .031f, .026f, .015f }, .0138f, .0098f);
+
+            // 指甲
+            Part("nailIndex", g, Ball(nailC, 8, 4), mat, new Vector3(-.03f, .008f, .169f), Quaternion.Euler(6, 0, 0), new Vector3(.0085f, .0035f, .011f));
+            Part("nailMiddle", g, Ball(nailC, 8, 4), mat, new Vector3(-.007f, .009f, .178f), Quaternion.Euler(6, 0, 0), new Vector3(.009f, .0035f, .0115f));
+
+            return g.gameObject;
+        }
+
         public class Rig { public Transform Torso, Head, ArmL, ArmR, LegL, LegR; }
         static Color Mul(Color c, float k) { return new Color(c.r * k, c.g * k, c.b * k, 1); }
         static Color Hair2(Color c) { return new Color(c.r * 1.12f, c.g * 1.1f, c.b * 1.14f, 1); }
@@ -71,7 +174,7 @@ namespace Qingyun.Game
             var sashCol = beltColor ?? trim;
             var fold = Mul(robe, .78f);   // 衣褶暗面
             var seam = Mul(trim, .86f);   // 滚边
-            float shW = .282f * build;
+            float shW = .238f * build;
 
             // ---------------- 腿与云靴 (下摆之下可见)
             for (int s = -1; s <= 1; s += 2)
@@ -147,84 +250,107 @@ namespace Qingyun.Game
                 var piv = new GameObject(s < 0 ? "armL" : "armR").transform; piv.SetParent(body, false);
                 piv.localPosition = new Vector3(shW * s, 1.4f, 0);
                 Part("upperSleeve", piv, Lathe(new List<Ring> {
-                    new Ring(.085f, 0f, outerCol),
-                    new Ring(.1f, -.14f, outerCol),
-                    new Ring(.115f, -.3f, fold),
-                    new Ring(.14f, -.44f, outerCol) }, 6), mat, Vector3.zero);
+                    new Ring(.078f, 0f, outerCol),
+                    new Ring(.092f, -.14f, outerCol),
+                    new Ring(.105f, -.3f, fold),
+                    new Ring(.122f, -.44f, outerCol) }, 10), mat, Vector3.zero);
                 Part("cuff", piv, Lathe(new List<Ring> {
-                    new Ring(.14f, -.44f, outerCol),
-                    new Ring(.17f, -.5f, seam),
-                    new Ring(.172f, -.545f, trim),
-                    new Ring(.155f, -.57f, seam) }, 6), mat, Vector3.zero);
+                    new Ring(.122f, -.44f, outerCol),
+                    new Ring(.142f, -.5f, seam),
+                    new Ring(.144f, -.545f, trim),
+                    new Ring(.128f, -.57f, seam) }, 10), mat, Vector3.zero);
                 Part("forearm", piv, Lathe(new List<Ring> {
                     new Ring(.07f, -.5f, skinDark),
                     new Ring(.062f, -.6f, skin) }, 5), mat, Vector3.zero);
                 var hand = new GameObject("hand").transform; hand.SetParent(piv, false); hand.localPosition = new Vector3(0, -.63f, .01f);
-                Part("palm", hand, Block(new Vector3(.075f, .105f, .05f), .92f, skin), mat, Vector3.zero);
-                Part("fingers", hand, Block(new Vector3(.072f, .07f, .045f), .8f, skin), mat, new Vector3(0, -.075f, .004f), Quaternion.Euler(-6, 0, 0));
-                Part("thumb", hand, Block(new Vector3(.026f, .07f, .028f), .8f, skin), mat, new Vector3(.045f * s, .01f, .012f), Quaternion.Euler(0, 0, -14f * s));
+                Part("palm", hand, Ball(skin, 12, 6), mat, new Vector3(0, -.012f, 0), null, new Vector3(.038f, .054f, .026f));
+                for (int f = 0; f < 4; f++)
+                {
+                    float fx = -.026f + f * .0175f;
+                    Part("finger" + f, hand, Ball(skin, 8, 5), mat, new Vector3(fx, -.076f, .005f), Quaternion.Euler(-6, 0, 0), new Vector3(.0075f, .032f, .009f));
+                }
+                Part("knuckles", hand, Ball(Mul(skin, .95f), 10, 5), mat, new Vector3(0, -.042f, .003f), null, new Vector3(.036f, .014f, .024f));
+                Part("thumb", hand, Ball(skin, 8, 5), mat, new Vector3(.042f * s, .005f, .012f), Quaternion.Euler(0, 0, -18f * s), new Vector3(.012f, .03f, .011f));
                 if (s < 0) rg.ArmL = piv; else rg.ArmR = piv;
             }
 
             // ---------------- 颈 / 头
-            Part("neck", body, Lathe(new List<Ring> { new Ring(.052f, 1.42f, skinDark), new Ring(.05f, 1.53f, skin) }, 6), mat, Vector3.zero);
+            Part("neck", body, Lathe(new List<Ring> { new Ring(.058f, 1.375f, skinDark, 1f, .95f), new Ring(.05f, 1.44f, skin, 1f, .95f), new Ring(.042f, 1.505f, skin, 1f, .95f) }, 10), mat, Vector3.zero);
+            var headRig = new GameObject("headRig").transform; headRig.SetParent(body, false);
+            headRig.localPosition = new Vector3(0, 1.5f, 0); headRig.localScale = Vector3.one * .74f;
             var head = new List<Ring> {
-                new Ring(.048f, 1.52f, skin, .94f),
-                new Ring(.086f, 1.575f, skin, .96f),
-                new Ring(.113f, 1.63f, skin, .92f),
-                new Ring(.117f, 1.7f, skin, .92f),
-                new Ring(.111f, 1.77f, skin, .92f),
-                new Ring(.086f, 1.82f, skin, .94f),
-                new Ring(.044f, 1.85f, skinDark, .92f) };
-            rg.Head = Part("head", body, Lathe(head, 8, 0, 7), mat, Vector3.zero).transform;
+                new Ring(.042f, 0.0050f, skinDark, .94f),
+                new Ring(.078f, 0.0500f, skin, .96f),
+                new Ring(.102f, 0.1000f, skin, .94f),
+                new Ring(.114f, 0.1520f, skin, .92f),
+                new Ring(.118f, 0.2020f, skin, .92f),
+                new Ring(.113f, 0.2520f, skin, .92f),
+                new Ring(.098f, 0.2980f, skin, .93f),
+                new Ring(.066f, 0.3320f, skin, .95f),
+                new Ring(.03f, 0.3500f, skinDark, .92f) };
+            Part("head", headRig, Lathe(head, 16, 0, 7), mat, Vector3.zero);
 
             // ---------------- 五官
             for (int s = -1; s <= 1; s += 2)
             {
-                Part("eye" + s, body, Block(new Vector3(.05f, .028f, .016f), 1f, new Color(.97f, .95f, .93f)), mat, new Vector3(.05f * s, 1.663f, .102f), Quaternion.Euler(0, 0, -3f * s));
-                Part("iris" + s, body, Block(new Vector3(.024f, .026f, .01f), 1f, new Color(.14f, .12f, .16f)), mat, new Vector3(.052f * s, 1.661f, .108f));
-                Part("spark" + s, body, Block(new Vector3(.008f, .009f, .007f), 1f, new Color(1f, .99f, .96f)), mat, new Vector3(.058f * s, 1.668f, .112f));
-                Part("lash" + s, body, Block(new Vector3(.056f, .008f, .012f), 1f, Mul(hair, .92f)), mat, new Vector3(.05f * s, 1.678f, .103f), Quaternion.Euler(0, 0, -7f * s));
-                Part("brow" + s, body, Block(new Vector3(.054f, .01f, .012f), 1f, Mul(hair, .8f)), mat, new Vector3(.052f * s, 1.706f, .099f), Quaternion.Euler(0, 0, -9f * s));
-                Part("ear" + s, body, Lathe(new List<Ring> { new Ring(.02f, 1.6f, skin), new Ring(.034f, 1.655f, skin), new Ring(.02f, 1.7f, skin) }, 5), mat, new Vector3(.108f * s, 0, -.008f));
+                Part("ear" + s, headRig, Lathe(new List<Ring> { new Ring(.012f, 1.605f, skin), new Ring(.028f, 1.648f, skin), new Ring(.03f, 1.672f, skin), new Ring(.012f, 1.7f, skin) }, 10), mat, new Vector3(.112f * s, 0, -.004f), null, new Vector3(.85f, 1f, .62f));
             }
-            Part("nose", body, Block(new Vector3(.018f, .04f, .022f), .7f, new Color(.86f, .63f, .53f)), mat, new Vector3(0, 1.625f, .108f));
-            Part("lipUpper", body, Block(new Vector3(.036f, .009f, .012f), 1f, new Color(.66f, .36f, .35f)), mat, new Vector3(0, 1.588f, .1f));
-            Part("lipLower", body, Block(new Vector3(.03f, .008f, .011f), 1f, new Color(.72f, .42f, .4f)), mat, new Vector3(0, 1.578f, .099f));
+            // 脸: 用脸贴图贴在头部曲面上(几何五官做不出人味, 改成贴图)
+            var faceTex = Resources.Load<Texture2D>("Faces/face");
+            Part("chin", headRig, Ball(skin, 10, 5), mat, new Vector3(0, 0.042f, .081f), null, new Vector3(.03f, .018f, .022f));
+            if (faceTex != null)
+            {
+                var fm = Mats.Toon(Color.white, 0f, null, .35f);
+                fm.SetTexture("_MainTex", faceTex);
+                fm.SetColor("_BaseColor", Color.white);
+                fm.SetFloat("_Flat", 0f);
+                fm.SetFloat("_Dim", 1f);
+                fm.SetFloat("_RimAmt", .25f);
+                fm.SetColor("_ShadeColor", new Color(.86f, .80f, .78f, 1f));
+                fm.SetFloat("_Dim", 1.08f);
+                fm.SetFloat("_SrcBlend", 5f); fm.SetFloat("_DstBlend", 10f); fm.SetFloat("_ZWrite", 0f);
+                fm.renderQueue = 3000;
+                Part("facePanel", headRig, FaceCurve(.078f, .012f, .205f, .112f), fm, Vector3.zero);
+            }
 
             // ---------------- 头发: 发罩 + 刘海 + 发髻 + 发簪
             var capRings = new List<Ring> {
-                new Ring(.124f, 1.735f, hair, .99f, 1.05f, 0, -.008f),
-                new Ring(.128f, 1.785f, hair, .99f, 1.05f, 0, -.006f),
-                new Ring(.112f, 1.828f, hair, .97f, 1.03f),
-                new Ring(.062f, 1.862f, hair, .95f, 1f) };
-            Part("hair", body, Lathe(capRings, 8, .028f, 9), mat, Vector3.zero);
-            Part("hairBack", body, Block(new Vector3(.235f, .34f, .1f), .84f, hair), mat, new Vector3(0, 1.7f, -.075f), Quaternion.Euler(4, 0, 0));
-            Part("bangs", body, Block(new Vector3(.19f, .042f, .035f), 1f, hair), mat, new Vector3(0, 1.752f, .098f), Quaternion.Euler(10, 0, 0));
-            Part("bangsSideL", body, Block(new Vector3(.05f, .075f, .03f), .7f, hair), mat, new Vector3(-.072f, 1.725f, .095f), Quaternion.Euler(8, 0, 14));
-            Part("bangsSideR", body, Block(new Vector3(.05f, .075f, .03f), .7f, Hair2(hair)), mat, new Vector3(.072f, 1.725f, .095f), Quaternion.Euler(8, 0, -14));
-            Part("sideburnL", body, Block(new Vector3(.038f, .16f, .05f), .7f, hair), mat, new Vector3(-.104f, 1.72f, .052f));
-            Part("sideburnR", body, Block(new Vector3(.038f, .16f, .05f), .7f, hair), mat, new Vector3(.104f, 1.72f, .052f));
+                new Ring(.124f, 0.2350f, hair, .99f, 1.05f, 0, -.008f),
+                new Ring(.128f, 0.2850f, hair, .99f, 1.05f, 0, -.006f),
+                new Ring(.112f, 0.3280f, hair, .97f, 1.03f),
+                new Ring(.062f, 0.3620f, hair, .95f, 1f) };
+            Part("hair", headRig, Lathe(capRings, 8, .028f, 9), mat, Vector3.zero);
+            Part("hairBack", headRig, Block(new Vector3(.235f, .34f, .1f), .84f, hair), mat, new Vector3(0, 0.2000f, -.075f), Quaternion.Euler(4, 0, 0));
+            Part("bangs", headRig, Block(new Vector3(.19f, .042f, .035f), 1f, hair), mat, new Vector3(0, 0.2520f, .098f), Quaternion.Euler(10, 0, 0));
+            Part("bangsSideL", headRig, Block(new Vector3(.05f, .075f, .03f), .7f, hair), mat, new Vector3(-.072f, 0.2250f, .095f), Quaternion.Euler(8, 0, 14));
+            Part("lockL", headRig, Ball(hair, 10, 5), mat, new Vector3(-.089f, 0.1280f, .062f), Quaternion.Euler(0, 0, 5), new Vector3(.015f, .088f, .024f));
+            Part("lockR", headRig, Ball(Hair2(hair), 10, 5), mat, new Vector3(.089f, 0.1280f, .062f), Quaternion.Euler(0, 0, -5), new Vector3(.015f, .088f, .024f));
+            Part("sideBurnL", headRig, Ball(hair, 8, 4), mat, new Vector3(-.095f, 0.1740f, .028f), null, new Vector3(.019f, .05f, .03f));
+            Part("sideBurnR", headRig, Ball(hair, 8, 4), mat, new Vector3(.095f, 0.1740f, .028f), null, new Vector3(.019f, .05f, .03f));
+            Part("bangsSideR", headRig, Block(new Vector3(.05f, .075f, .03f), .7f, Hair2(hair)), mat, new Vector3(.072f, 0.2250f, .095f), Quaternion.Euler(8, 0, -14));
+            Part("sideburnL", headRig, Block(new Vector3(.038f, .16f, .05f), .7f, hair), mat, new Vector3(-.104f, 0.2200f, .052f));
+            Part("sideburnR", headRig, Block(new Vector3(.038f, .16f, .05f), .7f, hair), mat, new Vector3(.104f, 0.2200f, .052f));
             if (headband.HasValue)
             {
-                Part("headband", body, Lathe(new List<Ring> { new Ring(.13f, 1.755f, headband.Value, .99f, 1.02f, 0, -.012f), new Ring(.132f, 1.79f, headband.Value, .99f, 1.02f, 0, -.012f) }, 8), mat, Vector3.zero);
-                Part("headbandTail", body, Block(new Vector3(.05f, .26f, .03f), .7f, headband.Value), mat, new Vector3(.1f, 1.6f, -.06f), Quaternion.Euler(0, 0, -10));
+                Part("headband", headRig, Lathe(new List<Ring> { new Ring(.13f, 0.2550f, headband.Value, .99f, 1.02f, 0, -.012f), new Ring(.132f, 0.2900f, headband.Value, .99f, 1.02f, 0, -.012f) }, 8), mat, Vector3.zero);
+                Part("headbandTail", headRig, Block(new Vector3(.05f, .26f, .03f), .7f, headband.Value), mat, new Vector3(.1f, 0.1000f, -.06f), Quaternion.Euler(0, 0, -10));
             }
             bool twinTails = hairStyle != null && hairStyle.ToLowerInvariant().Contains("twin");
-            Part("bun", body, Lathe(new List<Ring> { new Ring(.048f, 1.855f, hair), new Ring(.066f, 1.905f, hair), new Ring(.042f, 1.965f, hair) }, 6, .045f, 11), mat, new Vector3(0, 0, -.02f));
-            Part("bunBand", body, Lathe(new List<Ring> { new Ring(.05f, 1.884f, trim), new Ring(.052f, 1.9f, trim) }, 6), mat, new Vector3(0, 0, -.02f));
-            Part("pin", body, Block(new Vector3(.2f, .014f, .014f), 1f, trim), mat, new Vector3(0, 1.925f, -.02f), Quaternion.Euler(0, 0, 8));
+            Part("bun", headRig, Lathe(new List<Ring> { new Ring(.048f, 0.3550f, hair), new Ring(.066f, 0.4050f, hair), new Ring(.042f, 0.4650f, hair) }, 6, .045f, 11), mat, new Vector3(0, 0, -.02f));
+            Part("bunBand", headRig, Lathe(new List<Ring> { new Ring(.05f, 0.3840f, trim), new Ring(.052f, 0.4000f, trim) }, 6), mat, new Vector3(0, 0, -.02f));
+            Part("pin", headRig, Block(new Vector3(.2f, .014f, .014f), 1f, trim), mat, new Vector3(0, 0.4250f, -.02f), Quaternion.Euler(0, 0, 8));
             if (longHair || twinTails)
             {
-                Part("longHairBack", body, Block(new Vector3(.27f, .8f, .09f), .68f, hair), mat, new Vector3(0, 1.33f, -.125f), Quaternion.Euler(7, 0, 0));
-                Part("hairLockL", body, Block(new Vector3(.07f, .56f, .066f), .66f, hair), mat, new Vector3(-.108f, 1.38f, .028f), Quaternion.Euler(0, 0, -5));
-                Part("hairLockR", body, Block(new Vector3(.07f, .56f, .066f), .66f, hair), mat, new Vector3(.108f, 1.38f, .028f), Quaternion.Euler(0, 0, 5));
+                Part("longHairBack", headRig, Block(new Vector3(.27f, .8f, .09f), .68f, hair), mat, new Vector3(0, -0.1700f, -.125f), Quaternion.Euler(7, 0, 0));
+                Part("hairLockL", headRig, Block(new Vector3(.07f, .56f, .066f), .66f, hair), mat, new Vector3(-.108f, -0.1200f, .028f), Quaternion.Euler(0, 0, -5));
+                Part("hairLockR", headRig, Block(new Vector3(.07f, .56f, .066f), .66f, hair), mat, new Vector3(.108f, -0.1200f, .028f), Quaternion.Euler(0, 0, 5));
             }
             if (beard)
             {
-                Part("beard", body, Lathe(new List<Ring> { new Ring(.075f, 1.58f, hair), new Ring(.085f, 1.5f, hair), new Ring(.06f, 1.36f, hair) }, 6, .05f, 12), mat, new Vector3(0, 0, .02f));
-                Part("mustache", body, Block(new Vector3(.1f, .014f, .018f), 1f, hair), mat, new Vector3(0, 1.6f, .104f));
+                Part("beard", headRig, Lathe(new List<Ring> { new Ring(.075f, 0.0800f, hair), new Ring(.085f, 0.0000f, hair), new Ring(.06f, -0.1400f, hair) }, 6, .05f, 12), mat, new Vector3(0, 0, .02f));
+                Part("mustache", headRig, Block(new Vector3(.1f, .014f, .018f), 1f, hair), mat, new Vector3(0, 0.1000f, .104f));
             }
+            rg.Head = headRig;
             return rg;
         }
 
