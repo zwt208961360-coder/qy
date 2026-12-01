@@ -17,7 +17,7 @@ namespace Qingyun.Game
         AudioSource _voice, _bgmSrc;
         public float SfxVol = 1f, VoiceVol = 1f;
         public bool BgmOn = true;
-        BgmGen _gen;
+        AudioClip _battleClip; bool _battle; public float BgmVol = .55f;
         readonly Dictionary<string, AudioClip> _voiceCache = new Dictionary<string, AudioClip>();
         System.Random _rnd = new System.Random(7);
 
@@ -36,13 +36,22 @@ namespace Qingyun.Game
             _voice = gameObject.AddComponent<AudioSource>(); _voice.playOnAwake = false; _voice.spatialBlend = 0;
             var bg = new GameObject("BGM"); bg.transform.SetParent(transform, false);
             _bgmSrc = bg.AddComponent<AudioSource>(); _bgmSrc.loop = true; _bgmSrc.spatialBlend = 0;
-            var silent = AudioClip.Create("silent", SR, 1, SR, false); silent.SetData(new float[SR], 0); _bgmSrc.clip = silent;
-            _gen = bg.AddComponent<BgmGen>(); _gen.Volume = .16f;
-            _bgmSrc.Play();
+            // 战斗 BGM: 放 Resources/Audio/battle_bgm(.ogg/.wav/.mp3), 仅战斗时渐入播放, 平时静音; 原程序化 BGM 已移除
+            _battleClip = Resources.Load<AudioClip>("Audio/battle_bgm");
+            if (_battleClip != null) { _bgmSrc.clip = _battleClip; _bgmSrc.volume = 0; _bgmSrc.playOnAwake = false; }
             Build();
         }
 
-        public void SetBgm(bool on) { BgmOn = on; if (_gen != null) _gen.Enabled = on; }
+        public void SetBgm(bool on) { BgmOn = on; }
+        /// <summary>战斗中(true)渐入播放战斗 BGM, 否则渐出并停止。每帧调用。</summary>
+        public void SetBattle(bool battle)
+        {
+            if (_bgmSrc == null || _battleClip == null) return;
+            _battle = battle && BgmOn; float target = _battle ? BgmVol : 0f;
+            _bgmSrc.volume = Mathf.MoveTowards(_bgmSrc.volume, target, Time.unscaledDeltaTime * (_battle ? .5f : .9f));
+            if (_battle && !_bgmSrc.isPlaying) { _bgmSrc.time = 0; _bgmSrc.Play(); }
+            else if (!_battle && _bgmSrc.isPlaying && _bgmSrc.volume <= .001f) _bgmSrc.Stop();
+        }
         public void ToggleBgm() { SetBgm(!BgmOn); }
 
         public void Play(string name, float vol = 1f)

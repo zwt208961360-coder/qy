@@ -135,6 +135,7 @@ namespace Qingyun.Game
             if (Phase == Phase.Map && Keyboard.current != null && Keyboard.current[Key.I].wasPressedThisFrame) ToggleCultivation();
             var P = Local;
             bool fighting = Sim.Mode == GameMode.Fight && (Phase == Phase.Arena || Phase == Phase.Story || Phase == Phase.Net || Phase == Phase.Town);
+            if (Audio != null) Audio.SetBattle(fighting && Sim.Ready <= 0 && !(Local != null && Local.Dead));      // 战斗才放 BGM, 平时无 BGM
             bool town = Sim.Mode == GameMode.Town && Phase == Phase.Town;
             Ctl.Enabled = !Hud.InDialogue && _choice == null && !_cultivationOpen && Phase != Phase.Title && Phase != Phase.Map;
             Ctl.Sim = Sim;
