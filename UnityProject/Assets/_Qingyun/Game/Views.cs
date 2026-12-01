@@ -310,7 +310,8 @@ namespace Qingyun.Game
                 _pose.R.Weight = _poseW;
                 if (firstPerson && cam != null) { _pose.R.Target = cam.transform.TransformPoint(new Vector3(.05f, -.15f, .55f)); _pose.R.Pole = cam.transform.TransformPoint(new Vector3(.4f, -.6f, .1f)); }
                 else { _pose.R.Target = rt.TransformPoint(new Vector3(.05f, 1.30f, .21f)); _pose.R.Pole = rt.TransformPoint(new Vector3(.42f, .95f, .05f)); }
-                _pose.R.Roll = 0f;
+                _pose.R.Roll = 0f; _pose.R.OrientHand = true;      // 剑指: 指尖朝上(略前倾), 掌心朝向胸口/内侧, 拇指扣向内
+                _pose.R.WantFinger = (Vector3.up * .95f + rt.forward * .25f).normalized; _pose.R.WantPalm = (-rt.right * .55f - rt.forward * .8f).normalized;
             }
             if (_pose.L != null)
             {

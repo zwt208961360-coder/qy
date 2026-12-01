@@ -12,6 +12,7 @@ namespace Qingyun.Game
         {
             public Transform Upper, Lower, Hand; public Quaternion RestUpper, RestLower; public Vector3 DirUpper, DirLower; public float L1, L2;
             public Vector3 Target, Pole; public float Weight, Roll; public int Side;
+            public Transform Mid; public Vector3 LF, LP; public bool OrientHand; public Vector3 WantFinger, WantPalm;      // 手掌朝向: 指尖方向/掌心方向
             public Transform[] Curl; public Quaternion[] CurlRest;          // 要弯曲的指骨(近/中/远节)及其初始旋转
             public float[] CurlDeg; public float CurlK;
             public Transform[] Straight;
@@ -35,7 +36,9 @@ namespace Qingyun.Game
             HumanBodyBones[] curl = right
                 ? new[] { HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal, HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal, HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate }
                 : new[] { HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal, HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal, HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate };
-            float[] deg = { 80, 85, 50, 80, 85, 50, 35, 40 };
+            a.Mid = an.GetBoneTransform(right ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal);
+            if (a.Mid != null && a.Hand != null) { a.LF = a.Hand.InverseTransformDirection((a.Mid.position - a.Hand.position).normalized); a.LP = a.Hand.InverseTransformDirection(Vector3.down); }
+            float[] deg = { 85, 90, 55, 85, 90, 55, 50, 55 };
             a.Curl = new Transform[curl.Length]; a.CurlDeg = deg;
             a.CurlRest = new Quaternion[curl.Length];
             for (int i = 0; i < curl.Length; i++) { a.Curl[i] = an.GetBoneTransform(curl[i]); if (a.Curl[i] != null) a.CurlRest[i] = a.Curl[i].localRotation; }
@@ -62,6 +65,11 @@ namespace Qingyun.Game
             Aim(a.Lower, a.RestLower, a.DirLower, (S + dir * d - E).normalized);
             if (Mathf.Abs(a.Roll) > .1f) a.Lower.rotation = Quaternion.AngleAxis(a.Roll, (S + dir * d - E).normalized) * a.Lower.rotation;
             if (a.Weight < .999f) { a.Upper.localRotation = Quaternion.Slerp(keepU, a.Upper.localRotation, a.Weight); a.Lower.localRotation = Quaternion.Slerp(keepL, a.Lower.localRotation, a.Weight); }
+            if (a.OrientHand && a.Mid != null && a.WantFinger.sqrMagnitude > .01f)
+            {
+                Quaternion want = Quaternion.LookRotation(a.WantFinger, a.WantPalm) * Quaternion.Inverse(Quaternion.LookRotation(a.LF, a.LP));
+                a.Hand.rotation = Quaternion.Slerp(a.Hand.rotation, want, a.Weight);
+            }
             // 手指
             if (a.Curl != null)
                 for (int i = 0; i < a.Curl.Length; i++)
