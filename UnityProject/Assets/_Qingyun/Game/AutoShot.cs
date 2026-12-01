@@ -61,6 +61,14 @@ namespace Qingyun.Game
                 }
                 catch (Exception e) { log += c + ": " + e.Message + "\n"; }
                 if (c == "wait") yield return new WaitForSeconds(float.Parse(a[1]));
+                else if (c == "vrm")
+                {
+                    GameObject vrmGo = null; yield return VrmLoader.Load(a.Length > 1 ? a[1] : VrmLoader.DefaultPath, g => vrmGo = g);
+                    if (vrmGo != null) { var cm = Camera.main; var fw = cm.transform.forward; fw.y = 0; fw.Normalize(); vrmGo.transform.position = cm.transform.position + fw * 4f - Vector3.up * 1.6f; vrmGo.transform.rotation = Quaternion.LookRotation(-fw, Vector3.up); log += "vrm ok " + vrmGo.name + " | "; var an = vrmGo.GetComponent<Animator>(); if (an != null) { var ul = an.GetBoneTransform(HumanBodyBones.LeftUpperArm); var ur = an.GetBoneTransform(HumanBodyBones.RightUpperArm); if (ul != null) ul.localRotation *= Quaternion.Euler(0, 0, 65); if (ur != null) ur.localRotation *= Quaternion.Euler(0, 0, -65); }
+                        if (a.Length > 2 && a[2] == "style") VrmStyle.Apply(vrmGo, VrmStyle.Daoist);
+                        if (a.Length > 2 && a[2] == "probe") foreach (var rr in vrmGo.GetComponentsInChildren<Renderer>()) foreach (var mm in rr.sharedMaterials) { string n = mm.name; Color pc = Color.white; if (n.Contains("CLOTH_01")) pc = Color.red; else if (n.Contains("CLOTH_02")) pc = Color.green; else if (n.Contains("CLOTH_03")) pc = Color.blue; else if (n.Contains("Shoes")) pc = Color.yellow; else continue; mm.SetTexture("_MainTex", Texture2D.whiteTexture); mm.SetColor("_Color", pc); mm.SetColor("_ShadeColor", pc * .6f); mm.SetTexture("_ShadeTex", Texture2D.whiteTexture); } foreach (var rr in vrmGo.GetComponentsInChildren<Renderer>()) { log += rr.name + "{"; foreach (var mm in rr.sharedMaterials) log += mm.name + ":" + mm.shader.name + ":" + (mm.HasProperty("_Color") ? mm.GetColor("_Color").ToString() : "-") + ";"; log += "} "; } }
+                    else log += "vrm FAILED | ";
+                }
                 else if (c == "shot")
                 {
                     yield return new WaitForEndOfFrame();
