@@ -123,10 +123,12 @@ namespace Qingyun.Game
             Part("beltTassel", body, Lathe(new List<Ring> { new Ring(.022f, -.34f, seam), new Ring(.03f, -.1f, trim), new Ring(.022f, 0, seam) }, 5), mat, new Vector3(-.11f, .76f, .2f));
 
             // ---------------- 交领 + 护领
-            Part("collarL", body, Block(new Vector3(.055f, .34f, .022f), .8f, trim), mat, new Vector3(-.044f, 1.32f, .143f), Quaternion.Euler(0, -6, -27));
-            Part("collarR", body, Block(new Vector3(.055f, .34f, .022f), .8f, trim), mat, new Vector3(.044f, 1.32f, .146f), Quaternion.Euler(0, 6, 27));
-            Part("collarEdgeL", body, Block(new Vector3(.014f, .32f, .024f), .85f, Mul(trim, .8f)), mat, new Vector3(-.018f, 1.3f, .148f), Quaternion.Euler(0, -6, -27));
-            Part("collarEdgeR", body, Block(new Vector3(.014f, .32f, .024f), .85f, Mul(trim, .8f)), mat, new Vector3(.018f, 1.3f, .15f), Quaternion.Euler(0, 6, 27));
+            // 交领: 两片贴胸的斜襟(贴在胸面 z≈.175 上), 中间露出深色领口
+            Part("collarVoid", body, Block(new Vector3(.15f, .3f, .02f), .55f, Mul(robe, .42f)), mat, new Vector3(0, 1.36f, .168f));
+            Part("collarL", body, Block(new Vector3(.062f, .36f, .012f), .74f, trim), mat, new Vector3(-.048f, 1.34f, .178f), Quaternion.Euler(0, -9, -30));
+            Part("collarR", body, Block(new Vector3(.062f, .36f, .012f), .74f, trim), mat, new Vector3(.048f, 1.34f, .181f), Quaternion.Euler(0, 9, 30));
+            Part("collarEdgeL", body, Block(new Vector3(.012f, .34f, .014f), .8f, Mul(trim, .72f)), mat, new Vector3(-.021f, 1.32f, .181f), Quaternion.Euler(0, -9, -30));
+            Part("collarEdgeR", body, Block(new Vector3(.012f, .34f, .014f), .8f, Mul(trim, .72f)), mat, new Vector3(.021f, 1.32f, .184f), Quaternion.Euler(0, 9, 30));
             Part("collarBand", body, Lathe(new List<Ring> { new Ring(.146f, 1.4f, trim, 1.04f, .92f), new Ring(.152f, 1.465f, trim, 1.04f, .92f) }, 8), mat, Vector3.zero);
             Part("chestSeam", body, Block(new Vector3(.012f, .26f, .012f), 1f, Mul(robe, .45f)), mat, new Vector3(0, 1.2f, .166f));
             Part("jadeClasp", body, Lathe(new List<Ring> { new Ring(.014f, -.022f, Mul(trim, .75f)), new Ring(.02f, 0, Mul(trim, 1.1f)), new Ring(.014f, .022f, Mul(trim, .75f)) }, 6), mat, new Vector3(0, 1.33f, .17f));
