@@ -130,7 +130,7 @@ namespace Qingyun.Net.Wire
         public bool UniformRealm = true;         // 统一修为
         public byte UniRealm = 1;                // 统一修为时全员境界
         public byte UniStage = 2;                // 统一修为时全员小境界 (后期)
-        public bool AiFill = true;               // 开局时空位自动补 AI
+        public bool AiFill = false;              // 开局时空位自动补 AI (默认关闭: 房间设置几个人就是几个人)
         public ushort RoundSeconds = 300;
         public bool RespawnOn;                   // 复活开关
         public byte RespawnMax = 1;              // 每人复活次数

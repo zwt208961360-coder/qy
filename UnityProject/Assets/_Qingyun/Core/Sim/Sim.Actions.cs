@@ -130,7 +130,7 @@ namespace Qingyun.Core
 
         public bool BloodEscape(Actor A, Vec3 dir)
         {
-            float bloodCost = A.MaxHp * .03f, manaCost = A.MaxLing * .03f;
+            float bloodCost = A.MaxHp * .10f, manaCost = A.MaxLing * .03f;      // 血遁: 消耗最大气血的 10%
             if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.Hp <= bloodCost || A.Ling < manaCost) return false;
             if (dir.LengthSq < .001f) return false;
             A.Hp -= bloodCost; A.Ling -= manaCost; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();

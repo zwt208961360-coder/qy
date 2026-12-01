@@ -385,6 +385,7 @@ namespace Qingyun.Net.Tests
         public void StartFlowCountdownPlanAndRematch()
         {
             RoomModel m = new RoomModel(1, "房主", 11);
+            m.State.Options.AiFill = true;      // 本测试验证开启 AI 补位时的开局流程(默认已关闭)
             m.OnJoin(2, "甲");
             string err;
             Assert.False(m.Apply(1, Cmd(RoomCmdKind.StartCountdown, 0, 0), out err));

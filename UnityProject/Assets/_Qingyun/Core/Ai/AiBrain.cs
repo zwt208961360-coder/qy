@@ -257,7 +257,7 @@ namespace Qingyun.Core
             }
             if (T2 == null) return fr;
             // —— 汲血(雾都成名绝技, 邪修专属): 冷却一好就用, 射程内、法力够即发 ——
-            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling > A.MaxLing * .2f)
+            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling >= Sim.BloodCost + 2f)
             {
                 ai.BloodChk -= dt;
                 if (ai.BloodChk <= 0)
@@ -294,7 +294,9 @@ namespace Qingyun.Core
             }
             // —— 进攻: 飞剑连发 / 剑气 / 破雾 / 破雾掌 ——
             if (ai.Tactic != 2 && ai.Tactic != 3) ai.AtkT -= dt;
-            if (ai.Tactic != 2 && ai.Tactic != 3 && ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f)               // 举着盾也能进攻(与玩家一样)
+            // 汲血是雾都绝技: 快冷却好时为它留足法力, 不被普通攻击耗光
+            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 1.5f && A.Ling < Sim.BloodCost + 10f;
+            if (ai.Tactic != 2 && ai.Tactic != 3 && ai.AtkT <= 0 && A.Ling > A.MaxLing * .1f && !bloodReserve)               // 举着盾也能进攻(与玩家一样)
             {
                 float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
                 ai.AtkT = rng.Range(ai.AtkMin, ai.AtkMax) / ai.Aggr * (1 - .55f * rich) * (A.Hp < A.MaxHp * .4f ? 1.3f : 1);
