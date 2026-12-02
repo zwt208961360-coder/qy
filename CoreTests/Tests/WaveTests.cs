@@ -102,3 +102,18 @@ namespace Qingyun.Core.Tests
 
     }
 }
+namespace Qingyun.Core.Tests
+{
+    public class FogManaTests
+    {
+        [Fact] public void Evil_regens_mana_faster_inside_own_mist()
+        {
+            var (sim, p, _) = H.World(); sim.Ready = 0; p.Evil = true; p.Realm = 2; sim.CalcStats(p); p.Loadout.Mist = true; p.Gongfa.Add(new GongfaLv("wudu", 1)); p.Ling = p.MaxLing;
+            var q = H.Foe(sim, 0, -20); q.Evil = true; q.Realm = 2; sim.CalcStats(q); q.Ling = q.MaxLing * .3f; p.Ling = p.MaxLing * .3f; sim.UpdateBoxes(q);
+            float pOut = p.Ling, qOut = q.Ling; sim.Run(2f); float gainOut = q.Ling - qOut;
+            p.Ling = p.MaxLing; Assert.True(sim.CastMist(p, null)); p.Ling = p.MaxLing * .3f; sim.Run(.7f);
+            float b = p.Ling; sim.Run(2f); float gainIn = p.Ling - b;
+            Assert.True(gainIn > gainOut * 1.5f, "in " + gainIn + " out " + gainOut);
+        }
+    }
+}

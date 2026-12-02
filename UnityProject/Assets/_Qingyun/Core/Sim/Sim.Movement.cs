@@ -142,7 +142,7 @@ namespace Qingyun.Core
             if (A.Fly && !air && T.CloudRide.Drain != 0) A.Ling -= T.CloudRide.Drain * (A.Hspeed > 1.5f ? 1 : .4f) * dt;      // 腾云聚成后默认不再耗法力(drain 可调)
             if (A.Ling <= 0) { A.Ling = 0; if (!A.Dry) { A.Dry = true; A.ManaLock = 1.5f; if (A.IsPlayer) Text(A.Chest, "法力枯竭", "hurt"); } }
             else if (A.ManaLock <= 0) A.Dry = false;
-            if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * dt);   // 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
+            if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * (A.Evil && A.InMist != null && A.InMist.Team == A.Team ? 2.2f : 1f) * dt);   // 邪道在己方雾内回蓝 ×2.2 | 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
             A.Ling = MathF.Min(A.MaxLing, A.Ling);
             if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * .02f * dt);      // 化雾: 己方云里每秒回 2% 气血
         }
