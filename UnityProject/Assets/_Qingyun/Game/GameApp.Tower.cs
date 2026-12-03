@@ -14,6 +14,18 @@ namespace Qingyun.Game
         TowerProgress TowerProg { get { if (_towerProg == null) _towerProg = TowerProgress.Load(PlayerPrefs.GetString(TowerProgress.SaveKey, "")); return _towerProg; } }
         static readonly string[] TowerRealmLabel = { "", "筑基", "结丹", "元婴" };
 
+        /// <summary>塔门左下角键位提示, 按所选门派(Sects.LoadoutOf + Control.cs 键位 + Sim.XSkillName)。</summary>
+        static string TowerKeys(string sect)
+        {
+            switch (sect)
+            {
+                case "xindeng": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 金刚杵  右键 法力团\nQ 玉盾  X 禅定  1 拈花指  2 破雾掌  6 镇心印  7 狮子吼  8 金刚定  G 神识  V 视角";
+                case "wudu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 人剑合一  X 聚云  1 破雾  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角";
+                case "fengyu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 蛰伏  1 破雾  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角";
+                default: return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  E 人剑合一  R 剑气  X 调息  1 破雾  2 破雾掌  G 神识  V 视角";
+            }
+        }
+
         // ------------------------------------------------------------ 塔门(标题子菜单)
         /// <summary>DrawTitle 里 _titleMenu == "tower" 时调用: 左栏选门派 / 返回, 右侧十二层。</summary>
         void DrawTowerMenu(float x, float y, float bw, float bh, float g, float s)

@@ -311,7 +311,7 @@ namespace Qingyun.Core
                 {
                     if (HookBodyHit(B, w)) { if (w.State != WState.Fly) return; continue; }
                     w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
-                    HurtActor(B, w.Dmg / B.St.Pow, w.Pos);
+                    HurtActor(B, w.Dmg * RealmDmgK(w.Owner, B) / B.St.Pow, w.Pos);
                     if (w.IsOrb) BindActor(B, w);
                     if (w.IsBeam) BindActor(B, w, T.Pofog.Bind);
                     if (B.IsPlayer || w.Owner.IsPlayer) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }

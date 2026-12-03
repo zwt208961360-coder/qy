@@ -36,5 +36,20 @@ namespace Qingyun.Core.Tests
             Assert.True(a.Hp > b.Hp + a.MaxHp * .02f, $"hp a={a.Hp} b={b.Hp}");
 
         }
+
+        [Fact] public void Player_has_tiaoxi_from_start_without_juyun()
+        {
+            var (sim, p, _) = H.World();
+            p.Gongfa.RemoveAll(g => g.Id == "juyun"); sim.ApplyRealm(p);
+            Assert.Equal(1, sim.XSkill(p)); Assert.True(p.Loadout.Mist);
+        }
+
+        [Fact] public void Realm_damage_scales_by_lower_realm()
+        {
+            var (sim, p, _) = H.World();
+            var a = H.Foe(sim, 5, 0); var b = H.Foe(sim, 9, 0);
+            a.Realm = 2; b.Realm = 2; Assert.Equal(2.5f, sim.RealmDmgK(a, b));
+            b.Realm = 1; Assert.Equal(1f, sim.RealmDmgK(a, b)); Assert.Equal(1f, sim.RealmDmgK(b, a));
+        }
     }
 }

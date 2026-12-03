@@ -55,7 +55,7 @@ namespace Qingyun.Core
             return HurtActor(B, dmg * frac, at);
         }
         /// <summary>飞行法宝/剑气/控水珠/破雾掌等被挡下但打碎了防御法宝: 按来袭伤害 × 穿透比例伤人。</summary>
-        public bool BreakThrough(Actor B, Weapon w, float frac, Vec3 at) => w != null && BreakThrough(B, w.Dmg / MathF.Max(.1f, B.St.Pow), frac, at);
+        public bool BreakThrough(Actor B, Weapon w, float frac, Vec3 at) => w != null && BreakThrough(B, w.Dmg * RealmDmgK(w.Owner, B) / MathF.Max(.1f, B.St.Pow), frac, at);
 
         /// <summary>精防窗口(秒): 只有随身剑有; 耐久低则更窄。</summary>
         public float WinOfK(Actor A, DefKind kind) => T.FabOf(kind).Win * (.6f + .4f * A.Def.Get(kind).Q);

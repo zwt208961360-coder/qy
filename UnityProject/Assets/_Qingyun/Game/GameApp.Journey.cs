@@ -75,7 +75,8 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) { RestoreQingyunHero(); OpenNet(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
             }
-            string keys = _titleMenu == "evil"
+            string keys = _titleMenu == "tower" ? TowerKeys(_towerSect)      // 试剑塔: 按所选门派(GameApp.Tower.cs)
+                : _titleMenu == "evil"
                 ? "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 聚云  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角"
                 : "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 调息  G 神识  V 视角  B 功法  F2 开发面板";
             Hud.Text(new Rect(20, H - 54 * s, W * .36f, 50), keys, Hud.Small, new Color(.75f, .78f, .8f));

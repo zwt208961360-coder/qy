@@ -303,7 +303,7 @@ namespace Qingyun.Core
         }
 
         /// <summary>镇心印/狮子吼的伤害: 基数 × 施术者 pow ÷ 目标 pow(与法宝伤害同一口径)。</summary>
-        float XdSkillDmg(float baseDmg, Actor by, Actor B) => baseDmg * (by != null ? by.St.Pow : 1) / MathF.Max(.01f, B.St.Pow);
+        float XdSkillDmg(float baseDmg, Actor by, Actor B) => baseDmg * (by != null ? by.St.Pow : 1) * RealmDmgK(by, B) / MathF.Max(.01f, B.St.Pow);
 
         /// <summary>镇心印命中: 造成 SEAL_DMG 伤害, 身法被禁 SEAL_LOCK 秒(遁/乾坤梭/人剑合一/飘摇/血遁)。</summary>
         public void SealHit(Actor B, Actor by)

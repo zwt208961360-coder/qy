@@ -24,6 +24,22 @@ namespace Qingyun.Core
 
         public bool CanMistCast(Actor A) => GongfaLv(A, "juyun") > 0 || GongfaLv(A, "wudu") > 0 || (!A.IsPlayer && GongfaLv(A, "jiuyou") > 0);
 
+        /// <summary>X 键是否可用: 调息/禅定/蛰伏是门派本能, 开局即有; 聚云仍需习得聚云诀(雾都诀/九幽)。</summary>
+        public bool CanUseX(Actor A) => XSkill(A) != 0 || CanMistCast(A);
+
+        /// <summary>
+        /// 境界伤害倍率: 取攻守双方较低的境界查 REALMS[].Dk(筑基 1、结丹 2.5、元婴 6、阳神 15)。
+        /// 同境界高阶斗法伤害随境界增长, 跟上气血/真气池; 跨境界取低者, 不改变"高境界压制"的既有平衡。
+        /// 围猎妖兽(血量手调)不吃此倍率。
+        /// </summary>
+        public float RealmDmgK(Actor A, Actor B)
+        {
+            if (A == null || B == null) return 1;
+            if (B.Kind != null && (B.Kind == "hunt_beast" || B.Kind.StartsWith("beast_plate"))) return 1;
+            int r = Math.Min(A.Realm, B.Realm);
+            return r >= 0 && r < T.REALMS.Count ? T.REALMS[r].Dk : 1;
+        }
+
         public GongfaMods ModsOf(Actor A)
         {
             var m = new GongfaMods();
@@ -60,7 +76,8 @@ namespace Qingyun.Core
             bool full = A.Hp >= A.MaxHp - .01f; CalcStats(A);
             A.Hp = full ? A.MaxHp : MathF.Min(A.Hp, A.MaxHp); A.Ling = MathF.Min(A.Ling, A.MaxLing);
             if (!A.St.CanFly) A.Fly = false;
-            if (A.IsPlayer || XSkill(A) == 0) A.Loadout.Mist = CanMistCast(A);      // 调息/禅定/蛰伏的 NPC 不看聚云功法, 保留配置; 玩家仍需习得聚云诀才解锁 X
+            if (A.IsPlayer) A.Loadout.Mist = CanUseX(A);      // 玩家: 调息/禅定/蛰伏开局即有, 聚云需习得聚云诀
+            else if (XSkill(A) == 0) A.Loadout.Mist = CanMistCast(A);      // 调息/禅定/蛰伏的 NPC 不看聚云功法, 保留配置
         }
 
         /// <summary>功法精进(剧情/修炼): 重算属性, 气血上限增加时同步补上。</summary>
@@ -73,7 +90,7 @@ namespace Qingyun.Core
             CalcStats(A); A.Hp += MathF.Max(0, A.MaxHp - old);
             if (A.IsPlayer)
             {
-                A.Loadout.Mist = CanMistCast(A);
+                A.Loadout.Mist = CanUseX(A);
                 Text(A.Chest, (T.GONGFA.TryGetValue(id, out var d) ? d.Name : id) + " 第" + A.Gongfa[idx].Lv + "层", "stun");
             }
         }

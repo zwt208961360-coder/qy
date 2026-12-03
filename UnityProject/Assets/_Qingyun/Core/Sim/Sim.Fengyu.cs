@@ -519,12 +519,12 @@ namespace Qingyun.Core
                 var F = FabOf(B); var d = DefObjOf(B); bool perfect = F.Perfect && (B.ShieldT <= WinOf(B) || B.Grace > 0);
                 B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
                 if (perfect) { ParryOK(B, mp, "精防·斩碎"); ShatterPhantom(A); return; }
-                Text(mp, "挡", "clash"); BlockSfx(B); B.Ling -= dmg * F.BlockK * CostK(d.Q) * .6f; BreakThrough(B, dmg / MathF.Max(.1f, B.St.Pow), DefHit(B, d, F.WearN * .5f, A.St.Pow), A.Chest);
+                Text(mp, "挡", "clash"); BlockSfx(B); B.Ling -= dmg * F.BlockK * CostK(d.Q) * .6f; BreakThrough(B, dmg * RealmDmgK(A, B) / MathF.Max(.1f, B.St.Pow), DefHit(B, d, F.WearN * .5f, A.St.Pow), A.Chest);
                 Burst(mp, 0x7fc8ff, 8, 5, .3f, .4f);
                 if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 return;
             }
-            if (HurtActor(B, dmg / MathF.Max(.1f, B.St.Pow), A.Chest)) { Burst(B.Chest, 0x7fc8ff, 12, 7, .35f, .5f); if (B.IsPlayer) DoShake(.2f); }
+            if (HurtActor(B, dmg * RealmDmgK(A, B) / MathF.Max(.1f, B.St.Pow), A.Chest)) { Burst(B.Chest, 0x7fc8ff, 12, 7, .35f, .5f); if (B.IsPlayer) DoShake(.2f); }
             Sfx("swish");
         }
 

@@ -96,11 +96,11 @@ namespace Qingyun.Core
                 {
                     var def = DefObjOf(B); var fab = FabOf(B); float pk = MathUtil.Clamp(dmg / T.Sword.Dmg, .4f, 6);
                     float cost = dmg * fab.BlockK * CostK(def.Q); B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
-                    B.Ling -= cost; BreakThrough(B, dmg / MathF.Max(.1f, B.St.Pow), DefHit(B, def, fab.WearN * pk, A.St.Pow * A.St.SwordK), A.Chest);      // 破防: 合剑打碎法宝, 余势伤人
+                    B.Ling -= cost; BreakThrough(B, dmg * RealmDmgK(A, B) / MathF.Max(.1f, B.St.Pow), DefHit(B, def, fab.WearN * pk, A.St.Pow * A.St.SwordK), A.Chest);      // 破防: 合剑打碎法宝, 余势伤人
                     Text((A.Chest + B.Chest) * .5f, "合剑被挡", "clash"); BlockSfx(B); Burst(B.Chest, 0xdff4ff, 14, 8, .35f, .55f);
                     if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 }
-                else if (HurtActor(B, dmg / MathF.Max(.1f, B.St.Pow), A.Chest))
+                else if (HurtActor(B, dmg * RealmDmgK(A, B) / MathF.Max(.1f, B.St.Pow), A.Chest))
                 {
                     B.Stagger = MathF.Max(B.Stagger, .45f); Burst(B.Chest, 0x9feaff, 24, 12, .45f, .9f);
                     if (A.IsPlayer || B.IsPlayer) { DoShake(.45f); Hitstop(.1f); }

@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 namespace Qingyun.Core
 {
     /// <summary>境界定义。pow 恒为 1: 境界差距体现在气血/法力/遁速上。</summary>
-    public class RealmDef { public string Name; public float Pow = 1, Spd, Ling, Hp, Qi, Sense; public bool Fly; }
+    public class RealmDef { public string Name; public float Dk = 1, Pow = 1, Spd, Ling, Hp, Qi, Sense; public bool Fly; }
     /// <summary>小境界(初/中/后/圆满): 差距很小。</summary>
     public class StageDef { public string Name; public float K = 1; }
 
@@ -117,9 +117,9 @@ namespace Qingyun.Core
             {
                 new RealmDef { Name = "凡人", Sense = 6, Pow = 1, Spd = .7f, Ling = 12, Hp = 30, Qi = 6, Fly = false },
                 new RealmDef { Name = "筑基", Sense = 45, Pow = 1, Spd = 1, Ling = 100, Hp = 60, Qi = 30, Fly = true },
-                new RealmDef { Name = "结丹", Sense = 90, Pow = 1, Spd = 1.5f, Ling = 200, Hp = 180, Qi = 90, Fly = true },
-                new RealmDef { Name = "元婴", Sense = 160, Pow = 1, Spd = 2.2f, Ling = 400, Hp = 540, Qi = 270, Fly = true },
-                new RealmDef { Name = "阳神", Sense = 280, Pow = 1, Spd = 3.2f, Ling = 800, Hp = 1620, Qi = 810, Fly = true },
+                new RealmDef { Name = "结丹", Dk = 2.5f, Sense = 90, Pow = 1, Spd = 1.5f, Ling = 200, Hp = 180, Qi = 90, Fly = true },
+                new RealmDef { Name = "元婴", Dk = 6, Sense = 160, Pow = 1, Spd = 2.2f, Ling = 400, Hp = 540, Qi = 270, Fly = true },
+                new RealmDef { Name = "阳神", Dk = 15, Sense = 280, Pow = 1, Spd = 3.2f, Ling = 800, Hp = 1620, Qi = 810, Fly = true },
             };
             STAGES = new List<StageDef>
             {

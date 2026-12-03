@@ -167,12 +167,12 @@ namespace Qingyun.Core
                 float pk = MathUtil.Clamp(dmg / T.Sword.Dmg, .4f, 6), cost = dmg * F.BlockK * CostK(d.Q);
                 B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
                 Vec3 mp = (A.Chest + B.Chest) * .5f;
-                if (perfect) { BreakThrough(B, dmg / B.St.Pow, DefHit(B, d, F.WearP * pk, A.St.Pow), A.Chest); ParryOK(B, mp, "精防·弹开"); A.Stagger = MathF.Max(A.Stagger, .7f); A.SlashT = MathF.Min(A.SlashT, .05f); Text(A.Chest, "被弹开", "stun"); }
-                else { Text(mp, "挡", "clash"); BlockSfx(B); Burst(mp, 0xdff4ff, 8, 6, .3f, .4f); B.Ling -= cost; BreakThrough(B, dmg / B.St.Pow, DefHit(B, d, F.WearN * pk, A.St.Pow * A.St.SwordK), A.Chest); if (F.HurtAtk) DefHit(A, A.Def.Shield, T.MISC.MELEE_WEAR, B.St.Pow); }
+                if (perfect) { BreakThrough(B, dmg * RealmDmgK(A, B) / B.St.Pow, DefHit(B, d, F.WearP * pk, A.St.Pow), A.Chest); ParryOK(B, mp, "精防·弹开"); A.Stagger = MathF.Max(A.Stagger, .7f); A.SlashT = MathF.Min(A.SlashT, .05f); Text(A.Chest, "被弹开", "stun"); }
+                else { Text(mp, "挡", "clash"); BlockSfx(B); Burst(mp, 0xdff4ff, 8, 6, .3f, .4f); B.Ling -= cost; BreakThrough(B, dmg * RealmDmgK(A, B) / B.St.Pow, DefHit(B, d, F.WearN * pk, A.St.Pow * A.St.SwordK), A.Chest); if (F.HurtAtk) DefHit(A, A.Def.Shield, T.MISC.MELEE_WEAR, B.St.Pow); }
                 if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 return;
             }
-            if (HurtActor(B, dmg / B.St.Pow, A.Chest)) { Burst(B.Chest, 0xfff2b0, 16, 11, .35f, .6f); if (A.IsPlayer || B.IsPlayer) { DoShake(.3f); Hitstop(.07f); } }
+            if (HurtActor(B, dmg * RealmDmgK(A, B) / B.St.Pow, A.Chest)) { Burst(B.Chest, 0xfff2b0, 16, 11, .35f, .6f); if (A.IsPlayer || B.IsPlayer) { DoShake(.3f); Hitstop(.07f); } }
         }
     }
 }
