@@ -239,7 +239,7 @@ class Char:
                 for i, p in enumerate(path):
                     T = G.norm(G.sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
                     sd = G.norm(G.cross(nrm[i], T)); pp.append(G.add(G.add(p, G.mul(sd, edge * width)), G.mul(nrm[i], .002)))
-                B.add_tube(pp, .0028, 4, piping, self.w_robe, None, None, False, False)
+                B.add_tube(pp, .0028, 3, piping, self.w_robe, None, None, False, False)
 
     def build_collar(self):
         h = self.h; P = self.P
@@ -264,7 +264,7 @@ class Char:
         if self.P.get('inner_band'): self.band_on_surface(pts, .022 * self.w, .005, 'inner', None, None)
 
     def build_sash(self):
-        B = self.B; Z = self.Z; N = 32; ths = [TAU * j / N for j in range(N)]
+        B = self.B; Z = self.Z; N = 24; ths = [TAU * j / N for j in range(N)]
         z0, z1 = Z(self.P.get('sash_lo', 1.0)), Z(self.P.get('sash_hi', 1.13))
         rows = []
         for z in (z0, (z0 + z1) / 2, z1):
@@ -272,11 +272,11 @@ class Char:
         B.add_grid(rows, True, 'belt', lambda i, u, v: A.weave_uv(u * 8, v), self.w_torso, None)
         for z in (z0, z1):
             ring = [self.robe_point(th, z, .015, False) for th in ths] + [self.robe_point(0, z, .015, False)]
-            B.add_tube(ring, .004, 5, 'trim', self.w_torso, None, None, False, False)
+            B.add_tube(ring, .004, 4, 'trim', self.w_torso, None, None, False, False)
         # silk cord around the sash, knot front-left, two hanging tails with tassels
         zc = (z0 + z1) / 2
         ring = [self.robe_point(th, zc, .02, False) for th in ths] + [self.robe_point(0, zc, .02, False)]
-        B.add_tube(ring, .0045, 5, 'cord', self.w_torso, None, None, False, False)
+        B.add_tube(ring, .0045, 4, 'cord', self.w_torso, None, None, False, False)
         kth = deg(72); kp, kn = self.surf_frame(kth, zc, .026)
         self.ball(kp, (.016, .012, .014), 'cord', self.w_torso)
         for i, (dth, L) in enumerate(((-.12, .42), (.05, .34))):
@@ -471,7 +471,7 @@ class Char:
     def to_world(self, p):
         c = self.head_c; return (p[0] + c[0], p[1] + c[1], p[2] + c[2])
 
-    def head_grid(self, cols=40, rows=36):
+    def head_grid(self, cols=40, rows=32):
         th = []
         for j in range(cols):
             u = j / cols - .5
@@ -515,7 +515,7 @@ class Char:
 
     def build_ears(self):
         """耳: 外轮廓(耳轮)卷边 + 对耳轮 + 耳甲凹陷 + 耳垂; 从侧面看是一枚略后倾的 C 形。"""
-        B = self.B; k = self.head_s; M = 16
+        B = self.B; k = self.head_s; M = 12
         # outline in the ear plane: (fwd, up) — fwd>0 toward the face. top wider, lobe narrow
         def outline(a):
             ca, sa = math.cos(a), math.sin(a)
@@ -533,7 +533,7 @@ class Char:
                     a = TAU * j / M
                     fw, up = outline(a)
                     fw = cen[0] + (fw - cen[0]) * sc if v >= 0 else fw * .9; up = cen[1] + (up - cen[1]) * sc if v >= 0 else up * .9
-                    flare = .004 * G.clamp(-fw / .012) if v >= 0 else 0      # back edge stands off the skull
+                    flare = .0022 * G.clamp(-fw / .012) if v >= 0 else 0      # back edge stands off the skull
                     ring.append((c[0] + s * (out + flare) * k, c[1] - fw * k, c[2] + up * k))
                 rows.append(ring)
             def shade(co, c=c, s=s):
@@ -565,7 +565,7 @@ class Char:
                 p = self.head_point(a, min(p_, math.pi - 1e-3), f)
                 cen = (0, .006, -.01)
                 rd = G.norm(G.sub(p, cen))
-                th_ = thick * (.25 + .75 * G.smooth(0, .25, t)) + top_puff * t * t
+                th_ = thick * (.1 + .9 * G.smooth(0, .4, t)) + top_puff * t * t      # 发际处贴头皮, 往上才有厚度
                 q = G.add(p, G.mul(rd, th_))
                 ring.append(self.to_world(q))
             rows.append(ring)
@@ -640,11 +640,8 @@ class Char:
                 self.strand(path, .014, .01, 'head', (1, 0, 0), 'trim', .1)
         # front locks (鬓发)
         for s in (1, -1):
-            if st == 'elder_crown' and False: continue
-            L = .13 if not f else .22
-            p0 = (s * .058, -.062, .06)
-            path = [self.to_world(G.add(p0, (s * (.016 * math.sin(t * 3.0) + .006 * t), .006 * t - .004 * math.sin(t * 3), -L * t))) for t in (0, .15, .3, .45, .6, .75, .9, 1)]
-            self.strand(path, .02, .003, 'head', None, 'hair', .45)
+            self.side_lock(s, f)
+        if st != 'hood': self.wisps(f)
         # long hair down the back
         if st in ('guan_long', 'female', 'elder_crown', 'ponytail'):
             if st == 'ponytail':
@@ -677,7 +674,7 @@ class Char:
                             yb = bb + .02 + .006 * lay + self.P.get('hair_off', 0.0)
                         frac = G.clamp((w0[2] - zz) / (w0[2] - zend))
                         pts.append((x0 + (xe - x0) * frac, yb, zz))
-                    path = G.resample(pts, 10)
+                    path = G.resample(pts, 8)
                     wd = .052 if not f else .056
                     self.strand(path, wd, wd * .45, self.w_hairback, None, 'hair', .45)
         if st == 'female':
@@ -694,6 +691,72 @@ class Char:
             # flower/ribbon band around bun
             ring = [self.to_world((c[0] + .043 * math.cos(TAU * j / 14), c[1] + .037 * math.sin(TAU * j / 14), c[2] - .02)) for j in range(15)]
             B.add_tube(ring, .0055, 6, 'trim', 'head', None, None, False, False)
+
+    def side_lock(self, s, f):
+        """鬓发: 从太阳穴发际线起, 贴着颊侧、耳前垂下; 男到下颌下, 女顺重力落到锁骨/胸前(贴着衣面), 越往下越细。"""
+        k = self.head_s
+        pts = []
+        Nq = 7
+        th0 = deg(90 - s * 50); zh0 = self.hairline(th0) - .004
+        for q in range(Nq + 1):
+            t = q / Nq; z = zh0 + (-.088 - zh0) * t
+            th = deg(90 - s * (50 + 20 * t))
+            p = self.head_point(th, math.acos(G.clamp(-z / .118, -1, 1)), f)
+            r = G.norm((p[0], p[1] - .006, 0))
+            pts.append(self.to_world(G.add(p, G.mul(r, .0045 + .004 * t))))
+        P1 = pts[-1]
+        if not f:
+            for zz in (-.11, -.13, -.15):
+                pts.append((P1[0] + s * .002, P1[1] - .002, self.head_c[2] + zz * k))
+        else:
+            ztop = P1[2]; zend = self.Z(1.33)
+            for q in range(1, 9):
+                zz = ztop + (zend - ztop) * q / 8
+                x = P1[0] * (1 + .25 * q / 8)
+                y = P1[1]
+                if zz < self.Z(1.53):
+                    ry = self.robe_front(zz, x)
+                    y = min(y, ry - .013)
+                pts.append((x, y, zz))
+        # smooth the kink where the lock meets the collar
+        sm = [pts[0]] + [G.lerp3(G.lerp3(pts[i - 1], pts[i + 1], .5), pts[i], .5) for i in range(1, len(pts) - 1)] + [pts[-1]]
+        path = G.resample(sm, 14 if f else 11)
+        n = len(path); sides = []
+        hc = self.head_c
+        for i, p in enumerate(path):
+            T = G.norm(G.sub(path[min(i + 1, n - 1)], path[max(i - 1, 0)]))
+            r = G.norm((p[0] - hc[0], p[1] - hc[1] - .02, 0))
+            sd = G.norm(G.cross(T, r)); sides.append(sd)
+        w0 = .024 if f else .018
+        wts = self.w_hairback if f else 'head'
+        self.B.add_ribbon(path, sides, lambda t: w0 * (1 - t) ** .75 + .0025, 'hair', wts, lambda co: 1.0,
+                          lambda i, u, v: A.hair_uv(u * .5 + (.3 if s > 0 else .7), v), curl=.22)
+
+    def robe_front(self, z, x):
+        best = None
+        for j in range(40):
+            p = self.robe_point(deg(25 + 130 * j / 39), z, 0, False)
+            if best is None or abs(p[0] - x) < abs(best[0] - x): best = p
+        return best[1]
+
+    def wisps(self, f):
+        """发际线上几缕碎发, 打破额前硬边。"""
+        for a_deg, L, drift in ((33, .02, .9), (-36, .018, -.8)) + (((10, .014, .4),) if f else ()):
+            th = deg(90 + a_deg); zh = self.hairline(th)
+            pts = []
+            for q in range(6):
+                t = q / 5; z = zh + .006 - (L + .006) * t
+                thq = th + deg(drift * 9 * t * t)
+                p = self.head_point(thq, math.acos(G.clamp(-z / .118, -1, 1)), f)
+                r = G.norm((p[0], p[1] - .006, 0))
+                pts.append(self.to_world(G.add(p, G.mul(r, .0028 + .0012 * t))))
+            n = len(pts); sides = []
+            for i, p in enumerate(pts):
+                T = G.norm(G.sub(pts[min(i + 1, n - 1)], pts[max(i - 1, 0)]))
+                r = G.norm((p[0] - self.head_c[0], p[1] - self.head_c[1], 0))
+                sides.append(G.norm(G.cross(T, r)))
+            self.B.add_ribbon(pts, sides, lambda t: .004 * (1 - t) + .0006, 'hair', 'head', lambda co: 1.0,
+                              lambda i, u, v: A.hair_uv(u * .2 + .4, .3 + .5 * v), curl=.1)
 
     def w_hairback(self, co):
         t = G.smooth(self.Z(1.62), self.Z(1.5), co[2])
@@ -938,7 +1001,7 @@ class Char:
                 ring.append(p)
             rows.append(ring)
         palm_back = G.mul(Pn, -1)
-        B.add_grid(rows, True, 'skin', None, wb, lambda co: .93 + .1 * G.clamp(G.dot(co, palm_back) / .02), False, True)
+        B.add_grid(rows, True, 'skin', lambda i, u, v: A.tint_uv((.7 if i >= 7 else .12) * (1 - math.sin(TAU * u)) / 2 + .05, (1 - math.sin(TAU * u)) / 2), wb, lambda co: .93 + .1 * G.clamp(G.dot(co, palm_back) / .02), False, True)
         for i, (off, Ls, r) in enumerate(fingers):
             base = G.add(G.add(W, G.mul(D, Lp * .96)), G.mul(Sd, off * sc))
             if pose == 'sword': ang = (0, 4, 4) if i < 2 else (78, 96, 62)
@@ -967,7 +1030,7 @@ class Char:
                     e = G.sub(co, q)
                     if G.length(e) < .0055 and G.dot(e, Pn) > .3 * r: s = min(s, .86)
                 return s
-            B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .86, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, fshade, None, False, True, twist_up=Pn)
+            B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .86, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, fshade, lambda i, u, v: A.tint_uv(.85 if i >= 6 else (.12 + .5 * (1 - math.cos(TAU * u)) / 2 if i in (0, 2, 4) else .12), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
         tb = G.add(G.add(G.add(W, G.mul(D, .02 * sc)), G.mul(Sd, .028 * sc)), G.mul(Pn, .011 * sc))
         if pose == 'sword': dirs = [G.norm(G.add(G.add(G.mul(D, .7), G.mul(Sd, .45)), G.mul(Pn, .55))), G.norm(G.add(G.add(G.mul(D, .55), G.mul(Sd, -.25)), G.mul(Pn, .8))), G.norm(G.add(G.mul(D, .25), G.mul(Sd, -.9)))]
         else: dirs = [G.norm(G.add(G.add(G.mul(D, .75), G.mul(Sd, .45)), G.mul(Pn, .35))), G.norm(G.add(G.mul(D, .85), G.mul(Pn, .5))), G.norm(G.add(G.mul(D, .7), G.mul(Pn, .7)))]
@@ -978,7 +1041,7 @@ class Char:
         path.append(G.add(p, G.mul(dirs[2], .005 * sc))); radii.append(.0068)
         path.append(G.add(p, G.mul(dirs[2], .0085 * sc))); radii.append(.0032)
         n = len(path)
-        B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .88, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, None, None, False, True, twist_up=Pn)
+        B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .88, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, None, lambda i, u, v: A.tint_uv(.8 if i >= 6 else (.4 if i in (2, 4) else .15), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
 
     # ================================================================== assemble
     def build(self):

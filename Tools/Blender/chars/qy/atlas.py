@@ -17,6 +17,13 @@ FACE_Z0, FACE_Z1 = -0.135, 0.115   # head-local z range
 HAIR_V = (0.27, 0.48)
 TRIM_V = (0.14, 0.235)
 WEAVE_V = (0.02, 0.11)
+TINT = (0.53, 0.97, 0.53, 0.66)    # u0, u1, v0, v1 of the hand-skin tint block (inside the white region, away from WHITE_UV)
+
+
+def tint_uv(warm, back):
+    """warm 0..1 (knuckles/tips redder), back 0 palm .. 1 back of hand (slightly darker)."""
+    w = min(max(warm, 0), 1); b = min(max(back, 0), 1)
+    return (TINT[0] + .01 + (TINT[1] - TINT[0] - .02) * w, TINT[2] + .01 + (TINT[3] - TINT[2] - .02) * b)
 
 
 def face_uv(x, z):
@@ -183,6 +190,32 @@ class Canvas:
                 self.blend(F, self.stroke_mask(X, Z, [(-.035, zz), (0, zz + .002), (.035, zz)], [.0006] * 3, .0008), sk * .78, .4)
         if bald:          # ordination marks
             pass
+
+    def paint_hairline(self, hairline_z, hair_col, skin):
+        """柔和发际: 发际线下 ~7mm 内皮肤渐渐透出发色, 叠细密的发丝走向; hairline_z(th_rad)->head-local z (90deg = front)."""
+        X, Z = self.face_grid(); F = self.face_view()
+        xs = X[0]
+        zh = np.array([hairline_z(math.pi / 2 - math.asin(max(-1.0, min(1.0, x / .076)))) for x in xs], np.float32)[None, :]
+        d = zh - Z                                                     # >0 below the hairline
+        band = np.clip(1 - d / .007, 0, 1) * (d > -.004) * np.clip((.066 - np.abs(X)) / .01, 0, 1)   # 侧面 uv 被夹到边缘列, 不画
+        rng = np.random.RandomState(7)
+        streak = np.zeros_like(X)
+        for _ in range(14):
+            f = rng.randint(1500, 4200); ph = rng.rand() * 6.28; tilt = (rng.rand() - .5) * 600
+            streak += np.sin(X * f + Z * tilt + ph)
+        streak = np.clip(.5 + streak / 8, 0, 1)
+        a = band ** 1.6 * (.35 + .65 * streak)
+        col = np.array(skin, np.float32) * .35 + np.array(hair_col, np.float32) * .65 * .45
+        self.blend(F, a, col, .85)
+
+    def paint_tint(self):
+        """手部肤色调: white 区里一块 u=暖度(指节/指尖偏红) v=掌心→手背(略暗)。顶点色仍是肤色, 这里只做乘子。"""
+        u0, u1, v0, v1 = int(TINT[0] * S), int(TINT[1] * S), int(TINT[2] * S), int(TINT[3] * S)
+        w = np.linspace(0, 1, u1 - u0)[None, :]; b = np.linspace(0, 1, v1 - v0)[:, None]
+        r = 1.0 - .03 * b
+        g = (1.0 - .13 * w) * (1 - .06 * b)
+        bl = (1.0 - .16 * w) * (1 - .07 * b)
+        self.img[v0:v1, u0:u1, 0] = r * np.ones_like(w); self.img[v0:v1, u0:u1, 1] = g; self.img[v0:v1, u0:u1, 2] = bl
 
     # ------------------------------------------------------------ strips
     def paint_hair(self, seed=3, dark=False):
