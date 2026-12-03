@@ -49,6 +49,9 @@ namespace Qingyun.Game
                     else if (c == "realm") { G.Local.Realm = int.Parse(a[1]); G.Sim.ApplyRealm(G.Local); }
                     else if (c == "look") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var d = A.Chest - G.Local.Chest; G.Ctl.Yaw = MathUtil.LookYaw(d.X, -d.Z); G.Ctl.Pitch = -.02f; break; } }      // Ctl.Yaw=0 朝 -Z
                     else if (c == "foes") { foreach (var A in G.Sim.Actors) log += A.Name + " realm=" + A.Realm + " ph=" + A.Phantom + " yd=" + A.Loadout.Yudeng + " orb=" + A.Loadout.Orb + " dead=" + A.Dead + " root=" + A.RootT + " pos=" + A.Pos + " hid=" + A.Hid + " inMist=" + (A.InMist != null) + " sees=" + (A != G.Local && G.Sim.SenseSees(G.Local, A)) + " dist=" + A.Chest.DistanceTo(G.Local.Chest) + " | "; }
+                    else if (c == "weps") { foreach (var w in G.Sim.Weapons) if (w.Owner != null && !w.Owner.IsPlayer && (w.Flying || w.IsFinger || w.IsPestle)) log += "wep " + w.Owner.Name + " " + w.Style + " " + w.State + " " + w.Pos + " | "; }
+                    else if (c == "kill") { foreach (var A in G.Sim.Actors) if (A.Name == a[1] && !A.Dead) { G.Sim.KillActor(A); log += "killed " + A.Name + " | "; break; } }
+                    else if (c == "camfoe") { CamFoe = a.Length > 1 ? a[1] : null; }      // camfoe <名字>: 镜头跟拍该角色(同 camjr 的取景); camfoe 关闭
                     else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
                     else if (c == "ch3") G.StartChapter3Entry();
                     else if (c == "pinfo") log += "pos=" + G.Local.Pos + " assist=" + G.Sim.Assist + " gf=" + G.Sim.GongfaLv(G.Local, "guanwei") + " env=" + G.Sim.Env.Kind + " cols=" + G.Sim.Env.Colliders.Count + " | ";
@@ -66,6 +69,8 @@ namespace Qingyun.Game
                     else if (c == "fp") G.Ctl.FirstPerson = a[1] == "1";
                     else if (c == "sense") { G.Sim.Assist = true; }
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
+                    else if (c == "fabao") log += "fabao " + FabaoModels.Showcase(a.Length > 1 ? a[1] : "all", a.Length > 2 ? float.Parse(a[2]) : 3f) + " | ";      // fabao <id,id|all> <距离>: 法宝精模展台
+                    else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
                     else if (c == "log") log += "fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
                 }
                 catch (Exception e) { log += c + ": " + e.Message + "\n"; }
@@ -125,12 +130,16 @@ namespace Qingyun.Game
             }
             File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
         }
-        public static float CamJr, CamJrH = 4f;
+        public static float CamJr, CamJrH = 4f; public static string CamFoe;
         void LateUpdate()
         {
-            if (CamJr <= 0) return; var G = GameApp.I; if (G == null || G.Sim == null || G.Sim.Junior == null) return; var cm = Camera.main; if (cm == null) return;
-            var J = G.Sim.Junior; var jp = U.V(J.Pos) + Vector3.up * 1.1f; var fw = new Vector3(Mathf.Sin(J.Yaw), 0, -Mathf.Cos(J.Yaw)); var rt = new Vector3(fw.z, 0, -fw.x);
-            cm.transform.position = jp + fw * CamJr + rt * CamJr * .5f + Vector3.up * CamJrH; cm.transform.LookAt(jp - fw * 2.5f);
+            var G = GameApp.I; if (G == null || G.Sim == null) return; var cm = Camera.main; if (cm == null) return;
+            Actor J = G.Sim.Junior; float camD = CamJr;
+            if (!string.IsNullOrEmpty(CamFoe)) { J = null; camD = 7; foreach (var A in G.Sim.Actors) if (A.Name == CamFoe && !A.Dead) { J = A; break; } }
+            else if (CamJr <= 0) return;
+            if (J == null) return;
+            var jp = U.V(J.Pos) + Vector3.up * 1.1f; var fw = new Vector3(Mathf.Sin(J.Yaw), 0, -Mathf.Cos(J.Yaw)); var rt = new Vector3(fw.z, 0, -fw.x);
+            cm.transform.position = jp + fw * camD + rt * camD * .5f + Vector3.up * CamJrH; cm.transform.LookAt(jp - fw * 2.5f);
         }
         static void Hud_Spar(GameApp G, string kind) { G.DebugSpar(kind); }
 

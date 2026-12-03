@@ -84,7 +84,7 @@ namespace Qingyun.Core
             }
             else
             {
-                var t = c.Tgt; if (t == null || t.Dead || t.Gone) t = c.Tgt = NearestFoe(A, w.Pos); if (t == null) return;
+                var t = c.Tgt; if (t == null || t.Dead || t.Gone || ZhefuHides(A, t)) t = c.Tgt = NearestFoe(A, w.Pos); if (t == null || ZhefuHides(A, t)) return;      // 蛰伏: 御剑也追不上
                 Vec3 cdv = t.Chest - w.Pos; float dist = cdv.Length; if (dist < 1e-3f) return;
                 if (dist > 6)          // 远处: 技能高 → 绕到目标背侧(避开举盾正面); 技能低 → 瞄点带误差
                 {

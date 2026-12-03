@@ -56,6 +56,7 @@ namespace Qingyun.Game
         {
             var app = GameApp.I; var sim = app != null ? app.Sim : null;
             var bs = sim != null ? sim.Bubbles : null;
+            if (_items == null) return;      // 热重载后字段被清空
             for (int i = 0; i < _items.Length; i++)
             {
                 var it = _items[i];
