@@ -343,6 +343,21 @@ def pestle():
                 h = lerp(.38, .86, t)
                 pts.append(d * rad + V(0, 0, e * h))
             prong(mb, pts, .02, .006, lambda t: lerpc(GOLD, GOLD_HI, t), sides=5)
+    # 金光: 杵身外十字两片加色光带(中段最亮, 两端渐隐), 战斗中远看也有一道金芒
+    n = 12
+    for plane in (0, 1):
+        rings = []
+        for i in range(n + 1):
+            z = lerp(-1.04, 1.04, i / n)
+            ww = .24 * (1 - (abs(z) / 1.04) ** 2 * .55)
+            rings.append([V(-ww, 0, z), V(0, 0, z), V(ww, 0, z)] if plane == 0 else [V(0, -ww, z), V(0, 0, z), V(0, ww, z)])
+
+        def acol(i, j, p, plane=plane):
+            along = 1 - smooth01((abs(p.z) - .55) / .5)
+            off = abs(p.x if plane == 0 else p.y)
+            core = 1 - min(1, off / .24)
+            return (1.0, 0.68, 0.25, .34 * along * core ** 1.6)
+        mb.loft(rings, acol, "glow", closed=False)
     return mb.export(sharp_deg=40)
 
 
@@ -364,21 +379,138 @@ def petal(mb, ang, tilt, L, W, cup, base_r, z0, colfn, slot="glow", nu=4):
     mb.loft(rings, lambda i, j, p: colfn(i / nu, p), slot, closed=False)
 
 
+def petal2(mb, ang, tilt, L, W, base_r, z0, colfn, nu=5, cup=.35):
+    """实体莲瓣(花开向 +z, 双面): 宽圆瓣身 + 尖瓣尖, 瓣尖上翘; 正反两面各一层, 法线分别朝内/朝外。"""
+    ca, sa = math.cos(ang), math.sin(ang)
+    out, side = V(ca, sa, 0), V(-sa, ca, 0)
+    th = W * .1
+    for face in (1, -1):
+        rings, ax = [], []
+        for i in range(nu + 1):
+            u = i / nu
+            el = math.radians(tilt) + u * u * .7          # 越往瓣尖越上翘
+            d = out * math.cos(el) + V(0, 0, math.sin(el))
+            nin = out * -math.sin(el) + V(0, 0, math.cos(el))    # 瓣内侧法线(朝花心/上方)
+            c = out * base_r + V(0, 0, z0) + d * (L * u) - nin * (th if face < 0 else 0)
+            ax.append(c - nin * 3 * face)
+            if i == nu:
+                rings.append([c]); continue
+            w = W * math.sin(min(1.0, u * 1.25 + .12) * math.pi * .78) * (1 - u ** 3 * .85) + .003
+            cupv = nin * cup * w          # 瓣缘上卷: 瓣成浅勺形
+            rings.append([c - side * w + cupv, c, c + side * w + cupv])
+        mb.loft(rings, (lambda i, j, p, face=face: colfn(i / nu, face)), "solid", closed=False, axis_pts=ax)
+
+
 def finger_lotus():
     mb = MB("finger_lotus")
-    # 外层 8 瓣: 宽而圆、金→淡粉, 瓣尖渐隐; 内层 8 瓣更立、更亮; 中心莲蓬一点金光
-    for k in range(8):
-        petal(mb, k * math.pi / 4, 22, .16, .075, .03, .035, -.04,
-              lambda u, p: lerpc((0.85, 0.42, 0.10, 0.30), (0.85, 0.30, 0.40, 0.0), smooth01(u * 1.05)))
-    for k in range(8):
-        petal(mb, k * math.pi / 4 + math.pi / 8, 50, .12, .06, .03, .025, -.02,
-              lambda u, p: lerpc((0.95, 0.60, 0.20, 0.38), (0.95, 0.50, 0.50, 0.03), smooth01(u)))
-    mb.lathe([(0, .035), (.028, .03), (.038, .005), (.02, -.03), (0, -.04)], lambda i, j, p: (1.0, 0.75, 0.3, 0.7), "glow", seg=10, axis="z")
-    return mb.export(sharp_deg=80)
+    # 小而清楚的一朵莲: 外 6 瓣(平展, 白里透粉) + 内 6 瓣(半合, 更暖); 实体瓣(轮廓清楚), 只微自发光; 花心一点金
+    def ocol(u, face):
+        c = lerpc((0.40, 0.30, 0.20, 0.80), (0.42, 0.22, 0.28, 0.80), smooth01(u))
+        return c if face > 0 else C(c, .7, .76)
+    def icol(u, face):
+        c = lerpc((0.46, 0.36, 0.20, 0.82), (0.46, 0.28, 0.30, 0.82), smooth01(u))
+        return c if face > 0 else C(c, .75, .78)
+    for k in range(6):
+        petal2(mb, k * math.pi / 3, 18, .15, .06, .03, -.03, ocol)
+    for k in range(6):
+        petal2(mb, k * math.pi / 3 + math.pi / 6, 52, .11, .048, .02, -.015, icol, nu=4)
+    # 莲蓬(金, 微光) + 一圈花蕊点
+    mb.lathe([(0, .03), (.026, .028), (.03, .012), (.022, -.01), (0, -.02)],
+             lambda i, j, p: (0.50, 0.38, 0.12, 0.72) if i < 2 else (0.62, 0.48, 0.20, 0.44), "solid", seg=10, axis="z")
+    # 柔光晕: 一片朝 +z 的加色圆片(中心亮、外缘透明), 只是托底的光, 不再层层叠加
+    ring = [[V(0, 0, -.02)]]
+    for rr in (.06, .14, .22):
+        ring.append([V(math.cos(a) * rr, math.sin(a) * rr, -.035) for a in [k * math.pi / 6 for k in range(12)]])
+    mb.loft(ring, lambda i, j, p: (1.0, 0.72, 0.45, .32 * max(0.0, 1 - math.hypot(p.x, p.y) / .22) ** 2), "glow", closed=True, axis_pts=[V(0, 0, -5)] * 4)
+    return mb.export(sharp_deg=70)
 
 
 # ================================================================== 心灯
+def lobe_b(p, lobes, a0=0.0):
+    """绕 y 轴的花瓣相位: 瓣心 1, 瓣缝 0。"""
+    ph = ((math.atan2(p.z, p.x) - a0) * lobes / (2 * math.pi)) % 1.0
+    return math.sin(math.pi * ph)
+
+
+def lobed(mb, prof, lobes, colfn, slot="solid", per=6, a0=0.0, axis_dy=0.0):
+    """莲瓣形回转体(y 轴): prof=[(r, h, amp, lift)], 每圈半径按瓣相位起伏(amp), 瓣心高度偏移(lift, 瓣尖上翘/下垂)。"""
+    n = lobes * per
+    rings, ax = [], []
+    for (r, h, amp, lift) in prof:
+        ring = []
+        for j in range(n):
+            a = a0 + j * 2 * math.pi / n
+            b = math.sin(math.pi * (j % per) / per) ** .8
+            rr = r * (1 + amp * (b - .5))
+            ring.append(V(math.cos(a) * rr, h + lift * b, math.sin(a) * rr))
+        rings.append(ring if r > 1e-7 else [V(0, h, 0)])
+        ax.append(V(0, h + axis_dy, 0))
+    return mb.loft(rings, colfn, slot, closed=True, axis_pts=ax)
+
+
+def lathe_y(mb, prof, colfn, slot="solid", seg=16, away_dy=0.0):
+    """y 轴回转, 朝向参考点 = 轴上 (0, h+away_dy, 0): away_dy<0 法线朝上(碗内), >0 朝下(碗底)。"""
+    rings, ax = [], []
+    for (r, h) in prof:
+        rings.append([V(math.cos(j * 2 * math.pi / seg) * r, h, math.sin(j * 2 * math.pi / seg) * r) for j in range(seg)] if r > 1e-7 else [V(0, h, 0)])
+        ax.append(V(0, h + away_dy, 0))
+    return mb.loft(rings, colfn, slot, closed=True, axis_pts=ax)
+
+
 def xindeng_lamp(dmg=False):
+    """佛前长明灯(立式): 六角石座 → 覆莲铜座 → 细灯柱(宝珠节) → 仰莲托 → 浅口灯盏(油面) → 灯芯与火焰。"""
+    mb = MB("xindeng_lamp_dmg" if dmg else "xindeng_lamp")
+
+    def soot(c, p):      # 半毁: 烟熏斑驳
+        if not dmg: return c
+        k = vnoise(p.x * 7 + 3, p.y * 7, p.z * 7)
+        return C(c, .45 + .4 * k) if k < .6 else c
+    # 六角石座
+    mb.lathe([(.0, 0), (.5, 0), (.5, .08), (.46, .11), (.38, .11), (.38, .16), (0, .16)],
+             lambda i, j, p: soot(C(STONE, .85 + .15 * (i % 2)), p), "solid", seg=6, axis="y", a0=math.pi / 6, flat=True)
+    # 覆莲铜座: 八瓣向下覆盖, 瓣心金、瓣缝铜绿
+    def fcol(i, j, p):
+        b = lobe_b(p, 8)
+        c = lerpc(lerpc(BRONZE, PATINA, .45), GOLD, smooth01(b * 1.3 - .1))
+        if i == 0: c = lerpc(c, GOLD_HI, .4 * b)       # 瓣尖翻边一道亮金
+        return soot(c, p)
+    lobed(mb, [(.33, .165, .22, -.01), (.37, .2, .16, 0), (.34, .27, .10, 0), (.26, .33, .05, 0), (.15, .38, .0, 0), (.09, .41, 0, 0)],
+          8, fcol, per=6)
+    # 灯柱 + 两节宝珠
+    stem = [(.09, .41), (.055, .46), (.045, .6), (.08, .66), (.085, .7), (.045, .76), (.04, .9), (.07, .95), (.075, .99), (.04, 1.04),
+            (.036, 1.1), (.06, 1.15)]
+    def scol(i, j, p):
+        y = p.y
+        if .64 < y < .72 or .93 < y < 1.0: return soot(GOLD_HI, p)
+        return soot(lerpc(BRONZE, PATINA, .2 + .25 * vnoise(p.x * 30, y * 20, p.z * 30)), p)
+    mb.lathe(stem, scol, "solid", seg=10, axis="y")
+    # 仰莲托: 十二瓣向上外翻, 托住灯盏(瓣尖略翘出盏沿)
+    def ucol(i, j, p):
+        b = lobe_b(p, 12, math.pi / 12)
+        c = lerpc(GOLD_D, GOLD, smooth01(b * 1.4 - .2))
+        if i >= 2: c = lerpc(c, (0.95, 0.62, 0.42, 0.42), .35 * b)      # 瓣尖一抹赤金
+        return soot(c, p)
+    lobed(mb, [(.06, 1.14, 0, 0), (.13, 1.2, .12, 0), (.2, 1.27, .2, .01), (.26, 1.32, .26, .04)], 12, ucol, per=4, a0=math.pi / 12)
+    # 浅口灯盏: 外壁(朝下) + 卷沿 + 内壁/油面(朝上)
+    lathe_y(mb, [(.08, 1.27), (.2, 1.30), (.31, 1.355), (.37, 1.405)], lambda i, j, p: soot(GOLD, p), "solid", seg=20, away_dy=3)
+    lathe_y(mb, [(.37, 1.405), (.385, 1.425), (.37, 1.44), (.35, 1.438)], lambda i, j, p: soot(GOLD_HI, p), "solid", seg=20, away_dy=-3)
+    def ocol(i, j, p):
+        r = math.hypot(p.x, p.z)
+        if r > .3: return soot(GOLD_D, p)
+        return soot(lerpc((0.42, 0.24, 0.07, 0.64), (0.16, 0.09, 0.04, 0.3), smooth01(r / .3)), p)     # 油面: 中心被灯焰映亮
+    lathe_y(mb, [(.35, 1.438), (.3, 1.41), (.18, 1.40), (0, 1.398)], ocol, "solid", seg=20, away_dy=-3)
+    # 灯芯 + 焰(外焰暖橙渐隐, 内焰亮黄); 半毁时焰苗缩小
+    fk = .55 if dmg else 1.0
+    def fl(prof): return [(r * fk, 1.40 + (h - 1.40) * fk) for (r, h) in prof]
+    mb.lathe([(.012, 1.398), (.01, 1.45), (0, 1.48)], lambda i, j, p: (0.15, 0.1, 0.05, 0.0), "solid", seg=6, axis="y")
+    mb.lathe(fl([(0, 1.41), (.065, 1.47), (.085, 1.56), (.062, 1.67), (.026, 1.77), (0, 1.84)]),
+             lambda i, j, p: (1.0, 0.5, 0.15, .4 * (1 - i / 6)), "glow", seg=10, axis="y")
+    mb.lathe(fl([(0, 1.43), (.034, 1.48), (.046, 1.56), (.03, 1.65), (0, 1.72)]),
+             lambda i, j, p: (1.0, 0.85, 0.5, .85), "glow", seg=8, axis="y")
+    return mb.export(sharp_deg=45)
+
+
+def xindeng_lamp_old(dmg=False):
     mb = MB("xindeng_lamp_dmg" if dmg else "xindeng_lamp")
     # 六角石座(两层)
     mb.lathe([(.0, 0), (.6, 0), (.6, .1), (.54, .13), (.44, .13), (.44, .2), (.40, .22), (0, .22)],

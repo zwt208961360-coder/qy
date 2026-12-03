@@ -210,8 +210,9 @@ namespace Qingyun.Game
                 else if (_mode == Follow.Qi && s.StartsWith("shell"))
                 {
                     bool flash = c.b > .5f; float a = Mathf.Clamp01(c.a * 1.6f);
-                    _mpb.SetColor(IdColor, flash ? new Color(.25f, .55f, .9f, a) : new Color(.1f, .03f, .16f, a));
-                    _mpb.SetColor(IdEdge, flash ? new Color(.4f, .7f, 1f, 1) : new Color(.6f, .25f, 1.3f, 1));
+                    // 受击闪: 只把黑紫壳提亮成冷紫灰、边缘略亮, 不再整壳刷成亮蓝
+                    _mpb.SetColor(IdColor, flash ? new Color(.16f, .12f, .28f, a * .8f) : new Color(.1f, .03f, .16f, a));
+                    _mpb.SetColor(IdEdge, flash ? new Color(.62f, .5f, 1.05f, 1) : new Color(.6f, .25f, 1.3f, 1));
                 }
                 else continue;
                 _r.SetPropertyBlock(_mpb, i);

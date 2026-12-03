@@ -539,7 +539,7 @@ namespace Qingyun.Game
                 // 金刚杵: 金色杵身 + 两端三股杵头(锥) + 中段握环
                 _m = Mats.Solid(new Color(.95f, .76f, .3f), .85f);
                 var core = Prim.Empty("pestle", Root.transform); _core = core.transform;
-                if (FabaoModels.Attach("pestle", _core, _m) == null) {
+                if (FabaoModels.Attach("pestle", _core, _m, 1.45f) == null) {      // 精模放大 1.45 倍只为战斗中看得清(纯视觉, 判定不变)
                 var shaft = Prim.Make(PrimitiveType.Cylinder, _core, _m, Vector3.zero, new Vector3(.12f, .55f, .12f), "shaft"); shaft.transform.localRotation = Quaternion.Euler(90, 0, 0);
                 var grip = Prim.Make(PrimitiveType.Sphere, _core, Mats.Glow(new Color(1f, .85f, .4f), .9f), Vector3.zero, new Vector3(.24f, .24f, .3f), "grip");
                 for (int e = -1; e <= 1; e += 2)
@@ -609,7 +609,7 @@ namespace Qingyun.Game
             {
                 _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
                 _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
-                if (FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb);      // 精模在用时: 加色发光拖尾
+                if (FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
             }
         }
 

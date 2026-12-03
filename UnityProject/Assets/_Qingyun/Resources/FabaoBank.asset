@@ -16,6 +16,7 @@ MonoBehaviour:
   - Id: finger_lotus
     Mesh: {fileID: -3719440443560211110, guid: 7c6b2706cdce2db4e94afc94afd018b6, type: 3}
     Slots:
+    - solid
     - glow
   - Id: jade_shield
     Mesh: {fileID: 904472932749516788, guid: cf707f69f7103ea429317ee444929b2b, type: 3}
@@ -31,6 +32,7 @@ MonoBehaviour:
     Mesh: {fileID: 678701460581921409, guid: 7b728ff6e54840f46b8344c98dbfb22a, type: 3}
     Slots:
     - solid
+    - glow
   - Id: qi_shell
     Mesh: {fileID: -8548312637884080239, guid: 9869d97646d6a474da6bd20e531e559f, type: 3}
     Slots:
