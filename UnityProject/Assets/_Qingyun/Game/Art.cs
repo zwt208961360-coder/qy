@@ -436,18 +436,18 @@ namespace Qingyun.Game
             if (Shader.Find("Qingyun/Fog") == null) return;
             var g = new GameObject("cloudSea"); g.transform.SetParent(parent, false); g.transform.localPosition = new Vector3(0, y, 0);
             float dr = drift == 0 ? .4f : drift; var rnd = new System.Random(seed);
-            int layers = 4;
+            int layers = 2;      // 原 4 层全屏透明雾面: 减半省填充率, 每层稍浓补回观感
             for (int i = 0; i < layers; i++)
             {
                 float k = i / (float)(layers - 1);
-                var c = Color.Lerp(new Color(.14f, .3f, .38f), new Color(.5f, .68f, .78f), k); c.a = Mathf.Clamp01(tint.a * (.55f + .4f * k));
+                var c = Color.Lerp(new Color(.14f, .3f, .38f), new Color(.5f, .68f, .78f), k); c.a = Mathf.Clamp01(tint.a * (.75f + .4f * k));
                 float tile = .0042f + .0021f * i; var sc = new Vector2(.0012f * dr * (1 + i * .5f), .0007f * dr * (i % 2 == 0 ? 1 : -1));
                 var mat = FogMat(FogTileTex, c, true, tile, sc, 6f, radius * .55f, radius * 1.15f);
                 var pl = GameObject.CreatePrimitive(PrimitiveType.Plane); UnityEngine.Object.Destroy(pl.GetComponent<UnityEngine.Collider>()); pl.transform.SetParent(g.transform, false);
                 pl.transform.localPosition = new Vector3(0, i * 2.2f, 0); pl.transform.localScale = new Vector3(radius * .25f, 1, radius * .25f); var r = pl.GetComponent<Renderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             }
             // 云团: 公告牌柔云, 给云面起伏与体积
-            int cnt = Mathf.Clamp(n / 2, 14, 46);
+            int cnt = Mathf.Clamp(n / 3, 10, 22);      // 公告牌云团(各带一个透明材质): 数量减半
             for (int i = 0; i < cnt; i++)
             {
                 double a = rnd.NextDouble() * 6.283; float d = Mathf.Sqrt((float)rnd.NextDouble()) * radius * .85f, sz = Mathf.Lerp(sMin, sMax, (float)rnd.NextDouble()) * 1.4f;

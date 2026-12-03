@@ -24,7 +24,7 @@ namespace Qingyun.Core
     public partial class Sim
     {
         public const string EvilUnlockKey = "qy.evil.unlocked";
-        public bool EvilFight => FightKind == "evil_ambush" || FightKind == "evil_temple";
+        public bool EvilFight => FightKind == "evil_ambush" || FightKind == "evil_temple" || FightKind == "evil_palace";
         /// <summary>山道截杀: 目标已经察觉墨寒并分头逃跑。</summary>
         public bool EvilAlarm;
         /// <summary>任务失败(有人跑掉)。</summary>
@@ -52,6 +52,7 @@ namespace Qingyun.Core
         void SetupMohan(Actor P, int realm, int stage, int gongfaLv)
         {
             Sects.Apply(P, "fengyu", gongfaLv); P.Realm = realm; P.Stage = stage;
+            if (GongfaLv(P, "guanwei") <= 0) P.Gongfa.Add(new GongfaLv("guanwei", gongfaLv));      // 邪道线主角也会神识(观微诀, G 开关、辅助瞄准)
             // 风雨楼不用飞剑/剑气: 去掉创建主角时默认生成的飞剑与剑气
             foreach (var w in P.Swords) Weapons.Remove(w); P.Swords.Clear();
             foreach (var w in P.Waves) Weapons.Remove(w); P.Waves.Clear();
@@ -85,6 +86,7 @@ namespace Qingyun.Core
         /// <summary>StartFight 的邪道分支: kind 不是邪道关卡时返回 false。</summary>
         bool StartEvilFight(string kind)
         {
+            if (kind == "evil_palace") return StartEvilPalace();      // 第三章·古修洞府(Sim.Evil3.cs)
             if (kind != "evil_ambush" && kind != "evil_temple") return false;
             bool ambush = kind == "evil_ambush";
             FightKind = kind; Sandbox = false; Spar = false;
@@ -125,8 +127,10 @@ namespace Qingyun.Core
                 // 明灯禅师在大雄宝殿前, 三名青云弟子在中庭
                 var monk = new ActorSpec { Kind = "mingdeng", Name = "明灯禅师", Team = Team.Enemy, Realm = 2, Stage = 1, Look = "mingdeng", HbR = .5f, X = 0, Y = Env.TerrainH(0, 1), Z = 1,
                     Loadout = Sects.LoadoutOf("xindeng"), Gongfa = Sects.GongfaOf("xindeng", 3),
-                    Ai = new AiState { Skill = .85f, Sense = true, CanFly = true, Want = 11, AtkMin = 1.6f, AtkMax = 2.8f, Aggr = 1f, WaveP = 0, PalmP = .35f, BeamP = .2f, DefP = 1, Monk = true } };
-                EvilMonk = SpawnUnit(monk); Sects.Apply(EvilMonk, "xindeng", 3); EnsurePools(EvilMonk); ApplyRealm(EvilMonk); ResetActor(EvilMonk); EvilMonk.Ai.Monk = true; EvilMonk.Yaw = 0;
+                    Ai = new AiState { Skill = .85f, Sense = true, CanFly = true, Want = 5, AtkMin = 1.5f, AtkMax = 2.6f, Aggr = 1.1f, WaveP = 0, PalmP = .5f, BeamP = 0, DefP = 1, Monk = true } };      // 近身搏杀: 金刚杵 + 拈花指 + 狮子吼
+                EvilMonk = SpawnUnit(monk); EvilMonk.XdLingK = XD.BOSS_LING_K; Sects.Apply(EvilMonk, "xindeng", 3);
+                for (int i = 0; i < EvilMonk.Gongfa.Count; i++) if (EvilMonk.Gongfa[i].Id == "xindeng") EvilMonk.Gongfa[i] = new GongfaLv("xindeng", GongfaAdvLv);      // 高级心灯录: 狮子吼覆盖 ROAR_ADV_R
+                EnsurePools(EvilMonk); ApplyRealm(EvilMonk); ResetActor(EvilMonk); EvilMonk.Ai.Monk = true; EvilMonk.Yaw = 0;
                 EvilTargets.Add(EvilMonk);
                 SpawnDisciple("linchuan", "林川", 0, .55f, -9, 22, 0).Yaw = 0;
                 SpawnDisciple("qinyue", "秦岳", 1, .6f, 9, 24, 0).Yaw = 0;
@@ -166,7 +170,8 @@ namespace Qingyun.Core
         internal bool EvilThink(Actor A, float dt, IActorActions act, ref InputFrame fr)
         {
             if (!EvilFight || Mode != GameMode.Fight) return false;
-            if (FightKind == "evil_temple") { TempleThink(A); return false; }
+            if (FightKind == "evil_temple") { TempleThink(A); return CrowEscort(A, ref fr); }
+            if (FightKind == "evil_palace") return PalaceThink(A, dt, ref fr);
             if (A.Ai == null || !A.Ai.Flee || A.Dead || A.Escaped) return false;
             var P = Player; var ai = A.Ai;
             // —— 跑掉判定 ——
@@ -227,6 +232,69 @@ namespace Qingyun.Core
             if (EvilFailed) return;
             EvilFailed = true; EvilFailText = text; Mode = GameMode.Wait;
             OnEvilFailed?.Invoke(text);
+        }
+
+        /// <summary>
+        /// 血羽鸦随行: 墨寒身边 28 米、自己身边 14 米内都没有敌人时, 跟在墨寒肩后飞, 不独自飞去寺里开打
+        /// (原先它一开场就扑向 70 米外的正道弟子, 玩家还没见到人, 对面法力已经在跟它斗法时耗掉一半)。
+        /// </summary>
+        bool CrowEscort(Actor A, ref InputFrame fr)
+        {
+            if (A.Kind != "blood_bird" || A.Team != Team.Player || A.Dead || A.Gone) return false;
+            var P = Player; if (P == null || P.Dead) return false;
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var B = Actors[i]; if (B.Team == A.Team || B.Dead || B.Gone || B.Ai == null) continue;
+                if (B.Pos.DistanceSq(P.Pos) < 28 * 28 || B.Pos.DistanceSq(A.Pos) < 14 * 14) return false;
+            }
+            float fy = P.Yaw;
+            Vec3 slot = P.Pos + new Vec3(-MathF.Sin(fy) * 2.5f + MathF.Cos(fy) * 2.5f, 3.5f, -MathF.Cos(fy) * 2.5f - MathF.Sin(fy) * 2.5f);
+            Vec3 d = slot - A.Pos; float dl = d.Length;
+            Vec3 mv = dl > .3f ? d / dl * MathUtil.Clamp(dl / 3f, .2f, 1f) : Vec3.Zero;
+            A.Fly = true; A.OnGround = false; A.Target = null;
+            A.Mv = mv; A.WantDash = false; fr.Move = mv; fr.Dash = false; fr.WantLand = false;
+            if (mv.X * mv.X + mv.Z * mv.Z > .01f) A.Yaw = MathUtil.LookYaw(mv.X, mv.Z);
+            return true;
+        }
+
+        /// <summary>心灯阻截: 墨寒逼近心灯(45 米内且朝灯去, 或 25 米内) / 有法宝朝灯飞时, 正道修士挡到灯与墨寒之间并锁定他。</summary>
+        public const float LampGuardR = 45f, LampGuardNear = 25f;
+        float _lampGuardBarkT = -99, _lampThreatT = -99; bool _lampGuardBarked;      // 每次逼近只喊一次
+        public bool LampThreatened => FightKind == "evil_temple" && MathF.Abs(Time - _lampThreatT) < 1.5f;
+
+        void LampGuardSteer(Actor A)
+        {
+            if (!EvilFight || FightKind != "evil_temple" || Mode != GameMode.Fight || Ready > 0) return;
+            var L = EvilLamp; var P = Player;
+            if (L == null || L.State == StructState.Destroyed || P == null || P.Dead || A.Team != Team.Enemy || A.Dead || A.Gone || A.Ai == null || A.Ai.Flee || A.Phantom) return;
+            Vec3 lp = TemplePlan.LampPos;
+            if (MathF.Abs(Time - _lampThreatT) > .25f)      // 每 0.25 秒判定一次(全员共用)
+            {
+                Vec3 toL = lp - P.Pos; toL.Y = 0; float dl = toL.Length;
+                bool threat = dl < LampGuardNear || (dl < LampGuardR && dl > .1f && (P.Vel.X * toL.X + P.Vel.Z * toL.Z) / dl > 1.5f);
+                if (!threat)
+                    for (int i = 0; i < Weapons.Count && !threat; i++)
+                    {
+                        var w = Weapons[i]; if (w.Owner != P || w.State != WState.Fly) continue;
+                        Vec3 wl = lp - w.Pos; float wd = wl.Length;
+                        if (wd < 30f && wd > .1f && w.Dir.Dot(wl / wd) > .8f) threat = true;
+                    }
+                if (threat) _lampThreatT = Time; else if (Time - _lampThreatT > 1.5f) { _lampThreatT = Time - 99; _lampGuardBarked = false; }
+            }
+            if (!LampThreatened) return;
+            if (!_lampGuardBarked && MathF.Abs(Time - _lampGuardBarkT) > 20) { _lampGuardBarked = true; _lampGuardBarkT = Time; Bark(A.Name, "他要毁心灯——拦住他！", true); }
+            // 守位: 灯与墨寒连线上离灯 6~10 米, 每人左右错开
+            Vec3 dir = P.Pos - lp; dir.Y = 0; float dd = dir.Length; dir = dd > .1f ? dir / dd : new Vec3(0, 0, 1);
+            Vec3 side = new Vec3(-dir.Z, 0, dir.X); float off = (A.Id % 3 - 1) * 3.2f;
+            Vec3 g = lp + dir * MathF.Min(10f, MathF.Max(4f, dd * .45f)) + side * off; g.Y = MathF.Max(lp.Y + 1.5f, P.Pos.Y);
+            A.Target = P;
+            Vec3 d = g - A.Pos; float dist = d.Length;
+            if (dist > 2.5f)
+            {
+                Vec3 mv = d / dist; if (!A.Fly) mv.Y = 0;
+                A.Mv = mv; A.WantDash = dist > 15f && A.Ling > A.MaxLing * .25f;      // 赶回去拦: 远了才开遁
+                if (dist > 3) A.Yaw = MathUtil.LookYaw(mv.X, mv.Z);
+            }
         }
 
         void TempleThink(Actor A)

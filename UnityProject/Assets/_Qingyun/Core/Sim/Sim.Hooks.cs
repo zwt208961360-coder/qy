@@ -18,6 +18,7 @@ namespace Qingyun.Core
             if (A.MoveLockT > 0) A.MoveLockT -= dt;
             FengyuTick(A, dt);
             XindengTick(A, dt);
+            EvilPalaceTick(A, dt);      // 邪道第三章: 夺宝结算(Sim.Evil3.cs)
         }
         bool HookGuardHit(Actor B, Weapon w) => FengyuGuardHit(B, w) || XindengGuardHit(B, w);
         bool HookClash(Weapon w, Weapon o) => FengyuClash(w, o);

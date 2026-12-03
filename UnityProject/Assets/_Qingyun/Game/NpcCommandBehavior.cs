@@ -20,18 +20,82 @@ namespace Qingyun.Game
         void DrawNpcCommandHud()
         {
             if (Sim == null || Sim.Mode != GameMode.Fight || !Sim.Group) return;
-            float w = Mathf.Min(600, Screen.width - 32), x = (Screen.width - w) * .5f, y = Screen.height - 112;
-            GUI.Box(new Rect(x, y, w, 96), "林霜 · 战斗指令  |  信任 " + GetLinTrust());
-            GUI.SetNextControlName("NpcOrderInput");
-            _npcOrderText = GUI.TextField(new Rect(x + 10, y + 28, w - 175, 26), _npcOrderText, 100);
-            if (GUI.Button(new Rect(x + w - 155, y + 28, 70, 26), "下达")) SubmitNpcOrder(_npcOrderText, 1f);
+            float W0 = Screen.width, H0 = Screen.height, s = Mathf.Clamp(H0 / 900f, .7f, 1.6f);   // 与 Hud.cs 同一缩放因子
+            EnsureNpcCmdStyles(s);
+            int trust = GetLinTrust();
+            if (trust != _npcCmdTitleTrust) { _npcCmdTitleTrust = trust; _npcCmdTitle = "林霜 · 战斗指令  |  信任 " + trust; }
+
+            float pad = 10 * s, gap = 6 * s;
+            float w = Mathf.Min(Mathf.Max(340f, 430f * s), W0 - 32), x = W0 - w - 16;
+            float titleH = Mathf.Ceil(_npcCmdTitleStyle.lineHeight + 6 * s);
+            float rowH = Mathf.Ceil(Mathf.Max(_npcCmdFieldStyle.lineHeight, _npcCmdButtonStyle.lineHeight) + 10 * s);
+            float innerW = w - 2 * pad;
+            _npcCmdTmp.text = _npcOrderStatus;
+            float statusH = Mathf.Ceil(_npcCmdLabelStyle.CalcHeight(_npcCmdTmp, innerW));
+            float h = pad + titleH + gap + rowH + gap + statusH + pad;
+
+            // 右侧中部; 底边不得低于 H0-180s (底部神通栏 ~140s 与右下风雨楼面板之上), 顶边不高于左上状态区
+            float y = H0 * .42f;
+            y = Mathf.Min(y, H0 - 180 * s - h);
+            y = Mathf.Max(y, 150 * s);
+
+            GUI.Box(new Rect(x, y, w, h), GUIContent.none, _npcCmdBoxStyle);
+            GUI.Label(new Rect(x + pad, y + pad, innerW, titleH), _npcCmdTitle, _npcCmdTitleStyle);
+            float ry = y + pad + titleH + gap;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             string voiceLabel = _npcDictation == null ? "语音" : "停止听写";
-            if (GUI.Button(new Rect(x + w - 78, y + 28, 68, 26), voiceLabel)) ToggleNpcDictation();
+            float b1 = Mathf.Ceil(_npcCmdButtonStyle.CalcSize(_npcCmdBtnSubmit).x + 12 * s);
+            _npcCmdTmp.text = voiceLabel;
+            float b2 = Mathf.Ceil(_npcCmdButtonStyle.CalcSize(_npcCmdTmp).x + 12 * s);
 #else
-            GUI.Label(new Rect(x + w - 160, y + 30, 145, 22), "语音识别仅支持 Windows");
+            float b1 = Mathf.Ceil(_npcCmdButtonStyle.CalcSize(_npcCmdBtnSubmit).x + 12 * s);
+            _npcCmdTmp.text = "语音识别仅支持 Windows";
+            float b2 = Mathf.Ceil(_npcCmdLabelStyle.CalcSize(_npcCmdTmp).x + 4 * s);
 #endif
-            GUI.Label(new Rect(x + 10, y + 61, w - 20, 24), _npcOrderStatus);
+            float fieldW = Mathf.Max(60, innerW - b1 - b2 - 2 * gap);
+            GUI.SetNextControlName("NpcOrderInput");
+            _npcOrderText = GUI.TextField(new Rect(x + pad, ry, fieldW, rowH), _npcOrderText, 100, _npcCmdFieldStyle);
+            float bx = x + pad + fieldW + gap;
+            if (GUI.Button(new Rect(bx, ry, b1, rowH), _npcCmdBtnSubmit, _npcCmdButtonStyle)) SubmitNpcOrder(_npcOrderText, 1f);
+            bx += b1 + gap;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (GUI.Button(new Rect(bx, ry, b2, rowH), voiceLabel, _npcCmdButtonStyle)) ToggleNpcDictation();
+#else
+            GUI.Label(new Rect(bx, ry, b2, rowH), "语音识别仅支持 Windows", _npcCmdLabelStyle);
+#endif
+            GUI.Label(new Rect(x + pad, ry + rowH + gap, innerW, statusH), _npcOrderStatus, _npcCmdLabelStyle);
+        }
+
+        GUIStyle _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle;
+        Font _npcCmdFont; int _npcCmdFontSize = -1;
+        int _npcCmdTitleTrust = int.MinValue; string _npcCmdTitle = "";
+        readonly GUIContent _npcCmdTmp = new GUIContent();
+        readonly GUIContent _npcCmdBtnSubmit = new GUIContent("下达");
+
+        /// <summary>战斗指令面板样式: 仅在首次/字体变化时创建, 缩放变化时只改字号 (无逐帧分配)。</summary>
+        void EnsureNpcCmdStyles(float s)
+        {
+            var skin = GUI.skin; var font = skin.font;
+            if (_npcCmdBoxStyle == null || _npcCmdFont != font)
+            {
+                _npcCmdFont = font; _npcCmdFontSize = -1;
+                _npcCmdBoxStyle = new GUIStyle(skin.box);
+                _npcCmdTitleStyle = new GUIStyle(skin.label) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+                _npcCmdTitleStyle.normal.textColor = new Color(.95f, .88f, .65f);
+                _npcCmdFieldStyle = new GUIStyle(skin.textField) { alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
+                _npcCmdButtonStyle = new GUIStyle(skin.button) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
+                _npcCmdLabelStyle = new GUIStyle(skin.label) { alignment = TextAnchor.UpperLeft, wordWrap = true };
+                foreach (var st in new[] { _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle }) st.font = font;
+            }
+            int fs = Mathf.Clamp(Mathf.RoundToInt(13f * s), 11, 22);
+            if (fs != _npcCmdFontSize)
+            {
+                _npcCmdFontSize = fs;
+                _npcCmdTitleStyle.fontSize = fs + 1; _npcCmdFieldStyle.fontSize = fs; _npcCmdButtonStyle.fontSize = fs; _npcCmdLabelStyle.fontSize = fs;
+                int p = Mathf.RoundToInt(4 * s);
+                _npcCmdFieldStyle.padding = new RectOffset(p + 2, p + 2, p, p);
+                _npcCmdButtonStyle.padding = new RectOffset(p + 2, p + 2, p, p);
+            }
         }
 
         int GetLinTrust() => Mathf.Clamp(PlayerPrefs.GetInt("QY_NPC_TRUST_lin", 60), 0, 100);

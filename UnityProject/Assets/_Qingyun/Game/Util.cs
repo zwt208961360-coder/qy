@@ -60,7 +60,7 @@ namespace Qingyun.Game
             LoadSh(); if (_toon == null || !Srp) return SolidRaw(c, .2f);
             var m = new Material(_toon); m.SetColor("_BaseColor", c);
             Color.RGBToHSV(c, out float h, out float sa, out float v); m.SetColor("_ShadeColor", Color.HSVToRGB(Mathf.Repeat(h + .56f, 1f) * .0f + Mathf.Lerp(h, .6f, .55f), Mathf.Min(1f, sa * .7f + .15f), Mathf.Clamp01(v * .55f + .06f)));
-            m.SetColor("_RimColor", new Color(.28f, .5f, .62f)); m.SetFloat("_RimAmt", rim); m.SetFloat("_OutlineWidth", outline);
+            m.SetColor("_RimColor", new Color(.28f, .5f, .62f)); m.SetFloat("_RimAmt", rim); m.SetFloat("_OutlineWidth", outline); m.SetShaderPassEnabled("SRPDefaultUnlit", outline > 0);      // 无描边就不跑描边 pass(否则每个物体白画一遍顶点)
             m.SetColor("_Emission", emission ?? Color.black); return m;
         }
         /// <summary>半透明卡通材质(云雾用): 与 Toon 同款明暗, 但按 alpha 混合、不写深度。</summary>

@@ -22,10 +22,11 @@ namespace Qingyun.Game
             return n;
         }
 
-        /// <summary>建筑被击中(武器/剑气/合剑撞上)。</summary>
-        public void OnStructureHit(Structure s)
+        /// <summary>建筑被击中(武器/剑气/合剑撞上)。只在本机玩家亲手打中时弹出名字 + 耐久(别人的流弹不弹, 免得满屏建筑名)。</summary>
+        public void OnStructureHit(Structure s, Actor by = null)
         {
             if (s == null || s.Kind == StructureKind.Stairs) return;
+            var me = Local != null ? Local() : null; if (by == null || me == null || by != me) return;
             var t = TagOf(s); t.T0 = Time.unscaledTime;
             _stTags.Remove(t); _stTags.Add(t);      // 最近击中的排在最后(画在最上层)
         }
@@ -42,10 +43,10 @@ namespace Qingyun.Game
         {
             if (_stTags.Count == 0 || Cam == null) return;
             EnsureStyles(); float now = Time.unscaledTime;
-            _stTags.RemoveAll(t => now - t.T0 > StructTagLife || t.S == null);
-            foreach (var t in _stTags)
+            for (int i = _stTags.Count - 1; i >= 0; i--) { var t = _stTags[i]; if (now - t.T0 > StructTagLife || t.S == null) _stTags.RemoveAt(i); }
+            for (int ti = 0; ti < _stTags.Count; ti++)
             {
-                var s = t.S; float age = now - t.T0, a = Mathf.Clamp01((StructTagLife - age) / StructTagFade);
+                var t = _stTags[ti]; var s = t.S; float age = now - t.T0, a = Mathf.Clamp01((StructTagLife - age) / StructTagFade);
                 float top = s.State == StructState.Destroyed ? 2.4f : s.H + s.RoofH + 1.4f;
                 bool front; var sp = ToScreen(new Vec3(s.X, top, s.Z), out front); if (!front) continue;
                 if (sp.x < -200 || sp.x > Screen.width + 200 || sp.y < -100 || sp.y > Screen.height + 100) continue;
@@ -54,7 +55,7 @@ namespace Qingyun.Game
                 if (t.Fell)
                 {
                     float pop = 1 + .25f * Mathf.Clamp01(1 - age * 3);
-                    var st = new GUIStyle(_title) { fontSize = Mathf.RoundToInt(22 * sc * pop) };
+                    var st = Sized(_title, Mathf.RoundToInt(22 * sc * pop), _title.wordWrap);
                     Text(new Rect(sp.x - 200, y - 30 * sc, 400, 34 * sc), name + "倒塌", st, new Color(1f, .45f, .3f, a), TextAnchor.MiddleCenter);
                     continue;
                 }

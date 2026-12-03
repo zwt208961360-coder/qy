@@ -11,17 +11,19 @@ namespace Qingyun.Core
     {
         public const float PlateauHW = 60, PlateauN = -78, PlateauS = 70;     // 台地范围: x ±60, z -78..70
         public const float Radius = 150;
+        /// <summary>南侧石阶: 半宽 StepHW, z PlateauS→StepBot 线性下降 StepDrop 米, StepBot→StepFoot 是山脚平台(高 -StepDrop)。Height 与 Walkable 共用这组常量。</summary>
+        public const float StepHW = 6.5f, StepBot = 125, StepFoot = 128, StepDrop = 16;
         public static Vec3 LampPos => new Vec3(0, 1.6f, -16);                 // 大殿里的心灯
         public static Vec3 PlayerSpawn => new Vec3(0, -14, 118);              // 山脚石阶起点(往北上山)
 
-        /// <summary>台地内平整, 南侧石阶从 z=70 降到 z=125(高 0 → -16), 其余方向是悬崖/陡坡。</summary>
+        /// <summary>台地内平整, 南侧石阶从 z=70 降到 z=125(高 0 → -16), 125~128 为山脚平台, 其余方向是悬崖/陡坡。</summary>
         public static float Height(float x, float z)
         {
             float ax = MathF.Abs(x);
             bool onPlateau = ax <= PlateauHW && z >= PlateauN && z <= PlateauS;
             if (onPlateau) return 0;
-            // 石阶: 宽 10, z 70→125 线性下降
-            if (ax <= 6 && z > PlateauS && z <= 125) return -(z - PlateauS) / 55f * 16f;
+            // 石阶 + 山脚平台: 与 Walkable 同一范围(旧版石阶只到 |x|≤6、z≤125, 可走却到 |x|≤6.5、z≤128 → 边缘一步掉进悬崖高度)
+            if (ax <= StepHW && z > PlateauS && z <= StepFoot) return -MathF.Min(z - PlateauS, StepBot - PlateauS) / (StepBot - PlateauS) * StepDrop;
             float dx = MathF.Max(0, ax - PlateauHW), dz = z < PlateauN ? PlateauN - z : MathF.Max(0, z - PlateauS);
             float d = MathF.Sqrt(dx * dx + dz * dz);
             float noise = 3f * MathF.Sin(x * .07f + 1.1f) * MathF.Cos(z * .06f) + 1.6f * MathF.Sin(x * .19f - z * .13f);
@@ -33,7 +35,7 @@ namespace Qingyun.Core
         {
             float ax = MathF.Abs(x);
             if (ax <= PlateauHW && z >= PlateauN && z <= PlateauS) return true;
-            return ax <= 6.5f && z > PlateauS && z <= 128;
+            return ax <= StepHW && z > PlateauS && z <= StepFoot;
         }
 
         public static List<Structure> Build()
@@ -41,7 +43,7 @@ namespace Qingyun.Core
             var list = new List<Structure>(); int id = 1;
             Structure Add(StructureKind k, string name, float x, float z, float yaw, float w, float d, float h, float hp, List<BoxCol> boxes, bool indestructible = false)
             {
-                var s = new Structure { Id = id++, Kind = k, Name = name, X = x, Z = z, Yaw = yaw, W = w, D = d, H = h, MaxHp = hp, Hp = hp, Indestructible = indestructible, State = StructState.Intact, Boxes = boxes };
+                var s = new Structure { Id = id++, Kind = k, Name = name, X = x, Z = z, Yaw = yaw, W = w, D = d, H = h, MaxHp = hp * Structure.HpK, Hp = hp * Structure.HpK, Indestructible = indestructible, State = StructState.Intact, Boxes = boxes };
                 list.Add(s); return s;
             }
             Structure Hollow(StructureKind k, string name, float x, float z, float yaw, float w, float d, float h, int floors, float doorW, bool back, float roofH, float hp)

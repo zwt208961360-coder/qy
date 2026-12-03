@@ -20,6 +20,8 @@ namespace Qingyun.Core
         public string Sect = "";
         /// <summary>镇心印: 身法被禁剩余秒数(遁/乾坤梭/人剑合一/飘摇/血遁全部不可用)。</summary>
         public float MoveLockT;
+        /// <summary>定身剩余秒数(金刚杵/狮子吼): 走不动(击退照常), 同时身法被禁(MoveLockT)。</summary>
+        public float RootT;
 
         // ---- 风雨楼 · 飘摇 ----
         public float PiaoT, PiaoDur, PiaoCd;          // 进行中剩余时间 / 总时长 / 冷却

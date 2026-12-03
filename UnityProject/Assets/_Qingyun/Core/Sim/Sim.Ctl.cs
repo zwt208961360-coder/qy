@@ -18,8 +18,8 @@ namespace Qingyun.Core
             var w = PickOrbit(AtkList(A)); if (w == null) return false;
             if (A.Ling < C.Start) { NoMana(A); return false; }
             A.Ling -= C.Start;
-            var F = w.IsOrb ? T.Orb : T.Sword; float q = w.Q;
-            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.State = WState.Fly; w.Team = A.Team; w.Life = 30; w.Reflected = false; w.Passed = false; w.SlowR = false;
+            var F = WeaponF(w); float q = w.Q;
+            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.DetourT = 0; w.State = WState.Fly; w.Team = A.Team; w.Life = 30; w.Reflected = false; w.Passed = false; w.SlowR = false;
             w.Speed = C.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q); w.AtkPow = A.St.Pow * A.St.SwordK;
             w.Steer = 0; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.HasTgtPos = false;
             if (A.IsPlayer) w.Dir = A.AimDir;
@@ -47,7 +47,7 @@ namespace Qingyun.Core
             CtlClear(w);
             if (live && home && tg != null && !tg.Dead && !tg.Gone && (!A.IsPlayer || LockValid(A, tg)))
             {
-                var F = w.IsOrb ? T.Orb : T.Sword; w.TgtAct = tg; w.HomeT = 2.5f; w.Steer = 1.8f; w.HasTgtPos = false; w.Speed = F.Speed * A.St.Wspd * SpdK(w.Q); return;
+                var F = WeaponF(w); w.TgtAct = tg; w.HomeT = 2.5f; w.Steer = 1.8f; w.HasTgtPos = false; w.Speed = F.Speed * A.St.Wspd * SpdK(w.Q); return;
             }
             if (live) EndFly(w);
         }
@@ -126,7 +126,7 @@ namespace Qingyun.Core
             c.K = MathUtil.Lerp(c.K, want, 1 - MathF.Exp(-dt * 6)); w.Speed = c.Base * c.K;
             A.Ling -= (C.Cost + (boost ? C.BoostCost : 0)) * dt; A.ManaLock = MathF.Max(A.ManaLock, .12f);
             if (A.Ling <= 0) { A.Ling = 0; CtlStop(w, false); return; }
-            if (c.T >= C.Dur * c.Dm || (A.IsPlayer && !A.LmbDown)) CtlStop(w, true);
+            if (c.T >= C.Dur * c.Dm || (A.IsPlayer && !A.LmbDown) || (!A.IsPlayer && A.Ling < A.MaxLing * AiBrain.LowMana * .5f)) CtlStop(w, true);      // AI 御剑到法力 15% 就收手, 不再一路耗到枯竭
         }
 
         /// <summary>滚轮调速(上滚加速 / 下滚减速), 倍率夹在 [wheelMin, wheelMax]。</summary>

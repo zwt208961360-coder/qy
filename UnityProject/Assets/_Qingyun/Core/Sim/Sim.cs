@@ -20,8 +20,9 @@ namespace Qingyun.Core
         public readonly List<Actor> Actors = new List<Actor>();
         public readonly List<Weapon> Weapons = new List<Weapon>();
         public readonly List<Mortal> Mortals = new List<Mortal>();
-        public Actor Junior; public int MortalAlive => Mortals.FindAll(m=>m.State==MortalState.Hide||m.State==MortalState.Cower||m.State==MortalState.Flee).Count;
-        public int MortalRescued => Mortals.FindAll(m=>m.State==MortalState.Rescued).Count; public int MortalDead => Mortals.FindAll(m=>m.State==MortalState.Dead).Count;
+        public Actor Junior; public int MortalAlive { get { int n = 0; foreach (var m in Mortals) if (m.State == MortalState.Hide || m.State == MortalState.Cower || m.State == MortalState.Flee) n++; return n; } }      // 不分配
+        public int MortalRescued => MortalCount(MortalState.Rescued); public int MortalDead => MortalCount(MortalState.Dead);
+        int MortalCount(MortalState st) { int n = 0; foreach (var m in Mortals) if (m.State == st) n++; return n; }
         public readonly Mist[] Mists = new Mist[6];
         Mist[] IWorldView.Mists => Mists;
         public int MistN;
@@ -103,8 +104,9 @@ namespace Qingyun.Core
         {
             var L = A.Loadout;
             for (int i = A.Orbs.Count; i < L.Orb; i++) A.Orbs.Add(NewWeapon(A, WeaponKind.Sword, i, WStyle.Orb));
-            for (int i = A.Beams.Count; i < (L.Pofog > 0 ? 2 : 0); i++) A.Beams.Add(NewWeapon(A, WeaponKind.Sword, i, WStyle.Beam));
+            for (int i = A.Beams.Count; i < (L.Pofog > 0 || L.Nianhua ? 2 : 0); i++) A.Beams.Add(NewWeapon(A, WeaponKind.Sword, i, WStyle.Beam));
             if (L.Palm && A.Palms.Count == 0) A.Palms.Add(NewWeapon(A, WeaponKind.Wave, 0, WStyle.Palm));
+            XindengPools(A);      // 心灯庙: 飞剑 → 金刚杵(只留一件), 破雾 → 拈花指(Sim.Xindeng.cs)
         }
 
         Weapon NewWeapon(Actor owner, WeaponKind kind, int i, WStyle style)
@@ -166,6 +168,7 @@ namespace Qingyun.Core
                 UpdateTownPeople(dt);
                 for (int i = 0; i < Actors.Count; i++) if (Actors[i].IsPlayer) UpdatePlayer(Actors[i], dt);
                 UpdateEnemies(dt);
+                UpdateFormation(dt);      // 血池大阵 / 元婴计时(Sim.Formation.cs)
                 UpdateWeapons(dt, fighting);
                 if (P != null) { if (fighting) ComputeThreats(P); else P.NThr = 0; }
                 if (Mode == GameMode.Fight && HasFoes && EAlive == 0 && P != null && !P.Dead)
@@ -201,9 +204,14 @@ namespace Qingyun.Core
                 if (A.IsPlayer || A.Gone) continue;
                 UpdateActorCommon(A, dt);
                 bool active = Ready <= 0 && Mode == GameMode.Fight && !A.Dead;
-                if (active)
+                if (active && JuniorEscorting(A)) StepJuniorEscort(A, dt);      // 沈砚护送凡人出城(Sim.Town.cs), 不交给 AI
+                else if (active)
                 {
                     var f = AiBrain.Think(A, dt, this, this);
+                    if (JuniorFollowing(A)) JuniorFollow(A, dt);      // 沈砚回城后跟着师兄打(Sim.Town.cs)
+                    FormationSteer(A);     // 守阵邪修固守血池大阵(Sim.Formation.cs)
+                    LampGuardSteer(A);     // 邪道第二章: 墨寒冲心灯 → 正道挡在灯前阻截(Sim.Evil.cs)
+                    AiUnstick(A, dt);       // 顶墙原地踏步 → 网格寻路绕行(Sim.Unstick.cs)
                     if(FightKind=="town_blood_pit"&&Env.Destructible&&A.Evil) AttackNearbyMortal(A,dt);
                     MoveActor(A, A.Mv, A.WantDash, dt);
                 }
@@ -257,3 +265,4 @@ namespace Qingyun.Core
     /// <summary>群战开场喊话脚本项(按 FightT 触发)</summary>
     public class ScriptedBark { public float T; public string Who, Text; public bool Done; }
 }
+

@@ -29,6 +29,20 @@ namespace Qingyun.Game
         public override float TerrainH(float x, float z) => TemplePlan.Height(x, z);
         public override bool Walkable(float x, float z) => TemplePlan.Walkable(x, z);
     }
+
+    /// <summary>邪道线第三关: 古修洞府(地下溶洞里的宫阙 + PalacePlan 的可破坏建筑; 洞壁之外不可走)。</summary>
+    public class PalaceEnv : WorldEnv
+    {
+        public PalaceEnv()
+        {
+            Kind = "gu_palace"; AirOnly = false; FlyRadius = PalacePlan.Radius; Destructible = true;
+            SpawnX = PalacePlan.PlayerSpawn.X; SpawnZ = PalacePlan.PlayerSpawn.Z;
+            MinFlyY = -6; FallY = -9;      // 宫内地面 0, 灵池浅凹 -0.9
+            Structures = PalacePlan.Build();
+        }
+        public override float TerrainH(float x, float z) => PalacePlan.Height(x, z);
+        public override bool Walkable(float x, float z) => PalacePlan.Walkable(x, z);
+    }
 }
 
 namespace Qingyun.Game

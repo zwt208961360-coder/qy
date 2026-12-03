@@ -17,12 +17,30 @@ namespace Qingyun.Core
         /// <summary>从 story2(优先)/story1 的 barks 里随机取一句; 仅战斗中有效。</summary>
         public bool BarkKey(string key, bool force)
         {
-            var arr = Story3?.Bark(key); if (arr == null || arr.Count == 0) arr = Story2?.Bark(key); if (arr == null || arr.Count == 0) arr = Story1?.Bark(key);
-            if (arr == null || arr.Count == 0 || Mode != GameMode.Fight) return false;
+            if (Mode != GameMode.Fight) return false;
+            // 第二/三章台词只取说话人此刻在场(活着)的句子, 否则别的章节会莫名冒出林霜等人的语音; 第一章(沈长老场外指点)不过滤
+            var arr = PresentLines(Story3?.Bark(key)); if (arr.Count == 0) arr = PresentLines(Story2?.Bark(key));
+            if (arr.Count == 0) { var a1 = Story1?.Bark(key); if (a1 != null) arr = a1; }
+            if (arr.Count == 0) return false;
             if (!force && _barkKeyT.TryGetValue(key, out var last) && Time - last < BarkKeyGap(key)) return false;      // 同一类台词设最小间隔, 避免反复蹦出
             var l = arr[Rng.Int(arr.Count)]; bool ok = Bark(l.Who, l.Text, force); if (ok) _barkKeyT[key] = Time; return ok;
         }
         readonly Dictionary<string, float> _barkKeyT = new Dictionary<string, float>();
+        static readonly List<DialogueLine> _noLines = new List<DialogueLine>();
+        List<DialogueLine> PresentLines(List<DialogueLine> src)
+        {
+            if (src == null || src.Count == 0) return _noLines;
+            List<DialogueLine> r = null;
+            foreach (var l in src) if (SpeakerPresent(l.Who)) (r ?? (r = new List<DialogueLine>())).Add(l);
+            return r ?? _noLines;
+        }
+        /// <summary>说话人是否在本场战斗中(活着、未离场)。</summary>
+        public bool SpeakerPresent(string who)
+        {
+            if (string.IsNullOrEmpty(who)) return false;
+            foreach (var a in Actors) if (a.Name == who && !a.Dead && !a.Gone) return true;
+            return false;
+        }
         static float BarkKeyGap(string key) { switch (key) { case "ally_help": return 40f; case "hurt": return 18f; case "mist": return 25f; case "win_minion": return 15f; case "puppet_hit": return 12f; default: return 8f; } }
 
         void RunScript()
@@ -50,7 +68,7 @@ namespace Qingyun.Core
             A.SkillChargeHeld = A.SkillChargeArmed = A.SkillChargePaid = false; A.SkillChargePalm = false; A.SkillChargeT = 0;
             A.MistCd = 0; A.InMist = null; A.Dis = false; A.Hid = false; A.Gone = false; A.LowBark = false; A.Invuln = 0; A.ShieldUp = false; A.ShieldT = 9; A.ShieldCd = 0; A.Grace = 0;
             A.WaveCd = 0; A.BlinkCd = 0; A.MergeT = 0; A.MergeMax = 0; A.MergeDir = Vec3.Zero; A.MergeHit.Clear(); A.BloodDashT = 0; A.BloodDashDir = Vec3.Zero; A.SwordCd = 0; A.CastT = 0; A.Stagger = 0; A.Dashing = false; A.Dead = false; A.Vy = 0; A.OnGround = true; A.Fly = false; A.ManaLock = 0; A.Dry = false;
-            A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
+            A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.TiaoxiT = 0; A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
             A.Vel = Vec3.Zero; A.Kb = Vec3.Zero; A.Hp = A.MaxHp; A.Ling = A.MaxLing; A.Qi = A.MaxQi; A.DefKind = DefKind.Sword;
             foreach (var w in Weapons)
                 if (w.Owner == A)
@@ -135,21 +153,37 @@ namespace Qingyun.Core
             return list;
         }
 
-        /// <summary>第三章: 五名筑基邪修与一只结丹血羽妖禽。</summary>
+        /// <summary>第三章出场邪修人数: 五名筑基, 全部在血池大阵内(前三名带羽灯, 后两名带控水珠)。</summary>
+        public const int TownRaiderN = 5, TownYudengN = 3;
+        /// <summary>出生圈: 血池池沿(半径约 13)之外、阵罩(R=22)内缩 4 米之内。</summary>
+        public const float TownSpawnRMin = 14f, TownSpawnRMax = FormationR - 4f;
+
+        /// <summary>第三章: 五名筑基邪修(三名羽灯 + 两名控水珠), 全部生在血池大阵内; 三分钟内不破阵则齐齐突破结丹(Sim.Formation.cs)。</summary>
         public List<ActorSpec> TownBloodRoster()
         {
-            var list = new List<ActorSpec>(); float[,] p = { { -24, 0 }, { 24, 0 }, { -14, 26 }, { 14, 26 }, { 0, -30 } };
+            var list = new List<ActorSpec>();
             string[] names = { "血池邪修", "炼魂邪修", "黑袍邪修", "血祭邪修", "守阵邪修" };
-            for (int i = 0; i < 5; i++)
+            int[] stages = { 3, 2, 1, 3, 2 };
+            float a0 = Rng.Next() * 6.283f;
+            for (int i = 0; i < TownRaiderN; i++)
             {
-                var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = i % 2 == 0 ? 2 : 3, Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = p[i, 0], Y = 3 + i * 1.1f, Z = p[i, 1],
-                    Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Blood = true },
-                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .9f, DefP = .7f, MistUse = true, Prefer = "player" } };
+                // 阵内随机点: 五人大致均分一圈(各自扇区内随机), 避开池面, 找可走的地面
+                float x = 0, z = 0;
+                for (int k = 0; k < 12; k++)
+                {
+                    float a = a0 + i * (6.283f / TownRaiderN) + Rng.Range(-.45f, .45f), r = Rng.Range(TownSpawnRMin, TownSpawnRMax);
+                    x = MathF.Sin(a) * r; z = MathF.Cos(a) * r;
+                    if (Env == null || Env.Walkable(x, z)) break;
+                }
+                bool yudeng = i < TownYudengN;
+                var L = yudeng
+                    ? new Loadout { Swords = 0, Orb = 0, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true }      // 羽灯: 幻出两只鸟妖缠斗, 自己放破雾/破雾掌
+                    : new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Blood = true };      // 控水珠(雾都)
+                var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = stages[i], Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = x, Y = 3 + i * .8f, Z = z,
+                    Loadout = L,
+                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .9f, PalmP = yudeng ? .3f : 0, DefP = .7f, MistUse = true, Prefer = "player", YudengP = yudeng ? .8f : 0 } };
                 e.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(e);
             }
-            list.Add(new ActorSpec { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_bird", HbR = .72f, X = 0, Y = 12, Z = -12,
-                Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
-                Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, Want = 11, AtkMin = 2.4f, AtkMax = 4.2f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f, Prefer = "player" } });
             return list;
         }
 
@@ -200,9 +234,8 @@ namespace Qingyun.Core
             if (group || townFight)
             {
                 var sc = new List<ScriptedBark>(); var b = group ? Story2 : Story3;
-                var st = b?.Bark("start"); if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .5f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
+                var st = b?.Bark("start"); if (st != null) for (int i = 0, n = 0; i < st.Count; i++) { if (townFight && st[i].Who == "血羽妖禽") continue; sc.Add(new ScriptedBark { T = .5f + n++ * 2.6f, Who = st[i].Who, Text = st[i].Text }); }      // 废城已无血羽妖禽: 跳过它的台词
                 var mi = b?.Bark(group ? "minion" : "enemy"); if (mi != null) for (int i = 0; i < mi.Count; i++) sc.Add(new ScriptedBark { T = 6.5f + i * 3, Who = mi[i].Who, Text = mi[i].Text });
-                var bird = townFight ? b?.Bark("bird") : null; if (bird != null) for (int i = 0; i < bird.Count; i++) sc.Add(new ScriptedBark { T = 12 + i * 8, Who = bird[i].Who, Text = bird[i].Text });
                 Script = sc;
             }
             SetupTownFight(townFight);      // 废城: 复原建筑、布置凡人与藏起来的师弟(Sim.Town.cs)

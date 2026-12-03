@@ -17,7 +17,18 @@ namespace Qingyun.Game
         AudioSource _voice, _bgmSrc;
         public float SfxVol = 1f, VoiceVol = 1f;
         public bool BgmOn = true;
-        AudioClip _battleClip; bool _battle; public float BgmVol = .55f;
+        bool _battle; public float BgmVol = .55f;
+        // 战斗 BGM 曲库: Resources/Audio/Bgm/ 下全部音频。每场战斗(按 Sim.FightKind)第一首按 FightFirst 指定, 之后随机(不连放同一首)。
+        AudioClip[] _bgm = new AudioClip[0];
+        public static readonly Dictionary<string, string> FightFirst = new Dictionary<string, string>
+        {
+            { "cloudgroup", "chihei_juebie" },      // 正道第二章 · 云海群战: 赤黑诀别(影之刃零)
+            { "evil_temple", "tianfoku_jiamo" },    // 邪道第二章 · 灵光寺(佛寺): 天佛窟·迦摩战(逸剑风云决)
+            { "evil_palace", "saiwai_zhanchang" },  // 邪道第三章 · 古修洞府: 塞外战场(逸剑风云决)
+            { "puppet", "xiangyang_ersheng" },      // 演武 · 木傀儡: 向阳而生(影之刃零)
+            { "zhaoling", "xiangyang_ersheng" },    // 演武 · 赵凌: 向阳而生(影之刃零)
+        };
+        string _scene = "", _fight; bool _firstDone; AudioClip _lastClip;
         readonly Dictionary<string, AudioClip> _voiceCache = new Dictionary<string, AudioClip>();
         System.Random _rnd = new System.Random(7);
 
@@ -35,22 +46,54 @@ namespace Qingyun.Game
             for (int i = 0; i < _pool.Length; i++) { var s = gameObject.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 0; _pool[i] = s; }
             _voice = gameObject.AddComponent<AudioSource>(); _voice.playOnAwake = false; _voice.spatialBlend = 0;
             var bg = new GameObject("BGM"); bg.transform.SetParent(transform, false);
-            _bgmSrc = bg.AddComponent<AudioSource>(); _bgmSrc.loop = true; _bgmSrc.spatialBlend = 0;
-            // 战斗 BGM: 放 Resources/Audio/battle_bgm(.ogg/.wav/.mp3), 仅战斗时渐入播放, 平时静音; 原程序化 BGM 已移除
-            _battleClip = Resources.Load<AudioClip>("Audio/battle_bgm");
-            if (_battleClip != null) { _bgmSrc.clip = _battleClip; _bgmSrc.volume = 0; _bgmSrc.playOnAwake = false; }
+            _bgmSrc = bg.AddComponent<AudioSource>(); _bgmSrc.loop = false; _bgmSrc.spatialBlend = 0; _bgmSrc.volume = 0; _bgmSrc.playOnAwake = false;
+            // 战斗 BGM: Resources/Audio/Bgm/ 下的曲子, 仅战斗时渐入播放, 平时静音; 原程序化 BGM 已移除
+            _bgm = Resources.LoadAll<AudioClip>("Audio/Bgm");
             Build();
         }
 
         public void SetBgm(bool on) { BgmOn = on; }
-        /// <summary>战斗中(true)渐入播放战斗 BGM, 否则渐出并停止。每帧调用。</summary>
-        public void SetBattle(bool battle)
+
+        /// <summary>场景切换(GameApp.BuildScene 调用): 换场景则停掉当前曲子, 下一场战斗重新从第一首开始。</summary>
+        public void SetScene(string kind)
         {
-            if (_bgmSrc == null || _battleClip == null) return;
+            kind = kind ?? "";
+            if (kind == _scene) return;
+            _scene = kind; ResetPlaylist();
+        }
+
+        void ResetPlaylist() { _firstDone = false; if (_bgmSrc != null) { _bgmSrc.Stop(); _bgmSrc.clip = null; _bgmSrc.volume = 0; } }
+
+        AudioClip Find(string name) { foreach (var c in _bgm) if (c != null && c.name == name) return c; return null; }
+
+        AudioClip NextClip()
+        {
+            if (!_firstDone)
+            {
+                _firstDone = true; string first;
+                if (_fight != null && FightFirst.TryGetValue(_fight, out first)) { var c = Find(first); if (c != null) return c; }
+            }
+            if (_bgm.Length == 0) return null;
+            if (_bgm.Length == 1) return _bgm[0];
+            AudioClip pick; do pick = _bgm[_rnd.Next(_bgm.Length)]; while (pick == _lastClip);
+            return pick;
+        }
+
+        /// <summary>战斗中(true)渐入播放战斗 BGM, 否则渐出并暂停(回到战斗时接着放)。一首放完自动随机换下一首。每帧调用。</summary>
+        public void SetBattle(bool battle, string fightKind = null)
+        {
+            if (_bgmSrc == null || _bgm.Length == 0) return;
+            if (battle && fightKind != _fight) { _fight = fightKind; ResetPlaylist(); }      // 换了一场战斗 → 从该战斗指定的第一首开始
             _battle = battle && BgmOn; float target = _battle ? BgmVol : 0f;
             _bgmSrc.volume = Mathf.MoveTowards(_bgmSrc.volume, target, Time.unscaledDeltaTime * (_battle ? .5f : .9f));
-            if (_battle && !_bgmSrc.isPlaying) { _bgmSrc.time = 0; _bgmSrc.Play(); }
-            else if (!_battle && _bgmSrc.isPlaying && _bgmSrc.volume <= .001f) _bgmSrc.Stop();
+            if (_battle && !_bgmSrc.isPlaying)
+            {
+                // 暂停中的曲子还没放完 → 接着放; 否则(没有曲子/已放完) → 换下一首
+                bool resume = _bgmSrc.clip != null && _bgmSrc.time > 0f && _bgmSrc.time < _bgmSrc.clip.length - .05f;
+                if (resume) _bgmSrc.UnPause();
+                else { var c = NextClip(); if (c == null) return; _bgmSrc.clip = c; _lastClip = c; _bgmSrc.time = 0; _bgmSrc.Play(); }
+            }
+            else if (!_battle && _bgmSrc.isPlaying && _bgmSrc.volume <= .001f) _bgmSrc.Pause();
         }
         public void ToggleBgm() { SetBgm(!BgmOn); }
 

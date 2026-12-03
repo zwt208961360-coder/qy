@@ -99,6 +99,7 @@ namespace Qingyun.Game
             if (kind == "mortal_town") return BuildMortalTown(info);
             if (kind == "lingguang_temple") return EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind }));   // 离线截图(QingyunShots)走这里; 游戏里 GameApp.BuildScene 已直接分支
             if (kind == "mountain_path") return EvilScenes.BuildMountainPath(EvilScenes.MountainInfo(new TownInfo { Kind = kind }));
+            if (kind == "gu_palace") return PalaceScene.Build(PalaceScene.Info(new TownInfo { Kind = kind }));
             var root = new GameObject("Town_" + kind); info.Root = root; var t = root.transform;
             if (Scenery.Night) { ArtTown.Build(kind, info, t); AddGate(t, info.ExitX, info.ExitZ + 1); return info; }
             Color floorC = kind == "dock" ? new Color(.55f, .42f, .3f) : kind == "herb" ? new Color(.5f, .6f, .4f) : kind == "quiet" ? new Color(.7f, .72f, .66f) : new Color(.74f, .73f, .7f);

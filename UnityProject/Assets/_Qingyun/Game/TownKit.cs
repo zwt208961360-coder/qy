@@ -18,14 +18,18 @@ namespace Qingyun.Game
         static readonly Dictionary<int, Entry> _views = new Dictionary<int, Entry>();
         /// <summary>Build 时的语境: true = 灵光寺(朱墙红柱、僧寮), false = 凡人废城。</summary>
         public static bool TempleContext;
+        /// <summary>古修洞府语境(在 TempleContext 之上): 朱墙金柱金瓦、汉白玉台基。Reset 时清零, 由场景在 Reset 后打开。</summary>
+        public static bool PalaceContext;
         /// <summary>结构名 → 匾额文字(如 "山门" → "灵光寺")。</summary>
         public static readonly Dictionary<string, string> Plaques = new Dictionary<string, string>();
+        /// <summary>匾额/招牌上是否写字(建筑名)。默认不写: 平时不显示建筑名, 被打中时由 Hud 弹出名字 + 耐久条。</summary>
+        public static bool SignText = false;
         public static Transform SceneRoot;
 
         /// <summary>新场景开始前调用: 清空注册表, 设置语境与特效父节点。</summary>
         public static void Reset(Transform root, bool temple)
         {
-            _views.Clear(); Plaques.Clear(); SceneRoot = root; TempleContext = temple;
+            _views.Clear(); Plaques.Clear(); SceneRoot = root; TempleContext = temple; PalaceContext = false;
         }
         public static GameObject ViewOf(int id) { Entry e; return _views.TryGetValue(id, out e) ? e.Go : null; }
 
@@ -189,7 +193,11 @@ namespace Qingyun.Game
         static readonly Color[] WallsEarth = { Cl(.55f, .44f, .32f), Cl(.5f, .41f, .31f), Cl(.58f, .48f, .35f) };
         static readonly Color Plinth0 = Cl(.34f, .34f, .36f), BeamWood = Cl(.27f, .18f, .13f), FrameWood = Cl(.33f, .21f, .14f), ColBrown = Cl(.36f, .22f, .14f), ColRed = Cl(.52f, .13f, .1f);
         static readonly Color Ridge0 = Cl(.13f, .15f, .17f), Under0 = Cl(.2f, .14f, .1f), FloorWood = Cl(.36f, .27f, .19f), FloorStone = Cl(.38f, .37f, .36f), FloorEarth = Cl(.31f, .26f, .21f);
-        static readonly Color TRed = Cl(.56f, .2f, .14f), TCol = Cl(.6f, .14f, .1f), TFrame = Cl(.5f, .16f, .11f), TBeam = Cl(.16f, .3f, .32f), TRoof = Cl(.2f, .25f, .29f), TPlinth = Cl(.44f, .43f, .44f);
+        static readonly Color TRed0 = Cl(.56f, .2f, .14f), TCol0 = Cl(.6f, .14f, .1f), TFrame0 = Cl(.5f, .16f, .11f), TBeam0 = Cl(.16f, .3f, .32f), TRoof0 = Cl(.2f, .25f, .29f), TPlinth0 = Cl(.44f, .43f, .44f);
+        // 古修洞府: 朱红墙、朱漆柱、金框、青绿彩画梁、琉璃金瓦、汉白玉台基
+        static readonly Color PRed = Cl(.66f, .16f, .1f), PCol = Cl(.72f, .13f, .08f), PFrame = Cl(.82f, .6f, .22f), PBeam = Cl(.1f, .38f, .34f), PRoof = Cl(.9f, .66f, .2f), PPlinth = Cl(.84f, .82f, .76f);
+        static Color TRed => PalaceContext ? PRed : TRed0; static Color TCol => PalaceContext ? PCol : TCol0; static Color TFrame => PalaceContext ? PFrame : TFrame0;
+        static Color TBeam => PalaceContext ? PBeam : TBeam0; static Color TRoof => PalaceContext ? PRoof : TRoof0; static Color TPlinth => PalaceContext ? PPlinth : TPlinth0;
         static readonly Color Gold = Cl(.86f, .66f, .26f), GoldDark = Cl(.62f, .44f, .16f), Brick = Cl(.38f, .38f, .4f), Thatch = Cl(.42f, .35f, .22f), Plank = Cl(.38f, .27f, .18f);
         static readonly Color Lacquer = Cl(.07f, .08f, .13f), Cloth = Cl(.55f, .5f, .4f);
 
@@ -318,6 +326,7 @@ namespace Qingyun.Game
                     sp.Wall = Cl(.8f, .78f, .72f); sp.Gable = sp.Wall; sp.Frame = Cl(.42f, .16f, .1f); sp.Col = TCol; sp.Columns = true; sp.Roof = TRoof; sp.Floor = FloorWood; sp.Lit = .45f; sp.Plinth = TPlinth;
                 }
                 else { sp.Roof = TRoof; sp.Plinth = TPlinth; }
+                if (PalaceContext) { sp.Ridge = Cl(.98f, .74f, .26f); sp.Under = Cl(.1f, .34f, .3f); if (s.Kind == StructureKind.Dwelling) sp.Wall = sp.Gable = PRed; }
             }
             return sp;
         }
@@ -561,7 +570,7 @@ namespace Qingyun.Game
             k.Box(new Vector3(0, h * .5f, -.03f), new Vector3(w + .1f, .08f, .12f), Gold); k.Box(new Vector3(0, -h * .5f, -.03f), new Vector3(w + .1f, .08f, .12f), Gold);
             k.Box(new Vector3(-w * .5f, 0, -.03f), new Vector3(.08f, h, .12f), Gold); k.Box(new Vector3(w * .5f, 0, -.03f), new Vector3(.08f, h, .12f), Gold);
             k.Pop();
-            Text(c.T, vertical ? Vert(text) : text, k.ToLocal(pos + rot * new Vector3(0, 0, -.08f)), k.RotLocal() * rot, w * .84f, h * .72f, new Color(1f, .84f, .45f));
+            if (SignText) Text(c.T, vertical ? Vert(text) : text, k.ToLocal(pos + rot * new Vector3(0, 0, -.08f)), k.RotLocal() * rot, w * .84f, h * .72f, new Color(1f, .84f, .45f));
         }
         static string Vert(string s) { var sb = new System.Text.StringBuilder(); for (int i = 0; i < s.Length; i++) { if (i > 0) sb.Append('\n'); sb.Append(s[i]); } return sb.ToString(); }
 
@@ -927,7 +936,7 @@ namespace Qingyun.Game
                         k.Box(new Vector3(sx, 1.1f, -(hd + .35f)), new Vector3(.08f, 2.2f, .08f), sp.Beam);
                         string sign = sp.Plaque ?? "杂货"; if (sign.Length > 4) sign = sign.Substring(0, 4);
                         k.Box(new Vector3(sx, 1.7f, -(hd + .55f)), new Vector3(.55f, sign.Length * .5f + .3f, .06f), Cl(.82f, .72f, .48f));
-                        Text(c.T, Vert(sign), new Vector3(sx, 1.7f, -(hd + .6f)), Quaternion.identity, .45f, sign.Length * .5f + .1f, Cl(.15f, .1f, .08f));
+                        if (SignText) Text(c.T, Vert(sign), new Vector3(sx, 1.7f, -(hd + .6f)), Quaternion.identity, .45f, sign.Length * .5f + .1f, Cl(.15f, .1f, .08f));
                         // 门板(卸下靠墙)
                         for (int i = 0; i < 4; i++) k.Box(new Vector3(-sx - .2f - i * .14f, 1.15f, -(hd + .25f + i * .05f)), new Vector3(.32f, 2.3f, .05f), Mul(Plank, c.F(.9f, 1.1f)), Quaternion.Euler(-8, 0, 0));
                     }
@@ -948,7 +957,7 @@ namespace Qingyun.Game
                     {
                         float sx = -(hw - .2f); string sign = sp.Plaque ?? "客栈";
                         k.Box(new Vector3(sx, 2.4f, -(hd + .3f)), new Vector3(.7f, sign.Length * .55f + .3f, .08f), Lacquer);
-                        Text(c.T, Vert(sign), new Vector3(sx, 2.4f, -(hd + .36f)), Quaternion.identity, .55f, sign.Length * .55f + .1f, new Color(1f, .84f, .45f));
+                        if (SignText) Text(c.T, Vert(sign), new Vector3(sx, 2.4f, -(hd + .36f)), Quaternion.identity, .55f, sign.Length * .55f + .1f, new Color(1f, .84f, .45f));
                     }
                     break;
                 case StructureKind.Smithy:

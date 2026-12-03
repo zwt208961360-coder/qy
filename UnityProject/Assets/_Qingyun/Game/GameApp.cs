@@ -33,7 +33,7 @@ namespace Qingyun.Game
         {
             if (I != null && I != this) { Destroy(gameObject); return; }
             I = this; DontDestroyOnLoad(gameObject);
-            Time.fixedDeltaTime = 1f / 60f; Application.runInBackground = true;
+            Time.fixedDeltaTime = 1f / 60f; Time.maximumDeltaTime = .1f; Application.runInBackground = true;      // 卡顿时每帧最多补 6 步 Sim, 防止追帧雪崩
             Init();
         }
 
@@ -106,6 +106,7 @@ namespace Qingyun.Game
             BuildScene(kind);
             if (kind == "mountain_path") return new MountainEnv();          // 邪道线(campaign)
             if (kind == "lingguang_temple") return new TempleEnv();
+            if (kind == "gu_palace") return new PalaceEnv();
             if (kind == "plaza" || kind == "cloud") return ArenaEnv.Make(kind);
             var info = _town ?? TownBuilder.Info(kind); var e = ArenaEnv.MakeTown(kind, info.Radius); e.SpawnX = info.SpawnX; e.SpawnZ = info.SpawnZ; return e;
         }
@@ -115,15 +116,17 @@ namespace Qingyun.Game
             if (_sceneRoot != null) Destroy(_sceneRoot);
             foreach (var n in _npcs) if (n.View != null) n.View.Destroy(); _npcs.Clear();
             _sceneKind = kind; _town = null; _exitMarker = null;
+            if (Audio != null) Audio.SetScene(kind);      // 换场景: 停掉当前战斗 BGM, 下一场战斗从第一首重新开始
             if (kind == "cloud") { _sceneRoot = Scenery.BuildBattle("cloud"); }
             else if (kind == "mountain_path") { _town = EvilScenes.BuildMountainPath(EvilScenes.MountainInfo(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else if (kind == "lingguang_temple") { _town = EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
+            else if (kind == "gu_palace") { _town = PalaceScene.Build(PalaceScene.Info(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else { _town = TownBuilder.Build(kind); _sceneRoot = _town.Root; }
             if (Npcs != null && Npcs.Locations.TryGetValue(kind, out var residents)) foreach (var nd in residents.Npcs) SpawnNpc(nd);
             if (kind == "plaza" && !_npcs.Exists(n => n.Def != null && n.Def.Id == "exam_deacon")) SpawnExamDeaconFallback();
             _sceneRoot.transform.SetParent(transform, false);
             _cineCenter = kind == "cloud" ? new Vector3(10, 4, -6) : new Vector3(0, 0, 5);
-            if (kind == "mountain_path") _cineCenter = new Vector3(0, 8, 0); else if (kind == "lingguang_temple") _cineCenter = new Vector3(0, 3, 0);
+            if (kind == "mountain_path") _cineCenter = new Vector3(0, 8, 0); else if (kind == "lingguang_temple") _cineCenter = new Vector3(0, 3, 0); else if (kind == "gu_palace") _cineCenter = new Vector3(0, 4, -4);      // 长庭尽头(顾长风处, Unity z = -Core z)
         }
 
         // ------------------------------------------------------------ 主循环
@@ -141,7 +144,7 @@ namespace Qingyun.Game
             if (Phase == Phase.Map && Keyboard.current != null && Keyboard.current[Key.I].wasPressedThisFrame) ToggleCultivation();
             var P = Local;
             bool fighting = Sim.Mode == GameMode.Fight && (Phase == Phase.Arena || Phase == Phase.Story || Phase == Phase.Net || Phase == Phase.Town);
-            if (Audio != null) Audio.SetBattle(fighting && Sim.Ready <= 0 && !(Local != null && Local.Dead));      // 战斗才放 BGM, 平时无 BGM
+            if (Audio != null) Audio.SetBattle(fighting && Sim.Ready <= 0 && !(Local != null && Local.Dead), Sim.FightKind);      // 战斗才放 BGM, 平时无 BGM; 第一首按战斗种类(GameAudio.FightFirst)
             bool town = Sim.Mode == GameMode.Town && Phase == Phase.Town;
             Ctl.Enabled = !Hud.InDialogue && _choice == null && !_cultivationOpen && Phase != Phase.Title && Phase != Phase.Map;
             Ctl.Sim = Sim;
@@ -173,7 +176,7 @@ namespace Qingyun.Game
         void OnGUI()
         {
             if (Sim == null) return;
-            GUI.skin.font = Fonts.Cjk;
+            var cjk = Fonts.Cjk; if ((object)GUI.skin.font != cjk) GUI.skin.font = cjk;
             bool lobby = Net.NetBootstrap.Runtime != null && Net.NetBootstrap.Runtime.Lobby != null && Net.NetBootstrap.Runtime.Lobby.Visible;
             bool room = Net.NetBootstrap.Runtime != null && Net.NetBootstrap.Runtime.Room != null && Net.NetBootstrap.Runtime.Room.Visible && Net.NetBootstrap.Runtime.Session != null && Net.NetBootstrap.Runtime.Session.Room != null;
             Hud.Draw(Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Dead);

@@ -47,15 +47,18 @@ namespace Qingyun.Game
                     else if (c == "emist") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var m = G.Sim.Mists[0]; m.On = true; m.Live = true; m.Age = 1; m.C = A.Chest; m.R = 14; m.R2 = 196; m.Life = m.Max = 40; m.Tier = A.Realm; m.Team = A.Team; m.Owner = A; G.Sim.MistN = 1; break; } }
                     else if (c == "palm") { G.Local.Loadout.Palm = true; G.Local.PalmCd = 0; G.Local.Ling = G.Local.MaxLing; G.Sim.KeyCastSpell(G.Local, true); }
                     else if (c == "realm") { G.Local.Realm = int.Parse(a[1]); G.Sim.ApplyRealm(G.Local); }
-                    else if (c == "look") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var d = A.Chest - G.Local.Chest; G.Ctl.Yaw = MathUtil.LookYaw(d.X, d.Z); G.Ctl.Pitch = -.02f; break; } }
-                    else if (c == "foes") { foreach (var A in G.Sim.Actors) log += A.Name + " pos=" + A.Pos + " hid=" + A.Hid + " inMist=" + (A.InMist != null) + " sees=" + (A != G.Local && G.Sim.SenseSees(G.Local, A)) + " dist=" + A.Chest.DistanceTo(G.Local.Chest) + " | "; }
+                    else if (c == "look") { foreach (var A in G.Sim.Actors) { if (A.IsPlayer || A.Team == G.Local.Team) continue; var d = A.Chest - G.Local.Chest; G.Ctl.Yaw = MathUtil.LookYaw(d.X, -d.Z); G.Ctl.Pitch = -.02f; break; } }      // Ctl.Yaw=0 朝 -Z
+                    else if (c == "foes") { foreach (var A in G.Sim.Actors) log += A.Name + " realm=" + A.Realm + " ph=" + A.Phantom + " yd=" + A.Loadout.Yudeng + " orb=" + A.Loadout.Orb + " dead=" + A.Dead + " root=" + A.RootT + " pos=" + A.Pos + " hid=" + A.Hid + " inMist=" + (A.InMist != null) + " sees=" + (A != G.Local && G.Sim.SenseSees(G.Local, A)) + " dist=" + A.Chest.DistanceTo(G.Local.Chest) + " | "; }
                     else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
                     else if (c == "ch3") G.StartChapter3Entry();
                     else if (c == "pinfo") log += "pos=" + G.Local.Pos + " assist=" + G.Sim.Assist + " gf=" + G.Sim.GongfaLv(G.Local, "guanwei") + " env=" + G.Sim.Env.Kind + " cols=" + G.Sim.Env.Colliders.Count + " | ";
+                    else if (c == "camjr") { CamJr = float.Parse(a[1]); CamJrH = a.Length > 2 ? float.Parse(a[2]) : 4f; }      // camjr d h: 镜头跟拍沈砚(前侧方 d 米, 高 h 米); camjr 0 关闭
+                    else if (c == "jinfo") { var J = G.Sim.Junior; log += "t=" + Time.timeSinceLevelLoad.ToString("0.0") + " "; if (J == null) log += "junior=null | "; else log += "junior pos=" + J.Pos + " fly=" + J.Fly + " gone=" + J.Gone + " dead=" + J.Dead + " hp=" + J.Hp + " vel=" + J.Vel + " ground=" + G.Sim.FloorAt(J.Pos.X, J.Pos.Z) + " | "; var cnt = new System.Collections.Generic.Dictionary<MortalState, int>(); float near = 0; int nn = 0; foreach (var m in G.Sim.Mortals) { cnt[m.State] = cnt.TryGetValue(m.State, out var q) ? q + 1 : 1; if (J != null && m.Pos.DistanceTo(J.Pos) < 12) { nn++; near += m.Pos.DistanceTo(J.Pos); } } foreach (var kv in cnt) log += kv.Key + "=" + kv.Value + " "; log += "near12=" + nn + " | "; }
+                    else if (c == "fight") { G.Sim.T.God = true; G.Phase = Phase.Story; G.Sim.StartFight(a[1]); G.Sim.Ready = 0; }      // fight <kind>: 正式阵容开打(玩家无敌, 供测帧率)
                     else if (c == "birdfight") { G.Sim.StartFight("town_blood_pit", true); G.Sim.Ready = 0; }
                     else if (c == "tobird") { foreach (var A in G.Sim.Actors) if (A.Kind == "blood_bird") { var P = G.Local; var d = A.Pos - P.Pos; P.Pos = A.Pos + new Vec3(0, 0, -9) + new Vec3(0, 0, 0); P.Pos.Y = A.Pos.Y; P.Fly = true; P.OnGround = false; G.Ctl.Yaw = MathUtil.LookYaw(0, 1); G.Ctl.Pitch = 0; log += "bird=" + A.Pos + " | "; break; } }
                     else if (c == "showbird") { var cm = Camera.main; var fa = new Actor { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy }; var vv = new ActorView(fa, null); var fw = cm.transform.forward; fw.y = 0; fw.Normalize(); vv.Root.transform.position = cm.transform.position + fw * float.Parse(a.Length > 1 ? a[1] : "9") - Vector3.up * 2.2f; vv.Root.transform.rotation = Quaternion.LookRotation(-fw + cm.transform.right * .45f, Vector3.up); }
-                    else if (c == "audioinfo") { var src = GameAudio.Instance != null ? GameAudio.Instance.GetComponentInChildren<AudioSource>(true) : null; foreach (var asr in GameAudio.Instance.GetComponentsInChildren<AudioSource>(true)) if (asr.clip != null && asr.clip.name == "battle_bgm") log += "bgm clip len=" + asr.clip.length + " playing=" + asr.isPlaying + " vol=" + asr.volume + " | "; }
+                    else if (c == "audioinfo") { var src = GameAudio.Instance != null ? GameAudio.Instance.GetComponentInChildren<AudioSource>(true) : null; foreach (var asr in GameAudio.Instance.GetComponentsInChildren<AudioSource>(true)) if (asr.clip != null && asr.gameObject.name == "BGM") log += "bgm clip=" + asr.clip.name + " len=" + asr.clip.length + " playing=" + asr.isPlaying + " vol=" + asr.volume + " | "; }
                     else if (c == "nethost") { G.OpenNet(); var rt0 = Qingyun.Net.NetBootstrap.Runtime; rt0.Session.StartHost(7777, "测试", Qingyun.Net.Wire.NetGameMode.Arena3v3); log += "nethost " + (rt0.Session.Room != null) + " | "; }
                     else if (c == "netai") { var rt1 = Qingyun.Net.NetBootstrap.Runtime; int tm = int.Parse(a[1]), nn = int.Parse(a[2]); for (int i = 0; i < nn; i++) { var cmd = new Qingyun.Net.Wire.RoomCmd(); cmd.Kind = Qingyun.Net.Wire.RoomCmdKind.AddAi; cmd.Seat = (byte)Qingyun.Net.Wire.RoomState.SeatId(tm, i + (tm == 0 ? 1 : 0)); string er; rt1.Session.Room.Apply(rt1.Session.LocalClientId, cmd, out er); if (er != null) log += "ai err " + er + " | "; } }
                     else if (c == "netstart") { var rt2 = Qingyun.Net.NetBootstrap.Runtime; string er2; var ok = rt2.Session.Room.StartCountdown(out er2); log += "countdown " + ok + " " + er2 + " | "; if (ok) { while (rt2.Session.Room.State.Countdown > 0) rt2.Session.Room.TickCountdown(); rt2.Director.HostStartTeamMatch(); } }
@@ -75,6 +78,42 @@ namespace Qingyun.Game
                         if (a.Length > 2 && a[2] == "probe") foreach (var rr in vrmGo.GetComponentsInChildren<Renderer>()) foreach (var mm in rr.sharedMaterials) { string n = mm.name; Color pc = Color.white; if (n.Contains("CLOTH_01")) pc = Color.red; else if (n.Contains("CLOTH_02")) pc = Color.green; else if (n.Contains("CLOTH_03")) pc = Color.blue; else if (n.Contains("Shoes")) pc = Color.yellow; else continue; mm.SetTexture("_MainTex", Texture2D.whiteTexture); mm.SetColor("_Color", pc); mm.SetColor("_ShadeColor", pc * .6f); mm.SetTexture("_ShadeTex", Texture2D.whiteTexture); } foreach (var rr in vrmGo.GetComponentsInChildren<Renderer>()) { log += rr.name + "{"; foreach (var mm in rr.sharedMaterials) log += mm.name + ":" + mm.shader.name + ":" + (mm.HasProperty("_Color") ? mm.GetColor("_Color").ToString() : "-") + ";"; log += "} "; } }
                     else log += "vrm FAILED | ";
                 }
+                else if (c == "perf")
+                {   // perf <秒> <标签>: 采样帧时间 + 渲染/脚本统计, 写进 done.flag 的日志
+                    float dur = a.Length > 1 ? float.Parse(a[1]) : 5; string tag = a.Length > 2 ? a[2] : "perf";
+                    string[] names = { "Main Thread", "Render Thread", "Batches Count", "SetPass Calls Count", "Draw Calls Count", "Triangles Count", "GC Allocated In Frame",
+                        "BehaviourUpdate", "PreLateUpdate.ScriptRunBehaviourLateUpdate", "FixedBehaviourUpdate", "UniversalRenderTotal", "Gfx.WaitForPresentOnGfxThread", "GUI.Repaint", "PostLateUpdate.UpdateAllRenderers", "Shadows.RenderShadowMap", "MainLightShadow", "ParticleSystem.Update" };
+                    var recs = new System.Collections.Generic.List<Unity.Profiling.ProfilerRecorder>();
+                    foreach (var nm in names) { var pr = new Unity.Profiling.ProfilerRecorder(nm, 1); if (!pr.IsRunning) pr.Start(); recs.Add(pr); }
+                    var sums = new double[names.Length]; var maxs = new double[names.Length]; int frames = 0; float t0 = Time.realtimeSinceStartup; float worst = 0;
+                    var dts = new System.Collections.Generic.List<float>();
+                    yield return null;
+                    while (Time.realtimeSinceStartup - t0 < dur)
+                    {
+                        yield return null; frames++; dts.Add(Time.unscaledDeltaTime); worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+                        for (int i = 0; i < recs.Count; i++) { var r = recs[i]; if (!r.Valid) continue; double v = r.LastValue; sums[i] += v; if (v > maxs[i]) maxs[i] = v; }
+                    }
+                    float el = Time.realtimeSinceStartup - t0; dts.Sort();
+                    const string NL = "\n";
+                    log += NL + "[" + tag + "] fps=" + (frames / el).ToString("F1") + " p50=" + (dts[dts.Count / 2] * 1000).ToString("F1") + "ms p95=" + (dts[(int)(dts.Count * .95f)] * 1000).ToString("F1") + "ms worst=" + (worst * 1000).ToString("F1") + "ms" + NL;
+                    for (int i = 0; i < recs.Count; i++)
+                    {
+                        var r = recs[i]; if (!r.Valid) { log += "  " + names[i] + ": n/a" + NL; r.Dispose(); continue; }
+                        bool ns = r.UnitType == Unity.Profiling.ProfilerMarkerDataUnit.TimeNanoseconds; double avg = sums[i] / Mathf.Max(1, frames);
+                        log += "  " + names[i] + ": avg " + (ns ? (avg / 1e6).ToString("F2") + "ms" : avg.ToString("F0")) + "  max " + (ns ? (maxs[i] / 1e6).ToString("F2") + "ms" : maxs[i].ToString("F0")) + NL; r.Dispose();
+                    }
+                    var rends = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None); int onR = 0, shad = 0; var mats = new System.Collections.Generic.HashSet<Material>();
+                    foreach (var r in rends) { if (!r.enabled || !r.gameObject.activeInHierarchy) continue; onR++; if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off) shad++; foreach (var m in r.sharedMaterials) if (m != null) mats.Add(m); }
+                    log += "  renderers=" + rends.Length + " active=" + onR + " castShadow=" + shad + " materials=" + mats.Count
+                        + " textmesh=" + UnityEngine.Object.FindObjectsByType<TextMesh>(FindObjectsSortMode.None).Length
+                        + " behaviours=" + UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None).Length
+                        + " particles=" + UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None).Length
+                        + " lights=" + UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length
+                        + " gos=" + UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Length + NL;
+                    var byType = new System.Collections.Generic.Dictionary<string, int>(); foreach (var mb in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)) { var tn = mb.GetType().Name; byType[tn] = byType.TryGetValue(tn, out var q) ? q + 1 : 1; }
+                    foreach (var kv in byType) if (kv.Value >= 5) log += "  mb " + kv.Key + " x" + kv.Value + NL;
+                    log += "  screen=" + Screen.width + "x" + Screen.height + " quality=" + QualitySettings.names[QualitySettings.GetQualityLevel()] + " vsync=" + QualitySettings.vSyncCount + NL;
+                }
                 else if (c == "shot")
                 {
                     yield return new WaitForEndOfFrame();
@@ -85,6 +124,13 @@ namespace Qingyun.Game
                 else yield return new WaitForSeconds(.3f);
             }
             File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
+        }
+        public static float CamJr, CamJrH = 4f;
+        void LateUpdate()
+        {
+            if (CamJr <= 0) return; var G = GameApp.I; if (G == null || G.Sim == null || G.Sim.Junior == null) return; var cm = Camera.main; if (cm == null) return;
+            var J = G.Sim.Junior; var jp = U.V(J.Pos) + Vector3.up * 1.1f; var fw = new Vector3(Mathf.Sin(J.Yaw), 0, -Mathf.Cos(J.Yaw)); var rt = new Vector3(fw.z, 0, -fw.x);
+            cm.transform.position = jp + fw * CamJr + rt * CamJr * .5f + Vector3.up * CamJrH; cm.transform.LookAt(jp - fw * 2.5f);
         }
         static void Hud_Spar(GameApp G, string kind) { G.DebugSpar(kind); }
 

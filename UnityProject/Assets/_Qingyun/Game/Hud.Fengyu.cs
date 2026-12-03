@@ -28,7 +28,7 @@ namespace Qingyun.Game
                     float left = Mathf.Max(0, Sim.YoumingHoverT - P.YoumingT), pulse = .65f + .35f * Mathf.Sin(Time.time * 9f);
                     var c = new Color(FyViolet.r, FyViolet.g, FyViolet.b, pulse);
                     Ring(cx, cy, R, 1, c, 4 * s); Ring(cx, cy, R * .82f, left / Sim.YoumingHoverT, new Color(.9f, .75f, 1f, .8f), 2 * s);
-                    Text(new Rect(0, cy + R + 8 * s, W0, 28), "幽冥刺已成 · 再按 R 发射  " + left.ToString("0.0") + "秒", _title, new Color(.92f, .8f, 1f, .6f + .4f * pulse), TextAnchor.MiddleCenter);
+                    Text(new Rect(0, cy + R + 8 * s, W0, 28), "幽冥刺已成 · 再按 R 发射  " + left.ToString("0.0") + "秒" + (P.Lock != null && !P.Lock.Dead ? " · 神识锁定: 追踪" : ""), _title, new Color(.92f, .8f, 1f, .6f + .4f * pulse), TextAnchor.MiddleCenter);
                 }
             }
             // —— 听雨诀: 准星下方的蓄势百分比 ——
@@ -45,7 +45,7 @@ namespace Qingyun.Game
             }
             if (L.Youming)
             {
-                string st = P.YoumingSt == 1 ? "蓄力 " + Mathf.RoundToInt(Mathf.Clamp01(P.YoumingT / Sim.YoumingChargeT) * 100) + "%" : P.YoumingSt == 2 ? "悬浮待发 · 再按 R" : P.YoumingCd > 0 ? "冷却 " + Mathf.CeilToInt(P.YoumingCd) + "秒" : "按住 R 蓄力 · 耗 45%";
+                string st = P.YoumingSt == 1 ? "蓄力 " + Mathf.RoundToInt(Mathf.Clamp01(P.YoumingT / Sim.YoumingChargeT) * 100) + "%" : P.YoumingSt == 2 ? "悬浮待发 · 再按 R" : P.YoumingCd > 0 ? "冷却 " + Mathf.CeilToInt(P.YoumingCd) + "秒" : "按住 R 蓄力 · 耗 " + Mathf.RoundToInt(Sim.YoumingCostK * 100) + "%";
                 Row(x, ref y, w, rh, "R 幽冥刺", st, P.YoumingCd / Sim.YoumingCooldown, P.YoumingSt > 0 ? FyViolet : new Color(.85f, .8f, 1f));
             }
             if (L.Yudeng)

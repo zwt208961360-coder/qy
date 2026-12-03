@@ -15,10 +15,12 @@ namespace Qingyun.Core
         public static Actor PickTarget(Actor A, IWorldView w)
         {
             var pref = A.Ai.Prefer; Actor best = null; float bs = 1e12f;
+            var lead = A.Ai.Leader; if (lead != null && (lead.Dead || lead.Gone)) lead = null; float leash2 = A.Ai.LeashR * A.Ai.LeashR;      // 跟班(沈砚): 只打领头人身边或正在打自己的敌人
             var list = w.Actors;
             for (int i = 0; i < list.Count; i++)
             {
                 var B = list[i]; if (B.Dead || B.Gone || B.Team == A.Team || !w.CanSee(A, B)) continue;
+                if (lead != null && B.Target != A && B.Chest.DistanceSq(lead.Chest) > leash2) continue;
                 if (B.Phantom && B.Chest.DistanceSq(A.Chest) > 36) continue;      // 羽灯鸟妖: 只有扑到身边(6 米内)才会被当作目标(吸引火力)
                 float s = B.Chest.DistanceTo(A.Chest);
                 if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f;
@@ -38,13 +40,13 @@ namespace Qingyun.Core
         /// 选防御法宝: 随身剑独有精防/反震且挡剑损敌法宝 → 对付单把飞剑(技能够)优先用它;
         /// 剑气/破雾掌(重击要减伤)、多把齐至、侧后来袭 → 玉盾/黑煞真气(稳挡·全向)。
         /// </summary>
+        static readonly DefKind[] OrdWave = { DefKind.Jade, DefKind.Qi, DefKind.Sword }, OrdFrontSk = { DefKind.Sword, DefKind.Jade, DefKind.Qi },
+            OrdFront = { DefKind.Jade, DefKind.Sword, DefKind.Qi }, OrdSide = { DefKind.Qi, DefKind.Jade, DefKind.Sword };      // 防御法宝优先顺序(不每次 new)
         public static DefKind? PickDefense(Actor A, Threat th, int nClose, bool allowSword, Tuning T)
         {
             var w = th.W; Vec3 dv1 = w.Pos - A.Chest, dv2 = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
             bool front = dv1.AngleTo(dv2) < .87f && nClose < 2; float sk = A.Ai != null ? A.Ai.Skill : .7f;
-            DefKind[] order = w.Kind == WeaponKind.Wave ? new[] { DefKind.Jade, DefKind.Qi, DefKind.Sword }
-                : front && sk >= .4f ? new[] { DefKind.Sword, DefKind.Jade, DefKind.Qi }
-                : front ? new[] { DefKind.Jade, DefKind.Sword, DefKind.Qi } : new[] { DefKind.Qi, DefKind.Jade, DefKind.Sword };
+            DefKind[] order = w.Kind == WeaponKind.Wave ? OrdWave : front && sk >= .4f ? OrdFrontSk : front ? OrdFront : OrdSide;
             foreach (var k in order) { if (k == DefKind.Sword && !allowSword) continue; if (DefReady(A, k, w, T)) return k; }
             return null;
         }
@@ -146,7 +148,10 @@ namespace Qingyun.Core
                 else if (ai.Tactic == 3) { want = 22; aggression *= .25f; }
             }
             else ai.Tactic = 0;
-            var T2 = PickTarget(A, w); A.Target = T2;
+            var T2 = PickTarget(A, w);
+            var antiT = AntiYouming(A, dt, w, ai); bool antiY = antiT != null;      // 破幽冥刺(AiBrain.AntiYouming.cs): 青云/心灯庙见风雨楼起手幽冥刺 → 锁定他贴身缠斗
+            if (antiY) T2 = antiT;
+            A.Target = T2;
             if (HookThink(A, dt, w, act, ref fr)) return fr;
             // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
             bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * .65f && A.Ling < Sim.BloodCost + 14f;
@@ -155,6 +160,7 @@ namespace Qingyun.Core
             bool brawl0 = linHunt && (T2.Kind == "yanwu" || T2.BloodDashT > 0 || T2.BloodDashDir.LengthSq > .01f && T2.BloodDashT > 0);      // 林霜: 第二章一直近身缠斗邪道金丹; 邪修血遁逃走则以身合剑追上
             bool brawl = T2 != null && A.Loadout.Guard && !T2.Dead && !T2.Hid && ((T2.Dry || T2.Ling <= T2.MaxLing * .04f) || brawl0) && A.Hp > A.MaxHp * .2f && ai.Tactic != 2 && ai.Tactic != 3;
             if (brawl) { want = 2.8f; aggression *= 1.5f; }
+            if (antiY) { brawl = true; want = AntiYoumingWant; aggression *= 1.6f; }
             // —— 邪道弟子: 正面战场人多时起雾, 聚在雾里结阵抵抗 ——
             Mist fm = null; bool bigFight = false;
             if (A.Evil)
@@ -199,7 +205,7 @@ namespace Qingyun.Core
                 // —— 走位: 保持距离 + 左右/上下游斗 ——
                 ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.2f, 2.6f); ai.StrafeT = rng.Range(1.3f, 2.8f); }
                 int packSize = 0; for (int i = 0; i < w.Actors.Count; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
-                if (packSize >= 2)
+                if (packSize >= 2 && !antiY)
                 {
                     // 多人战优先占据目标周围不同方位，避免所有敌人挤成一团从正面排队。
                     float angle = (A.Id * 2.39996323f) % (MathF.PI * 2), radius = MathF.Max(5f, want);
@@ -210,7 +216,8 @@ namespace Qingyun.Core
                 }
                 else if (dist > want + 1.5f) mv = ad; else if (dist < want - 2.2f) mv = ad * -.8f; else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .8f;
                 if (A.Fly) { float wantY = MathF.Max(((w as Sim)?.FloorAt(A.Pos.X, A.Pos.Z) ?? env.TerrainH(A.Pos.X, A.Pos.Z)) + 1, T2.Pos.Y + ai.Dy); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .6f, -1, 1); }
-                A.WantDash = dist > want + 6 && A.Ling > A.MaxLing * .5f;
+                A.WantDash = false;      // 遁: 每秒耗 5 法力且期间不回蓝 → 接敌时不再自动开(原先没见面法力就掉一半)
+                if (antiY) AntiYoumingMove(A, T2, dist, ad, w, act, ref mv, ref fr);
             }
             else
             {                                     // 看不见任何敌人(云雾遮蔽): 向最后已知位置慢速搜索, 到了再朝最近的敌人摸去
@@ -229,10 +236,11 @@ namespace Qingyun.Core
                 Vec3 ad = new Vec3(A.Pos.X - A.InMist.C.X, 0, A.Pos.Z - A.InMist.C.Z); float dd = ad.Length;
                 if (dd < 1e-3f) ad = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)); else ad = ad / dd;
                 mv = ad; mv.Y = A.Fly ? MathUtil.Clamp((A.InMist.C.Y - A.Pos.Y) * .15f, -.4f, .4f) : 0;
-                A.WantDash = A.Ling > 6; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 6));
+                mv = SafeFleeDir(A, mv, w, AvFoot);      // 脱出时绕开墙/建筑/断崖(AiBrain.Avoid.cs)
+                A.WantDash = A.Ling > A.MaxLing * .35f; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 6));      // 原先 >6 就一直遁: 邪道满场起雾时正道弟子法力被遁耗光且不回
             }
-            if (ai.Tactic == 2 && ai.TacticT > 0 && T2 != null) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : -new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)); A.WantDash = A.Ling > 6; }
-            else if (ai.Tactic == 3 && ai.TacticT > 0) { if (T2 != null && A.Pos.DistanceTo(T2.Pos) < 22) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? away.Normalized() : Vec3.Zero; } A.WantDash = false; }
+            if (ai.Tactic == 2 && ai.TacticT > 0 && T2 != null) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = SafeFleeDir(A, away.LengthSq > .001f ? away.Normalized() : -new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)), w, AvFoot); A.WantDash = A.Ling > 6; }
+            else if (ai.Tactic == 3 && ai.TacticT > 0) { if (T2 != null && A.Pos.DistanceTo(T2.Pos) < 22) { Vec3 away = new Vec3(A.Pos.X - T2.Pos.X, 0, A.Pos.Z - T2.Pos.Z); mv = away.LengthSq > .001f ? SafeFleeDir(A, away.Normalized(), w, AvFoot) : Vec3.Zero; } A.WantDash = false; }
             else if (ai.OrderT > 0) { mv = ai.OrderMove; ai.OrderT = MathF.Max(0, ai.OrderT - dt); }
             if (A.Evil && fm != null && !brawl && ai.Tactic != 2 && ai.Tactic != 3)
             {
@@ -248,11 +256,14 @@ namespace Qingyun.Core
                 A.WantDash = false;
                 if (A.Fly) mv.Y = -1;      // 主动落地吃满回蓝
             }
+            AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
+            AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
+            AiTacticalBlink(A, T2, brawl, antiY || linHunt || ai.OrderT > 0, w, act, ai, dt, ref fr);      // 战术遁法(AiBrain.Blink.cs): 截击 / 扑向枯竭之敌 / 闪避蓄力重招
             // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
             {
-                bool ok = ai.Sense && T2 != null && !A.Dis && w.SenseOK(A, T2) && A.Ling > 0 && !A.Dry && !T2.Dead;
+                bool ok = ai.SenseLive && T2 != null && !A.Dis && w.SenseOK(A, T2) && A.Ling > 0 && !A.Dry && !T2.Dead;
                 if (A.Lock != null && (!ok || A.Lock != T2)) { A.Lock = null; ai.LockT = 0; fr.LockOff = true; }
                 else if (A.Lock == null && ok) { ai.LockT += dt; if (ai.LockT >= .2f + (1 - sk) * 2.5f) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; } }
                 else if (!ok) ai.LockT = 0;
@@ -263,7 +274,7 @@ namespace Qingyun.Core
                 bool calm = A.NThr == 0 || A.Threats[0].Eta > 1.6f;
                 bool inOwnMist = A.InMist != null && A.InMist.Team == A.Team;
                 if (ai.Tactic == 3 && calm && !inOwnMist && A.Ling < A.MaxLing * .98f && act.QiChannel(A, dt)) fr.QiChannel = true;
-                if (ai.Tactic != 2 && ai.Tactic != 3 && calm && !inOwnMist && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
+                if (ai.Tactic != 2 && ai.Tactic != 3 && calm && !inOwnMist && !ai.SenseRest && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
             }
             if (now % 1f < dt) { List<Weapon> rm = null; foreach (var kv in ai.Seen) if (kv.Key.State != WState.Fly || kv.Key.Team == A.Team) (rm ?? (rm = new List<Weapon>())).Add(kv.Key); if (rm != null) foreach (var k in rm) ai.Seen.Remove(k); }
             if (A.ShieldUp && now > ai.GuardUntil) act.LowerGuard(A);
@@ -282,7 +293,7 @@ namespace Qingyun.Core
                     }
                 }
                 ai.CoverMistT -= dt;
-                if (ai.CoverMistT <= 0 && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
+                if (ai.CoverMistT <= 0 && A.Loadout.Mist && !w.UsesTiaoxi(A) && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
                 {
                     float pd = A.Pos.DistanceTo(P.Pos);
                     if (pd < 14 && (P.Hp < P.MaxHp * .5f || P.NThr >= 2)) { ai.CoverMistT = 6; if (act.CastMist(A, pd < 12 ? (A.Chest + P.Chest) * .5f : (Vec3?)null)) fr.Mist = true; if (A.Kind == "lin") w.BarkKey("ally_help", false); }
@@ -290,7 +301,7 @@ namespace Qingyun.Core
                 }
             }
             // —— 聚云(首领): 被来剑锁定 / 气血<60% / 每 ~12 秒且与目标距离<22 ——
-            if (ai.MistUse && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null && !bloodReserve)
+            if (ai.MistUse && A.Loadout.Mist && !w.UsesTiaoxi(A) && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null && !bloodReserve)
             {
                 ai.MistT -= dt; bool go = false;
                 if (A.NThr > 0 && A.Threats[0].Eta < 1.2f && !A.Threats[0].Blind) go = true;
@@ -337,7 +348,7 @@ namespace Qingyun.Core
                 if (ai.CtlT <= 0)
                 {
                     ai.CtlT = T.Ctrl.AiGap * (1.9f - sk * 1.1f) * rng.Range(.7f, 1.3f);
-                    if (!T2.Hid && !T2.Dead && A.Ling > A.MaxLing * (.4f - .25f * sk) && T2.Chest.DistanceTo(A.Chest) < 48)
+                    if (!T2.Hid && !T2.Dead && !T2.Phantom && A.Ling > A.MaxLing * MathF.Max(LowMana, .4f - .25f * sk) && T2.Chest.DistanceTo(A.Chest) < 48)
                     { if (act.CtlStart(A, A.Lock != null && !A.Lock.Dead ? A.Lock : T2)) fr.CtlStart = true; else ai.CtlT = 1.5f; }
                     else ai.CtlT = 1.5f;
                 }
@@ -348,8 +359,11 @@ namespace Qingyun.Core
             {
                 float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
                 ai.AtkT = rng.Range(ai.AtkMin, ai.AtkMax) / ai.Aggr * (1 - .55f * rich) * (A.Hp < A.MaxHp * .4f ? 1.3f : 1);
+                bool lowM = A.Ling < A.MaxLing * LowMana; if (lowM) ai.AtkT *= 2.5f;      // 法力见底: 出手放缓, 让回蓝追得上(原先回多少打多少, 蓝条看着一直不涨)
                 float d3a = T2.Chest.DistanceTo(A.Chest);
                 if (d3a > T.MISC.AI_ATK_RANGE) { ai.AtkT = MathF.Min(ai.AtkT, .25f); ai.BurstN = 0; }   // 敌人在射程外: 不攻击(省法力), 稍后重试
+                else if (lowM) { ai.BurstN = 1; ai.BurstT = 0; }      // 低蓝只发单剑
+                else if (T2.Phantom) { ai.BurstN = 1 + (sk > .5f ? rng.Int(2) : 0); ai.BurstT = 0; }      // 羽灯鸟妖是幻影: 只放几把飞剑, 不砸破雾掌/剑气/破雾/御剑
                 else if (A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f && rng.Next() < ai.PalmP)
                 { Vec3 lead = T2.Chest + T2.Vel * (d3a / T.Palm.Speed * .5f * sk); if (act.FireWave(A, lead, T2, true)) fr.Palm = true; }
                 else if (A.Loadout.Pofog > 0 && A.BeamCd <= 0 && A.Ling > T.Pofog.Cost + A.MaxLing * .15f && rng.Next() < ai.BeamP)
@@ -377,6 +391,9 @@ namespace Qingyun.Core
             }
             return fr;
         }
+
+        /// <summary>AI 低法力线(占最大法力): 低于它只放单剑、不御剑, 攻击间隔 ×2.5。</summary>
+        public const float LowMana = .3f;
 
         static float SwordSpeedOf(Actor A, Tuning T) => A.Loadout.Swords > 0 ? T.Sword.Speed : T.Orb.Speed;
     }

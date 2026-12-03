@@ -37,6 +37,13 @@ namespace Qingyun.Game
         public GUIStyle Small { get { EnsureStyles(); return _small; } }
         public GUIStyle Title { get { EnsureStyles(); return _title; } }
         public GUIStyle Big { get { EnsureStyles(); return _big; } }
+        // 可变字号/换行的派生样式: 每个基础样式缓存一份, 调用时只改 fontSize/wordWrap(免每帧 new GUIStyle)
+        readonly Dictionary<GUIStyle, GUIStyle> _var = new Dictionary<GUIStyle, GUIStyle>();
+        public GUIStyle Sized(GUIStyle b, int fontSize, bool wrap)
+        {
+            EnsureStyles(); GUIStyle v; if (!_var.TryGetValue(b, out v)) { v = new GUIStyle(b); _var[b] = v; }
+            v.fontSize = fontSize; v.wordWrap = wrap; return v;
+        }
 
         public static void Box(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, W); GUI.color = o; }
         public static void Frame(Rect r, Color c, float t = 1.5f)
@@ -46,8 +53,12 @@ namespace Qingyun.Game
         public static void Panel(Rect r) { Box(r, Ink); Frame(r, Gold, 1.5f); }
         public void Text(Rect r, string s, GUIStyle st, Color c, TextAnchor a = TextAnchor.UpperLeft)
         {
-            EnsureStyles(); var o = new GUIStyle(st) { alignment = a }; o.normal.textColor = new Color(0, 0, 0, c.a * .8f); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, o);
-            o.normal.textColor = c; GUI.Label(r, s, o);
+            // 只在 Repaint 时画(Label 不占控件 ID, 其他事件里画了也看不见); 临时改样式对齐/颜色再还原, 不再每次 new GUIStyle
+            if (Event.current == null || Event.current.type != EventType.Repaint || string.IsNullOrEmpty(s)) return;
+            EnsureStyles(); var oa = st.alignment; var oc = st.normal.textColor;
+            st.alignment = a; st.normal.textColor = new Color(0, 0, 0, c.a * .8f); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st);
+            st.normal.textColor = c; GUI.Label(r, s, st);
+            st.alignment = oa; st.normal.textColor = oc;
         }
         void Bar(Rect r, float f, Color c, string label)
         {
@@ -98,10 +109,15 @@ namespace Qingyun.Game
         public void Draw(bool fighting)
         {
             EnsureStyles(); float W0 = Screen.width, H0 = Screen.height; float s = Mathf.Clamp(H0 / 900f, .7f, 1.6f);
+            // HUD 纯绘制(不占控件 ID), 非 Repaint 事件只需处理对白「跳过」按钮的点击, 免得每帧多跑几遍拼字符串
+            if (Event.current != null && Event.current.type != EventType.Repaint) { if (_dlg != null) DrawDialogue(W0, H0, s); return; }
             var P = Local != null ? Local() : null;
             if (Visible && P != null && Sim != null && fighting) DrawFight(P, W0, H0, s);
             if (Visible) DrawStructures(s);      // 建筑名 + 耐久条(Hud.Structures.cs)
-            if (_hintT > 0 && _hint.Length > 0) Text(new Rect(0, 70 * s, W0, 30), _hint, _title, new Color(1f, .93f, .7f, Mathf.Clamp01(_hintT)), TextAnchor.MiddleCenter);
+            DrawFormation(fighting, W0, H0, s);  // 血池大阵: 耐久条 + 元婴倒计时 + 降临横幅(Hud.Formation.cs)
+            float hintY = 70 * s;      // 邪道线顶部目标面板(Hud.Evil.cs, 顶 8s, 高 38s + 24s × 行数)之下, 免得与提示叠字
+            if (Sim != null && Sim.EvilFight && fighting) hintY = (8 + 38 + 24 * (Sim.FightKind == "evil_temple" ? 5 : Sim.FightKind == "evil_palace" ? 3 : 2) + 6) * s;
+            if (_hintT > 0 && _hint.Length > 0) Text(new Rect(0, hintY, W0, 30), _hint, _title, new Color(1f, .93f, .7f, Mathf.Clamp01(_hintT)), TextAnchor.MiddleCenter);
             if (TopText.Length > 0) Text(new Rect(0, 10, W0, 30), TopText, _title, new Color(.95f, .9f, .75f), TextAnchor.MiddleCenter);
             if (_bannerT > 0 && _banner.Length > 0)
             {
@@ -129,7 +145,7 @@ namespace Qingyun.Game
             var l = _dlg[_dlgI]; var r = new Rect(W0 * .5f - 420 * s, H0 - 200 * s, 840 * s, 170 * s); Panel(r);
             if (l.Who.Length > 0) { var nr = new Rect(r.x + 16, r.y - 16, 160 * s, 32 * s); Box(nr, new Color(.15f, .1f, .08f, .95f)); Frame(nr, Gold); Text(nr, l.Who, _lbl, new Color(1f, .85f, .5f), TextAnchor.MiddleCenter); }
             int shown = Mathf.Min(l.Text.Length, Mathf.FloorToInt(_dlgT * 28));
-            var st = new GUIStyle(_lbl) { fontSize = Mathf.RoundToInt(20 * s), wordWrap = true };
+            var st = Sized(_lbl, Mathf.RoundToInt(20 * s), true);
             Text(new Rect(r.x + 24, r.y + 24, r.width - 48, r.height - 40), l.Text.Substring(0, shown), st, new Color(.97f, .94f, .86f));
             Text(new Rect(r.xMax - 180, r.yMax - 28, 170, 22), shown >= l.Text.Length ? "空格 / 点击 继续 ▼" : "", _small, new Color(.8f, .8f, .7f), TextAnchor.MiddleRight);
             var sk = new Rect(r.xMax - 118 * s, r.y - 34 * s, 118 * s, 28 * s); bool hov = sk.Contains(Event.current.mousePosition);
@@ -147,7 +163,7 @@ namespace Qingyun.Game
             {
                 GongfaDef d; if (!Sim.T.GONGFA.TryGetValue(g.Id, out d)) continue;
                 Text(new Rect(r.x + 12, y, r.width - 24, 22), d.Name + "  " + g.Lv + "层  [" + d.Kind + "]", _lbl, new Color(1f, .93f, .75f));
-                var ds = new GUIStyle(_small) { wordWrap = true }; Text(new Rect(r.x + 12, y + 22, r.width - 24, 44), d.Desc + (string.IsNullOrEmpty(d.Perf) ? "" : "\n" + d.Perf), ds, new Color(.8f, .85f, .85f));
+                var ds = Sized(_small, _small.fontSize, true); Text(new Rect(r.x + 12, y + 22, r.width - 24, 44), d.Desc + (string.IsNullOrEmpty(d.Perf) ? "" : "\n" + d.Perf), ds, new Color(.8f, .85f, .85f));
                 y += 70;
             }
         }
@@ -157,7 +173,7 @@ namespace Qingyun.Game
             // 左上: 名字/境界 + 三条
             float x = 20 * s, y = 16 * s, bw = 300 * s, bh = 20 * s;
             Text(new Rect(x, y, bw, 22), P.Name + "  ·  " + Sim.RealmLabel(P), _lbl, new Color(1f, .93f, .75f)); y += 26 * s;
-            if(Sim.FightKind=="town_blood_pit") { Text(new Rect(x,y,bw+180*s,20*s),"城中凡人 存活 "+Sim.MortalAlive+" · 获救 "+Sim.MortalRescued+" · 死亡 "+Sim.MortalDead,_small,new Color(1f,.82f,.68f)); y+=20*s; }
+            if(Sim.FightKind=="town_blood_pit") { CountMortals(); Text(new Rect(x,y,bw+180*s,20*s),"城中凡人 存活 "+_mAlive+" · 获救 "+_mRescued+" · 死亡 "+_mDead,_small,new Color(1f,.82f,.68f)); y+=20*s; }
             Bar(new Rect(x, y, bw, bh), P.MaxHp > 0 ? P.Hp / P.MaxHp : 0, new Color(.8f, .2f, .2f), "气血 " + Mathf.CeilToInt(P.Hp) + "/" + Mathf.CeilToInt(P.MaxHp)); y += bh + 4;
             Bar(new Rect(x, y, bw, bh), P.MaxLing > 0 ? P.Ling / P.MaxLing : 0, P.Dry ? new Color(.5f, .5f, .5f) : new Color(.25f, .45f, .95f), "法力 " + Mathf.CeilToInt(P.Ling) + "/" + Mathf.CeilToInt(P.MaxLing)); y += bh + 4;
             if (P.MaxQi > 0) { Bar(new Rect(x, y, bw, bh * .8f), P.Qi / P.MaxQi, new Color(.3f, .8f, .85f), "真气 " + Mathf.CeilToInt(P.Qi) + "/" + Mathf.CeilToInt(P.MaxQi)); y += bh; }
@@ -187,6 +203,13 @@ namespace Qingyun.Game
             if (P.CtlW != null) Text(new Rect(0, H0 - 120 * s, W0, 26), "御剑 · 速度 ×" + (P.CtlW.Ctl != null ? P.CtlW.Ctl.Wh.ToString("0.00") : "1") + "  (滚轮调速 / 右键收剑)", _lbl, new Color(.8f, .95f, 1f), TextAnchor.MiddleCenter);
         }
 
+        int _mAlive, _mRescued, _mDead;
+        void CountMortals()      // 同 Sim.MortalAlive/Rescued/Dead, 但不走 FindAll 分配列表
+        {
+            _mAlive = _mRescued = _mDead = 0; var ms = Sim.Mortals;
+            for (int i = 0; i < ms.Count; i++) { var st = ms[i].State; if (st == MortalState.Hide || st == MortalState.Cower || st == MortalState.Flee) _mAlive++; else if (st == MortalState.Rescued) _mRescued++; else if (st == MortalState.Dead) _mDead++; }
+        }
+
         void Chip(ref float x, float y, string t, bool on, Color c)
         {
             if (!on) return; var r = new Rect(x, y, 46, 22); Box(r, new Color(c.r * .3f, c.g * .3f, c.b * .3f, .85f)); Frame(r, c, 1); Text(r, t, _small, c, TextAnchor.MiddleCenter); x += 50;
@@ -194,18 +217,20 @@ namespace Qingyun.Game
 
         struct Slot { public string Key, Name; public float Cd, CdMax, Dur; public bool Has, Active; public string Sub; }
 
+        readonly List<Slot> _slots = new List<Slot>(12);
         void DrawSkillBar(Actor P, float W0, float H0, float s)
         {
-            var L = P.Loadout; var T = Sim.T; var slots = new List<Slot>();
+            var L = P.Loadout; var T = Sim.T; var slots = _slots; slots.Clear();
             var atk = Sim.AtkList(P); int ready = 0; foreach (var w in atk) if (w.State == WState.Orbit && !w.Broken) ready++;
-            slots.Add(new Slot { Key = "左键", Name = L.Swords > 0 ? "飞剑" : "控水珠", Has = atk.Count > 0, Sub = ready + "/" + atk.Count, Cd = P.SwordCd, CdMax = .4f, Dur = atk.Count > 0 ? AvgQ(atk) : 1 });
+            slots.Add(new Slot { Key = "左键", Name = L.Swords > 0 ? (L.Pestle ? "金刚杵" : "飞剑") : "控水珠", Has = atk.Count > 0, Sub = ready + "/" + atk.Count, Cd = P.SwordCd, CdMax = .4f, Dur = atk.Count > 0 ? AvgQ(atk) : 1 });
             slots.Add(new Slot { Key = "右键", Name = Sects.GuardName(P), Has = L.Guard, Active = P.ShieldUp && P.DefKind == DefKind.Sword, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Shield.Q, Sub = P.Def.Shield.Broken ? "损毁" : "" });
             slots.Add(new Slot { Key = "Q", Name = "玉盾", Has = L.Jade, Active = P.ShieldUp && P.DefKind == DefKind.Jade, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Jade.Q, Sub = P.Def.Jade.Broken ? "损毁" : "" });
             slots.Add(new Slot { Key = "Z", Name = "黑煞", Has = L.Qi, Active = P.ShieldUp && P.DefKind == DefKind.Qi, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Qi.Q, Sub = P.Def.Qi.Broken ? "损毁" : "" });
             if (!L.Piaoyao) slots.Add(new Slot { Key = "E", Name = "人剑合一", Has = L.Blink, Active = P.MergeT > 0, Cd = P.MergeT > 0 ? 0 : P.BlinkCd, CdMax = Sim.MergeCd, Dur = P.MergeMax > 0 ? P.MergeT / P.MergeMax : 1, Sub = P.MergeT > 0 ? P.MergeT.ToString("0.0") + "秒 ×" + P.MergeK.ToString("0.0") : "" });
             slots.Add(new Slot { Key = "R", Name = "剑气", Has = L.Wave, Cd = P.WaveCd, CdMax = T.Wave.Cd, Dur = 1, Sub = "30" });
-            slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "0" });
-            slots.Add(new Slot { Key = "1", Name = "破雾", Has = L.Pofog > 0, Cd = P.BeamCd, CdMax = T.Pofog.Cd, Dur = 1 });
+            if (Sim.UsesTiaoxi(P)) slots.Add(new Slot { Key = "X", Name = "调息", Has = L.Mist, Active = P.TiaoxiT > 0, Cd = P.TiaoxiT > 0 ? 0 : P.MistCd, CdMax = Sim.TiaoxiCd, Dur = P.TiaoxiT > 0 ? P.TiaoxiT / Sim.TiaoxiDur : 1, Sub = P.TiaoxiT > 0 ? P.TiaoxiT.ToString("0.0") + "秒" : "0" });
+            else slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "0" });
+            slots.Add(new Slot { Key = "1", Name = L.Nianhua ? "拈花指" : "破雾", Has = L.Pofog > 0 || L.Nianhua, Cd = P.BeamCd, CdMax = L.Nianhua ? T.Finger.Cd : T.Pofog.Cd, Dur = 1 });
             slots.Add(new Slot { Key = "2", Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = "4", Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
             slots.Add(new Slot { Key = "3", Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });

@@ -75,6 +75,7 @@ namespace Qingyun.Core
                     for (int j = 0; j < l.Count; j++)
                     {
                         int id = l[j]; var o = Owner[id]; if (o == null || _stamp[id] == _cur) continue; _stamp[id] = _cur;
+                        if (o.State == StructState.Destroyed) continue;      // 废墟不再有碰撞(不挡法宝/人, 也不当地面)
                         if (o.Boxes != _ref[id] || o.Boxes.Count != _refN[id]) { if (!_dirty.Contains(o)) _dirty.Add(o); continue; }
                         outIds.Add(id);
                     }

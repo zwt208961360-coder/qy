@@ -51,8 +51,34 @@ namespace Qingyun.Game
         public override void QiShell(Actor a, float t) { if (World != null) World.Flash(a, t); }
         public override void ActorKilled(Actor a) { if (OnKilled != null) OnKilled(a); }
         public override void StructureChanged(Structure s) { if(OnStructureChanged!=null)OnStructureChanged(s); if (!Silent && Hud != null) Hud.OnStructureChanged(s); }
-        public override void StructureHit(Structure s, Vec3 at) { if(!Silent&&Fx!=null) Fx.Burst(at,0xaaa49a,6,2,.35f,.18f); if (!Silent && Hud != null) Hud.OnStructureHit(s); if (!Silent) TownKit.Hit(s, at); }
+        public override void StructureHit(Structure s, Vec3 at, Actor by = null) { if(!Silent&&Fx!=null) Fx.Burst(at,0xaaa49a,6,2,.35f,.18f); if (!Silent && Hud != null) Hud.OnStructureHit(s, by); if (!Silent) TownKit.Hit(s, at); }
         public override void PlayerDefeated() { if (OnPlayerDefeated != null) OnPlayerDefeated(); }
+        // 血池大阵(FormationFx / Hud.Formation.cs)
+        public override void FormationHit(Vec3 at, float dmg) { if (!Silent) FormationFx.Get().Hit(at, dmg); }
+        public override void FormationBroken(Vec3 c)
+        {
+            if (Silent) return; FormationFx.Get().Shatter(c);
+            if (Hud != null) Hud.ShowHint("血池大阵已破！", 3.5f); if (Audio != null) Audio.Play("shatter");
+        }
+        // 古修洞府·正殿禁制(PalaceSealFx / Hud.Evil.cs)
+        public override void SealHit(Vec3 at, float dmg) { if (!Silent) PalaceSealFx.Get().Hit(at, dmg); }
+        public override void SealBroken(Vec3 c) { if (Silent) return; PalaceSealFx.Get().Shatter(c); if (Hud != null) Hud.ShowBanner("禁制已破", 1); if (Audio != null) Audio.Play("shatter"); }
+        // 传讯烟花(沈砚出城护送前放出, FlareFx): 光弹升空 + 炸开火花 + 音效
+        public override void Flare(Vec3 at, int color) { if (Silent) return; var f = FlareFx.Get(); f.Audio = Audio; f.Launch(at, color); }
+        public override void EvilBreakthrough() { if (Silent || Hud == null) return; Hud.ShowBanner("邪修突破结丹", 1); }      // Core 同时发 Hint
+        public override void FormationWarn(int secondsLeft)
+        {
+            if (Silent || Hud == null) return;
+            string t = secondsLeft >= 60 && secondsLeft % 60 == 0 ? (secondsLeft / 60) + " 分钟" : secondsLeft + " 秒";
+            Hud.ShowBanner("邪道元婴 " + t + "后将至", 1);      // Core 同时发 Hint(提示行), 这里只走横幅免得互相覆盖
+        }
+        public override void YuanyingArrive(Actor a)
+        {
+            if (Silent) return;
+            if (Hud != null) Hud.ShowYuanyingBanner(a != null ? a.Name : null);
+            if (a != null && Fx != null) { Fx.Burst(a.Chest, 0x8a0010, 60, 10, 1.2f, 1.5f); Fx.Burst(a.Chest, 0xff3030, 40, 6, .9f, 1f); }
+            if (Audio != null) Audio.Play("cue");
+        }
 
         static string Trunc(string s) { while (System.Text.Encoding.UTF8.GetByteCount(s) > NetEvent.MaxTextBytes - 4) s = s.Substring(0, s.Length - 1); return s; }
 

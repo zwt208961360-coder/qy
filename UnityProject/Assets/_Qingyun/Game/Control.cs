@@ -28,7 +28,8 @@ namespace Qingyun.Game
         static bool Released(Key k) { var kb = Keyboard.current; return kb != null && kb[k].wasReleasedThisFrame; }
         static bool Held(Key k) { var kb = Keyboard.current; return kb != null && kb[k].isPressed; }
 
-        void Do(string act, Action local) { if (OnAct != null) OnAct(act); else local(); }
+        Actor _doP;      // Do 的目标(避免每帧闭包捕获 P)
+        void Do(string act, Action<Sim, Actor> local) { if (OnAct != null) OnAct(act); else local(Sim, _doP); }
 
         public void SetCursor(bool locked)
         {
@@ -47,7 +48,7 @@ namespace Qingyun.Game
             if (Pressed(Key.Digit9) && !InputBlocked && GameAudio.Instance != null) GameAudio.Instance.ToggleBgm();
             if (Pressed(Key.V) && !InputBlocked) FirstPerson = !FirstPerson;
             if (P == null || Sim == null) return;
-            var I = P.Input;
+            var I = P.Input; _doP = P;
             if (InputBlocked || !Enabled)
             {
                 I.Forward = I.Back = I.Left = I.Right = I.Up = I.Down = I.Dash = I.QiChannel = false;
@@ -84,41 +85,41 @@ namespace Qingyun.Game
             }
             if (!fighting) return;
             bool ctl = P.CtlW != null;
-            if (Pressed(Key.G) && !NoSense) Do("sense", () => Sim.ToggleSense(P));
-            if (Pressed(Key.Space) && !ctl) Do("jump", () => Sim.KeyJump(P));
-            if (Pressed(Key.F) && !ctl) Do("fly", () => Sim.KeyFly(P));
-            if (Pressed(Key.E) && !ctl) { if (P.Loadout.Piaoyao) Do("piao", () => Sim.KeyPiaoyao(P)); else Do("blink", () => Sim.KeyBlink(P)); }      // 风雨楼: 飘摇替代乾坤梭
+            if (Pressed(Key.G) && !NoSense) Do("sense", (s, a) => s.ToggleSense(a));
+            if (Pressed(Key.Space) && !ctl) Do("jump", (s, a) => s.KeyJump(a));
+            if (Pressed(Key.F) && !ctl) Do("fly", (s, a) => s.KeyFly(a));
+            if (Pressed(Key.E) && !ctl) { if (P.Loadout.Piaoyao) Do("piao", (s, a) => s.KeyPiaoyao(a)); else Do("blink", (s, a) => s.KeyBlink(a)); }      // 风雨楼: 飘摇替代乾坤梭
             if (P.Loadout.Youming)      // 风雨楼: 幽冥刺(按住蓄力, 悬浮后再按一次发射)
             {
-                if (Pressed(Key.R) && !ctl) Do("you+", () => Sim.YoumingPress(P));
-                if (Released(Key.R)) Do("you-", () => Sim.YoumingRelease(P));
+                if (Pressed(Key.R) && !ctl) Do("you+", (s, a) => s.YoumingPress(a));
+                if (Released(Key.R)) Do("you-", (s, a) => s.YoumingRelease(a));
             }
             else
             {
-                if (Pressed(Key.R) && !ctl) Do("wave+", () => Sim.BeginSkillCharge(P, false));
-                if (Released(Key.R)) Do("wave-", () => Sim.ReleaseSkillCharge(P, false));
+                if (Pressed(Key.R) && !ctl) Do("wave+", (s, a) => s.BeginSkillCharge(a, false));
+                if (Released(Key.R)) Do("wave-", (s, a) => s.ReleaseSkillCharge(a, false));
             }
-            if (Pressed(Key.Digit5) && !ctl) Do("yudeng", () => Sim.KeyYudeng(P));      // 羽灯
-            if (Pressed(Key.Digit6) && !ctl) Do("seal", () => Sim.KeySeal(P));          // 镇心印
-            if (Pressed(Key.Digit7) && !ctl) Do("roar", () => Sim.KeyRoar(P));          // 狮子吼
-            if (Pressed(Key.Digit8) && !ctl) Do("vajra", () => Sim.KeyVajra(P));        // 金刚定
-            if (Pressed(Key.Digit1) && !ctl) Do("spell1", () => Sim.KeyCastSpell(P, false));
-            if (Pressed(Key.Digit4) && !ctl) Do("blood", () => Sim.KeyBlood(P));
-            if (Pressed(Key.Digit2) && !ctl) Do("spell2+", () => Sim.BeginSkillCharge(P, true));
-            if (Released(Key.Digit2)) Do("spell2-", () => Sim.ReleaseSkillCharge(P, true));
-            if (Pressed(Key.X) && !ctl) Do("mist", () => Sim.KeyMist(P));
-            if (Pressed(Key.J) && !ctl) Do("sword", () => Sim.PressAct(P, "sword"));
-            if (Pressed(Key.K) && !ctl) Do("gd+K", () => Sim.GuardDown(P, DefKind.Sword)); if (Released(Key.K)) Do("gd-K", () => Sim.GuardUp(P, DefKind.Sword));
-            if (Pressed(Key.Q) && !ctl) Do("gd+Q", () => Sim.GuardDown(P, DefKind.Jade)); if (Released(Key.Q)) Do("gd-Q", () => Sim.GuardUp(P, DefKind.Jade));
-            if (Pressed(Key.Z) && !ctl) Do("gd+Z", () => Sim.GuardDown(P, DefKind.Qi)); if (Released(Key.Z)) Do("gd-Z", () => Sim.GuardUp(P, DefKind.Qi));
+            if (Pressed(Key.Digit5) && !ctl) Do("yudeng", (s, a) => s.KeyYudeng(a));      // 羽灯
+            if (Pressed(Key.Digit6) && !ctl) Do("seal", (s, a) => s.KeySeal(a));          // 镇心印
+            if (Pressed(Key.Digit7) && !ctl) Do("roar", (s, a) => s.KeyRoar(a));          // 狮子吼
+            if (Pressed(Key.Digit8) && !ctl) Do("vajra", (s, a) => s.KeyVajra(a));        // 金刚定
+            if (Pressed(Key.Digit1) && !ctl) Do("spell1", (s, a) => s.KeyCastSpell(a, false));
+            if (Pressed(Key.Digit4) && !ctl) Do("blood", (s, a) => s.KeyBlood(a));
+            if (Pressed(Key.Digit2) && !ctl) Do("spell2+", (s, a) => s.BeginSkillCharge(a, true));
+            if (Released(Key.Digit2)) Do("spell2-", (s, a) => s.ReleaseSkillCharge(a, true));
+            if (Pressed(Key.X) && !ctl) Do("mist", (s, a) => s.KeyMist(a));
+            if (Pressed(Key.J) && !ctl) Do("sword", (s, a) => s.PressAct(a, "sword"));
+            if (Pressed(Key.K) && !ctl) Do("gd+K", (s, a) => s.GuardDown(a, DefKind.Sword)); if (Released(Key.K)) Do("gd-K", (s, a) => s.GuardUp(a, DefKind.Sword));
+            if (Pressed(Key.Q) && !ctl) Do("gd+Q", (s, a) => s.GuardDown(a, DefKind.Jade)); if (Released(Key.Q)) Do("gd-Q", (s, a) => s.GuardUp(a, DefKind.Jade));
+            if (Pressed(Key.Z) && !ctl) Do("gd+Z", (s, a) => s.GuardDown(a, DefKind.Qi)); if (Released(Key.Z)) Do("gd-Z", (s, a) => s.GuardUp(a, DefKind.Qi));
             if (CursorLocked)
             {
-                if (mouse.leftButton.wasPressedThisFrame) Do("lmb+", () => Sim.LmbPress(P));
-                if (mouse.leftButton.wasReleasedThisFrame) Do("lmb-", () => Sim.LmbRelease(P));
-                if (mouse.rightButton.wasPressedThisFrame) Do("rmb+", () => Sim.RmbPress(P));
-                if (mouse.rightButton.wasReleasedThisFrame) Do("rmb-", () => Sim.RmbRelease(P));
-                if (mouse.middleButton.wasPressedThisFrame) Do("lock", () => Sim.LockPress(P));
-                float sc = mouse.scroll.ReadValue().y; if (Mathf.Abs(sc) > .01f && (P.CtlW != null || P.MergeT > 0)) Do(sc > 0 ? "wheel+" : "wheel-", () => Sim.CtlWheel(P, -sc));
+                if (mouse.leftButton.wasPressedThisFrame) Do("lmb+", (s, a) => s.LmbPress(a));
+                if (mouse.leftButton.wasReleasedThisFrame) Do("lmb-", (s, a) => s.LmbRelease(a));
+                if (mouse.rightButton.wasPressedThisFrame) Do("rmb+", (s, a) => s.RmbPress(a));
+                if (mouse.rightButton.wasReleasedThisFrame) Do("rmb-", (s, a) => s.RmbRelease(a));
+                if (mouse.middleButton.wasPressedThisFrame) Do("lock", (s, a) => s.LockPress(a));
+                float sc = mouse.scroll.ReadValue().y; if (Mathf.Abs(sc) > .01f && (P.CtlW != null || P.MergeT > 0)) { if (OnAct != null) OnAct(sc > 0 ? "wheel+" : "wheel-"); else Sim.CtlWheel(P, -sc); }
             }
             // 沙盒/调试键(同网页, 仅演武场)
             if (Sim.Sandbox)

@@ -35,6 +35,7 @@ namespace Qingyun.Game
         readonly Dictionary<Weapon, GameObject> _palms = new Dictionary<Weapon, GameObject>();
         readonly List<Transient> _tr = new List<Transient>();
         readonly List<Actor> _rmA = new List<Actor>(); readonly List<SealShot> _rmS = new List<SealShot>(); readonly List<Weapon> _rmW = new List<Weapon>();
+        readonly HashSet<Weapon> _liveW = new HashSet<Weapon>();
         Sim _sim;
 
         Camera Cam { get { return Fx.Instance != null && Fx.Instance.Cam != null ? Fx.Instance.Cam : Camera.main; } }
@@ -191,11 +192,15 @@ namespace Qingyun.Game
                 g.SetActive(true); g.transform.position = U.V(w.Pos);
                 float fl = 1 + .12f * Mathf.Sin(t * 37 + w.I) + .08f * Mathf.Sin(t * 23);
                 g.transform.localScale = Vector3.one * fl * Mathf.Max(1, w.VisualScale);
-                foreach (Transform c in g.transform) c.rotation = face * Quaternion.Euler(0, 0, t * 90);
+                var gt = g.transform; var cr = face * Quaternion.Euler(0, 0, t * 90); for (int ci = 0; ci < gt.childCount; ci++) gt.GetChild(ci).rotation = cr;
                 if (Random.value < dt * 30 && Fx.Instance != null) Fx.Instance.Burst(w.Pos, 0xffa040, 2, 2, .4f, .5f);
             }
-            _rmW.Clear(); foreach (var kv in _palms) if (!sim.Weapons.Contains(kv.Key)) _rmW.Add(kv.Key);
-            foreach (var w in _rmW) { if (_palms[w] != null) Destroy(_palms[w]); _palms.Remove(w); }
+            if (_palms.Count > 0)
+            {
+                _liveW.Clear(); for (int i = 0; i < sim.Weapons.Count; i++) _liveW.Add(sim.Weapons[i]);
+                _rmW.Clear(); foreach (var kv in _palms) if (!_liveW.Contains(kv.Key)) _rmW.Add(kv.Key);
+                foreach (var w in _rmW) { if (_palms[w] != null) Destroy(_palms[w]); _palms.Remove(w); }
+            }
         }
 
         void ClearAll()

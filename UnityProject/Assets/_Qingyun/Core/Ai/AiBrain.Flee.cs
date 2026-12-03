@@ -11,7 +11,16 @@ namespace Qingyun.Core
         static bool AiFlee(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
         {
             var sim = w as Sim; if (sim == null || !sim.EvilFight) return false;
-            if (sim.EvilThink(A, dt, act, ref fr)) return true;
+            if (sim.EvilThink(A, dt, act, ref fr))
+            {
+                // 古修洞府: 顾长风一心破禁 / 夺宝 / 遁走时仍会格挡来剑
+                if (sim.FightKind == "evil_palace" && A == sim.PalaceBoss && !A.Dead && !A.Gone && A.Ai != null)
+                {
+                    w.ComputeThreats(A); AiDefend(A, A.Ai, A.Ai.Skill, w, act, ref fr);
+                    if (A.ShieldUp && w.Time > A.Ai.GuardUntil) act.LowerGuard(A);
+                }
+                return true;
+            }
             var ai = A.Ai; if (ai == null || !ai.Flee || A.Dead || A.Escaped || A.FleePath == null) return false;
             var P = w.Player; var rng = w.Rng; float now = w.Time;
             var env = w.Env;

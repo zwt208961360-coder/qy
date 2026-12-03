@@ -45,6 +45,8 @@ namespace Qingyun.Core
         IReadOnlyList<Actor> Actors { get; }
         int GongfaLv(Actor a, string id);
         bool CanMistCast(Actor a);
+        /// <summary>青云弟子的 X 是调息而不是聚云。</summary>
+        bool UsesTiaoxi(Actor a);
         bool CanSee(Actor obs, Actor tgt);
         bool SenseOK(Actor obs, Actor tgt);
         Actor NearestOpp(Team team, Vec3 from);

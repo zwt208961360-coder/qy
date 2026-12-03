@@ -9,8 +9,8 @@ namespace Qingyun.Core
     public enum WeaponKind { Sword, Wave }
     /// <summary>法宝状态机: 袖中(orbit) / 飞行(fly) / 召回(return) / 击落(down) / 闲置(idle, 仅剑气)</summary>
     public enum WState { Orbit, Fly, Return, Down, Idle }
-    /// <summary>同一攻击法宝位的外观/规则: 飞剑(None) / 破雾云雾束 / 控水珠 / 破雾掌</summary>
-    public enum WStyle { None, Beam, Orb, Palm }
+    /// <summary>同一攻击法宝位的外观/规则: 飞剑(None) / 破雾云雾束 / 控水珠 / 破雾掌 / 金刚杵(心灯庙飞剑位) / 拈花指(心灯庙破雾位)</summary>
+    public enum WStyle { None, Beam, Orb, Palm, Pestle, Finger }
     public enum GameMode { Title, Dialogue, Fight, Dead, Town, Wait, Map, End }
 
     public struct GongfaLv { public string Id; public int Lv; public GongfaLv(string id, int lv) { Id = id; Lv = lv; } }
@@ -77,12 +77,15 @@ namespace Qingyun.Core
         public Vec3 A, B;                     // 碰撞线段端点(segOf)
         public Weapon Target; public Actor TgtAct; public Vec3 TgtPos; public bool HasTgtPos;
         public float HomeT, Steer = 1;
+        public float DetourT; public Vec3 DetourP; public bool DetourBl;      // 绕障结果缓存(Sim.Weapons Advance; 每 ~.08s 重算)
         public bool Warned, Tint, SlowR, Passed;
         public CtlState Ctl;
         public WStyle Style;
         public bool IsBeam => Style == WStyle.Beam;
         public bool IsOrb => Style == WStyle.Orb;
         public bool IsPalm => Style == WStyle.Palm;
+        public bool IsPestle => Style == WStyle.Pestle;
+        public bool IsFinger => Style == WStyle.Finger;
         public bool Flying => State == WState.Fly;
     }
 
@@ -136,7 +139,7 @@ namespace Qingyun.Core
         public bool ShieldUp; public DefKind DefKind = DefKind.Sword; public float ShieldT = 9, ShieldCd, Grace, WaveCd, BlinkCd, SwordCd, CastT, Stagger, RecallSlow, QiHitT = -99, QiConv;
         public Weapon CtlW;
         public Vec3 Mv; public bool WantDash;
-        public List<Threat> Threats = new List<Threat>(); public int NThr;
+        public List<Threat> Threats = new List<Threat>(); public int NThr; public readonly List<Threat> ThreatPool = new List<Threat>();      // ComputeThreats 复用的 Threat 对象(只增不减)
         public Actor Target; public AiState Ai;
         public List<GongfaLv> Gongfa = new List<GongfaLv>();
         public float ManaLock; public bool Dry;

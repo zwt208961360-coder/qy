@@ -149,11 +149,11 @@ namespace Qingyun.Core
             return StartSwordMerge(P);
         }
 
-        /// <summary>1 破雾 / 2 破雾掌</summary>
+        /// <summary>1 破雾(心灯庙: 拈花指) / 2 破雾掌</summary>
         public void KeyCastSpell(Actor P, bool palm, float size = 1f)
         {
             if (Ready > 0 || P.Dead || P.CtlW != null) return;
-            if (!(palm ? P.Loadout.Palm : P.Loadout.Pofog > 0)) { Text(P.Chest, palm ? "未装备破雾掌" : "未装备破雾", "hurt"); return; }
+            if (!(palm ? P.Loadout.Palm : P.Loadout.Pofog > 0 || P.Loadout.Nianhua)) { Text(P.Chest, palm ? "未装备破雾掌" : "未装备破雾", "hurt"); return; }      // 心灯庙: 1 = 拈花指
             var ap = AimPoint(P); if (palm) FireWave(P, ap.P, ap.Act, true, size); else FireSword(P, ap.P, ap.Act, null, true);
         }
 
@@ -196,7 +196,7 @@ namespace Qingyun.Core
             P.SkillChargeHeld = false; P.SkillChargeArmed = false; P.SkillChargePaid = false; P.SkillChargeT = 0;
         }
 
-        public void KeyMist(Actor P) { if (Mode != GameMode.Fight || P.CtlW != null) return; CastMist(P, null); }
+        public void KeyMist(Actor P) { if (Mode != GameMode.Fight || P.CtlW != null) return; if (P.TiaoxiT > 0) { EndTiaoxi(P); return; } CastMist(P, null); }      // 调息中再按 X = 收功
 
         /// <summary>K / 右键 按下(sword)、Q(jade)、Z(qi)</summary>
         public void GuardDown(Actor P, DefKind kind)

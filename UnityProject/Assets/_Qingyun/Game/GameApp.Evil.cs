@@ -3,7 +3,7 @@ using Qingyun.Core;
 
 namespace Qingyun.Game
 {
-    /// <summary>邪道 · 雾都线: 标题子菜单入口、两章开战、胜负横幅(重来 / 返回)、第二章解锁。</summary>
+    /// <summary>邪道 · 雾都线: 标题子菜单入口、三章开战、胜负横幅(重来 / 返回)、第二 / 三章解锁。</summary>
     public partial class GameApp
     {
         /// <summary>标题页当前子菜单: "" 主菜单 / "qingyun" 青云线 / "evil" 邪道 · 雾都线。</summary>
@@ -11,6 +11,9 @@ namespace Qingyun.Game
         string _evilResult = "", _evilSub = "";
 
         public static bool EvilUnlocked => PlayerPrefs.GetInt(Sim.EvilUnlockKey, 0) > 0;
+        public static bool EvilUnlocked3 => PlayerPrefs.GetInt(Sim.EvilUnlock3Key, 0) > 0;
+        static readonly string[] EvilChapterKinds = { "", "evil_ambush", "evil_temple", "evil_palace" };
+        static readonly string[] EvilChapterTitles = { "", "第一章 · 山道截杀", "第二章 · 夜袭灵光寺", "第三章 · 古修洞府" };
 
         /// <summary>离开邪道线: 主角换回陆沉、恢复正道台词库(进入青云线/联机前调用)。</summary>
         void RestoreQingyunHero()
@@ -19,19 +22,21 @@ namespace Qingyun.Game
             Sim.RestoreHero(); Sim.Story1 = S1; Sim.Story2 = S2; Sim.Story3 = S3; Sim.OnEvilFailed = null;
         }
 
-        /// <summary>开第 ch 章(1 山道截杀 / 2 夜袭灵光寺)。</summary>
+        /// <summary>开第 ch 章(1 山道截杀 / 2 夜袭灵光寺 / 3 古修洞府)。</summary>
         public void StartEvilChapter(int ch)
         {
             if (Phase == Phase.Net) return;
+            if (ch < 1 || ch > 3) return;
             if (ch == 2 && !EvilUnlocked) return;
+            if (ch == 3 && !EvilUnlocked3) return;
             Dev.Open = false; Ctl.InputBlocked = false; Hud.BigMessage = ""; Hud.TopText = ""; _evilResult = ""; _evilSub = "";
             FadeThen(() =>
             {
                 Phase = Phase.Story; Sim.Sandbox = false;
                 Sim.OnFightWon = OnEvilWon; Sim.OnEvilFailed = OnEvilFailed;
-                Sim.StartFight(ch == 1 ? "evil_ambush" : "evil_temple");
+                Sim.StartFight(EvilChapterKinds[ch]);
                 Ctl.SetCursor(true); Rig.Snap = true;
-                Hud.ShowBanner(ch == 1 ? "第一章 · 山道截杀" : "第二章 · 夜袭灵光寺", 1);
+                Hud.ShowBanner(EvilChapterTitles[ch], 1);
             });
         }
 
@@ -43,10 +48,23 @@ namespace Qingyun.Game
                 PlayerPrefs.SetInt(Sim.EvilUnlockKey, 1); PlayerPrefs.Save();
                 _evilSub = "韩松、苏芷皆殁于山道。青云不会知道这封信去了哪里。\n已解锁：第二章 · 夜袭灵光寺";
             }
-            else _evilSub = "明灯禅师圆寂，灵光寺的灯，今夜灭了。";
+            else if (Sim.FightKind == "evil_temple")
+            {
+                PlayerPrefs.SetInt(Sim.EvilUnlock3Key, 1); PlayerPrefs.Save();
+                _evilSub = "明灯禅师圆寂，灵光寺的灯，今夜灭了。\n已解锁：第三章 · 古修洞府";
+            }
+            else
+            {
+                if (PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);
+                _evilSub = (Sim.PalaceBossDown ? "顾长风败亡" : "顾长风含恨遁走") + "，三名正道结丹也没能拦住你。\n太虚真人的遗宝，随墨寒杀出洞府，落入风雨楼之手。";
+            }
         }
 
-        void OnEvilFailed(string text) { _evilResult = "fail"; _evilSub = text; }
+        void OnEvilFailed(string text)
+        {
+            _evilResult = "fail"; _evilSub = text;
+            if (Sim.FightKind == "evil_palace" && text != null && text.Contains("遗宝") && PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);      // 被顾长风抢走
+        }
 
         void EvilRetry() { _evilResult = ""; _evilSub = ""; Hud.BigMessage = ""; Sim.OnFightWon = OnEvilWon; Sim.OnEvilFailed = OnEvilFailed; Retry(); Ctl.SetCursor(true); }
         void EvilBack() { _evilResult = ""; _evilSub = ""; _titleMenu = "evil"; ToTitle(); }
@@ -62,14 +80,14 @@ namespace Qingyun.Game
                 bool win = _evilResult == "win";
                 Hud.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, .45f));
                 var r = new Rect(W * .5f - 300 * s, H * .5f - 150 * s, 600 * s, 300 * s); Hud.Box(r, new Color(.05f, .04f, .05f, .95f)); Hud.Frame(r, win ? new Color(.86f, .7f, .3f) : new Color(.8f, .2f, .2f), 2);
-                Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 70 * s), win ? (Sim.FightKind == "evil_ambush" ? "截杀功成" : "灯灭寺倾") : "任务失败", Hud.Big, win ? new Color(1f, .85f, .45f) : new Color(.95f, .3f, .25f), TextAnchor.MiddleCenter);
-                var ws = new GUIStyle(Hud.Label) { wordWrap = true, fontSize = Mathf.RoundToInt(17 * s) };
+                Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 70 * s), win ? (Sim.FightKind == "evil_ambush" ? "截杀功成" : Sim.FightKind == "evil_palace" ? "夺宝功成" : "灯灭寺倾") : "任务失败", Hud.Big, win ? new Color(1f, .85f, .45f) : new Color(.95f, .3f, .25f), TextAnchor.MiddleCenter);
+                var ws = Hud.Sized(Hud.Label, Mathf.RoundToInt(17 * s), true);
                 Hud.Text(new Rect(r.x + 30 * s, r.y + 100 * s, r.width - 60 * s, 90 * s), _evilSub, ws, new Color(.92f, .9f, .85f), TextAnchor.MiddleCenter);
                 float by = r.yMax - 76 * s, bw = 170 * s, bh = 50 * s;
                 if (win)
                 {
-                    bool next = Sim.FightKind == "evil_ambush";
-                    if (next && Button(new Rect(r.x + 50 * s, by, bw + 30 * s, bh), "第二章 · 夜袭灵光寺")) { _evilResult = ""; StartEvilChapter(2); }
+                    int nextCh = Sim.FightKind == "evil_ambush" ? 2 : Sim.FightKind == "evil_temple" ? 3 : 0; bool next = nextCh > 0;
+                    if (next && Button(new Rect(r.x + 50 * s, by, bw + 30 * s, bh), EvilChapterTitles[nextCh])) { _evilResult = ""; StartEvilChapter(nextCh); }
                     if (Button(new Rect(next ? r.xMax - 50 * s - bw : r.center.x - bw * .5f, by, bw, bh), "返回邪道线")) EvilBack();
                 }
                 else

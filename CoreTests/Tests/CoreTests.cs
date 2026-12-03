@@ -184,7 +184,7 @@ namespace Qingyun.Core.Tests
         {
             var (sim, p, _) = H.World(); var e = H.Foe(sim, 0, 4); e.Qi = 0; sim.UpdateBoxes(p); sim.UpdateBoxes(e);
             p.Input.CamYaw = 0; p.Qi = 0; p.Ling = 100;
-            Assert.True(sim.MeleeSlash(p)); Assert.Equal(97f, p.Ling, 3);
+            Assert.True(sim.MeleeSlash(p)); Assert.Equal(100f, p.Ling, 3);      // 随身攻击不耗法力
             sim.Run(.4f); Assert.True(e.Hp < e.MaxHp);
         }
         [Fact] public void Mist_visibility_rules()

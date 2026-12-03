@@ -10,6 +10,10 @@ namespace Qingyun.Core
         public Weapon FyYoumingW;
         /// <summary>玩家是否按住 R(蓄力阶段松手 = 作废)。</summary>
         public bool FyYoumingHeld;
+        /// <summary>高级听雨诀: 随幽冥刺一同射出的护体真气(发射时从 Qi 抽走, 命中时按剩余威力比例加伤; 消散即失)。</summary>
+        public float FyYoumingQi;
+        /// <summary>幽冥刺发射时神识锁定的目标(仍被锁定时限速转向追踪)。</summary>
+        public Actor FyYoumingTgt;
         /// <summary>鸟妖: 绕目标盘旋的相位。</summary>
         public float FyAng;
         /// <summary>听雨诀: 距上次出手的秒数 / 已"上弦"等待命中的加成 / 上弦剩余时间。</summary>
@@ -33,7 +37,11 @@ namespace Qingyun.Core
     {
         // ---------------- 数值 ----------------
         public const float PiaoDist = 9f, PiaoTime = .35f, PiaoCost = 4f, PiaoCooldown = 1.2f, PiaoDodgeWin = .8f, PiaoDodgeP = .75f;
-        public const float YoumingChargeT = 1.8f, YoumingHoverT = 6f, YoumingCostK = .45f, YoumingCooldown = 14f, YoumingDmgK = .6f, YoumingRealmK = .5f, YoumingSpeed = 62f, YoumingRange = 90f;
+        public const float YoumingChargeT = 1.8f, YoumingHoverT = 6f, YoumingCostK = .5f, TingyuHpK = .5f, YoumingCooldown = 14f, YoumingDmgK = .4f, YoumingHpCap = .5f, YoumingRealmK = .5f, YoumingSpeed = 62f, YoumingRange = 90f;
+        /// <summary>幽冥刺追踪神识锁定目标的最大转向角速度(弧度/秒): 转弯半径约 40 米, 急速横移/遁法仍可躲开。</summary>
+        public const float YoumingTurn = 1.6f;
+        /// <summary>正道 AI 对幽冥刺的喊话(蓄力→散开 / 放完→贴上去)上次时间, 全场节流。</summary>
+        public float YoumingFleeBarkT = -99, YoumingPunishBarkT = -99;
         public const string YoumingName = "幽冥刺", PhantomKind = "phantom_bird";
         public const float YudengUpkeep = .015f, YudengBreakCd = 10f, PhantomHpK = .2f, PhantomBiteCd = 1.1f, PhantomBiteK = .8f;
         public const float TingyuStill = 3f, TingyuBase = .4f, TingyuPerSec = .1f, TingyuCap = .8f, TingyuCapLv = .1f, TingyuLingLv = .06f;
@@ -118,7 +126,9 @@ namespace Qingyun.Core
         {
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null || !P.Loadout.Piaoyao) return;
             Vec3 dir; float dist = PiaoDist;
-            if (P.Lock != null && LockValid(P, P.Lock)) { dir = P.Lock.Chest - P.Chest; dist = MathUtil.Clamp(dir.Length - 1.6f, 3f, PiaoDist); }      // 锁定: 落在目标身侧
+            Vec3 mvIn = new Vec3(P.Mv.X, 0, P.Mv.Z);
+            if (mvIn.LengthSq > .09f) dir = mvIn;      // 按着方向键: 朝移动方向飘(锁定着也一样, 不再被锁定目标拽过去)
+            else if (P.Lock != null && LockValid(P, P.Lock)) { dir = P.Lock.Chest - P.Chest; dist = MathUtil.Clamp(dir.Length - 1.6f, 3f, PiaoDist); }      // 不按方向且锁定: 落在目标身侧
             else dir = P.AimDir;
             if (P.PiaoCd > 0 && P.PiaoT <= 0 && Time - P.NoManaT > .6f) { Text(P.Chest, "飘摇冷却", "hurt"); P.NoManaT = Time; }
             StartPiaoyao(P, dir, dist);
@@ -166,7 +176,7 @@ namespace Qingyun.Core
                 float dx = p.X - c.X, dz = p.Z - c.Z, m = c.R + rad; if (dx * dx + dz * dz < m * m) return true;
             }
             var mid = new Vec3(p.X, p.Y + .9f, p.Z);
-            foreach (var s in Env.Structures) foreach (var b in s.Boxes) { if (b.Y1 <= 1.25f) continue; if (b.PointInside(mid, rad)) return true; }      // 矮台/瓦砾交给 MoveActor 抬上去
+            if (Env.Structures != null && Env.Structures.Count > 0) { var ids = Nearby(mid.X, mid.Z, rad * 1.5f); for (int i = 0; i < ids.Count; i++) { int id = ids[i]; if (Grid.Box[id].Y1 <= 1.25f) continue; if (Grid.Inside(id, mid, rad)) return true; } }      // 空间网格; 矮台/瓦砾交给 MoveActor 抬上去
             return false;
         }
 
@@ -235,7 +245,7 @@ namespace Qingyun.Core
         {
             if (!A.Loadout.Youming || A.Dead || A.Gone || A.Stagger > 0 || A.YoumingSt != 0 || A.CtlW != null) return false;
             if (A.YoumingCd > 0) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "幽冥刺冷却 " + MathF.Ceiling(A.YoumingCd) + "秒", "hurt"); A.NoManaT = Time; } return false; }
-            if (A.Ling < A.MaxLing * (YoumingCostK - .06f)) { NoMana(A); if (A.IsPlayer) Events.Hint("幽冥刺蓄满需耗最大法力的 45%", 2f); return false; }      // 回蓝也赶不上: 直接不让起手
+            if (A.Ling < A.MaxLing * (YoumingCostK - .06f)) { NoMana(A); if (A.IsPlayer) Events.Hint("幽冥刺蓄满需耗最大法力的 " + (int)(YoumingCostK * 100) + "%", 2f); return false; }      // 回蓝也赶不上: 直接不让起手
             A.YoumingSt = 1; A.YoumingT = 0; A.CastT = MathF.Max(A.CastT, .3f);
             Sfx("cue"); Events.YoumingCharge(A);
             return true;
@@ -266,8 +276,9 @@ namespace Qingyun.Core
             if (yw != null && yw.State != WState.Fly)
             {
                 if (yw.State != WState.Idle) { Burst(yw.Pos, 0x4a1a6a, 14, 5, .45f, .7f); Events.YoumingBurst(yw.Pos, 2); }      // 撞墙/飞出射程/被斩落: 消散
-                Weapons.Remove(yw); A.FyYoumingW = null;
+                Weapons.Remove(yw); A.FyYoumingW = null; A.FyYoumingQi = 0; A.FyYoumingTgt = null;
             }
+            else if (yw != null) YoumingSteer(A, yw, dt);
             if (A.YoumingSt == 0) return;
             if (A.Dead || A.Gone || Mode != GameMode.Fight || Ready > 0) { CancelYouming(A, null); return; }
             if (A.Stagger > 0) { CancelYouming(A, "幽冥刺被打断"); return; }
@@ -287,7 +298,10 @@ namespace Qingyun.Core
             else if (A.YoumingT >= YoumingHoverT) CancelYouming(A, "幽冥刺消散");
         }
 
-        /// <summary>发射悬浮的幽冥刺: 高速直线, 不追踪、不绕障。</summary>
+        /// <summary>
+        /// 发射悬浮的幽冥刺: 高速飞行, 不绕障; 发射时有神识锁定目标则限速转向追踪(YoumingSteer)。
+        /// 高级听雨诀: 自身护体真气随刺一同射出(Qi 归零, 命中时作为额外伤害)。
+        /// </summary>
         public bool FireYouming(Actor A, Vec3 aim)
         {
             if (A.YoumingSt != 2 || A.Dead || A.Gone) return false;
@@ -299,22 +313,47 @@ namespace Qingyun.Core
             w.Dmg = T.REALMS[A.Realm].Hp * YoumingDmgK; w.AtkPow = A.St.Pow;      // Dmg 只给 AI 判断"重击"与打建筑用; 打人按目标最大气血结算
             w.HomeT = 0; w.Smart = false; w.Steer = 0; w.Target = null; w.TgtAct = null; w.HasTgtPos = false; w.Reflected = false; w.Passed = false; w.Hit.Clear();
             A.FyYoumingW = w; A.YoumingSt = 0; A.YoumingT = 0; A.YoumingCd = YoumingCooldown; A.CastT = .4f;
+            A.FyYoumingTgt = YoumingLockOk(A, A.Lock) ? A.Lock : null;
+            A.FyYoumingQi = 0;
+            if (GongfaAdv(A, "tingyu") && A.Qi > 0) { A.FyYoumingQi = A.Qi; A.Qi = 0; Burst(A.Chest, 0x9a6acb, 14, 7, .4f, .6f); }      // 高级听雨诀: 护体真气随刺射出
             if (A.IsPlayer) DoShake(.35f);
             Sfx("wave"); Burst(from, 0x3a0a5a, 18, 9, .4f, .8f); Events.YoumingFire(A, w);
             return true;
         }
 
-        /// <summary>幽冥刺伤害: 同境界 = 目标最大气血 60%; 目标每高一个大境界 ×0.5。真气照常先吸收(走 HurtActor)。</summary>
-        public float YoumingDamage(Actor A, Actor B)
+        /// <summary>神识锁定目标可供幽冥刺追踪: 存活、未隐没、敌方; 玩家施放时目标不能是隐身(Hid)状态。</summary>
+        bool YoumingLockOk(Actor A, Actor B) => B != null && B != A && !B.Dead && !B.Gone && B.Team != A.Team && !(A.IsPlayer && B.Hid);
+
+        /// <summary>幽冥刺追踪: 仍被神识锁定时, 以不超过 YoumingTurn 弧度/秒的角速度转向目标; 目标跑到身后(已错过)、脱锁或死亡 → 停止追踪, 直线飞完。</summary>
+        void YoumingSteer(Actor A, Weapon w, float dt)
+        {
+            var B = A.FyYoumingTgt; if (B == null) return;
+            if (A.Lock != B || !YoumingLockOk(A, B)) { A.FyYoumingTgt = null; return; }
+            Vec3 to = B.Chest - w.Pos; float d = to.Length; if (d < 1e-3f) return;
+            Vec3 tp = to / d, dir = w.Dir; float c = MathUtil.Clamp(dir.Dot(tp), -1, 1);
+            if (c < 0) { A.FyYoumingTgt = null; return; }      // 已擦身而过: 不回头
+            float ang = MathF.Acos(c), max = YoumingTurn * dt;
+            if (ang <= max) { w.Dir = tp; return; }
+            Vec3 perp = tp - dir * c; float pl = perp.Length; if (pl < 1e-5f) return;
+            perp = perp / pl;
+            w.Dir = (dir * MathF.Cos(max) + perp * MathF.Sin(max)).Normalized();
+        }
+
+        /// <summary>
+        /// 幽冥刺伤害(气血部分): 同境界 = 目标最大气血 40%, 听雨诀蓄势照常加成但封顶 50%; 目标每高一个大境界 ×0.5。
+        /// 另外先把目标当前护体真气整个打穿(见 FengyuBodyHit) → 同阶满真气也大约被打到半血。
+        /// </summary>
+        public float YoumingDamage(Actor A, Actor B, float bonus = 1f)
         {
             float k = YoumingDmgK; int gap = B.Realm - (A != null ? A.Realm : B.Realm);
-            if (gap > 0) k *= MathF.Pow(YoumingRealmK, gap);
-            return B.MaxHp * k;
+            float rk = gap > 0 ? MathF.Pow(YoumingRealmK, gap) : 1f;
+            return B.MaxHp * MathF.Min(k * bonus, YoumingHpCap) * rk;
         }
 
         void YoumingEnd(Weapon w, Vec3 at, int kind)
         {
             if (w.State == WState.Fly) { w.State = WState.Idle; w.Hit.Clear(); }
+            if (w.Owner != null && w.Owner.FyYoumingW == w) { w.Owner.FyYoumingQi = 0; w.Owner.FyYoumingTgt = null; }      // 被挡/相撞消散: 随刺射出的真气一并散去
             Burst(at, 0x2a0640, 26, 10, .5f, .9f); Burst(at, 0x9a4adf, 14, 6, .35f, .6f);
             Events.YoumingBurst(at, kind);
         }
@@ -329,10 +368,15 @@ namespace Qingyun.Core
             Events.FabaoShatter(at, B.DefKind == DefKind.Jade ? 1 : B.DefKind == DefKind.Qi ? 2 : 0);
         }
 
+        /// <summary>幽冥刺被防御法宝挡下(法宝被毁)后穿透到人身上的比例。</summary>
+        public const float YoumingThroughK = .6f;
         bool FengyuGuardHit(Actor B, Weapon w)
         {
             if (!IsYouming(w)) return false;
             Vec3 at = w.Pos; DestroyDef(B, DefObjOf(B), at); B.NBlock++;
+            // 破防: 毁掉法宝后余势仍伤人 = 正常命中气血部分(不含听雨蓄势、不先打穿真气) × 剩余威力 × YoumingThroughK; 护体真气照常先吸收
+            var A = w.Owner; float baseP = A != null ? T.REALMS[A.Realm].Hp * YoumingDmgK : w.Dmg, left = baseP > 0 ? MathUtil.Clamp(w.Dmg / baseP, 0, 1) : 1;
+            BreakThrough(B, YoumingDamage(A, B) * left, YoumingThroughK, at);
             YoumingEnd(w, at, 1);      // 毁法宝后消散
             return true;
         }
@@ -357,7 +401,9 @@ namespace Qingyun.Core
                 w.Hit.Add(B); var A = w.Owner;
                 float baseP = A != null ? T.REALMS[A.Realm].Hp * YoumingDmgK : w.Dmg;      // 发射时的威力
                 float left = baseP > 0 ? MathUtil.Clamp(w.Dmg / baseP, 0, 1) : 1;            // 途中相撞被抵消后剩下的比例
-                float dmg = YoumingDamage(A, B) * left * TingyuConsume(A);
+                float qi = A != null ? A.FyYoumingQi : 0;      // 高级听雨诀: 随刺射出的自身护体真气
+                float dmg = (B.Qi + YoumingDamage(A, B, TingyuConsume(A)) + qi) * left;      // 真气先被整个打穿, 再伤气血
+                if (A != null) { A.FyYoumingQi = 0; A.FyYoumingTgt = null; }
                 bool ok = HurtActor(B, dmg, w.Pos);
                 if (ok && !B.Dead) B.Stagger = MathF.Max(B.Stagger, .5f);
                 Text(B.Chest + new Vec3(0, .5f, 0), "幽冥刺", "crit");
@@ -473,7 +519,7 @@ namespace Qingyun.Core
                 var F = FabOf(B); var d = DefObjOf(B); bool perfect = F.Perfect && (B.ShieldT <= WinOf(B) || B.Grace > 0);
                 B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
                 if (perfect) { ParryOK(B, mp, "精防·斩碎"); ShatterPhantom(A); return; }
-                Text(mp, "挡", "clash"); BlockSfx(B); B.Ling -= dmg * F.BlockK * CostK(d.Q) * .6f; DefHit(B, d, F.WearN * .5f, A.St.Pow);
+                Text(mp, "挡", "clash"); BlockSfx(B); B.Ling -= dmg * F.BlockK * CostK(d.Q) * .6f; BreakThrough(B, dmg / MathF.Max(.1f, B.St.Pow), DefHit(B, d, F.WearN * .5f, A.St.Pow), A.Chest);
                 Burst(mp, 0x7fc8ff, 8, 5, .3f, .4f);
                 if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 return;
@@ -531,6 +577,7 @@ namespace Qingyun.Core
                         float tt = d / (Sim.YoumingSpeed * A.St.Wspd);
                         Vec3 lead = T2.Chest + T2.Vel * (tt * (.5f + .5f * sk));
                         lead.X += rng.Range(-1, 1) * (1 - sk) * 1.2f; lead.Y += rng.Range(-1, 1) * (1 - sk) * .6f;
+                        if (A.Lock != T2 && S.SenseSees(A, T2) && !A.Dry && A.Ling > 0) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; }      // 有神识: 出手前锁定目标, 让幽冥刺追踪
                         S.FireYouming(A, lead);
                     }
                 }

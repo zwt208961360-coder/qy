@@ -464,7 +464,7 @@ namespace Qingyun.Game
                 foreach (var w in cl) if (w.State == WState.Orbit) { sim.SlotPos(w, out var p0, out var d0); w.Pos = p0; w.Dir = d0; }
             }
             var P = _app.Local;
-            if (P != null) { Weapon fw = null; foreach (var w in Canon(P)) if (w.State == WState.Fly && w.Kind == WeaponKind.Sword && !w.IsBeam) { fw = w; break; }
+            if (P != null) { Weapon fw = null; foreach (var w in Canon(P)) if (w.State == WState.Fly && w.Kind == WeaponKind.Sword && !w.IsBeam && !w.IsFinger) { fw = w; break; }
                 bool ctlFlag = false; foreach (var st in frame.Actors) if (st.Id == P.Id) ctlFlag = (st.Flags & ActorFlags.Ctl) != 0;
                 if (ctlFlag && fw != null) { P.CtlW = fw; P.CtlLast = fw; if (fw.Ctl == null) fw.Ctl = new CtlState(); P.CtlUp = Vec3.Up; } }
             // 云团

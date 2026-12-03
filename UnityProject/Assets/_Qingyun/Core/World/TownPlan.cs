@@ -71,7 +71,7 @@ namespace Qingyun.Core
 
         static Structure Make(StructureKind k, string name, float x, float z, float yaw, float w, float d, float h, float hp, List<BoxCol> boxes, bool canDamage = true, bool indestructible = false)
         {
-            var s = new Structure { Id = ++_id, Kind = k, Name = name, X = x, Z = z, Yaw = yaw, W = w, D = d, H = h, MaxHp = hp, Hp = hp, Indestructible = indestructible, State = StructState.Intact, Boxes = boxes, Seed = (int)(Next() & 0x7fffffff) };
+            var s = new Structure { Id = ++_id, Kind = k, Name = name, X = x, Z = z, Yaw = yaw, W = w, D = d, H = h, MaxHp = hp * Structure.HpK, Hp = hp * Structure.HpK, Indestructible = indestructible, State = StructState.Intact, Boxes = boxes, Seed = (int)(Next() & 0x7fffffff) };
             s.Variant = (int)((uint)s.Seed % 4u);
             _list.Add(s); if (!canDamage || indestructible) _noDamage.Add(s); return s;
         }
@@ -164,6 +164,7 @@ namespace Qingyun.Core
                 if (s.Hollow) OpenRoofHole(s);
             }
             PlaceHideSpots();
+            Ruin();
             PlaceMortals();
             var result = _list; _list = null; _occ = null; _clear = null; _noDamage = null; return result;
         }
@@ -545,6 +546,33 @@ namespace Qingyun.Core
         }
 
         // ---------------- 师弟藏身点 / 凡人 ----------------
+        /// <summary>废城: 开局过半房屋已倒塌(躲人的几处除外), 另有两段城墙塌成豁口(南墙一段在入城视线里, 东墙一段)。</summary>
+        public const float RuinFrac = .55f;
+        static readonly string[] RuinWalls = { "城墙·南4", "城墙·东9" };
+        static void Ruin()
+        {
+            var cand = _list.FindAll(s => IsHouse(s) && !HideSpots.Contains(s.Id));
+            cand.Sort((a, b) => Hash(a).CompareTo(Hash(b)));
+            int n = (int)MathF.Ceiling(cand.Count * RuinFrac);
+            for (int i = 0; i < n; i++) Fell(cand[i]);
+            foreach (var w in RuinWalls) { var s = _list.Find(x => x.Name == w); if (s != null) Fell(s); }
+        }
+        static uint Hash(Structure s) { uint v = (uint)s.Seed * 2654435761u; v ^= v >> 15; v *= 2246822519u; v ^= v >> 13; return v; }
+        static void Fell(Structure s) { s.State = StructState.Destroyed; s.Hp = 0; s.SetDestroyedBox(); }
+        /// <summary>算"房屋"的建筑(不含院墙/围墙/照壁、树、摊、井、坟等)。</summary>
+        static bool IsHouse(Structure s)
+        {
+            if (s.Indestructible || _noDamage.Contains(s) || (s.Name ?? "").Contains("墙") || (s.Name ?? "").Contains("照壁") || (s.Name ?? "").Contains("坟")) return false;
+            switch (s.Kind)
+            {
+                case StructureKind.Dwelling: case StructureKind.CourtyardHouse: case StructureKind.Shop: case StructureKind.Restaurant: case StructureKind.Inn:
+                case StructureKind.Yamen: case StructureKind.Temple: case StructureKind.Pagoda: case StructureKind.BellTower: case StructureKind.Granary:
+                case StructureKind.Stable: case StructureKind.Smithy: case StructureKind.Workshop: case StructureKind.Shrine: case StructureKind.AncestralHall:
+                case StructureKind.Warehouse: case StructureKind.Farmhouse: case StructureKind.Pavilion: return true;
+            }
+            return false;
+        }
+
         static void PlaceHideSpots()
         {
             var gr = _list.Find(s => s.Name == "常平仓·甲廒"); if (gr != null) AddHide(gr, gr.W * .5f - 1.6f, -(gr.D * .5f - 1.4f));
@@ -563,7 +591,7 @@ namespace Qingyun.Core
         }
         static void PlaceMortals()
         {
-            var homes = _list.FindAll(s => s.Hollow && s.Floors <= 3 && s.W >= 4 && s.D >= 4 && MathF.Abs(s.X) < 121 && MathF.Abs(s.Z) < 121 &&
+            var homes = _list.FindAll(s => s.Hollow && s.State != StructState.Destroyed && s.Floors <= 3 && s.W >= 4 && s.D >= 4 && MathF.Abs(s.X) < 121 && MathF.Abs(s.Z) < 121 &&
                 (s.Kind == StructureKind.Dwelling || s.Kind == StructureKind.CourtyardHouse || s.Kind == StructureKind.Shop || s.Kind == StructureKind.Restaurant || s.Kind == StructureKind.Inn || s.Kind == StructureKind.Workshop || s.Kind == StructureKind.Warehouse || s.Kind == StructureKind.AncestralHall));
             homes.RemoveAll(s => HideSpots.Contains(s.Id));
             int inHouse = 30;

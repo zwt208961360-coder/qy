@@ -160,15 +160,15 @@ namespace Qingyun.Core
 
         void MeleeHitActor(Actor A, Actor B)
         {
-            float q = A.Def.Shield.Q, dmg = T.Sword.Dmg * T.MISC.MELEE_DMG * A.St.Pow * A.St.SwordK * DmgK(q);
+            float q = A.Def.Shield.Q, dmg = T.Sword.Dmg * T.MISC.MELEE_DMG * A.St.Pow * A.St.SwordK * DmgK(q) * MeleeSectK(A);      // 青云随身剑近身斩最强
             if (B.ShieldUp && GuardCovers(B, A))
             {
                 var F = FabOf(B); var d = DefObjOf(B); bool perfect = F.Perfect && (B.ShieldT <= WinOf(B) || B.Grace > 0);
                 float pk = MathUtil.Clamp(dmg / T.Sword.Dmg, .4f, 6), cost = dmg * F.BlockK * CostK(d.Q);
                 B.NBlock++; if (B.DefKind == DefKind.Qi) B.Def.Qi.Pulse = .2f;
                 Vec3 mp = (A.Chest + B.Chest) * .5f;
-                if (perfect) { ParryOK(B, mp, "精防·弹开"); DefHit(B, d, F.WearP * pk, A.St.Pow); A.Stagger = MathF.Max(A.Stagger, .7f); A.SlashT = MathF.Min(A.SlashT, .05f); Text(A.Chest, "被弹开", "stun"); }
-                else { Text(mp, "挡", "clash"); BlockSfx(B); Burst(mp, 0xdff4ff, 8, 6, .3f, .4f); B.Ling -= cost; DefHit(B, d, F.WearN * pk, A.St.Pow * A.St.SwordK); if (F.HurtAtk) DefHit(A, A.Def.Shield, T.MISC.MELEE_WEAR, B.St.Pow); }
+                if (perfect) { BreakThrough(B, dmg / B.St.Pow, DefHit(B, d, F.WearP * pk, A.St.Pow), A.Chest); ParryOK(B, mp, "精防·弹开"); A.Stagger = MathF.Max(A.Stagger, .7f); A.SlashT = MathF.Min(A.SlashT, .05f); Text(A.Chest, "被弹开", "stun"); }
+                else { Text(mp, "挡", "clash"); BlockSfx(B); Burst(mp, 0xdff4ff, 8, 6, .3f, .4f); B.Ling -= cost; BreakThrough(B, dmg / B.St.Pow, DefHit(B, d, F.WearN * pk, A.St.Pow * A.St.SwordK), A.Chest); if (F.HurtAtk) DefHit(A, A.Def.Shield, T.MISC.MELEE_WEAR, B.St.Pow); }
                 if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 return;
             }

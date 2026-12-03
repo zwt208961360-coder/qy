@@ -15,10 +15,10 @@ namespace Qingyun.Core
         {
             switch (id)
             {
-                case "xindeng": return new Loadout { Swords = 2, Guard = true, Jade = true, Qi = false, Blink = false, Wave = false, Mist = false, Palm = true, Pofog = 2, Seal = true, Roar = true, Vajra = true };
+                case "xindeng": return new Loadout { Swords = 1, Pestle = true, Guard = true, Jade = true, Qi = false, Blink = false, Wave = false, Mist = false, Palm = true, Pofog = 0, Nianhua = true, Seal = true, Roar = true, Vajra = true };      // 金刚杵(一件) + 拈花指
                 case "wudu": return new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true };
                 case "fengyu": return new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true, Piaoyao = true, Youming = true };
-                default: return new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = false, Palm = true, Pofog = 2 };
+                default: return new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = true, Palm = true, Pofog = 2 };      // 青云: Mist 位 = 调息(Sim.Tiaoxi.cs)
             }
         }
 

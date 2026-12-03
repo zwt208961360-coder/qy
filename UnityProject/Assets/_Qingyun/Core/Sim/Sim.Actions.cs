@@ -8,7 +8,7 @@ namespace Qingyun.Core
     {
         /// <summary>当前攻击法宝池(飞剑 / 控水珠)</summary>
         public List<Weapon> AtkList(Actor A) => A.Loadout.Swords > 0 ? A.Swords : A.Orbs;
-        public FabaoDef SwordF(Actor A) => A.Loadout.Swords > 0 ? T.Sword : T.Orb;
+        public FabaoDef SwordF(Actor A) => A.Loadout.Swords > 0 ? (A.Loadout.Pestle ? T.Pestle : T.Sword) : T.Orb;
 
         /// <summary>挑选袖中耐久最高且未损毁的一把</summary>
         Weapon PickOrbit(List<Weapon> list)
@@ -46,13 +46,13 @@ namespace Qingyun.Core
         /// </summary>
         public bool FireSword(Actor A, Vec3? point, Actor tgtAct, Weapon interceptW, bool beam = false)
         {
-            if (A.Dead || A.Stagger > 0 || (beam ? (A.BeamCd > 0 || A.Loadout.Pofog == 0) : A.SwordCd > 0)) return false;
+            if (A.Dead || A.Stagger > 0 || (beam ? (A.BeamCd > 0 || (A.Loadout.Pofog == 0 && !A.Loadout.Nianhua)) : A.SwordCd > 0)) return false;
             var list = beam ? A.Beams : AtkList(A);
             var w = PickOrbit(list); if (w == null) return false;
-            var F = w.IsBeam ? T.Pofog : w.IsOrb ? T.Orb : T.Sword; float q = w.Q, cost = F.Cost * CostK(q);
+            var F = WeaponF(w); float q = w.Q, cost = F.Cost * CostK(q);
             if (A.Ling < cost) { NoMana(A); return false; }
             A.Ling -= cost;
-            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.State = WState.Fly; w.Team = A.Team; w.Life = 30; w.Reflected = false; w.Passed = false; w.SlowR = false;
+            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.DetourT = 0; w.State = WState.Fly; w.Team = A.Team; w.Life = 30; w.Reflected = false; w.Passed = false; w.SlowR = false;
             w.Speed = F.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q); w.AtkPow = A.St.Pow * A.St.SwordK;
             bool assistOff = (A.IsPlayer ? !SenseAim(A) : (A.Ai != null && A.Lock == null)) && interceptW == null;
             w.Steer = assistOff ? .4f : 1;
@@ -60,9 +60,16 @@ namespace Qingyun.Core
             w.HasTgtPos = point.HasValue; if (point.HasValue) w.TgtPos = point.Value;
             Vec3 tp = (interceptW != null ? interceptW.Pos : (point ?? A.Chest)) - w.Pos;
             if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); w.Dir = tp.Normalized();
-            if (beam) { A.BeamCd = F.Cd; if (A.IsPlayer) Events.Banner("破雾", 1); } else A.SwordCd = F.Cd;
+            if (beam && !A.Loadout.Nianhua)      // 高级雾都心法: 破雾命中范围/射程/威力大增(每次发射重置, 功法变化即时生效)
+            {
+                bool adv = GongfaAdv(A, "wudu"); w.R = F.R * (adv ? AdvK(T.Pofog.AdvR) : 1);
+                if (adv) { w.Life *= AdvK(T.Pofog.AdvRange); w.Dmg *= AdvK(T.Pofog.AdvDmg); }
+            }
+            if (beam) { A.BeamCd = F.Cd; if (A.IsPlayer) Events.Banner(A.Loadout.Nianhua ? "拈花指" : "破雾", 1); } else A.SwordCd = F.Cd;
             A.CastT = .35f; Sfx("xiu"); return true;
         }
+
+        static float AdvK(float k) => k > 0 ? k : 1;
 
         // ---------- 剑气 / 破雾掌 ----------
         public bool FireWave(Actor A, Vec3 point, Actor tgtAct, bool palm) => FireWave(A, point, tgtAct, palm, 1f);
@@ -78,7 +85,12 @@ namespace Qingyun.Core
             Vec3 tp = point - A.Chest; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); tp = tp.Normalized();
             w.Pos = A.Chest + tp * (palm ? 2.8f : 1.4f); w.Dir = tp; w.State = WState.Fly; w.Team = A.Team; w.Speed = F.Speed * A.St.Wspd; w.Life = 40; w.VisualScale = scale;
             w.R = (palm ? T.Palm.R : MathF.Max(1.3f, T.Wave.R)) * scale;
-            w.Dmg = F.Dmg * scale * A.St.Pow * A.St.SwordK; w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = A.IsPlayer && !SenseAim(A) ? .12f : .25f; w.Hit.Clear(); w.Age = 0;
+            w.Dmg = F.Dmg * scale * A.St.Pow * A.St.SwordK * (palm && GongfaLv(A, "chuandeng") > 0 ? XD.PALM_K : 1); w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = A.IsPlayer && !SenseAim(A) ? .12f : .25f; w.Hit.Clear(); w.Age = 0; w.DetourT = 0;
+            if (palm)      // 高级雾都心法: 破雾掌掌风范围(命中半径/宽度/散雾)与威力大增
+            {
+                bool adv = GongfaAdv(A, "wudu"); float k = adv ? AdvK(T.Palm.AdvR) : 1;
+                w.R *= k; w.Hl = T.Palm.Hl * k; if (adv) w.Dmg *= AdvK(T.Palm.AdvDmg);
+            }
             Sfx("wave"); if (A.IsPlayer) DoShake(palm ? .4f : .25f); Burst(w.Pos, 0xbff4ff, 14, 8, .4f, .6f); return true;
         }
 
@@ -118,8 +130,32 @@ namespace Qingyun.Core
             A.ShieldUp = false; A.ShieldHeld = A.JadeHeld = A.QiHeld = false;
             A.Vel = A.MergeDir * (T.Sword.Speed * A.St.Wspd);      // 人剑合一速度 = 同境界飞剑(法宝)速度 A.Vy = 0; A.CastT = .25f;
             if (A.IsPlayer) { Events.Banner("人剑合一", 1); DoShake(.22f); }
-            Burst(A.Chest, 0x9feaff, 24, 10, .5f, .9f); Sfx("blink"); return true;
+            Burst(A.Chest, 0x9feaff, 24, 10, .5f, .9f); Sfx("blink");
+            if (GongfaAdv(A, "qingyun")) MergeVolley(A);      // 高级青云心法: 合剑同时三剑齐发
+            return true;
         }
+
+        /// <summary>高级青云心法: 以身合剑起手时, 袖中闲置飞剑全部射向神识锁定目标(无锁定则 AI 当前目标)。走正常 FireSword(追踪/耗法力)。返回发出把数。</summary>
+        public int MergeVolley(Actor A)
+        {
+            var tg = A.Lock != null && !A.Lock.Dead && !A.Lock.Gone ? A.Lock : A.Target;
+            if (tg == null || tg.Dead || tg.Gone || A.Loadout.Swords <= 0) return 0;
+            float cd0 = A.SwordCd, cast0 = A.CastT; int n = 0;
+            for (int i = 0; i < QingyunVolleyN; i++)
+            {
+                A.SwordCd = 0;      // 齐射: 绕过单把飞剑冷却
+                if (!FireSword(A, tg.Chest, tg, null, false)) break;
+                n++;
+            }
+            if (n == 0) A.SwordCd = cd0; else A.SwordCd = MathF.Max(cd0, A.SwordCd);
+            A.CastT = cast0;      // 不打断合剑飞行姿态
+            return n;
+        }
+
+        public const int QingyunVolleyN = 3;
+        /// <summary>随身剑近身斩门派系数: 青云剑修最高。</summary>
+        public const float QingyunMeleeK = 1.5f;
+        public static float MeleeSectK(Actor A) => Sects.UsesGuardSword(A) ? QingyunMeleeK : 1f;      // 青云(含未设门派的老剧情青云 NPC)
 
         /// <summary>退出人剑合一(保留当前速度, 自然滑落)</summary>
         public void EndSwordMerge(Actor A)
@@ -135,6 +171,7 @@ namespace Qingyun.Core
             if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.BlinkCd > 0 || A.Hp <= bloodCost) return false;
             if (A.MoveLockT > 0) { if (A.IsPlayer) MoveLockedText(A); return false; }      // 镇心印: 身法被禁
             if (dir.LengthSq < .001f) return false;
+            if (!A.IsPlayer && A.Ai != null) dir = AiBrain.SafeBlinkDir(A, dir, this);      // AI 血遁: 不一头撞进墙/建筑/断崖(AiBrain.Avoid.cs)
             A.Hp -= bloodCost; A.BlinkCd = 5f; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
             A.Invuln = MathF.Max(A.Invuln, .12f); A.Vel = A.BloodDashDir * (T.MISC.BASE_RUN * A.St.Spd * 2.4f);
             if (A.IsPlayer) Events.Banner("血遁", 1);

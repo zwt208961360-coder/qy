@@ -3,6 +3,12 @@ using System.Collections.Generic;
 
 namespace Qingyun.Core
 {
+    public partial class AiState
+    {
+        /// <summary>跟随的领头人(沈砚回城后跟着师兄): 非空且活着时, AiBrain.PickTarget 只挑领头人 LeashR 米内或正在打自己的敌人。</summary>
+        public Actor Leader; public float LeashR = 15f;
+    }
+
     /// <summary>
     /// 废城(第三章 town_blood_pit)专属逻辑: 开局布置凡人与师弟、凡人状态机(躲/蹲/沿街逃/获救/死)、邪修汲血秒杀凡人、
     /// 师弟沈砚的隐藏与发现、建筑倒塌结算、以身合剑撞建筑。联机(Env.Destructible=false)时不生成凡人与师弟。
@@ -12,11 +18,33 @@ namespace Qingyun.Core
     {
         /// <summary>武器伤害 × 结构系数 = 对建筑的伤害(剑气、以身合剑再 ×2)。</summary>
         public const float StructDmgK = 4f;
+        /// <summary>
+        /// 境界对拆建筑的倍率: 按该境界基础气血 / 筑基基础气血(凡人 .5、筑基 1、结丹 3、元婴 9、阳神 27)。
+        /// 修士斗法看的是相对实力(Pow 各境界相同), 但凡人砖木在高境界手里不堪一击。
+        /// </summary>
+        public float StructRealmK(Actor by)
+        {
+            if (by == null || by.Realm < 0 || by.Realm >= T.REALMS.Count) return 1;
+            return T.REALMS[by.Realm].Hp / T.REALMS[Tuning.R_JIDI].Hp;
+        }
 
         readonly Dictionary<Actor, float> _mortalAttackT = new Dictionary<Actor, float>();
         readonly Dictionary<Mortal, List<Vec3>> _fleeRoute = new Dictionary<Mortal, List<Vec3>>();
         readonly Dictionary<long, float> _mergeStructT = new Dictionary<long, float>();
         int _juniorHouse, _townFrame; Vec3 _juniorSpot;
+        /// <summary>沈砚护送阶段: 0 无 / 1 带凡人出城 / 2 城外安顿 / 3 回城参战(交给 AI)。</summary>
+        int _juniorPhase; float _juniorT; List<Vec3> _juniorRoute; readonly List<Mortal> _juniorFlock = new List<Mortal>(); bool _juniorFlared;
+        /// <summary>
+        /// 护送节奏: 沈砚给同行凡人贴了神行符(被护送者跑 JuniorFlockSpeed, 老人/孩子略慢), 自己领跑 JuniorEscortSpeed;
+        /// 有人落后 JuniorLagSoft 米起逐渐放慢, 落后 JuniorLagHard 米以上只慢走等人(不原地站死)。原先 4.4 米/秒 + 落后 9 米就停步, 出城要 45 秒。
+        /// </summary>
+        public const int JuniorFlockN = 6; public const float JuniorEscortSpeed = 7.4f, JuniorFlockSpeed = 6.8f, JuniorLagSoft = 8f, JuniorLagHard = 13f, JuniorSettleT = 3f, JuniorEscortMaxT = 70f;
+        /// <summary>回城后跟随师兄: 只打师兄身边 JuniorLeashR 米内(或正在打他)的敌人; 离师兄超过 JuniorRegroupR 米就遁回; 站位在师兄侧后方约 JuniorSlotR 米。</summary>
+        public const float JuniorLeashR = 15f, JuniorRegroupR = 20f, JuniorKeepR = 10f, JuniorSlotR = 5f;
+        public const int JuniorFlareColor = 0x7fdcff;
+        bool JuniorEscorting(Actor A) => A != null && A == Junior && _juniorPhase > 0 && _juniorPhase < 3;
+        bool JuniorFollowing(Actor A) => A != null && A == Junior && _juniorPhase == 3;
+        bool JuniorEscorted(Mortal m) { if (_juniorPhase != 1) return false; for (int i = 0; i < _juniorFlock.Count; i++) if (_juniorFlock[i] == m) return true; return false; }
 
         bool TownFightOn => FightKind == "town_blood_pit" && Env != null && Env.Destructible;
 
@@ -24,7 +52,8 @@ namespace Qingyun.Core
         /// <summary>StartFight 末尾调用: 复原城里所有建筑(重来时), 布置凡人与藏起来的师弟。</summary>
         void SetupTownFight(bool townFight)
         {
-            Mortals.Clear(); Junior = null; _juniorHouse = 0; _mortalAttackT.Clear(); _fleeRoute.Clear(); _mergeStructT.Clear();
+            Mortals.Clear(); Junior = null; _juniorHouse = 0; _juniorPhase = 0; _juniorRoute = null; _juniorFlock.Clear(); _juniorFlared = false; _mortalAttackT.Clear(); _fleeRoute.Clear(); _mergeStructT.Clear();
+            SetupFormation(townFight);      // 血池大阵 + 元婴计时(Sim.Formation.cs); 非废城战时清空
             if (!townFight || Env.Kind != "mortal_town") return;
             ResetTownStructures();
             if (!Env.Destructible) return;      // 联机废城: 不放凡人、不放师弟
@@ -49,10 +78,128 @@ namespace Qingyun.Core
             };
             spec.Gongfa.Add(new GongfaLv("qingyun", 1));
             Junior = CreateActor(spec); Junior.Fly = false; Junior.OnGround = true; Junior.Yaw = MathF.PI; UpdateBoxes(Junior);
-            GoneActor(Junior);
+            StartJuniorEscort();
         }
 
-        Structure FindStructure(int id) { foreach (var s in Env.Structures) if (s.Id == id) return s; return null; }
+        // ================= 沈砚: 先带凡人出城, 再回来参战 =================
+        /// <summary>开局: 沈砚现身于藏身处, 招呼附近躲着的凡人一起沿街逃往最近城门。</summary>
+        void StartJuniorEscort()
+        {
+            var J = Junior; _juniorPhase = 1; _juniorT = 0; _juniorFlock.Clear(); _juniorFlared = false;
+            _juniorRoute = PlanFleeRoute(new Mortal { Pos = J.Pos, HouseId = _juniorHouse });
+            // 离他最近的几名凡人和他躲在一处(同一屋里), 开局一起出发, 走同一条路
+            var cand = new List<Mortal>(); foreach (var m in Mortals) if (m.State == MortalState.Hide || m.State == MortalState.Cower) cand.Add(m);
+            cand.Sort((a, b) => a.Pos.DistanceSq(J.Pos).CompareTo(b.Pos.DistanceSq(J.Pos)));
+            for (int i = 0; i < cand.Count && i < JuniorFlockN; i++)
+            {
+                var m = cand[i]; float a = i * 1.047f, r = .9f + (i % 2) * .5f;
+                m.Pos = new Vec3(J.Pos.X + MathF.Cos(a) * r, 0, J.Pos.Z + MathF.Sin(a) * r); m.Pos.Y = FloorAt(m.Pos.X, m.Pos.Z); m.HouseId = _juniorHouse;
+                _juniorFlock.Add(m); StartFlee(m);
+            }
+            if (Script == null) Script = new List<ScriptedBark>();
+            Script.Add(new ScriptedBark { T = 15f, Who = "沈砚", Text = "师兄！我先护着乡亲们出城，去去就回！" });      // 排在开场/邪修台词(.5~12 秒)之后, 不被顶掉
+        }
+
+        /// <summary>护送阶段每帧(代替 AI): 沿路线跑, 等落后的凡人; 出城后安顿片刻, 再交还 AI 回城参战。</summary>
+        void StepJuniorEscort(Actor J, float dt)
+        {
+            _juniorT += dt; J.Mv = Vec3.Zero; J.WantDash = false; J.Target = null;
+            if (!_juniorFlared)
+            {   // 出发前先放一枚传讯烟花: 告诉师兄(和城外)他在护送凡人
+                _juniorFlared = true;
+                Events.Flare(J.Chest + new Vec3(0, .6f, 0), JuniorFlareColor);
+                Events.Hint("沈砚放出了传讯烟花", 3f);
+            }
+            if (_juniorPhase == 1)
+            {
+                // 带头的人不能把乡亲甩太远: 最慢的那位落后 JuniorLagSoft 米起逐渐放慢, 落后 JuniorLagHard 米以上只慢走; 落后 35 米以上的视为走散, 不再等
+                Vec3 head = _juniorRoute != null && _juniorRoute.Count > 0 ? _juniorRoute[0] - J.Pos : Vec3.Zero; head.Y = 0;
+                float lag = 0; foreach (var m in _juniorFlock) if (m.State == MortalState.Flee) { var rel = m.Pos - J.Pos; rel.Y = 0; if (rel.Dot(head) > 0) continue;      // 跑在前头的不算掉队
+                    float d = rel.Length; if (d < 35f && d > lag) lag = d; }
+                float spd = JuniorEscortSpeed * (1 - .8f * MathUtil.Clamp((lag - JuniorLagSoft) / (JuniorLagHard - JuniorLagSoft), 0, 1));
+                bool wait = spd < .5f;
+                float step = spd * dt; Vec3 dir = Vec3.Zero;
+                while (step > 0 && _juniorRoute != null && _juniorRoute.Count > 0)
+                {
+                    var t = _juniorRoute[0]; float dx = t.X - J.Pos.X, dz = t.Z - J.Pos.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                    if (d < .05f) { _juniorRoute.RemoveAt(0); continue; }
+                    dir = new Vec3(dx / d, 0, dz / d); float mv = MathF.Min(d, step); J.Pos.X += dir.X * mv; J.Pos.Z += dir.Z * mv; step -= mv;
+                    if (mv >= d - 1e-4f) _juniorRoute.RemoveAt(0);
+                }
+                if (dir.LengthSq > 0) J.Yaw = MathF.Atan2(dir.X, dir.Z);
+                J.Vel = dir * (wait ? 0 : spd); J.Fly = false; J.OnGround = true; J.Vy = 0;
+                J.Pos.Y = GroundAt(J.Pos.X, J.Pos.Y + .6f, J.Pos.Z, .05f); UpdateBoxes(J);
+                bool outside = MathF.Abs(J.Pos.X) > 136 || MathF.Abs(J.Pos.Z) > 136;
+                if (outside || _juniorRoute == null || _juniorRoute.Count == 0 || _juniorT > JuniorEscortMaxT)
+                {
+                    _juniorPhase = 2; _juniorT = 0; J.Vel = Vec3.Zero;
+                    Bark("沈砚", "乡亲们往山里去，别回头！", true);
+                }
+            }
+            else if (_juniorPhase == 2)
+            {
+                J.Vel = Vec3.Zero;
+                if (_juniorT >= JuniorSettleT)
+                {
+                    _juniorPhase = 3;
+                    foreach (var m in _juniorFlock) if (m.State == MortalState.Flee && (MathF.Abs(m.Pos.X) > 128 || MathF.Abs(m.Pos.Z) > 128)) { m.State = MortalState.Rescued; _fleeRoute.Remove(m); }
+                    Bark("沈砚", "师兄，乡亲们送出城了，我这就回来助你！", true);
+                    if (J.Ai != null) { J.Ai.Leader = Player; J.Ai.LeashR = JuniorLeashR; }      // 回城后跟着师兄打(JuniorFollow)
+                }
+            }
+        }
+
+        /// <summary>
+        /// 回城参战(阶段 3, UpdateEnemies 中 AiBrain.Think 之后、MoveActor 之前): 沈砚是师兄的跟班, 不单独冲阵。
+        /// 出手目标已由 AiState.Leader 限制在师兄身边(AiBrain.PickTarget); 这里改写移动意图:
+        /// 离师兄超过 JuniorRegroupR → 腾云遁回; 有目标时允许 AI 游斗走位, 但离师兄超过 JuniorKeepR 就往回收; 没目标 → 站到师兄侧后方。
+        /// 血池大阵未破时不往阵罩里钻(去掉向阵心的分量)。
+        /// </summary>
+        void JuniorFollow(Actor J, float dt)
+        {
+            var P = Player; if (P == null || P.Dead || P.Gone || J.MergeT > 0 || J.BloodDashT > 0) return;
+            float pyaw = P.Yaw; Vec3 fwd = new Vec3(MathF.Sin(pyaw), 0, MathF.Cos(pyaw)), side = new Vec3(fwd.Z, 0, -fwd.X);
+            Vec3 slot = P.Pos - fwd * (JuniorSlotR * .6f) + side * (JuniorSlotR * .8f);      // 侧后方
+            if (FormationActive) { float sx = slot.X - Formation.C.X, sz = slot.Z - Formation.C.Z, sd = MathF.Sqrt(sx * sx + sz * sz), keep = Formation.R + 4; if (sd < keep) { if (sd < .01f) { sx = 1; sd = 1; } slot.X = Formation.C.X + sx / sd * keep; slot.Z = Formation.C.Z + sz / sd * keep; } }
+            float px = P.Pos.X - J.Pos.X, pz = P.Pos.Z - J.Pos.Z, dP = MathF.Sqrt(px * px + pz * pz);
+            float sx2 = slot.X - J.Pos.X, sz2 = slot.Z - J.Pos.Z, dS = MathF.Sqrt(sx2 * sx2 + sz2 * sz2);
+            Vec3 toSlot = dS > 1e-3f ? new Vec3(sx2 / dS, 0, sz2 / dS) : Vec3.Zero;
+            var tg = J.Target; bool fighting = tg != null && !tg.Dead && !tg.Gone;
+            Vec3 mv = J.Mv;
+            if (dP > JuniorRegroupR)
+            {   // 落单: 遁回师兄身边(远时升高越过屋顶, 近了再落到师兄高度)
+                mv = toSlot; J.WantDash = J.Ling > J.MaxLing * .2f && !J.Dry;
+                J.Yaw = MathUtil.AngLerp(J.Yaw, MathUtil.LookYaw(toSlot.X, toSlot.Z), 1 - MathF.Exp(-dt * 6));
+            }
+            else if (fighting)
+            {   // 跟着打: AI 的游斗走位保留, 但不许离师兄超过 JuniorKeepR
+                if (dP > JuniorKeepR) { float k = MathUtil.Clamp((dP - JuniorKeepR) / 4f, 0, 1); mv = mv * (1 - k) + toSlot * k; }
+                J.WantDash = false;
+            }
+            else
+            {   // 没仗可打: 站到师兄侧后方, 朝师兄看的方向
+                mv = dS > 1.5f ? toSlot * (dS > 6 ? 1f : .55f) : Vec3.Zero; J.WantDash = dP > 14 && J.Ling > J.MaxLing * .3f;
+                if (dS <= 1.5f) J.Yaw = MathUtil.AngLerp(J.Yaw, pyaw, 1 - MathF.Exp(-dt * 4));
+                else J.Yaw = MathUtil.AngLerp(J.Yaw, MathUtil.LookYaw(toSlot.X, toSlot.Z), 1 - MathF.Exp(-dt * 6));
+            }
+            if (J.Fly) { float wantY = MathF.Max(FloorAt(J.Pos.X, J.Pos.Z) + (dP > JuniorRegroupR + 15 ? 9f : dP > JuniorRegroupR ? 3f : 1f), P.Pos.Y + (fighting ? 1f : .3f)); mv.Y = MathUtil.Clamp((wantY - J.Pos.Y) * .6f, -1, 1); }
+            if (FormationActive)
+            {   // 阵罩未破: 去掉朝阵心的分量(正道进不去, 贴上去只会被阵里的邪修围殴)
+                float fx = J.Pos.X - Formation.C.X, fz = J.Pos.Z - Formation.C.Z, fd = MathF.Sqrt(fx * fx + fz * fz);
+                if (fd < Formation.R + 4 && fd > .01f) { fx /= fd; fz /= fd; float inw = -(mv.X * fx + mv.Z * fz); if (inw > 0) { mv.X += fx * inw; mv.Z += fz * inw; } }
+            }
+            if (mv.LengthSq > 1) mv = mv.Normalized();
+            J.Mv = mv;
+        }
+
+        readonly Dictionary<int, Structure> _structById = new Dictionary<int, Structure>(); List<Structure> _structByIdL; int _structByIdN = -1;
+        /// <summary>按 Id 找结构: 字典缓存, Env.Structures 换了(或数量变了)就重建; 同 Id 取第一个(同原线性查找)。</summary>
+        Structure FindStructure(int id)
+        {
+            var l = Env.Structures; if (l == null) return null;
+            if (l != _structByIdL || l.Count != _structByIdN) { _structById.Clear(); foreach (var s in l) if (!_structById.ContainsKey(s.Id)) _structById[s.Id] = s; _structByIdL = l; _structByIdN = l.Count; }
+            return _structById.TryGetValue(id, out var r) && r.Id == id ? r : null;
+        }
 
         /// <summary>重来时把城复原: 按同一 seed 重新生成, 拷回耐久/状态/盒子, 并通知外观层刷新。</summary>
         void ResetTownStructures()
@@ -82,8 +229,8 @@ namespace Qingyun.Core
                 }
                 if (m.State == MortalState.Flee) StepFlee(m, dt);
             }
-            // 沈砚: 玩家走到 6 米内, 或藏身建筑被打塌 → 现身, 作为友军参战
-            if (Junior != null && Junior.Gone && !Junior.Dead && p != null && !p.Dead)
+            // 沈砚: 旧版"藏起来等玩家找"(现已改为开局护送凡人出城, 见 StartJuniorEscort); 仅当他仍处于隐藏状态时才走这里
+            if (_juniorPhase == 0 && Mode == GameMode.Fight && Junior != null && Junior.Gone && !Junior.Dead && p != null && !p.Dead)      // 护送版(_juniorPhase>0)不走; 胜利后全员 Gone 也不会再"现身"
             {
                 var home = FindStructure(_juniorHouse); bool crushed = home != null && home.State == StructState.Destroyed;
                 if (p.Pos.DistanceTo(Junior.Pos) < 6 || crushed) RevealJunior(crushed);
@@ -147,14 +294,15 @@ namespace Qingyun.Core
                 float along = isNs ? z : x; if (along < lo - 1 || along > hi + 1) return;
                 float d = MathF.Abs((isNs ? x : z) - v); if (d < bestD) { bestD = d; lane = v; ns = isNs; }
             }
-            foreach (float v in new[] { -123f, -65f, 0f, 65f, 123f }) { Try(v, true, -126, 126); Try(v, false, -126, 126); }
+            foreach (float v in StreetLines) { Try(v, true, -126, 126); Try(v, false, -126, 126); }
             foreach (var a in TownPlan.Alleys) { if (a.D > a.W) Try(a.X, true, a.Z - a.D * .5f, a.Z + a.D * .5f); else Try(a.Z, false, a.X - a.W * .5f, a.X + a.W * .5f); }
             if (ns) { x = lane; } else { z = lane; }
             r.Add(new Vec3(x, 0, z));
             bool isStreet(float v) => MathF.Abs(v) < .5f || MathF.Abs(MathF.Abs(v) - 65) < .5f || MathF.Abs(MathF.Abs(v) - 123) < .5f;
             if (!isStreet(lane))
             {   // 小巷: 走到离得近的巷口, 上街
-                var al = TownPlan.Alleys.Find(a => ns ? MathF.Abs(a.X - lane) < .01f && z >= a.Z - a.D * .5f - 1 && z <= a.Z + a.D * .5f + 1 : MathF.Abs(a.Z - lane) < .01f && x >= a.X - a.W * .5f - 1 && x <= a.X + a.W * .5f + 1);
+                TownRect al = default;      // 同 List.Find: 取第一个匹配, 找不到为 default
+                foreach (var a in TownPlan.Alleys) if (ns ? MathF.Abs(a.X - lane) < .01f && z >= a.Z - a.D * .5f - 1 && z <= a.Z + a.D * .5f + 1 : MathF.Abs(a.Z - lane) < .01f && x >= a.X - a.W * .5f - 1 && x <= a.X + a.W * .5f + 1) { al = a; break; }
                 if (ns) { float e0 = al.Z - al.D * .5f, e1 = al.Z + al.D * .5f; z = Nearest(z, e0, e1) < 0 ? StreetBeyond(e0, -1) : StreetBeyond(e1, 1); }
                 else { float e0 = al.X - al.W * .5f, e1 = al.X + al.W * .5f; x = Nearest(x, e0, e1) < 0 ? StreetBeyond(e0, -1) : StreetBeyond(e1, 1); }
                 r.Add(new Vec3(x, 0, z)); ns = !ns;      // 现在站在横向的街上
@@ -171,19 +319,22 @@ namespace Qingyun.Core
             }
             return r;
         }
+        static readonly float[] StreetLines = { -123f, -65f, 0f, 65f, 123f };      // 街中线坐标(南北/东西同)
         static int Nearest(float v, float a, float b) => MathF.Abs(v - a) <= MathF.Abs(v - b) ? -1 : 1;
         /// <summary>巷口外最近的街中线(e 为巷口坐标, dir 为出巷方向)。</summary>
         static float StreetBeyond(float e, int dir)
         {
             float best = e + dir * 4, bd = 1e9f;
-            foreach (float v in new[] { -123f, -65f, 0f, 65f, 123f }) { float d = (v - e) * dir; if (d > -1 && d < bd) { bd = d; best = v; } }
+            foreach (float v in StreetLines) { float d = (v - e) * dir; if (d > -1 && d < bd) { bd = d; best = v; } }
             return best;
         }
 
         void StepFlee(Mortal m, float dt)
         {
             if (!_fleeRoute.TryGetValue(m, out var route) || route.Count == 0) { route = PlanFleeRoute(m); _fleeRoute[m] = route; if (route.Count == 0) return; }
-            float speed = m.Elder ? 3f : m.Child ? 3.5f : 4.2f, step = speed * dt;
+            float speed = m.Elder ? 3f : m.Child ? 3.5f : 4.2f;
+            if (JuniorEscorted(m)) speed = JuniorFlockSpeed * (m.Elder ? .94f : m.Child ? .97f : 1f);      // 沈砚的神行符
+            float step = speed * dt;
             while (step > 0 && route.Count > 0)
             {
                 var t = route[0]; float dx = t.X - m.Pos.X, dz = t.Z - m.Pos.Z, d = MathF.Sqrt(dx * dx + dz * dz);
@@ -282,7 +433,7 @@ namespace Qingyun.Core
                 long key = ((long)A.Id << 32) | (uint)s.Id;
                 if (_mergeStructT.TryGetValue(key, out float t) && Time - t < .5f) return;
                 _mergeStructT[key] = Time;
-                DamageStructure(s, T.Sword.Dmg * 2f * A.St.Pow * A.St.SwordK * StructDmgK, A); Events.StructureHit(s, A.Chest);
+                DamageStructure(s, T.Sword.Dmg * 2f * A.St.Pow * A.St.SwordK * StructDmgK * StructRealmK(A), A); Events.StructureHit(s, A.Chest, A);
             }
         }
     }

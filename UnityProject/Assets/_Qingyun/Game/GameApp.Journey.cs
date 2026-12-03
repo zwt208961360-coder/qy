@@ -57,10 +57,12 @@ namespace Qingyun.Game
                 bool unlocked = EvilUnlocked;
                 if (Button(new Rect(x, y, bw, bh), "第一章 · 山道截杀")) StartEvilChapter(1); y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), unlocked ? "第二章 · 夜袭灵光寺" : "第二章 · 夜袭灵光寺（未解锁）", unlocked)) StartEvilChapter(2); y += bh + g;
+                bool unlocked3 = EvilUnlocked3;
+                if (Button(new Rect(x, y, bw, bh), unlocked3 ? "第三章 · 古修洞府" : "第三章 · 古修洞府（未解锁）", unlocked3)) StartEvilChapter(3); y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
                 y += bh + g * 2;
-                var ws = new GUIStyle(Hud.Small) { wordWrap = true, fontSize = Mathf.RoundToInt(14 * s) };
-                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章。", ws, new Color(.85f, .78f, .76f));
+                var ws = Hud.Sized(Hud.Small, Mathf.RoundToInt(14 * s), true);
+                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章，第二章胜利后解锁第三章。", ws, new Color(.85f, .78f, .76f));
             }
             else
             {
@@ -71,7 +73,7 @@ namespace Qingyun.Game
             }
             string keys = _titleMenu == "evil"
                 ? "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 聚云  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角"
-                : "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 聚云  G 神识  V 视角  B 功法  F2 开发面板";
+                : "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 调息  G 神识  V 视角  B 功法  F2 开发面板";
             Hud.Text(new Rect(20, H - 54 * s, W * .36f, 50), keys, Hud.Small, new Color(.75f, .78f, .8f));
         }
 
@@ -124,7 +126,7 @@ namespace Qingyun.Game
 
         // ------------------------------------------------------------ 自愿开战 / 切磋
         string _choiceKind; Action _choiceFight, _choiceSkip; object _choice;
-        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "五名筑基邪修与血羽妖禽" : "云海群战"; }
+        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "血池大阵中的五名筑基邪修" : "云海群战"; }
         void AskFight(string kind, Action fight, Action skip)
         {
             _choiceKind = kind; _choiceFight = fight; _choiceSkip = skip; _choice = this; Ctl.SetCursor(false);

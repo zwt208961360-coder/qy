@@ -22,10 +22,10 @@ namespace Qingyun.Core
         public void EndFly(Weapon w)
         {
             if (w.Ctl != null) CtlClear(w);
-            if (w.IsPalm) Disperse(w.Pos, T.Palm.Disperse, w.Team);
+            if (w.IsPalm) Disperse(w.Pos, T.Palm.Disperse * MathF.Max(1, w.Hl / T.Palm.Hl), w.Team);      // 高级雾都心法放大的掌风: 散雾范围同比放大
             if (w.Kind == WeaponKind.Wave) { w.State = WState.Idle; return; }
             if (w.Reflected) { w.Reflected = false; w.Team = w.Owner.Team; }
-            w.State = WState.Return; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.Hit.Clear();
+            w.State = WState.Return; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.Hit.Clear(); w.DetourT = 0;
         }
 
         public void KnockDown(Weapon w, float t = -1)
@@ -42,7 +42,7 @@ namespace Qingyun.Core
         public void Reflect(Weapon w, Actor X)
         {
             var T2 = NearestFoe(X, w.Pos);
-            w.Team = X.Team; w.Reflected = true; w.State = WState.Fly; w.Speed = 32 * X.St.Wspd; w.Life = 40; w.Hit.Clear();
+            w.Team = X.Team; w.Reflected = true; w.State = WState.Fly; w.Speed = 32 * X.St.Wspd; w.Life = 40; w.Hit.Clear(); w.DetourT = 0;
             w.Dir = T2 != null ? (T2.Chest - w.Pos).Normalized() : -w.Dir;
             w.Dmg = T.MISC.REFLECT_DMG * X.St.Pow; w.AtkPow = X.St.Pow; w.Target = null; w.TgtAct = T2; w.HomeT = .6f;
         }
@@ -112,15 +112,24 @@ namespace Qingyun.Core
                 if (w.Kind == WeaponKind.Sword)
                 {
                     if (w.Target != null && w.Target.State == WState.Fly) { var t = w.Target; float tt = w.Pos.DistanceTo(t.Pos) / (w.Speed + t.Speed); tp = t.Pos + t.Dir * (t.Speed * tt); has = true; }
-                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; if (w.Smart) { tp = Detour(w.Pos, tp, w.R, out bool bl); if (bl) { w.HomeT = MathF.Max(w.HomeT, .6f); rate = 34; } } }
+                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; if (w.Smart) { tp = DetourCached(w, tp, h, out bool bl); if (bl) { w.HomeT = MathF.Max(w.HomeT, .6f); rate = 34; } } }
                     else if (w.HasTgtPos) { tp = w.TgtPos; has = true; }
                     if (has) { tp = (tp - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * rate * w.Steer)).Normalized(); }
                 }
-                else if (w.TgtAct != null && !w.TgtAct.Dead) { Vec3 aim = w.TgtAct.Chest; if (w.Smart) { aim = Detour(w.Pos, aim, w.R, out bool bl); if (bl) w.HomeT = MathF.Max(w.HomeT, .6f); } tp = (aim - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
+                else if (w.TgtAct != null && !w.TgtAct.Dead) { Vec3 aim = w.TgtAct.Chest; if (w.Smart) { aim = DetourCached(w, aim, h, out bool bl); if (bl) w.HomeT = MathF.Max(w.HomeT, .6f); } tp = (aim - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
             }
             w.Pos += w.Dir * (w.Speed * h); w.Life -= w.Speed * h; w.Age += h;
             if (w.IsPalm) Disperse(w.Pos, w.Hl, w.Team);
             if (w.Life <= 0) EndFly(w);
+        }
+
+        /// <summary>Detour 的节流版: 每 ~.08s(模拟时间)重算一次; 期间未绕行则直接用目标当前位置, 绕行则沿用缓存的绕行点。发射/召回时 DetourT 清零。</summary>
+        Vec3 DetourCached(Weapon w, Vec3 to, float h, out bool blocked)
+        {
+            w.DetourT -= h;
+            if (w.DetourBl && (w.DetourP - w.Pos).Dot(w.Dir) < 0) w.DetourT = 0;      // 已飞过缓存的绕行点: 立即重算, 不回头去追旧点
+            if (w.DetourT <= 0) { w.DetourP = Detour(w.Pos, to, w.R, out w.DetourBl); w.DetourT = .08f; }
+            blocked = w.DetourBl; return blocked ? w.DetourP : to;
         }
 
         /// <summary>神识锁定的飞剑: 若到目标的直线被障碍(竖直圆柱)挡住, 先朝绕过障碍的切点飞。blocked=true 表示正在绕行。</summary>
@@ -144,7 +153,7 @@ namespace Qingyun.Core
             // 结构: 整座建筑按外接圆绕(空壳建筑的每面墙单独绕会来回抖); 目标在建筑里/贴着建筑时不绕
             foreach (var st in StructuresAlong(from, to, r + 1.3f))      // 空间网格: 只取线段附近的建筑
             {
-                if (st.Boxes.Count == 0) continue; var sb = BoundOf(st); if (lo > sb.Top) continue;
+                if (st.Boxes.Count == 0 || st.State == StructState.Destroyed) continue; var sb = BoundOf(st); if (lo > sb.Top) continue;
                 float R = MathF.Min(sb.R, MathF.Sqrt(st.W * st.W + st.D * st.D) * .5f + .6f);
                 if (to.DistanceSq(new Vec3(st.X, to.Y, st.Z)) < (R + .6f) * (R + .6f)) continue;
                 float m = R + r + 1.3f, t = MathUtil.Clamp(((st.X - from.X) * dx + (st.Z - from.Z) * dz) / l2, 0, 1);
@@ -162,6 +171,8 @@ namespace Qingyun.Core
             for (int k = 0; k < 3; k++)
             {
                 Vec3 p = Vec3.Lerp(w.A, w.B, k * .5f);
+                if (FormationWeaponHit(w, p)) return true;      // 正道法宝撞血池大阵(Sim.Formation.cs)
+                if (PalaceSealWeaponHit(w, p)) return true;     // 任一方法宝撞正殿禁制(Sim.PalaceSeal.cs)
                 // 凡人被流弹殃及(躲在屋里没现身的不会被打到; 邪修回血改为"汲血秒杀凡人", 见 Sim.Town.cs)
                 foreach (var m in Mortals) if (m.State != MortalState.Hide && m.State != MortalState.Dead && m.State != MortalState.Rescued)
                 {
@@ -175,7 +186,7 @@ namespace Qingyun.Core
                     if (dx * dx + dz * dz < m * m) return true;
                 }
                 var hs = StructureAt(p, w.R);      // 空间网格: 只查附近格子
-                if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f), w.Owner); Events.StructureHit(hs, p); return true; }
+                if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner)), w.Owner); Events.StructureHit(hs, p, w.Owner); return true; }      // 幽冥刺的 Dmg 已按境界气血算过, 不再乘境界倍率
             }
             return false;
         }
@@ -233,13 +244,14 @@ namespace Qingyun.Core
             A.NBlock++;
             if (w.Kind == WeaponKind.Wave)
             {
+                float bf = DefHit(A, d, (perfect ? F.WearP : F.WearN * 1.5f) * pk, w.AtkPow); BreakThrough(A, w, bf, w.Pos);      // 破防: 打碎法宝后余势伤人(先于精防无敌结算)
                 if (perfect) ParryOK(A, w.Pos); else { Text(w.Pos, "挡", "clash"); BlockSfx(A); A.Ling -= cost; }
-                DefHit(A, d, (perfect ? F.WearP : F.WearN * 1.5f) * pk, w.AtkPow); EndFly(w);
+                EndFly(w);
             }
-            else if (perfect) { ParryOK(A, w.Pos); HitDur(w, T.MISC.DUR_PARRY, A.St.Pow); DefHit(A, d, F.WearP * pk, w.AtkPow); if (!w.Broken) PerfectRider(w, A); }
+            else if (perfect) { float bf = DefHit(A, d, F.WearP * pk, w.AtkPow); BreakThrough(A, w, bf, w.Pos); ParryOK(A, w.Pos); HitDur(w, T.MISC.DUR_PARRY, A.St.Pow); if (!w.Broken) PerfectRider(w, A); }
             else
             {
-                Text(w.Pos, "挡", "clash"); BlockSfx(A); KnockDown(w); if (F.HurtAtk) HitDur(w, T.MISC.DUR_BLOCK, A.St.Pow); DefHit(A, d, F.WearN * pk, w.AtkPow);
+                Text(w.Pos, "挡", "clash"); BlockSfx(A); KnockDown(w); if (F.HurtAtk) HitDur(w, T.MISC.DUR_BLOCK, A.St.Pow); float bf = DefHit(A, d, F.WearN * pk, w.AtkPow); BreakThrough(A, w, bf, w.Pos);
                 Burst(w.Pos, A.DefKind == DefKind.Jade ? 0xbfffe8 : A.DefKind == DefKind.Qi ? 0x9a6acb : 0xdff4ff, 8, 7, .35f, .4f); A.Ling -= cost;
             }
             if (A.Ling < 0) { A.Ling = 0; ShieldBreak(A); }
@@ -283,9 +295,9 @@ namespace Qingyun.Core
             // 1) 对方的防御法宝
             for (int i = 0; i < Actors.Count; i++) { var B = Actors[i]; if (B.Dead || B.Team == w.Team || !B.ShieldUp) continue; if (GuardHit(B, w)) { if (HookGuardHit(B, w)) return; ShieldHit(B, w); return; } }
             // 2) 与对方飞行法宝相撞(先做距离粗筛)
-            for (int i = 0; i < Weapons.Count; i++)
+            for (int i = 0; i < _flying.Count; i++)
             {
-                var o = Weapons[i]; if (o == w || o.State != WState.Fly || o.Team == w.Team) continue;
+                var o = _flying[i]; if (o == w || o.State != WState.Fly || o.Team == w.Team) continue;
                 if (o.Pos.DistanceSq(w.Pos) > 9) continue;
                 SegOf(o); float rr = w.R + o.R;
                 if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { if (HookClash(w, o)) { if (w.State != WState.Fly) return; continue; } ResolveClash(w, o); if (w.State != WState.Fly) return; }
@@ -317,14 +329,18 @@ namespace Qingyun.Core
             if (fresh) { Text(B.Chest, "束缚", "stun"); Burst(B.Chest, 0x9fdcff, 22, 6, .6f, .8f); if (B.IsPlayer) DoShake(.15f); }
         }
 
+        readonly System.Collections.Generic.List<Weapon> _flying = new System.Collections.Generic.List<Weapon>(32);
         void StepFlying(float dt)
         {
             float maxSp = 0;
             for (int i = 0; i < Weapons.Count; i++) { var w = Weapons[i]; if (w.State == WState.Fly && w.Speed > maxSp) maxSp = w.Speed; }
             if (maxSp <= 0) return;
-            int n = Math.Max(1, (int)MathF.Ceiling(maxSp * dt / .3f)); float h = dt / n;
+            int n = Math.Min(6, Math.Max(1, (int)MathF.Ceiling(maxSp * dt / .3f))); float h = dt / n;      // 子步上限 6: 掉帧时不越算越慢
             for (int k = 0; k < n; k++)
+            {
+                _flying.Clear(); for (int i = 0; i < Weapons.Count; i++) if (Weapons[i].State == WState.Fly) _flying.Add(Weapons[i]);      // 本子步开始时在飞的(对撞只需查这些)
                 for (int i = 0; i < Weapons.Count; i++) { var w = Weapons[i]; if (w.State == WState.Fly) { Advance(w, h); CollideFly(w); } }
+            }
         }
 
         void UpdateWeapons(float dt, bool fighting)

@@ -33,6 +33,11 @@ namespace Qingyun.Core
         public int Id; public StructureKind Kind; public string Name=""; public float X,Z,Yaw,W,D,H,Hp,MaxHp; public bool Indestructible; public StructState State;
         /// <summary>外壳参数(与 BuildingShell.Hollow 的入参一致, 外观层按它画墙/门洞/楼层): 层数、门洞宽、后墙是否开门、屋顶高。</summary>
         public int Floors = 1; public float DoorW = 2.2f; public bool BackDoor; public float RoofH = 1.6f; public bool Hollow; public List<BoxCol> Boxes=new List<BoxCol>(); public int Variant,Seed;
+        /// <summary>
+        /// 建筑耐久总系数(作用于各地图手填的耐久)。配合 Sim.StructRealmK(境界越高拆得越狠):
+        /// 凡人建筑(民居 ~180、商铺 ~250、酒楼 ~420) 结丹 2~3 剑倒; 寺庙大殿/宝塔(~1000~1260) 元婴 3~4 剑倒, 剑气一下。
+        /// </summary>
+        public const float HpK = .3f;
         public void SetDestroyedBox()
         {
             Boxes.Clear(); Boxes.Add(new BoxCol(X,Z,MathF.Max(.5f,W*.42f),MathF.Max(.5f,D*.42f),Yaw,0,1.2f));

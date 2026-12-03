@@ -43,6 +43,7 @@ namespace Qingyun.Core
         public bool Perfect, HurtAtk;
         public float Dist, Inv;                       // 位移技能兼容参数 / AI 血遁距离
         public float Hl, Home, Bind, Disperse;        // 控水珠/破雾/破雾掌
+        public float AdvR, AdvDmg, AdvRange;          // 高级雾都心法(第4层起): 破雾/破雾掌 范围(半径/宽度/散雾)、威力、射程倍率(0 = 不变)
         public float Drain, Regather;                 // 腾云
         public float Dur, Start, WheelMin, WheelMax, WheelStep, Turn, Fast, Boost, BoostCost, CamBack, CamUp, Fov, AiGap, AiSkill;   // 御剑 / 聚云(Dur)
         /// <summary>追踪时长倍率: 网页 F.home || 1</summary>
@@ -55,7 +56,7 @@ namespace Qingyun.Core
         public float REFLECT_DMG = 22, BASE_RUN = 6.2f, SWORD_SC = .5f;
         public float DUR_PARRY = 11, DUR_BLOCK = 5, DUR_BODY = 1.2f, DUR_CLASH_PARRY = 11, DUR_CLASH_KO = 6, DUR_CLASH_Y = 2, DOWN_T = 3;
         public float REGEN = .015f, REGEN_DELAY = 3, REPAIR_T = 12, REPAIR_Q = .4f;
-        public float MELEE_RANGE = 4.5f, MELEE_REACH = 3.6f, MELEE_CONE = 110, MELEE_DMG = 1.2f, MELEE_COST = 3, MELEE_CD = .55f, MELEE_LUNGE = 9, MELEE_T = .26f, MELEE_WEAR = 9, MELEE_CUT = 14, MELEE_AI_P = .6f;
+        public float MELEE_RANGE = 4.5f, MELEE_REACH = 3.6f, MELEE_CONE = 110, MELEE_DMG = 1.2f, MELEE_COST = 0, MELEE_CD = .55f, MELEE_LUNGE = 9, MELEE_T = .26f, MELEE_WEAR = 9, MELEE_CUT = 14, MELEE_AI_P = .6f;
         public float QI_RATIO = 2, QI_RATE = 6, QI_REGEN = .02f, QI_DELAY = 6, QI_MOVE = .8f;
         public float RIDER_SLOW_K = 3, RIDER_SLOW_T = 4, RIDER_REFLECT_LV = .06f, RIDER_STAGGER = .8f, AI_PERF_ERR = .9f;
         /// <summary>放下防御法宝后的冷却(玩家与 AI 统一)</summary>
@@ -127,13 +128,13 @@ namespace Qingyun.Core
             };
             GONGFA = new Dictionary<string, GongfaDef>(StringComparer.OrdinalIgnoreCase)
             {
-                ["qingyun"] = new GongfaDef { Id = "qingyun", Name = "青云心法", Kind = "主修·剑法", Desc = "飞剑威力、气血", Sword = new Coef(.10f, .05f), Hp = new Coef(.10f, .06f), Perf = "精防·弹刀灌注：精准防御时反震来剑并灌注剑气，反震威力随层数略增" },
+                ["qingyun"] = new GongfaDef { Id = "qingyun", Name = "青云心法", Kind = "主修·剑法", Desc = "飞剑威力、气血；随身剑近身斩威力×1.5(四门之首)；第4层起(高级)：以身合剑时三把飞剑齐射神识锁定之敌", Sword = new Coef(.10f, .05f), Hp = new Coef(.10f, .06f), Perf = "精防·弹刀灌注：精准防御时反震来剑并灌注剑气，反震威力随层数略增" },
                 ["duanti"] = new GongfaDef { Id = "duanti", Name = "青云锻体诀", Kind = "辅修·体术", Desc = "气血（体术）", Hp = new Coef(.12f, .08f) },
                 ["guanwei"] = new GongfaDef { Id = "guanwei", Name = "观微诀", Kind = "神识", Desc = "神识（G）、辅助瞄准", Aim = new Coef(.24f, .02f, .32f) },
                 ["juyun"] = new GongfaDef { Id = "juyun", Name = "聚云诀", Kind = "术法", Desc = "聚云（X）、半径、持续", Mist = new Coef(0, .15f), MDur = new Coef(0, 1f) },
                 ["jiuyou"] = new GongfaDef { Id = "jiuyou", Name = "九幽雾诀", Kind = "邪功", Desc = "聚云半径、气血", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f) },
                 ["xuesha"] = new GongfaDef { Id = "xuesha", Name = "血煞诀", Kind = "邪功", Desc = "飞剑威力", Sword = new Coef(.15f, .15f) },
-                ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
+                ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用；第4层起(高级)：破雾掌范围×2.75、破雾命中范围×3/射程×1.5，二者威力×1.8", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
                     Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 1% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
             };
             AddExtraGongfa();      // 心灯庙功法(Sim.Xindeng.cs)
@@ -147,8 +148,10 @@ namespace Qingyun.Core
                 ["blink"] = new FabaoDef { Name = "以身合剑", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
                 ["wave"] = new FabaoDef { Name = "剑气", Cost = 30, Cd = 2.2f, Dmg = 30, Speed = 34 },
                 ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .6f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
-                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .45f, Home = .6f, Bind = 1.2f },
-                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3 },
+                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 14, Cd = 1.4f, Dmg = 16, Speed = 66, Hl = 1, R = .45f, Home = .6f, Bind = 1.2f, AdvR = 3, AdvDmg = 1.8f, AdvRange = 1.5f },
+                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3, AdvR = 2.75f, AdvDmg = 1.8f },
+                ["pestle"] = new FabaoDef { Name = "金刚杵", Cost = 9, Dmg = 24, Speed = 62, Cd = .6f, Hl = .5f, R = .55f, Home = 1.2f },      // 心灯庙法宝: 只有一件, 全速飞行, 命中定身
+                ["nianhua"] = new FabaoDef { Name = "拈花指", Cost = 8, Cd = 1.1f, Dmg = 7, Speed = 70, Hl = .35f, R = .45f, Home = .8f },      // 心灯庙神通(占破雾位): 远处伤害低, 贴身命中夺法力
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
                 ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .7f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
                 ["mist"] = new FabaoDef { Name = "聚云", Cost = 0, Cd = 10, Dur = 13, R = 16 },
@@ -165,6 +168,8 @@ namespace Qingyun.Core
         public FabaoDef Orb => FABAO["orb"];
         public FabaoDef Pofog => FABAO["pofog"];
         public FabaoDef Palm => FABAO["palm"];
+        public FabaoDef Pestle => FABAO["pestle"];
+        public FabaoDef Finger => FABAO["nianhua"];
         public FabaoDef CloudRide => FABAO["cloudride"];
         public FabaoDef Ctrl => FABAO["ctrl"];
         public FabaoDef MistF => FABAO["mist"];

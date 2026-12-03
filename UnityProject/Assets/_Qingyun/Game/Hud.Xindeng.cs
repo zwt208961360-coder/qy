@@ -22,7 +22,8 @@ namespace Qingyun.Game
             }
             // —— 玩家自身: 身法被镇 / 心灯熄灭 ——
             float cy = 172 * s;
-            if (P.MoveLockT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "卍 身法被镇  " + P.MoveLockT.ToString("0.0") + " 秒（遁 / 身法不可用）", _lbl, new Color(1f, .75f, .35f)); cy += 22; }
+            if (P.RootT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "定身  " + P.RootT.ToString("0.0") + " 秒（不能走动 / 身法不可用）", _lbl, new Color(1f, .65f, .3f)); cy += 22; }
+            else if (P.MoveLockT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "卍 身法被镇  " + P.MoveLockT.ToString("0.0") + " 秒（遁 / 身法不可用）", _lbl, new Color(1f, .75f, .35f)); cy += 22; }
             if (P.LampBroken && Sim.GongfaLv(P, "xindeng") > 0) Text(new Rect(20 * s, cy, 320 * s, 22), "心灯已熄：心灯录加成尽失", _small, new Color(.8f, .6f, .5f));
             // —— 其他人头顶: 身法被镇倒计时 / 结印 / 金身 ——
             if (Cam == null) return;
@@ -37,7 +38,7 @@ namespace Qingyun.Game
                 {
                     var r = new Rect(bx, by, 26 * s, 26 * s); Box(r, new Color(.25f, .16f, .02f, .9f)); Frame(r, XdGold, 1.5f);
                     Text(r, "卍", _lbl, XdGold, TextAnchor.MiddleCenter);
-                    Text(new Rect(r.xMax + 3, r.y, 70 * s, r.height), "镇 " + B.MoveLockT.ToString("0.0"), _small, XdGold, TextAnchor.MiddleLeft);
+                    Text(new Rect(r.xMax + 3, r.y, 70 * s, r.height), (B.RootT > 0 ? "定 " + B.RootT.ToString("0.0") : "镇 " + B.MoveLockT.ToString("0.0")), _small, XdGold, TextAnchor.MiddleLeft);
                     var bar = new Rect(bx, r.yMax + 2, 64 * s, 3 * s); Box(bar, new Color(0, 0, 0, .6f)); Box(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(B.MoveLockT / X.SEAL_LOCK), bar.height), XdGold);
                     by -= 30 * s;
                 }

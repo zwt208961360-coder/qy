@@ -11,6 +11,10 @@ namespace Qingyun.Core
         public static float SpdK(float q) => .6f + .4f * q;
         public static float CostK(float q) => 2 - q;
 
+        /// <summary>高级心法门槛: 主修心法层数 ≥ 此值即解锁该门派的"高级"效果(见 Docs/SETTINGS_门派心法与神通.md)。普通弟子 1~3 层, 首座/长老 4~5 层。</summary>
+        public const int GongfaAdvLv = 4;
+        public bool GongfaAdv(Actor A, string id) => GongfaLv(A, id) >= GongfaAdvLv;
+
         public int GongfaLv(Actor A, string id)
         {
             if (A.Gongfa == null) return 0;
@@ -45,6 +49,7 @@ namespace Qingyun.Core
             float om = A.MaxQi; A.MaxQi = MathUtil.JsRound(r.Qi * s * 10) / 10;
             A.Qi = om > 0 ? MathF.Min(A.MaxQi, A.Qi / om * A.MaxQi) : A.MaxQi;      // 改境界时保持比例, 初次为满
             XindengStats(A, r, gm);      // 心灯录: 护体真气加成 / 心灯被毁(Sim.Xindeng.cs)
+            if (GongfaLv(A, "tingyu") > 0) A.MaxHp = MathF.Max(1, MathUtil.JsRound(A.MaxHp * TingyuHpK));      // 听雨诀: 蛰伏换爆发, 最大气血减半
         }
 
         public string RealmLabel(Actor A) => A.Realm == 0 ? "凡人" : T.REALMS[A.Realm].Name + T.STAGES[A.Stage].Name;

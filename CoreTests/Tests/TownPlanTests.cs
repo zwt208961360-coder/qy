@@ -52,7 +52,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Houses_are_enterable_hollow_shells()
         {
             var t = TownPlan.Build(1);
-            foreach (var s in t.Where(s => s.Kind == StructureKind.Dwelling || s.Kind == StructureKind.Shop || s.Kind == StructureKind.Restaurant || s.Kind == StructureKind.Inn))
+            foreach (var s in t.Where(s => (s.Kind == StructureKind.Dwelling || s.Kind == StructureKind.Shop || s.Kind == StructureKind.Restaurant || s.Kind == StructureKind.Inn) && s.State != StructState.Destroyed))      // 废城开局已倒塌的(TownPlan.Ruin)只剩瓦砾盒
             {
                 Assert.True(s.Hollow); Assert.True(s.Boxes.Count >= 6);
                 // 底层站立高度、门内一点不在任何盒子里
@@ -60,8 +60,10 @@ namespace Qingyun.Core.Tests
             }
             Assert.True(t.Where(s => s.Kind == StructureKind.Shop || s.Kind == StructureKind.Restaurant).All(s => s.Floors == 2));
             Assert.Equal(3, t.Single(s => s.Kind == StructureKind.Inn).Floors);
-            var dmg = t.Count(s => s.State == StructState.Damaged); Assert.InRange(dmg, t.Count / 5, t.Count / 2);
-            Assert.DoesNotContain(t, s => (s.Kind == StructureKind.Gate || s.Name.StartsWith("城墙")) && s.State != StructState.Intact);
+            int fell = t.Count(s => s.State == StructState.Destroyed && s.Kind != StructureKind.Wall), dmg = t.Count(s => s.State == StructState.Damaged);
+            Assert.True(fell >= 80, "废城开局应有过半房屋倒塌: " + fell); Assert.InRange(dmg, 10, t.Count / 2);
+            Assert.DoesNotContain(t, s => s.Kind == StructureKind.Gate && s.State != StructState.Intact);
+            Assert.Equal(2, t.Count(s => s.Name.StartsWith("城墙") && s.State == StructState.Destroyed));      // 南、东各塌一段
         }
 
         [Fact] public void Oriented_box_pushes_out()
@@ -164,15 +166,40 @@ namespace Qingyun.Core.Tests
             Assert.False(sim.BloodMortal(e, new Mortal { Pos = new Vec3(4, 0, 0), State = MortalState.Cower }));      // 冷却中
         }
 
-        [Fact] public void Town_fight_spawns_mortals_and_hidden_junior_only_when_destructible()
+        [Fact] public void Town_fight_spawns_mortals_and_escorting_junior_only_when_destructible()
         {
             var env = new WorldEnv { Kind = "mortal_town", SpawnX = 0, SpawnZ = 150, FlyRadius = 205, Destructible = true, Structures = TownPlan.Build(1) };
             var sim = new Sim(null, env, new RecordingEvents(), new Rng(5)); sim.EnvFactory = k => env; sim.CreatePlayer();
             sim.StartFight("town_blood_pit");
-            Assert.Equal(40, sim.Mortals.Count); Assert.NotNull(sim.Junior); Assert.True(sim.Junior.Gone);
+            Assert.Equal(40, sim.Mortals.Count); Assert.NotNull(sim.Junior); Assert.False(sim.Junior.Gone);      // 沈砚开局现身, 带凡人出城
             Assert.Contains(TownPlan.HideSpotPos, v => MathF.Abs(v.X - sim.Junior.Pos.X) < .01f && MathF.Abs(v.Z - sim.Junior.Pos.Z) < .01f);
+            Assert.Contains(sim.Mortals, m => m.State == MortalState.Flee);      // 身边的凡人跟着逃
+            var start = sim.Junior.Pos; for (int i = 0; i < 60 * 8; i++) sim.Step(1 / 60f);
+            Assert.True(sim.Junior.Pos.DistanceTo(start) > 5, "沈砚应沿街往城外走");
             env.Destructible = false; sim.StartFight("town_blood_pit");
             Assert.Empty(sim.Mortals); Assert.Null(sim.Junior);
+        }
+
+        [Theory, InlineData(5), InlineData(7)]
+        public void Junior_fires_flare_escorts_briskly_then_follows_player(int seed)
+        {
+            var env = new WorldEnv { Kind = "mortal_town", SpawnX = 0, SpawnZ = 150, FlyRadius = 205, Destructible = true, Structures = TownPlan.Build(1) };
+            var ev = new RecordingEvents(); var sim = new Sim(null, env, ev, new Rng(seed)); sim.EnvFactory = k => env; var p = sim.CreatePlayer(); sim.T.God = true;
+            sim.StartFight("town_blood_pit"); var J = sim.Junior;
+            float t = 0, exitT = -1, backT = -1;
+            while (t < 100 && backT < 0)
+            {
+                sim.Step(1 / 60f); t += 1 / 60f;
+                if (exitT < 0 && (MathF.Abs(J.Pos.X) > 136 || MathF.Abs(J.Pos.Z) > 136)) exitT = t;
+                if (exitT > 0 && J.Pos.DistanceTo(p.Pos) < 12) backT = t;
+            }
+            Assert.Equal(1, ev.Flares);      // 出发前放一枚传讯烟花, 只放一次
+            Assert.True(exitT > 0 && exitT < 35, $"沈砚应在 35 秒内把凡人送出城(实际 {exitT:0.0} 秒)");
+            Assert.True(backT > 0, "沈砚送完凡人应回到师兄身边");
+            float sum = 0; int n = 0;
+            for (int i = 0; i < 60 * 20; i++) { sim.Step(1 / 60f); if (J.Dead) break; sum += J.Pos.DistanceTo(p.Pos); n++; }
+            Assert.True(n > 0 && sum / n < 12, $"回城后应跟在师兄身边(平均 {sum / Math.Max(1, n):0.0} 米)");
+            Assert.Equal(1, ev.Flares);
         }
     }
 }
