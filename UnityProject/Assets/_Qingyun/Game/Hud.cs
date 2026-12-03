@@ -200,7 +200,7 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = "Z", Name = "黑煞", Has = L.Qi, Active = P.ShieldUp && P.DefKind == DefKind.Qi, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Qi.Q, Sub = P.Def.Qi.Broken ? "损毁" : "" });
             slots.Add(new Slot { Key = "E", Name = "人剑合一", Has = L.Blink, Active = P.MergeT > 0, Cd = P.MergeT > 0 ? 0 : P.BlinkCd, CdMax = Sim.MergeCd, Dur = P.MergeMax > 0 ? P.MergeT / P.MergeMax : 1, Sub = P.MergeT > 0 ? P.MergeT.ToString("0.0") + "秒 ×" + P.MergeK.ToString("0.0") : "" });
             slots.Add(new Slot { Key = "R", Name = "剑气", Has = L.Wave, Cd = P.WaveCd, CdMax = T.Wave.Cd, Dur = 1, Sub = "30" });
-            slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "25" });
+            slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "0" });
             slots.Add(new Slot { Key = "1", Name = "破雾", Has = L.Pofog > 0, Cd = P.BeamCd, CdMax = T.Pofog.Cd, Dur = 1 });
             slots.Add(new Slot { Key = "2", Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = "4", Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });

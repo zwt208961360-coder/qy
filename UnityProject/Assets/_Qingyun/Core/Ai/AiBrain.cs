@@ -181,12 +181,12 @@ namespace Qingyun.Core
                 if (A.CloudBroken) { ai.CloudT -= dt; if (ai.CloudT <= 0 && act.CloudCast(A)) { A.Vy = 0; A.Vel.Y = 2; fr.CloudCast = true; } }
                 else { A.Fly = true; A.OnGround = false; }
             }
-            else if (ai.CanFly && !A.Fly && A.Ling > A.MaxLing * .3f)
+            else if (ai.CanFly && !A.Fly && A.Ling > A.MaxLing * .3f && A.InMist == null)
             {
                 bool blocked = false; if (A.CloudBroken) { ai.CloudT -= dt; blocked = ai.CloudT > 0; }
                 if (!blocked && act.CloudCast(A)) { A.Vel.Y = 2; fr.CloudCast = true; }
             }
-            A.WantLand = !A.Fly;
+            A.WantLand = !A.Fly || (A.InMist != null && A.InMist.Team == A.Team);
             Vec3 mv = Vec3.Zero; Vec3 ad0 = new Vec3(0, 0, 1);
             if (T2 != null)
             {
@@ -239,6 +239,13 @@ namespace Qingyun.Core
                 float sl = slot.Length; if (sl > 2.2f) mv = slot.Normalized() * (sl > 9f ? 1f : .6f); else mv = new Vec3(-ad0.Z * ai.Strafe, 0, ad0.X * ai.Strafe) * .25f;
                 if (A.Fly) mv.Y = MathUtil.Clamp((fm.C.Y - A.Pos.Y) * .4f, -.6f, .6f);
             }
+            if (A.InMist != null && A.InMist.Team == A.Team)
+            {
+                // 己方雾内据守: 上面的遁行意愿按"到目标的距离"算, 但此处移动已被改写成雾内几米的占位挪动。
+                // 若仍开着遁, 就会原地小幅走位空耗法力(5/秒), 且遁行期间不回蓝 → 法力在遁行门槛(50%)上下反复震荡。
+                A.WantDash = false;
+                if (A.Fly) mv.Y = -1;      // 主动落地吃满回蓝
+            }
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
             // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
@@ -250,10 +257,11 @@ namespace Qingyun.Core
             }
             // —— 防御(见 AiDefend): 反应时间随 skill, 以格挡为主, 按来向选法宝, 按精准窗口定时机 ——
             w.ComputeThreats(A); AiDefend(A, ai, sk, w, act, ref fr);
-            {          // 脱险时转化真气(技能越高越积极), 转到 95% 才停
+            {          // 脱险时转化真气(技能越高越积极), 转到 95% 才停; 在己方雾内不转化(专心吃雾内回蓝)
                 bool calm = A.NThr == 0 || A.Threats[0].Eta > 1.6f;
-                if (ai.Tactic == 3 && calm && A.Ling < A.MaxLing * .98f && act.QiChannel(A, dt)) fr.QiChannel = true;
-                if (ai.Tactic != 2 && ai.Tactic != 3 && calm && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
+                bool inOwnMist = A.InMist != null && A.InMist.Team == A.Team;
+                if (ai.Tactic == 3 && calm && !inOwnMist && A.Ling < A.MaxLing * .98f && act.QiChannel(A, dt)) fr.QiChannel = true;
+                if (ai.Tactic != 2 && ai.Tactic != 3 && calm && !inOwnMist && A.Ling > A.MaxLing * (.45f - .28f * sk) && (A.Qi < A.MaxQi * (.35f + .5f * sk) || (A.QiConv > 0 && A.Qi < A.MaxQi * .95f))) { if (act.QiChannel(A, dt)) fr.QiChannel = true; }
             }
             if (now % 1f < dt) { List<Weapon> rm = null; foreach (var kv in ai.Seen) if (kv.Key.State != WState.Fly || kv.Key.Team == A.Team) (rm ?? (rm = new List<Weapon>())).Add(kv.Key); if (rm != null) foreach (var k in rm) ai.Seen.Remove(k); }
             if (A.ShieldUp && now > ai.GuardUntil) act.LowerGuard(A);
@@ -287,6 +295,13 @@ namespace Qingyun.Core
                 else if (A.Hp < A.MaxHp * .6f && ai.MistT < 8) go = true;
                 else if (ai.MistT <= 0 && T2 != null && T2.Chest.DistanceTo(A.Chest) < 22) go = true;
                 if (go && act.CastMist(A, null)) { ai.MistT = 12 + rng.Range(0, 3); fr.Mist = true; }
+            }
+            // —— 正道弟子: 看见邪道聚云据守 → 破雾掌驱散云雾(无需看见云内敌人, 正邪双方都装备破雾掌) ——
+            if (!A.Evil && A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f)
+            {
+                Mist em = null;
+                for (int i = 0; i < w.Mists.Length; i++) { var m0 = w.Mists[i]; if (m0.On && m0.Live && m0.Team != A.Team && A.Chest.DistanceSq(m0.C) < 50f * 50f) { em = m0; break; } }
+                if (em != null && rng.Next() < .85f && act.FireWave(A, em.C, null, true)) fr.Palm = true;
             }
             if (T2 == null) return fr;
             // —— 汲血(雾都成名绝技, 邪修专属): 冷却一好就用, 射程内、法力够即发 ——
@@ -332,7 +347,8 @@ namespace Qingyun.Core
                 float rich = MathUtil.Clamp((A.Ling / A.MaxLing - .3f) / .6f, 0, 1);      // 法力充裕时打得更密, 与玩家的法力消耗节奏接近
                 ai.AtkT = rng.Range(ai.AtkMin, ai.AtkMax) / ai.Aggr * (1 - .55f * rich) * (A.Hp < A.MaxHp * .4f ? 1.3f : 1);
                 float d3a = T2.Chest.DistanceTo(A.Chest);
-                if (A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f && rng.Next() < ai.PalmP)
+                if (d3a > T.MISC.AI_ATK_RANGE) { ai.AtkT = MathF.Min(ai.AtkT, .25f); ai.BurstN = 0; }   // 敌人在射程外: 不攻击(省法力), 稍后重试
+                else if (A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f && rng.Next() < ai.PalmP)
                 { Vec3 lead = T2.Chest + T2.Vel * (d3a / T.Palm.Speed * .5f * sk); if (act.FireWave(A, lead, T2, true)) fr.Palm = true; }
                 else if (A.Loadout.Pofog > 0 && A.BeamCd <= 0 && A.Ling > T.Pofog.Cost + A.MaxLing * .15f && rng.Next() < ai.BeamP)
                 {
@@ -348,10 +364,13 @@ namespace Qingyun.Core
                 ai.BurstT -= dt;
                 if (ai.BurstT <= 0)
                 {
-                    float d3 = T2.Chest.DistanceTo(A.Chest), tt = d3 / (SwordSpeedOf(A, T) * A.St.Wspd);
+                    float d3 = T2.Chest.DistanceTo(A.Chest);
+                    if (d3 > T.MISC.AI_ATK_RANGE) { ai.BurstN = 0; }                       // 射程外: 停止连发
+                    else { float tt = d3 / (SwordSpeedOf(A, T) * A.St.Wspd);
                     Vec3 lead = T2.Chest + T2.Vel * (tt * sk * .9f);                      // 提前量
                     lead.X += rng.Range(-1, 1) * (1 - sk) * 2.5f; lead.Y += rng.Range(-1, 1) * (1 - sk) * 1.5f; // 失误: 低 skill 瞄不准
                     if (act.FireSword(A, lead, null, null, false)) { ai.BurstN--; ai.BurstT = .17f; fr.Sword = true; } else ai.BurstN = 0;
+                    }
                 }
             }
             return fr;

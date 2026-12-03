@@ -25,3 +25,5 @@ cmd/done.flag
 cmd/shot.json
 cmd/refresh.flag
 Ref/
+_diag/bin/
+_diag/obj/

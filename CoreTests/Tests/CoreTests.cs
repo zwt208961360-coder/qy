@@ -190,7 +190,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Mist_visibility_rules()
         {
             var (sim, p, _) = H.World(); var e = H.Foe(sim, 0, 40); e.Realm = 2; sim.CalcStats(e); e.Loadout.Mist = true; e.Gongfa.Add(new GongfaLv("wudu", 1));
-            e.Ling = 200; sim.UpdateBoxes(e); Assert.True(sim.CastMist(e, null)); Assert.Equal(175f, e.Ling, 2);
+            e.Ling = 200; sim.UpdateBoxes(e); Assert.True(sim.CastMist(e, null)); Assert.Equal(200f, e.Ling, 2);  // 聚云无消耗
             sim.Run(.6f);
             Assert.True(e.InMist != null); Assert.False(sim.CanSee(p, e));      // 云里的人肉眼仍看不见
             p.Pos = new Vec3(0, 0, 28); sim.UpdateBoxes(p); sim.Run(.1f); Assert.False(p.Dis);      // 雾气不再屏蔽神识

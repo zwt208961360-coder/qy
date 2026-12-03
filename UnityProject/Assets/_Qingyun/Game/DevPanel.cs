@@ -17,7 +17,7 @@ namespace Qingyun.Game
         Tuning _defaults = Tuning.Default();
 
         static readonly string[] Misc = { "REFLECT_DMG", "BASE_RUN", "SWORD_SC", "DUR_PARRY", "DUR_BLOCK", "DUR_BODY", "DUR_CLASH_PARRY", "DUR_CLASH_KO", "DUR_CLASH_Y", "DOWN_T", "REGEN", "REGEN_DELAY", "REPAIR_T", "REPAIR_Q",
-            "MELEE_RANGE", "MELEE_REACH", "MELEE_CONE", "MELEE_DMG", "MELEE_COST", "MELEE_CD", "MELEE_LUNGE", "MELEE_T", "MELEE_WEAR", "MELEE_CUT", "QI_RATIO", "QI_RATE", "QI_REGEN", "QI_DELAY", "QI_MOVE", "RIDER_SLOW_K", "RIDER_SLOW_T", "RIDER_REFLECT_LV", "RIDER_STAGGER", "AI_PERF_ERR", "GUARD_CD", "LOCK_R" };
+            "MELEE_RANGE", "MELEE_REACH", "MELEE_CONE", "MELEE_DMG", "MELEE_COST", "MELEE_CD", "MELEE_LUNGE", "MELEE_T", "MELEE_WEAR", "MELEE_CUT", "QI_RATIO", "QI_RATE", "QI_REGEN", "QI_DELAY", "QI_MOVE", "RIDER_SLOW_K", "RIDER_SLOW_T", "RIDER_REFLECT_LV", "RIDER_STAGGER", "AI_PERF_ERR", "GUARD_CD", "LOCK_R", "AI_ATK_RANGE" };
         static readonly string[] FabKeys = { "sword", "guard", "jade", "qi", "blink", "wave", "orb", "pofog", "palm", "cloudride", "ctrl", "mist" };
         static readonly string[] FabFields = { "Cost", "Dmg", "Speed", "Cd", "Win", "BlockK", "WearP", "WearN", "Hold", "Slow", "Pre", "R", "Dist", "Inv", "Hl", "Home", "Bind", "Disperse", "Dur", "Start", "Turn" };
 

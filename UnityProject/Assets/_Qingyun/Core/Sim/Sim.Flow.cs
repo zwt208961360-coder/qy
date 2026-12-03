@@ -118,11 +118,11 @@ namespace Qingyun.Core
             var evilFull = new Loadout { Swords = 3, Guard = true, Jade = false, Qi = true, Blink = true, Wave = true, Mist = true, Blood = true };
             var list = new List<ActorSpec>();
             var lin = new ActorSpec { Kind = "lin", Name = "林霜", Team = Team.Player, Realm = 2, Stage = 1, Loadout = full, Fly = true, Look = "lin", X = Lp.X, Y = Lp.Y, Z = Lp.Z, HbR = .5f,
-                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, DefP = 1, Prefer = "yanwu", Cover = true } };
+                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, PalmP = .4f, DefP = 1, Prefer = "yanwu", Cover = true } };
             lin.Gongfa.Add(new GongfaLv("qingyun", 3)); lin.Gongfa.Add(new GongfaLv("duanti", 2)); lin.Gongfa.Add(new GongfaLv("juyun", 2)); list.Add(lin);
-            var ly = evilFull.Clone(); ly.Swords = 0; ly.Orb = 2; ly.Wave = false; ly.Pofog = 2;
+            var ly = evilFull.Clone(); ly.Swords = 0; ly.Orb = 2; ly.Wave = false; ly.Pofog = 2; ly.Palm = true;
             var yan = new ActorSpec { Kind = "yanwu", Name = "魇雾真人", Team = Team.Enemy, Realm = 2, Stage = 3, Loadout = ly, Fly = true, Evil = true, Look = "yanwu", X = Bp.X, Y = Bp.Y, Z = Bp.Z, HbR = .5f,
-                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .9f, DefP = 1, Prefer = "lin", MistUse = true } };
+                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .9f, PalmP = .3f, DefP = 1, Prefer = "lin", MistUse = true } };
             yan.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(yan);
             var xue = new ActorSpec { Kind = "xueying", Name = "血影", Team = Team.Enemy, Realm = 1, Stage = 3, Evil = true, Look = "xueying", X = Xp.X, Y = Xp.Y, Z = Xp.Z, HbR = .5f,
                 Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = false, Blood = true },
@@ -143,9 +143,9 @@ namespace Qingyun.Core
             for (int i = 0; i < 5; i++)
             {
                 var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = i % 2 == 0 ? 2 : 3, Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = p[i, 0], Y = 3 + i * 1.1f, Z = p[i, 1],
-                    Loadout = new Loadout { Swords = 2, Guard = true, Jade = i == 0, Qi = false, Blink = true, Wave = true },
-                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = .18f, DefP = .7f, Prefer = "player" } };
-                e.Gongfa.Add(new GongfaLv("xuesha", 1)); list.Add(e);
+                    Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Blood = true },
+                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .9f, DefP = .7f, MistUse = true, Prefer = "player" } };
+                e.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(e);
             }
             list.Add(new ActorSpec { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_bird", HbR = .72f, X = 0, Y = 12, Z = -12,
                 Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },

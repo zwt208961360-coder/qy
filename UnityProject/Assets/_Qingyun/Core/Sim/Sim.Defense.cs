@@ -60,7 +60,7 @@ namespace Qingyun.Core
         }
 
         /// <summary>
-        /// 聚云: 耗 25 法力, 冷却 10 秒, 持续 13+聚云诀秒, 半径 16×mistK。需装备聚云且习得(聚云诀/雾都心法/AI 的九幽雾诀)。
+        /// 聚云: 无消耗, 冷却 10 秒, 持续 13+聚云诀秒, 半径 16×mistK。需装备聚云且习得(聚云诀/雾都心法/AI 的九幽雾诀)。
         /// </summary>
         public bool CastMist(Actor A, Vec3? at = null)
         {

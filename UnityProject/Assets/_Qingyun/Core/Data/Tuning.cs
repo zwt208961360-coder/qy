@@ -62,6 +62,8 @@ namespace Qingyun.Core
         public float GUARD_CD = .3f;
         /// <summary>中键锁定最大距离(米)</summary>
         public float LOCK_R = 60;
+        /// <summary>AI 攻击射程(米): 目标更远时不发起投射物攻击, 省法力</summary>
+        public float AI_ATK_RANGE = 40;
     }
 
     public class CloudLayer { public string Name; public float Y0, Y1, Op, Scale; }
@@ -147,7 +149,7 @@ namespace Qingyun.Core
                 ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3 },
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
                 ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .7f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
-                ["mist"] = new FabaoDef { Name = "聚云", Cost = 25, Cd = 10, Dur = 13, R = 16 },
+                ["mist"] = new FabaoDef { Name = "聚云", Cost = 0, Cd = 10, Dur = 13, R = 16 },
             };
         }
 

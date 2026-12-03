@@ -57,7 +57,8 @@ namespace Qingyun.Game
             Dev.Open = false; Hud.BigMessage = ""; Journey = new JourneyState(Npcs); Journey.NewGame(); Journey.Stage = "await_deacon";
             Sim.Sandbox = false; Runner = MakeRunner();
             var P = Sim.Player; P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 0;
-            Sim.ResetActor(P); Sim.ApplyRealm(P); EnterSite("plaza");
+            P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };      // 主角自会破雾/破雾掌
+            Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P); EnterSite("plaza");
         }
 
         public void StartChapter3Entry()
@@ -68,7 +69,8 @@ namespace Qingyun.Game
             Sim.Sandbox = false; Runner = MakeRunner();
             var P = Sim.Player;
             P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 2), new GongfaLv("guanwei", 1) }; Journey.GongfaLevels["qingyun"] = 2; Journey.GongfaLevels["guanwei"] = 1;      // 第三章起即会神识
-            P.Realm = 2; P.Stage = 0; Sim.ResetActor(P); Sim.ApplyRealm(P); Sim.Assist = true;
+            P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };      // 主角自会破雾/破雾掌
+            P.Realm = 2; P.Stage = 0; Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P); Sim.Assist = true;
             EnterSite("plaza");
         }
 
@@ -137,7 +139,8 @@ namespace Qingyun.Game
         {
             var P = Sim.Player; Journey = new JourneyState(Npcs);
             if (!Journey.Continue(PlayerPrefs.GetString(JourneyState.SaveKey, ""), P)) { NewJourney(); return; }
-            Sim.Sandbox = false; Sim.ResetActor(P); Sim.ApplyRealm(P); Runner = MakeRunner();
+            P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };      // 主角自会破雾/破雾掌(存档不存法宝位)
+            Sim.Sandbox = false; Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P); Runner = MakeRunner();
             if (!Journey.Flag("exam_started")) { Journey.Stage = "await_deacon"; EnterSite("plaza"); }
             else if (!Journey.Flag("exam_done")) { Phase = Phase.Story; Runner.StartChapter1(S1); }
             else if (Journey.Flag("town_story_started") && !Journey.Flag("town_story_done")) { Phase = Phase.Story; Runner.StartChapter3(S3); }
