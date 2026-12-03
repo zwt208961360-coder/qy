@@ -46,6 +46,7 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), "从头来过")) { RestoreQingyunHero(); NewJourney(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "继续旅程", hasSave)) { RestoreQingyunHero(); ContinueJourney(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "第三章 · 凡人城镇")) { RestoreQingyunHero(); StartChapter3Entry(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "第四章 · 围猎撼山兕")) { RestoreQingyunHero(); StartChapter4Entry(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 木傀儡")) { RestoreQingyunHero(); StartArena("puppet"); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 赵凌")) { RestoreQingyunHero(); StartArena("zhaoling"); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 云海群战")) { RestoreQingyunHero(); StartArena("cloudgroup"); } y += bh + g;
@@ -126,7 +127,7 @@ namespace Qingyun.Game
 
         // ------------------------------------------------------------ 自愿开战 / 切磋
         string _choiceKind; Action _choiceFight, _choiceSkip; object _choice;
-        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "血池大阵中的五名筑基邪修" : "云海群战"; }
+        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "血池大阵中的五名筑基邪修" : k == Qingyun.Core.Sim.HuntKind ? "上古妖兽 · 撼山兕" : "云海群战"; }
         void AskFight(string kind, Action fight, Action skip)
         {
             _choiceKind = kind; _choiceFight = fight; _choiceSkip = skip; _choice = this; Ctl.SetCursor(false);
@@ -136,7 +137,7 @@ namespace Qingyun.Game
             if (_choice == null) return; float W = Screen.width, H = Screen.height, s = Mathf.Clamp(H / 900f, .7f, 1.5f);
             Hud.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, .5f));
             var r = new Rect(W * .5f - 250 * s, H * .5f - 120 * s, 500 * s, 240 * s); Hud.Box(r, new Color(.05f, .05f, .08f, .95f)); Hud.Frame(r, new Color(.86f, .7f, .3f), 2);
-            Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 36 * s), _choiceKind == "cloudgroup" ? "云海之战将启" : _choiceKind == "town_blood_pit" ? "凡人城镇 · 血池祭场" : "对手在前", Hud.Title, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
+            Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 36 * s), _choiceKind == "cloudgroup" ? "云海之战将启" : _choiceKind == "town_blood_pit" ? "凡人城镇 · 血池祭场" : _choiceKind == Qingyun.Core.Sim.HuntKind ? "断云谷 · 围猎撼山兕" : "对手在前", Hud.Title, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
             Hud.Text(new Rect(r.x, r.y + 62 * s, r.width, 30 * s), "对手：" + FightName(_choiceKind), Hud.Label, new Color(.9f, .93f, 1f), TextAnchor.MiddleCenter);
             if (Button(new Rect(r.x + 30 * s, r.y + 120 * s, 200 * s, 56 * s), "迎战")) { var f = _choiceFight; _choice = null; Ctl.SetCursor(true); f(); }
             if (Button(new Rect(r.xMax - 230 * s, r.y + 120 * s, 200 * s, 56 * s), "跳过战斗")) { var k = _choiceSkip; _choice = null; Ctl.SetCursor(false); k(); }
@@ -170,6 +171,7 @@ namespace Qingyun.Game
             if (!Journey.Flag("exam_started")) { Journey.Stage = "await_deacon"; EnterSite("plaza"); }
             else if (!Journey.Flag("exam_done")) { Phase = Phase.Story; Runner.StartChapter1(S1); }
             else if (Journey.Flag("town_story_started") && !Journey.Flag("town_story_done")) { Phase = Phase.Story; Runner.StartChapter3(S3); }
+            else if (Journey.Flag("hunt_started") && !Journey.Flag("hunt_done")) StartChapter4();      // 第四章 围猎撼山兕(GameApp.Hunt.cs)
             else GoMap();
         }
 
@@ -410,6 +412,7 @@ namespace Qingyun.Game
         {
             if (Phase != Phase.Town || Hud.InDialogue || Sim.Mode != GameMode.Town || Journey == null) return;
             var P = Sim.Player; var n = NearestNpc(P, 3.4f); if (n == null) return;
+            if (TryBeginHunt(n)) return;      // 第四章 围猎撼山兕(GameApp.Hunt.cs)
             bool beginsExam = n.Def.Id == "exam_deacon" && Journey.Stage == "await_deacon";
             bool beginsTownStory = n.Def.Id == "exam_deacon" && Journey.Flag("ch2_done") && P.Realm >= 2 && !Journey.Flag("town_story_started");
             bool townLocked = n.Def.Id == "exam_deacon" && Journey.Flag("ch2_done") && P.Realm < 2 && !Journey.Flag("town_story_done");

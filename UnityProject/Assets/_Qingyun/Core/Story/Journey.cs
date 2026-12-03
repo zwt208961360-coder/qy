@@ -90,7 +90,8 @@ namespace Qingyun.Core
             if (!Flag("ch2_done")) return Flag("lin_invitation_ready") ? (Site == "duel" && Stage == "town" ? "与林霜师姐交谈。" : "去问剑台，寻林霜师姐。") : "在宗门修行，待调令送到（第" + (TimedEvents.TryGetValue("lin_invitation", out var d) ? d : Day + 1) + "日）。";
             if (!Flag("jindan_breakthrough")) return "闭关冲击结丹：第" + (TimedEvents.TryGetValue("jindan_breakthrough", out var j) ? j : Day + 30) + "日。";
             if (!Flag("town_story_done")) return "结丹后，回山门广场与试剑执事交谈。";
-            return "凡人城镇一战已毕。回山门休整，再追查被掳百姓的下落。";
+            if (!Flag("hunt_done")) return "凡人城镇一战已毕。回山门广场找试剑执事，领断云谷围猎撼山兕的差事。";
+            return "断云谷撼山兕已伏诛。回山门休整，再追查被掳百姓的下落。";
         }
         public int VisitedCount() { int n = 0; foreach (var k in Order) if (Visited.TryGetValue(k, out var v) && v) n++; return n; }
 
@@ -101,6 +102,8 @@ namespace Qingyun.Core
         /// <summary>第二章打完: stage=epilogue, ch2_done</summary>
         public List<DialogueLine> OnCh2End() { Stage = "epilogue"; SetFlagTrue("ch2_done"); AddManual("juyun"); ScheduleEvent("jindan_breakthrough", 30); return Npcs.Script("ch2_epilogue"); }
         public List<DialogueLine> OnCh3End() { Stage = "epilogue"; SetFlagTrue("town_story_done"); return Npcs.Script("town_epilogue"); }
+        /// <summary>第四章(断云谷围猎撼山兕)结束: hunt_done。</summary>
+        public void OnCh4End() { Stage = "epilogue"; SetFlagTrue("hunt_done"); }
         /// <summary>林霜召唤说完: lin_called, stage=ch2</summary>
         public void OnLinCalled() { SetFlagTrue("lin_called"); Stage = "ch2"; }
         /// <summary>第二章失败时是否追加「回宗门地图」: 已过第一章且打的是云海群战</summary>

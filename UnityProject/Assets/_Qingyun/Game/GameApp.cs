@@ -107,6 +107,7 @@ namespace Qingyun.Game
             if (kind == "mountain_path") return new MountainEnv();          // 邪道线(campaign)
             if (kind == "lingguang_temple") return new TempleEnv();
             if (kind == "gu_palace") return new PalaceEnv();
+            if (kind == "beast_valley") return new ValleyEnv();             // 正道第四章 断云谷(GameApp.Hunt.cs)
             if (kind == "plaza" || kind == "cloud") return ArenaEnv.Make(kind);
             var info = _town ?? TownBuilder.Info(kind); var e = ArenaEnv.MakeTown(kind, info.Radius); e.SpawnX = info.SpawnX; e.SpawnZ = info.SpawnZ; return e;
         }
@@ -121,12 +122,14 @@ namespace Qingyun.Game
             else if (kind == "mountain_path") { _town = EvilScenes.BuildMountainPath(EvilScenes.MountainInfo(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else if (kind == "lingguang_temple") { _town = EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else if (kind == "gu_palace") { _town = PalaceScene.Build(PalaceScene.Info(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
+            else if (kind == "beast_valley") { _town = HuntScene.Build(new TownInfo { Kind = kind }); _sceneRoot = _town.Root; }
             else { _town = TownBuilder.Build(kind); _sceneRoot = _town.Root; }
             if (Npcs != null && Npcs.Locations.TryGetValue(kind, out var residents)) foreach (var nd in residents.Npcs) SpawnNpc(nd);
             if (kind == "plaza" && !_npcs.Exists(n => n.Def != null && n.Def.Id == "exam_deacon")) SpawnExamDeaconFallback();
             _sceneRoot.transform.SetParent(transform, false);
+            EnvPolish.Apply(kind, _sceneRoot.transform);      // 场景氛围: 远景雾带/天色/调色/主光保活(EnvPolish.cs, 只改画面)
             _cineCenter = kind == "cloud" ? new Vector3(10, 4, -6) : new Vector3(0, 0, 5);
-            if (kind == "mountain_path") _cineCenter = new Vector3(0, 8, 0); else if (kind == "lingguang_temple") _cineCenter = new Vector3(0, 3, 0); else if (kind == "gu_palace") _cineCenter = new Vector3(0, 4, -4);      // 长庭尽头(顾长风处, Unity z = -Core z)
+            if (kind == "mountain_path") _cineCenter = new Vector3(0, 8, 0); else if (kind == "lingguang_temple") _cineCenter = new Vector3(0, 3, -26); else if (kind == "gu_palace") _cineCenter = new Vector3(0, 4, -4);      // 灵光寺: 中庭(香炉与放生池之间), 原 (0,3,0) 的环绕轨道有一半钻进大雄宝殿; 古修洞府: 长庭尽头(顾长风处, Unity z = -Core z)
         }
 
         // ------------------------------------------------------------ 主循环
@@ -191,6 +194,7 @@ namespace Qingyun.Game
             if (Dev != null) Dev.Draw();
             DrawNpcCommandHud();
             DrawEvilHud();      // 邪道线关卡目标/胜负(GameApp.Evil.cs)
+            DrawHuntHud();      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
         }
 
         // ------------------------------------------------------------ 开局 / 演武场

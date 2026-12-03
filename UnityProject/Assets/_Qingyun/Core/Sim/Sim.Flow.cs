@@ -68,7 +68,7 @@ namespace Qingyun.Core
             A.SkillChargeHeld = A.SkillChargeArmed = A.SkillChargePaid = false; A.SkillChargePalm = false; A.SkillChargeT = 0;
             A.MistCd = 0; A.InMist = null; A.Dis = false; A.Hid = false; A.Gone = false; A.LowBark = false; A.Invuln = 0; A.ShieldUp = false; A.ShieldT = 9; A.ShieldCd = 0; A.Grace = 0;
             A.WaveCd = 0; A.BlinkCd = 0; A.MergeT = 0; A.MergeMax = 0; A.MergeDir = Vec3.Zero; A.MergeHit.Clear(); A.BloodDashT = 0; A.BloodDashDir = Vec3.Zero; A.SwordCd = 0; A.CastT = 0; A.Stagger = 0; A.Dashing = false; A.Dead = false; A.Vy = 0; A.OnGround = true; A.Fly = false; A.ManaLock = 0; A.Dry = false;
-            A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.TiaoxiT = 0; A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
+            A.Mslow = false; A.Mheal = false; A.Bind = 0; A.BeamCd = 0; A.PalmCd = 0; A.RecallSlow = 0; A.QiHitT = -99; A.QiConv = 0; A.TiaoxiT = 0; ResetXSkill(A); A.CtlW = null; A.Lock = null; A.LmbDown = false; A.LmbT = 0; A.LmbHandled = false;
             A.Vel = Vec3.Zero; A.Kb = Vec3.Zero; A.Hp = A.MaxHp; A.Ling = A.MaxLing; A.Qi = A.MaxQi; A.DefKind = DefKind.Sword;
             foreach (var w in Weapons)
                 if (w.Owner == A)
@@ -213,6 +213,7 @@ namespace Qingyun.Core
         /// <summary>剧情战斗: puppet / zhaoling / cloudgroup / town_blood_pit。</summary>
         public void StartFight(string kind, bool sandbox = false)
         {
+            if (StartHuntFight(kind)) return;      // 正道第四章·围猎撼山兕(见 Sim.Hunt.cs); 其他战斗: 退出围猎状态
             if (StartEvilFight(kind)) return;      // 邪道线两章(见 Sim.Evil.cs)
             var P = Player; FightKind = kind; Sandbox = sandbox;
             bool group = kind == "cloudgroup", townFight = kind == "town_blood_pit"; string want = townFight ? "mortal_town" : group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");

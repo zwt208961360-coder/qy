@@ -9,6 +9,7 @@ namespace Qingyun.Core
     {
         float HookIncomingDamage(Actor B, float dmg, Vec3 from)
         {
+            dmg = HuntDamage(B, dmg, from); if (dmg <= 0) return 0;      // 第四章撼山兕: 兽身/玄甲自行结算(Sim.Hunt.cs)
             dmg = ChandingAbsorb(B, dmg, from);      // 禅定罩先吸收(Sim.XSkill.cs)
             dmg = XindengDamage(B, dmg, from);
             dmg = FengyuDamage(B, dmg, from);

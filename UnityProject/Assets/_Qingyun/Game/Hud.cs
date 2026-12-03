@@ -122,7 +122,7 @@ namespace Qingyun.Game
             if (_bannerT > 0 && _banner.Length > 0)
             {
                 float a = Mathf.Clamp01(_bannerT / .5f) * Mathf.Clamp01((1.8f - _bannerT) / .15f);
-                Text(new Rect(0, H0 * .22f, W0, 90), _banner, _big, _bannerGlow > 0 ? new Color(1f, .88f, .45f, a) : new Color(.9f, .95f, 1f, a), TextAnchor.MiddleCenter);
+                DrawTitleCard(W0, H0, s, _banner, a, _bannerGlow > 0);      // 墨带 + 金线标题卡(Hud.Polish.cs)
             }
             if (_barkT > 0 && _bark.Length > 0 && _dlg == null)
             {
@@ -142,8 +142,9 @@ namespace Qingyun.Game
 
         void DrawDialogue(float W0, float H0, float s)
         {
-            var l = _dlg[_dlgI]; var r = new Rect(W0 * .5f - 420 * s, H0 - 200 * s, 840 * s, 170 * s); Panel(r);
-            if (l.Who.Length > 0) { var nr = new Rect(r.x + 16, r.y - 16, 160 * s, 32 * s); Box(nr, new Color(.15f, .1f, .08f, .95f)); Frame(nr, Gold); Text(nr, l.Who, _lbl, new Color(1f, .85f, .5f), TextAnchor.MiddleCenter); }
+            DrawDialogueShade(W0, H0, s);      // 底部渐暗(Hud.Polish.cs)
+            var l = _dlg[_dlgI]; var r = new Rect(W0 * .5f - 420 * s, H0 - 200 * s, 840 * s, 170 * s); Box(r, new Color(.035f, .035f, .05f, .88f)); Frame(r, Gold, 1.5f); Frame(new Rect(r.x + 5 * s, r.y + 5 * s, r.width - 10 * s, r.height - 10 * s), new Color(.86f, .7f, .3f, .28f), 1f);
+            if (l.Who.Length > 0) { var nr = new Rect(r.x + 16, r.y - 18 * s, 170 * s, 36 * s); Box(nr, new Color(.15f, .1f, .08f, .97f)); Frame(nr, Gold); Text(nr, l.Who, Sized(_title, Mathf.RoundToInt(19 * s), false), new Color(1f, .85f, .5f), TextAnchor.MiddleCenter); }
             int shown = Mathf.Min(l.Text.Length, Mathf.FloorToInt(_dlgT * 28));
             var st = Sized(_lbl, Mathf.RoundToInt(20 * s), true);
             Text(new Rect(r.x + 24, r.y + 24, r.width - 48, r.height - 40), l.Text.Substring(0, shown), st, new Color(.97f, .94f, .86f));
