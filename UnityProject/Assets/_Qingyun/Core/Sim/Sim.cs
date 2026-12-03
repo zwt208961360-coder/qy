@@ -19,6 +19,9 @@ namespace Qingyun.Core
 
         public readonly List<Actor> Actors = new List<Actor>();
         public readonly List<Weapon> Weapons = new List<Weapon>();
+        public readonly List<Mortal> Mortals = new List<Mortal>();
+        public Actor Junior; public int MortalAlive => Mortals.FindAll(m=>m.State==MortalState.Hide||m.State==MortalState.Cower||m.State==MortalState.Flee).Count;
+        public int MortalRescued => Mortals.FindAll(m=>m.State==MortalState.Rescued).Count; public int MortalDead => Mortals.FindAll(m=>m.State==MortalState.Dead).Count;
         public readonly Mist[] Mists = new Mist[6];
         Mist[] IWorldView.Mists => Mists;
         public int MistN;
@@ -87,6 +90,7 @@ namespace Qingyun.Core
                 Jade = new DefObj { Name = "玉盾" },
                 Qi = new DefObj { Name = "黑煞真气", R = T.QiShield.R },
             };
+            A.Def.Shield.Name = Sects.GuardName(A);      // 随身剑青云独有, 其他门派是法力团
             A.Pos = new Vec3(s.X, s.Y, s.Z);
             if (s.Fly && T.REALMS[A.Realm].Fly) { A.Fly = true; A.OnGround = false; }
             Actors.Add(A);
@@ -159,6 +163,7 @@ namespace Qingyun.Core
                 float dt = real * SlowK; Time += dt;
                 if (Mode == GameMode.Fight && Ready > 0) Ready -= dt;
                 UpdateMists(dt);
+                UpdateTownPeople(dt);
                 for (int i = 0; i < Actors.Count; i++) if (Actors[i].IsPlayer) UpdatePlayer(Actors[i], dt);
                 UpdateEnemies(dt);
                 UpdateWeapons(dt, fighting);
@@ -170,7 +175,7 @@ namespace Qingyun.Core
                     {
                         if (Spar) EndSpar(true);
                         else if (Sandbox) StartFight(FightKind ?? "puppet", true);
-                        else { foreach (var X in Actors) if (!X.IsPlayer) GoneActor(X); Mode = GameMode.Wait; OnFightWon?.Invoke(); }
+                        else { bool juniorLost = Junior != null && Junior.Gone && !Junior.Dead; foreach (var X in Actors) if (!X.IsPlayer) GoneActor(X); if (juniorLost) Events.Bark("心声","沈砚呢？……"); Mode = GameMode.Wait; OnFightWon?.Invoke(); }
                     }
                 }
                 if (Mode == GameMode.Fight && Ready <= 0) { FightT += dt; RunScript(); }
@@ -178,6 +183,8 @@ namespace Qingyun.Core
             if (P != null) UpdatePlayerVisual(real);
             Shake = MathF.Max(0, Shake - real * 2.2f);
         }
+
+        // 凡人/师弟/倒塌等废城逻辑: 见 Sim.Town.cs(UpdateTownPeople / AttackNearbyMortal)
 
         /// <summary>连续推进 seconds 秒(固定步长), 测试/离线模拟用。</summary>
         public void Run(float seconds, float step = 1f / 60f)
@@ -197,6 +204,7 @@ namespace Qingyun.Core
                 if (active)
                 {
                     var f = AiBrain.Think(A, dt, this, this);
+                    if(FightKind=="town_blood_pit"&&Env.Destructible&&A.Evil) AttackNearbyMortal(A,dt);
                     MoveActor(A, A.Mv, A.WantDash, dt);
                 }
                 else if (A.Dead)
@@ -205,11 +213,11 @@ namespace Qingyun.Core
                     if (A.Fly) { A.Fly = false; A.OnGround = false; }
                     if (!A.OnGround)
                     {
-                        A.Vy -= 22 * dt; float g = Env.TerrainH(A.Pos.X, A.Pos.Z); A.Pos.Y = MathF.Max(g, A.Pos.Y + A.Vy * dt);
+                        A.Vy -= 22 * dt; float g = GroundAt(A.Pos.X, A.Pos.Y, A.Pos.Z); A.Pos.Y = MathF.Max(g, A.Pos.Y + A.Vy * dt);      // 尸体落到楼板/瓦砾上
                         if (A.Pos.Y <= g + .01f) { A.OnGround = true; A.Vy = 0; }
                     }
                 }
-                if (A.Team == Team.Enemy && !A.Dead) eA++;
+                if (A.Team == Team.Enemy && !A.Dead && !A.Phantom) eA++;      // 羽灯鸟妖不计入胜负
                 // 防御法宝几何(原 updateGuardVisual): 朝向取目标 / 来剑方向
                 var fwd = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
                 if (!A.Dead)
@@ -235,7 +243,7 @@ namespace Qingyun.Core
             Actor best = null; float bd = 1e9f;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Dead || B.Team == team) continue;
+                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == team) continue;
                 float d = B.Chest.DistanceSq(from); if (d < bd) { bd = d; best = B; }
             }
             return best;

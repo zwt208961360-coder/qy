@@ -35,7 +35,8 @@ namespace Qingyun.Game
         RoomOptions _opt = new RoomOptions(); bool _team; bool _over;
         readonly List<string> _pendingActs = new List<string>(); ushort _actSeq;
         float _timer; Actor _spectate;
-        static readonly string[] Kinds = { "player", "lin", "zhaoling", "puppet", "yanwu", "xueying", "guishou", "fighter", "npc" };
+        // 角色外观 id(快照 ActorState.Kind): 只能在末尾追加, 不能改顺序。未知 kind 发 7(fighter)。
+        static readonly string[] Kinds = { "player", "lin", "zhaoling", "puppet", "yanwu", "xueying", "guishou", "fighter", "npc", "blood_bird", "phantom" };
 
         public GameNetBridge(GameApp app) { _app = app; }
 
@@ -67,14 +68,28 @@ namespace Qingyun.Game
         void QueueAct(string a) { _pendingActs.Add(a); }
 
         // ------------------------------------------------------------ 房主: 生成
+        // 门派: 房间配置里本方门派(Catalog.SectIds 下标) -> Core Sects id
+        static string SectOf(PlannedActor p) { return Catalog.SectId(p.Sect); }
+        // 门派功法层数按境界: 凡人 1 层, 筑基 2 层, 结丹及以上 3 层
+        static int SectGongfaLv(int realm) { return realm <= 0 ? 1 : realm == 1 ? 2 : 3; }
+
         ActorSpec SpecFromPlan(PlannedActor p, bool forMirror)
         {
-            var L = p.Loadout; var cl = new CLoadout { Swords = L.Swords, Orb = L.Orbs, Guard = L.Guard, Jade = L.Jade, Qi = L.Qi, Blink = L.Blink, Wave = L.Wave, Mist = L.Mist, Pofog = L.Pofog ? 2 : 0, Palm = L.Palm, Blood = L.Blood };
-            var spec = new ActorSpec { IsPlayer = !p.IsAi, Team = p.Team == 0 ? CTeam.Player : CTeam.Enemy, Kind = p.IsAi ? "fighter" : "player", Name = p.Nick, Realm = L.Realm, Stage = L.Stage, Loadout = cl, Evil = p.Team == 1, HbR = p.IsAi ? .5f : .38f, Look = p.Team == 1 ? "evil" : "zheng" };
-            foreach (var g in L.Gongfa) if (g.Id < Catalog.GongfaIds.Length) spec.Gongfa.Add(new CGongfa(Catalog.GongfaIds[g.Id], g.Lv));
+            // 法宝/功法/正邪/配色全部按本方门派(含 AI 补位); 境界仍取座位生效配置(统一修为已套用)
+            var L = p.Loadout; string sect = SectOf(p); bool evil = Sects.IsEvil(sect);
+            var cl = Sects.LoadoutOf(sect);
+            var spec = new ActorSpec { IsPlayer = !p.IsAi, Team = p.Team == 0 ? CTeam.Player : CTeam.Enemy, Kind = p.IsAi ? "fighter" : "player", Name = p.Nick, Realm = L.Realm, Stage = L.Stage, Loadout = cl, Evil = evil, HbR = p.IsAi ? .5f : .38f, Look = evil ? "evil" : "zheng" };
+            spec.Gongfa.AddRange(Sects.GongfaOf(sect, SectGongfaLv(L.Realm)));
             if (p.IsAi)
-                spec.Ai = new AiState { Skill = p.Skill, Sense = p.Sense, CanFly = true, Want = 10 + p.Skill * 4, AtkMin = 1.8f - p.Skill * .6f, AtkMax = 3.4f - p.Skill, Aggr = 1, WaveP = .18f, DefP = Mathf.Clamp01(.5f + p.Skill * .5f), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? (p.Team == 1 ? .9f : .4f) : 0, PalmP = cl.Palm ? .35f : 0 };
+                spec.Ai = new AiState { Skill = p.Skill, Sense = p.Sense, CanFly = true, Want = 10 + p.Skill * 4, AtkMin = 1.8f - p.Skill * .6f, AtkMax = 3.4f - p.Skill, Aggr = 1, WaveP = .18f, DefP = Mathf.Clamp01(.5f + p.Skill * .5f), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? (evil ? .9f : .4f) : 0, PalmP = cl.Palm ? .35f : 0 };
             return spec;
+        }
+
+        /// <summary>生成后套门派: Actor.Sect(外观层据此取 Sects.Robe/Trim)、Evil、灯师 AI 等(Sects.Apply); 法宝池按新 loadout 补齐。</summary>
+        void ApplySect(Actor a, PlannedActor p)
+        {
+            Sects.Apply(a, SectOf(p), SectGongfaLv(a.Realm));
+            S.EnsurePools(a);
         }
 
         void Place(Actor a, int team, int index, bool friendly)
@@ -95,7 +110,7 @@ namespace Qingyun.Game
 
         public int ServerSpawnFighter(PlannedActor p)
         {
-            var sim = S; var spec = SpecFromPlan(p, false); var a = sim.CreateActor(spec);
+            var sim = S; var spec = SpecFromPlan(p, false); var a = sim.CreateActor(spec); ApplySect(a, p);
             a.Tag = spec.Look; Place(a, p.Team, p.Index, _opt.FriendlySpawn);
             a.Ling = a.MaxLing; a.Hp = a.MaxHp;
             _planOf[a] = p; _names[a.Id] = p.Nick; _plan[a.Id] = p;
@@ -111,13 +126,14 @@ namespace Qingyun.Game
             var sim = S;
             string scene = _opt.Map == 0 ? "cloud" : _opt.Map == 2 ? "mortal_town" : "plaza";
             if (sim.Env.Kind != scene) { sim.LoadScene(scene); }
+            if(scene=="mortal_town") sim.Env.Destructible=false;
             sim.Mode = GameMode.Fight; sim.Assist = _opt.SenseLimit == 0; _app.Ctl.NoSense = _opt.SenseLimit == 1;
             if (!_host)
             {
                 foreach (var p in fighters)
                 {
                     if (p.ActorId < 0) continue; _plan[p.ActorId] = p; _names[p.ActorId] = p.Nick;
-                    var a = sim.CreateActor(SpecFromPlan(p, true)); a.Id = p.ActorId; foreach (var w in sim.Weapons) { }
+                    var a = sim.CreateActor(SpecFromPlan(p, true)); a.Id = p.ActorId; ApplySect(a, p);
                     if (!p.IsAi && p.ClientId == _localId) { _app.LocalOverride = a; _app.Ctl.Yaw = p.Team == 0 ? 0f : Mathf.PI; _app.Ctl.Pitch = -.12f; a.Input.CamYaw = _app.Ctl.Yaw; _app.Rig.Snap = true; }
                     Place(a, p.Team, p.Index, _opt.FriendlySpawn); _mirror[a.Id] = a;
                 }
@@ -158,7 +174,7 @@ namespace Qingyun.Game
         public void ServerDespawnPlayer(NetPlayerInfo player, string reason)
         {
             Actor a; if (!_byClient.TryGetValue(player.ClientId, out a)) return; _byClient.Remove(player.ClientId);
-            a.IsPlayer = false; a.Input = null; a.Ai = new AiState { Skill = .6f, Sense = true, CanFly = true }; a.Name += "(托管)"; a.Lock = null; a.LmbDown = false; a.ShieldHeld = a.JadeHeld = a.QiHeld = false;
+            a.IsPlayer = false; a.Input = null; a.Ai = new AiState { Skill = .6f, Sense = true, CanFly = true, Monk = a.Sect == "xindeng" }; a.Name += "(托管)"; a.Lock = null; a.LmbDown = false; a.ShieldHeld = a.JadeHeld = a.QiHeld = false;
         }
 
         // ------------------------------------------------------------ 房主: 输入与模拟
@@ -193,6 +209,18 @@ namespace Qingyun.Game
                 case ActionKind.Qi: if (!ctl) { if (e.Arg == 1) sim.GuardDown(A, DefKind.Qi); else sim.GuardUp(A, DefKind.Qi); } break;
                 case ActionKind.CtlStart: if (e.Arg == 1) sim.LmbPress(A); else sim.LmbRelease(A); break;
                 case ActionKind.CtlEnd: sim.CtlWheel(A, -e.Arg); break;
+                case ActionKind.Sect:      // 门派神通(与 Control.cs 本地按键同一套 Sim 入口)
+                    switch (e.Arg)
+                    {
+                        case SectAct.Piaoyao: if (!ctl) sim.KeyPiaoyao(A); break;
+                        case SectAct.YoumingPress: if (!ctl) sim.YoumingPress(A); break;
+                        case SectAct.YoumingRelease: sim.YoumingRelease(A); break;
+                        case SectAct.Yudeng: if (!ctl) sim.KeyYudeng(A); break;
+                        case SectAct.Seal: if (!ctl) sim.KeySeal(A); break;
+                        case SectAct.Roar: if (!ctl) sim.KeyRoar(A); break;
+                        case SectAct.Vajra: if (!ctl) sim.KeyVajra(A); break;
+                    }
+                    break;
                 case ActionKind.Melee:
                     switch (e.Arg)
                     {
@@ -224,7 +252,7 @@ namespace Qingyun.Game
                     foreach (var w in sim.Weapons) if (w.Owner == a) { if (w.State == WState.Fly) sim.EndFly(w); if (w.State != WState.Idle) sim.KnockDown(w, 99); }
                     a.ShieldUp = false; a.Lock = null;
                     // 击杀归属: 最近攻击者近似为最近的敌方活人/AI
-                    var k = sim.NearestOpp(a.Team, a.Chest); if (k != null) { int kk; _kills.TryGetValue(k, out kk); _kills[k] = kk + 1; }
+                    var k = a.Phantom ? null : sim.NearestOpp(a.Team, a.Chest); if (k != null) { int kk; _kills.TryGetValue(k, out kk); _kills[k] = kk + 1; }
                 }
                 if (a.Dead)
                 {
@@ -256,6 +284,7 @@ namespace Qingyun.Game
                 ushort fl = 0; if (a.Fly) fl |= ActorFlags.Fly; if (a.ShieldUp) fl |= ActorFlags.ShieldUp; fl = ActorFlags.SetDefKind(fl, (int)a.DefKind);
                 if (a.Dead) fl |= ActorFlags.Dead; if (a.Bind > 0) fl |= ActorFlags.Bind; if (a.CloudBroken) fl |= ActorFlags.CloudBroken; if (a.Dashing) fl |= ActorFlags.Dashing; if (a.CtlW != null) fl |= ActorFlags.Ctl;
                 if (a.OnGround) fl |= ActorFlags.OnGround; if (a.Hid) fl |= ActorFlags.Hidden; if (a.Stagger > 0) fl |= ActorFlags.Stagger; if (a.SlashT > 0) fl |= ActorFlags.Slashing; if (a.QiConv > 0) fl |= ActorFlags.QiChannel; if (a.Dry) fl |= ActorFlags.ManaDry;
+                if (a.Phantom) fl |= ActorFlags.Phantom;      // 羽灯鸟妖: 普通 actor 同步位置/气血, 客人据此标为幻影
                 into.Actors.Add(new ActorState
                 {
                     Id = (ushort)a.Id, Team = (byte)(a.Team == CTeam.Player ? 0 : 1), Kind = KindId(a.Kind), Flags = fl,
@@ -310,7 +339,7 @@ namespace Qingyun.Game
         public void OnMatchResult(MatchResultMsg result)
         {
             _over = true; _app.Ctl.Enabled = false; _app.Ctl.SetCursor(false);
-            _app.Hud.ShowBanner(result.Winner == MatchResultMsg.Draw ? "平局" : (result.Winner == 0 ? "正道胜" : "邪道胜"), 1);
+            _app.Hud.ShowBanner(result.Winner == MatchResultMsg.Draw ? "平局" : Catalog.TeamLabel(_opt, result.Winner) + "胜", 1);
         }
 
         // ------------------------------------------------------------ 客人
@@ -342,7 +371,10 @@ namespace Qingyun.Game
                     case "lmb+": ev.Kind = (byte)ActionKind.CtlStart; ev.Arg = 1; break; case "lmb-": ev.Kind = (byte)ActionKind.CtlStart; ev.Arg = 0; break;
                     case "sense": ev.Kind = (byte)ActionKind.Melee; ev.Arg = 1; break; case "lock": ev.Kind = (byte)ActionKind.Melee; ev.Arg = 2; break;
                     case "wheel+": ev.Kind = (byte)ActionKind.CtlEnd; ev.Arg = 1; break; case "wheel-": ev.Kind = (byte)ActionKind.CtlEnd; ev.Arg = -1; break;
-                    default: continue;
+                    default:
+                        short sa = SectAct.FromString(a);      // piao / you+ / you- / yudeng / seal / roar / vajra
+                        if (sa == 0) continue;
+                        ev.Kind = (byte)ActionKind.Sect; ev.Arg = sa; break;
                 }
                 into.Actions.Add(ev);
             }
@@ -360,7 +392,20 @@ namespace Qingyun.Game
         {
             Actor a; if (_mirror.TryGetValue(st.Id, out a)) return a;
             var sim = S; ActorSpec spec; PlannedActor p;
+            bool phantom = (st.Flags & ActorFlags.Phantom) != 0;
             if (_plan.TryGetValue(st.Id, out p)) spec = SpecFromPlan(p, true);
+            else if (phantom)
+            {
+                // 羽灯鸟妖: 不带法宝(避免镜像出环绕飞剑), Summoner 取同队最近的非幻影修士(快照不带施术者 id, 近似)
+                string kind = st.Kind < Kinds.Length && st.Kind != 7 ? Kinds[st.Kind] : "blood_bird";
+                spec = new ActorSpec { Kind = kind, Name = "鸟妖", Realm = 1, Stage = 2, Evil = true, HbR = .5f, Team = st.Team == 0 ? CTeam.Player : CTeam.Enemy, IsPlayer = false,
+                    Loadout = new CLoadout { Swords = 0, Guard = false, Jade = false, Blink = false, Wave = false } };
+                a = sim.CreateActor(spec); a.Id = st.Id; _mirror[st.Id] = a;
+                Actor best = null; float bd = float.MaxValue; var sp = new Vec3(st.Pos.X, st.Pos.Y, st.Pos.Z);
+                foreach (var kv in _mirror) { var o = kv.Value; if (o == a || o.Phantom || o.Team != a.Team) continue; float d = (o.Pos - sp).Length; if (d < bd) { bd = d; best = o; } }
+                a.Summoner = best; if (best != null && !best.Phantoms.Contains(a)) best.Phantoms.Add(a);
+                return a;
+            }
             else
             {
                 string kind = st.Kind < Kinds.Length ? Kinds[st.Kind] : "fighter";
@@ -371,6 +416,7 @@ namespace Qingyun.Game
                 if (info != null) { for (int i = 0; i < info.Players.Count; i++) if (info.Players[i].ActorId == st.Id) { spec.Name = info.Players[i].Nick; spec.IsPlayer = true; if (info.Players[i].ClientId == _localId) { } } }
             }
             a = sim.CreateActor(spec); a.Id = st.Id; _mirror[st.Id] = a;
+            if (p != null) ApplySect(a, p);
             var rt2 = Net.NetBootstrap.Runtime; var inf2 = rt2 != null ? rt2.Director.CurrentInfo : null;
             if (inf2 != null && inf2.LocalActorId == st.Id) { a.IsPlayer = true; _app.LocalOverride = a; }
             if (_app.LocalOverride == null && inf2 != null) { var me = inf2.FindPlayer(_localId); if (me != null && me.ActorId == st.Id) { a.IsPlayer = true; _app.LocalOverride = a; } }
@@ -400,7 +446,7 @@ namespace Qingyun.Game
             }
             // 移除消失的角色
             _tmpIds.Clear(); foreach (var kv in _mirror) if (!_seen.Contains(kv.Key)) _tmpIds.Add(kv.Key);
-            foreach (var id in _tmpIds) { sim.RemoveActor(_mirror[id]); _mirror.Remove(id); }
+            foreach (var id in _tmpIds) { var m = _mirror[id]; if (m.Summoner != null) m.Summoner.Phantoms.Remove(m); sim.RemoveActor(m); _mirror.Remove(id); }
             // 武器: 先全部复位为袖中/闲置
             foreach (var a in sim.Actors)
             {

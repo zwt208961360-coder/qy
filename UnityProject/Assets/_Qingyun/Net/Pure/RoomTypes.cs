@@ -138,9 +138,17 @@ namespace Qingyun.Net.Wire
         public byte SenseLimit;                  // 神识限制: 0 不限制(按功法) 1 全员禁用神识
         public byte CountdownSeconds = 3;        // 战前倒计时
         public bool FriendlySpawn = true;        // 己方出生点 (同队出生在一起)
+        /// <summary>双方门派(Catalog.SectIds 下标, 与 Core Sects.Ids 同序): 队伍 0(我方/房主方) 默认青云, 队伍 1(敌方) 默认雾都。
+        /// 决定该方全员(含 AI 补位)的法宝、功法与配色。</summary>
+        public byte Sect0 = Catalog.DefaultSect0;
+        public byte Sect1 = Catalog.DefaultSect1;
+
+        public byte SectOf(int team) { return team == 1 ? Sect1 : Sect0; }
+        public void SetSect(int team, byte sect) { if (team == 1) Sect1 = sect; else Sect0 = sect; }
 
         public void CopyFrom(RoomOptions o)
         {
+            Sect0 = o.Sect0; Sect1 = o.Sect1;
             Name = o.Name; Map = o.Map; UniformRealm = o.UniformRealm; UniRealm = o.UniRealm; UniStage = o.UniStage;
             AiFill = o.AiFill; RoundSeconds = o.RoundSeconds; RespawnOn = o.RespawnOn; RespawnMax = o.RespawnMax;
             FriendlyFire = o.FriendlyFire; SenseLimit = o.SenseLimit; CountdownSeconds = o.CountdownSeconds; FriendlySpawn = o.FriendlySpawn;
@@ -262,6 +270,7 @@ namespace Qingyun.Net.Wire
         public ulong ClientId;
         public string Nick = "";
         public byte Preset;
+        public byte Sect;            // 本方门派(Catalog.SectIds 下标): 开局按门派套法宝/功法/配色
         public float Skill = 0.7f;   // AI only: Core ai.skill
         public bool Sense = true;    // AI neural sense on; humans: whether sense is allowed (SenseLimit)
         public bool SenseAllowed = true;

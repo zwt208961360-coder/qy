@@ -7,12 +7,13 @@ using Qingyun.Net.Wire;
 namespace Qingyun.Game
 {
     /// <summary>Sim 事件 -> 飘字/粒子/音效/HUD 横幅/喊话/配音; 同时可记录为网络事件(房主)。</summary>
-    public class GameEvents : SimEvents
+    public partial class GameEvents : SimEvents
     {
         public Fx Fx; public GameAudio Audio; public Hud Hud;
         public float PendingFreeze;
         public List<NetEvent> NetOut;           // 非空时记录(房主联机)
         public Action<Actor> OnKilled; public Action OnPlayerDefeated;
+        public Action<Structure> OnStructureChanged;
         public bool Silent;                     // 联机房主: 只记录到 NetOut, 由 Dispatch 统一呈现(避免重复)
         public WorldView World;
 
@@ -49,6 +50,8 @@ namespace Qingyun.Game
         public override void Hint(string text, float t) { if (Hud != null) Hud.ShowHint(text, t); }
         public override void QiShell(Actor a, float t) { if (World != null) World.Flash(a, t); }
         public override void ActorKilled(Actor a) { if (OnKilled != null) OnKilled(a); }
+        public override void StructureChanged(Structure s) { if(OnStructureChanged!=null)OnStructureChanged(s); if (!Silent && Hud != null) Hud.OnStructureChanged(s); }
+        public override void StructureHit(Structure s, Vec3 at) { if(!Silent&&Fx!=null) Fx.Burst(at,0xaaa49a,6,2,.35f,.18f); if (!Silent && Hud != null) Hud.OnStructureHit(s); if (!Silent) TownKit.Hit(s, at); }
         public override void PlayerDefeated() { if (OnPlayerDefeated != null) OnPlayerDefeated(); }
 
         static string Trunc(string s) { while (System.Text.Encoding.UTF8.GetByteCount(s) > NetEvent.MaxTextBytes - 4) s = s.Substring(0, s.Length - 1); return s; }

@@ -85,7 +85,7 @@ namespace Qingyun.Core
         {
             w.DownT -= w.SlowR || w.Owner.RecallSlow > 0 ? dt / T.MISC.RIDER_SLOW_K : dt;
             w.Vel.Y -= 18 * dt; w.Pos += w.Vel * dt;
-            float g = Env.TerrainH(w.Pos.X, w.Pos.Z) + .14f;
+            float g = GroundAt(w.Pos.X, w.Pos.Y, w.Pos.Z, .05f) + .14f;      // 落在楼板/瓦砾/屋顶上
             if (w.Pos.Y < g) { w.Pos.Y = g; w.Vel = Vec3.Zero; }
             w.Dir.Y = MathUtil.Lerp(w.Dir.Y, -.15f, dt * 6); w.Dir = w.Dir.Normalized();
             if (w.DownT <= 0) w.State = WState.Return;
@@ -141,6 +141,19 @@ namespace Qingyun.Core
                 float tx = -nz * sg, tz = nx * sg;
                 best = new Vec3(c.X + nx * m * 1.7f + tx * m * .3f, from.Y + (to.Y - from.Y) * t, c.Z + nz * m * 1.7f + tz * m * .3f); bestT = t; blocked = true;
             }
+            // 结构: 整座建筑按外接圆绕(空壳建筑的每面墙单独绕会来回抖); 目标在建筑里/贴着建筑时不绕
+            foreach (var st in StructuresAlong(from, to, r + 1.3f))      // 空间网格: 只取线段附近的建筑
+            {
+                if (st.Boxes.Count == 0) continue; var sb = BoundOf(st); if (lo > sb.Top) continue;
+                float R = MathF.Min(sb.R, MathF.Sqrt(st.W * st.W + st.D * st.D) * .5f + .6f);
+                if (to.DistanceSq(new Vec3(st.X, to.Y, st.Z)) < (R + .6f) * (R + .6f)) continue;
+                float m = R + r + 1.3f, t = MathUtil.Clamp(((st.X - from.X) * dx + (st.Z - from.Z) * dz) / l2, 0, 1);
+                float cx = from.X + dx * t, cz = from.Z + dz * t, rx = cx - st.X, rz = cz - st.Z, d2 = rx * rx + rz * rz;
+                if (d2 >= m * m || t >= bestT) continue;
+                float d = MathF.Sqrt(d2); float nx, nz; if (d < .05f) { nx = -dz; nz = dx; float nl = MathF.Sqrt(nx * nx + nz * nz); nx /= nl; nz /= nl; } else { nx = rx / d; nz = rz / d; }
+                float sg = (nx * dz - nz * dx) >= 0 ? 1 : -1; float tx = -nz * sg, tz = nx * sg;
+                best = new Vec3(st.X + nx * m * 1.7f + tx * m * .3f, from.Y + (to.Y - from.Y) * t, st.Z + nz * m * 1.7f + tz * m * .3f); bestT = t; blocked = true;
+            }
             return best;
         }
 
@@ -149,14 +162,41 @@ namespace Qingyun.Core
             for (int k = 0; k < 3; k++)
             {
                 Vec3 p = Vec3.Lerp(w.A, w.B, k * .5f);
+                // 凡人被流弹殃及(躲在屋里没现身的不会被打到; 邪修回血改为"汲血秒杀凡人", 见 Sim.Town.cs)
+                foreach (var m in Mortals) if (m.State != MortalState.Hide && m.State != MortalState.Dead && m.State != MortalState.Rescued)
+                {
+                    Vec3 c = m.Pos + new Vec3(0, .8f, 0); float rr = .35f + w.R;
+                    if (MathF.Abs(p.Y - c.Y) < .9f + w.R && (p.X - c.X) * (p.X - c.X) + (p.Z - c.Z) * (p.Z - c.Z) < rr * rr) { m.Hp -= w.Dmg; if (m.Hp <= 0) KillMortal(m); return true; }
+                }
                 foreach (var c in Env.Colliders)
                 {
                     if (p.Y < c.Y0 - .2f || p.Y > c.Y1) continue;
                     float dx = p.X - c.X, dz = p.Z - c.Z, m = c.R + w.R;
                     if (dx * dx + dz * dz < m * m) return true;
                 }
+                var hs = StructureAt(p, w.R);      // 空间网格: 只查附近格子
+                if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f), w.Owner); Events.StructureHit(hs, p); return true; }
             }
             return false;
+        }
+
+        /// <summary>
+        /// 建筑受伤(联机 Env.Destructible=false 时无效)。HP&lt;60% → 半毁(空壳屋顶开破洞); HP≤0 → 倒塌(CollapseStructure: 屋里凡人死、修士扣 15%, 变瓦砾)。
+        /// 状态只会变坏不会回升; 附近躲着的凡人受惊逃跑。
+        /// </summary>
+        public void DamageStructure(Structure s, float dmg, Actor by)
+        {
+            if (s == null || !Env.Destructible || s.Indestructible || s.State == StructState.Destroyed || dmg <= 0) return;
+            s.Hp -= dmg; var next = s.Hp <= 0 ? StructState.Destroyed : s.Hp < s.MaxHp * .6f ? StructState.Damaged : StructState.Intact;
+            if (next > s.State)
+            {
+                var prev = s.State; s.State = next;
+                if (next == StructState.Destroyed) { s.Hp = 0; CollapseStructure(s); }
+                else if (prev == StructState.Intact && s.Hollow) TownPlan.OpenRoofHole(s);
+                GridUpdate(s);      // 盒子变了: 更新空间网格
+                Events.StructureChanged(s);
+            }
+            ScareMortals(new Vec3(s.X, 0, s.Z), 15);
         }
 
         /// <summary>来剑是否撞上 A 的防御法宝(黑煞: 球; 随身剑: 胶囊线段; 玉盾: 扁盒)</summary>
@@ -227,35 +267,37 @@ namespace Qingyun.Core
             float d1 = X1 != null ? X1.Chest.DistanceTo(c) : 1e9f, d2 = X2 != null ? X2.Chest.DistanceTo(c) : 1e9f;
             Actor X; Weapon I, Y;
             if (d2 <= d1) { X = X2; I = w2; Y = w1; } else { X = X1; I = w1; Y = w2; }
-            if (X == null || I.Kind != WeaponKind.Sword) return;      // 剑气不会被飞剑拦停
             float dist = d2 <= d1 ? d2 : d1;
-            if (dist < 4.8f) { ParryOK(X, I.Pos); HitDur(I, T.MISC.DUR_CLASH_PARRY, X.St.Pow); if (!I.Broken) PerfectRider(I, X); }
-            else { Text(I.Pos, "击落", "clash"); Sfx("clash"); Hitstop(.03f); KnockDown(I); HitDur(I, T.MISC.DUR_CLASH_KO, X.St.Pow); }
-            if (Y.Kind == WeaponKind.Sword) { Y.HomeT = 0; HitDur(Y, T.MISC.DUR_CLASH_Y, I.AtkPow); }
+            // 按威力抵消(Sim.Clash.cs): 弱者落, 强者扣威力继续; 平局同落
+            var strong = PowerClash(w1, w2);
+            // 防守方的飞剑在主人身前 4.8 米内拦下来剑(赢或平) → 仍算精准防御, 附加功法效果
+            if (X != null && I.Kind == WeaponKind.Sword && dist < 4.8f && (strong == null || strong == I)) { ParryOK(X, I.Pos); if (!I.Broken) PerfectRider(I, X); }
+            if (Y.Kind == WeaponKind.Sword) Y.HomeT = 0;
         }
 
         void CollideFly(Weapon w)
         {
             if (w.State != WState.Fly) return;
             SegOf(w);
-            if (w.Pos.Y < Env.TerrainH(w.Pos.X, w.Pos.Z) + .12f || HitsCollider(w) || MathF.Sqrt(w.Pos.X * w.Pos.X + w.Pos.Z * w.Pos.Z) > 135) { Burst(w.Pos, 0xcfd8e8, 8, 5, .3f, .4f); EndFly(w); return; }
+            if (w.Pos.Y < Env.TerrainH(w.Pos.X, w.Pos.Z) + .12f || HitsCollider(w) || MathF.Sqrt(w.Pos.X * w.Pos.X + w.Pos.Z * w.Pos.Z) > Env.FlyRadius) { Burst(w.Pos, 0xcfd8e8, 8, 5, .3f, .4f); EndFly(w); return; }
             // 1) 对方的防御法宝
-            for (int i = 0; i < Actors.Count; i++) { var B = Actors[i]; if (B.Dead || B.Team == w.Team || !B.ShieldUp) continue; if (GuardHit(B, w)) { ShieldHit(B, w); return; } }
+            for (int i = 0; i < Actors.Count; i++) { var B = Actors[i]; if (B.Dead || B.Team == w.Team || !B.ShieldUp) continue; if (GuardHit(B, w)) { if (HookGuardHit(B, w)) return; ShieldHit(B, w); return; } }
             // 2) 与对方飞行法宝相撞(先做距离粗筛)
             for (int i = 0; i < Weapons.Count; i++)
             {
                 var o = Weapons[i]; if (o == w || o.State != WState.Fly || o.Team == w.Team) continue;
                 if (o.Pos.DistanceSq(w.Pos) > 9) continue;
                 SegOf(o); float rr = w.R + o.R;
-                if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { ResolveClash(w, o); if (w.State != WState.Fly) return; }
+                if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { if (HookClash(w, o)) { if (w.State != WState.Fly) return; continue; } ResolveClash(w, o); if (w.State != WState.Fly) return; }
             }
             // 3) 命中对方身体
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Dead || B.Team == w.Team || w.Hit.Contains(B) || B.Invuln > 0) continue;
+                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == w.Team || w.Hit.Contains(B) || B.Invuln > 0) continue;      // Gone: 藏起来的师弟等不在场的人
                 float rr = w.R + B.HbR;
                 if (MathUtil.SegSegDist2(w.A, w.B, B.HbA, B.HbB) < rr * rr)
                 {
+                    if (HookBodyHit(B, w)) { if (w.State != WState.Fly) return; continue; }
                     w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
                     HurtActor(B, w.Dmg / B.St.Pow, w.Pos);
                     if (w.IsOrb) BindActor(B, w);

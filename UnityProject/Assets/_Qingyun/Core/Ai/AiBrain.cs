@@ -9,7 +9,7 @@ namespace Qingyun.Core
     /// AI 与玩家同规则: 区别只在"怎么决策": 反应时间随 skill, 精防定时误差随 (1-skill), 看不见(云雾)就找不到目标。
     /// 技能表: 林霜 .9 / 魇雾真人 .9 / 血影 .7 / 鬼手 .65 / 赵凌 .75 / 傀儡 .1 (见 Rosters)。
     /// </summary>
-    public static class AiBrain
+    public static partial class AiBrain
     {
         /// <summary>选目标: 最近的可见敌人; 偏好目标 ×.45, 当前目标 ×.8(滞回)。</summary>
         public static Actor PickTarget(Actor A, IWorldView w)
@@ -19,6 +19,7 @@ namespace Qingyun.Core
             for (int i = 0; i < list.Count; i++)
             {
                 var B = list[i]; if (B.Dead || B.Gone || B.Team == A.Team || !w.CanSee(A, B)) continue;
+                if (B.Phantom && B.Chest.DistanceSq(A.Chest) > 36) continue;      // 羽灯鸟妖: 只有扑到身边(6 米内)才会被当作目标(吸引火力)
                 float s = B.Chest.DistanceTo(A.Chest);
                 if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f;
                 if (s < bs) { bs = s; best = B; }
@@ -146,6 +147,7 @@ namespace Qingyun.Core
             }
             else ai.Tactic = 0;
             var T2 = PickTarget(A, w); A.Target = T2;
+            if (HookThink(A, dt, w, act, ref fr)) return fr;
             // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
             bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * .65f && A.Ling < Sim.BloodCost + 14f;
             // —— 缠斗: 看见有人法力被打空(枯竭/近乎空), 提着随身剑欺身近战 ——
@@ -207,7 +209,7 @@ namespace Qingyun.Core
                     else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .75f;
                 }
                 else if (dist > want + 1.5f) mv = ad; else if (dist < want - 2.2f) mv = ad * -.8f; else mv = new Vec3(-ad.Z * ai.Strafe, 0, ad.X * ai.Strafe) * .8f;
-                if (A.Fly) { float wantY = MathF.Max(env.TerrainH(A.Pos.X, A.Pos.Z) + 1, T2.Pos.Y + ai.Dy); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .6f, -1, 1); }
+                if (A.Fly) { float wantY = MathF.Max(((w as Sim)?.FloorAt(A.Pos.X, A.Pos.Z) ?? env.TerrainH(A.Pos.X, A.Pos.Z)) + 1, T2.Pos.Y + ai.Dy); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .6f, -1, 1); }
                 A.WantDash = dist > want + 6 && A.Ling > A.MaxLing * .5f;
             }
             else

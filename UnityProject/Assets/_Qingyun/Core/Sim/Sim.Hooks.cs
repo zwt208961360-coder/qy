@@ -1,0 +1,35 @@
+namespace Qingyun.Core
+{
+    /// <summary>
+    /// 扩展挂钩的分发(由 Claude 维护, 子功能不要改本文件): 各功能在自己的文件里实现 Fengyu*/Xindeng*/Evil* 方法。
+    /// 调用点: HurtActor 开头(HookIncomingDamage)、UpdateActorCommon(HookTick)、StepWeapon 的防御/相撞/命中(HookGuardHit/HookClash/HookBodyHit)。
+    /// 返回 true = 已处理, 原逻辑跳过。
+    /// </summary>
+    public partial class Sim
+    {
+        float HookIncomingDamage(Actor B, float dmg, Vec3 from)
+        {
+            dmg = XindengDamage(B, dmg, from);
+            dmg = FengyuDamage(B, dmg, from);
+            return dmg;
+        }
+        void HookTick(Actor A, float dt)
+        {
+            if (A.MoveLockT > 0) A.MoveLockT -= dt;
+            FengyuTick(A, dt);
+            XindengTick(A, dt);
+        }
+        bool HookGuardHit(Actor B, Weapon w) => FengyuGuardHit(B, w) || XindengGuardHit(B, w);
+        bool HookClash(Weapon w, Weapon o) => FengyuClash(w, o);
+        bool HookBodyHit(Actor B, Weapon w) => FengyuBodyHit(B, w) || XindengBodyHit(B, w);
+
+        float _moveLockTextT = -99;
+        void MoveLockedText(Actor A) { if (Time - _moveLockTextT > 1) { Text(A.Chest, "身法被镇", "hurt"); _moveLockTextT = Time; } }
+    }
+
+    public static partial class AiBrain
+    {
+        static bool HookThink(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
+            => AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
+    }
+}

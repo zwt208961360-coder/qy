@@ -41,7 +41,8 @@ namespace Qingyun.Net.Wire
             int stage = State.Options.UniformRealm ? State.Options.UniStage : 2;
             int pi = idx % LoadoutTable.PresetCount;
             seat.Cfg.Preset = (byte)pi;
-            seat.Cfg.Loadout.CopyFrom(LoadoutTable.Get(team, pi, realm, stage));
+            byte side = (byte)(Catalog.SectEvil(State.Options.SectOf(team)) ? TeamId.Xie : TeamId.Zheng);     // 预设表按本方门派正邪取
+            seat.Cfg.Loadout.CopyFrom(LoadoutTable.Get(side, pi, realm, stage));
             seat.Cfg.AiSkill = RoomRules.DefaultAiSkill(team, pi);
             seat.Cfg.AiSense = true;
         }
@@ -112,6 +113,7 @@ namespace Qingyun.Net.Wire
                 p.ClientId = s.IsHuman ? s.ClientId : 0;
                 p.Nick = s.IsAi ? s.Cfg.AiName : s.Nick;
                 p.Preset = s.Cfg.Preset;
+                p.Sect = st.Options.SectOf(p.Team);
                 p.Skill = AiTier.Clamp(s.Cfg.AiSkill) / 100f;
                 p.SenseAllowed = senseOk;
                 p.Sense = senseOk && s.Cfg.AiSense;
@@ -131,7 +133,7 @@ namespace Qingyun.Net.Wire
             List<string> warns = new List<string>();
             if (!LoadoutRules.Validate(l, errs, warns)) { err = errs[0]; return false; }
             int team = RoomState.TeamOf(seatId);
-            if (l.Blood && team != TeamId.Xie) { err = "汲血是邪修(邪道)专属神通"; return false; }
+            if (l.Blood && !Catalog.SectEvil(State.Options.SectOf(team))) { err = "汲血是邪修(雾都/风雨楼)专属神通"; return false; }
             if (l.Palm && RoomRules.MaxPalmPerTeam > 0 && PalmCount(team, seatId) >= RoomRules.MaxPalmPerTeam)
             {
                 err = "破雾掌每队至多 " + RoomRules.MaxPalmPerTeam + " 人携带";
@@ -393,9 +395,23 @@ namespace Qingyun.Net.Wire
                 err = "关闭「AI 补位」前请先让双方人数差不超过 1";
                 return false;
             }
+            if (!Catalog.SectValid(n.Sect0)) n.Sect0 = Catalog.DefaultSect0;
+            if (!Catalog.SectValid(n.Sect1)) n.Sect1 = Catalog.DefaultSect1;
             err = null;
             bool realmChanged = n.UniformRealm != State.Options.UniformRealm || n.UniRealm != State.Options.UniRealm || n.UniStage != State.Options.UniStage;
+            bool sectChanged = n.Sect0 != State.Options.Sect0 || n.Sect1 != State.Options.Sect1;
             State.Options.CopyFrom(n);
+            if (sectChanged)
+            {
+                // 门派改了: 立即生效(随 RoomState 广播); 非邪道门派的一方去掉座位里的汲血, 并取消客人的准备
+                for (int i = 0; i < RoomState.SeatCount; i++)
+                {
+                    SeatInfo s = State.Seats[i];
+                    if (s.IsEmpty) continue;
+                    if (s.Cfg.Loadout.Blood && !Catalog.SectEvil(n.SectOf(RoomState.TeamOf(i)))) s.Cfg.Loadout.Blood = false;
+                    if (s.IsHuman && !IsHost(s.ClientId)) s.Ready = false;
+                }
+            }
             if (realmChanged)
             {
                 for (int i = 0; i < RoomState.SeatCount; i++)

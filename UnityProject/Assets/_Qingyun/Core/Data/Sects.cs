@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    /// <summary>门派配置(联机选门派 / 单人关卡共用): 法宝(Loadout)、功法、配色。见 Docs/SETTINGS_邪道线·风雨楼·心灯庙.md 第 6 节。</summary>
+    public static class Sects
+    {
+        public static readonly string[] Ids = { "qingyun", "xindeng", "wudu", "fengyu" };
+        public static readonly string[] Names = { "青云", "心灯庙", "雾都", "风雨楼" };
+        public static int Index(string id) { for (int i = 0; i < Ids.Length; i++) if (Ids[i] == id) return i; return 0; }
+        public static string Name(string id) => Names[Index(id)];
+        public static bool IsEvil(string id) => id == "wudu" || id == "fengyu";
+
+        public static Loadout LoadoutOf(string id)
+        {
+            switch (id)
+            {
+                case "xindeng": return new Loadout { Swords = 2, Guard = true, Jade = true, Qi = false, Blink = false, Wave = false, Mist = false, Palm = true, Pofog = 2, Seal = true, Roar = true, Vajra = true };
+                case "wudu": return new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true };
+                case "fengyu": return new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true, Piaoyao = true, Youming = true };
+                default: return new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = false, Palm = true, Pofog = 2 };
+            }
+        }
+
+        /// <summary>门派功法(lv 为层数, 关卡/房间可再按境界调)。</summary>
+        public static List<GongfaLv> GongfaOf(string id, int lv = 2)
+        {
+            switch (id)
+            {
+                case "xindeng": return new List<GongfaLv> { new GongfaLv("xindeng", lv), new GongfaLv("chuandeng", lv), new GongfaLv("mingjing", lv) };
+                case "wudu": return new List<GongfaLv> { new GongfaLv("wudu", lv), new GongfaLv("jiuyou", lv), new GongfaLv("xuesha", 1) };
+                case "fengyu": return new List<GongfaLv> { new GongfaLv("tingyu", lv), new GongfaLv("wudu", lv), new GongfaLv("xuesha", lv) };      // 听雨诀: 风雨楼心法
+                default: return new List<GongfaLv> { new GongfaLv("qingyun", lv), new GongfaLv("guanwei", lv) };
+            }
+        }
+
+        /// <summary>配色(0xRRGGBB): 袍色 / 镶边。</summary>
+        public static int Robe(string id) => id == "xindeng" ? 0xb8742a : id == "wudu" ? 0x4a2a6e : id == "fengyu" ? 0x2a1418 : 0x2f5f9a;
+        public static int Trim(string id) => id == "xindeng" ? 0xe8c060 : id == "wudu" ? 0xa070d0 : id == "fengyu" ? 0xb02a30 : 0xe8efff;
+
+        /// <summary>随身剑为青云独有: 门派为青云, 或未设门派的非邪修(老剧情里的青云 NPC)。其余门派的同定位防御是"法力团"。</summary>
+        public static bool UsesGuardSword(Actor a) => a.Sect == "qingyun" || (string.IsNullOrEmpty(a.Sect) && !a.Evil);
+        public static string GuardName(Actor a) => UsesGuardSword(a) ? "随身剑" : "法力团";
+        public static string MeleeName(Actor a) => UsesGuardSword(a) ? "近身斩" : "法力震";
+        /// <summary>法力团颜色: 心灯庙金、风雨楼暗红、雾都/其他邪修紫。</summary>
+        public static int OrbColor(Actor a) => a.Sect == "xindeng" ? 0xffd070 : a.Sect == "fengyu" ? 0xc0303a : 0xa060ff;
+
+        /// <summary>把门派配置套到一个修士身上(不改境界)。</summary>
+        public static void Apply(Actor a, string id, int gongfaLv = 2)
+        {
+            a.Sect = id; a.Loadout = LoadoutOf(id); a.Gongfa = GongfaOf(id, gongfaLv); a.Evil = IsEvil(id);
+            if (a.Ai != null) a.Ai.Monk = id == "xindeng";
+            if (a.Def != null && a.Def.Shield != null) a.Def.Shield.Name = GuardName(a);
+        }
+    }
+}

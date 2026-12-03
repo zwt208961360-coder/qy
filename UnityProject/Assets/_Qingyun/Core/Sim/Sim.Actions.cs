@@ -108,6 +108,7 @@ namespace Qingyun.Core
         public bool StartSwordMerge(Actor A)
         {
             if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.MergeT > 0 || A.Realm <= 0) return false;
+            if (A.MoveLockT > 0) { if (A.IsPlayer) MoveLockedText(A); return false; }      // 镇心印: 身法被禁
             if (A.BlinkCd > 0) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "人剑合一冷却 " + MathF.Ceiling(A.BlinkCd) + "秒", "hurt"); A.NoManaT = Time; } return false; }
             if (A.Ling < MergeCost) { NoMana(A); return false; }
             A.Ling -= MergeCost; A.MergeK = 1f;
@@ -132,6 +133,7 @@ namespace Qingyun.Core
         {
             float bloodCost = A.MaxHp * .08f;      // 血遁: 消耗最大气血的 8%, 不耗法力, 冷却 5 秒
             if (!A.Loadout.Blink || A.Dead || A.Stagger > 0 || A.BloodDashT > 0 || A.BlinkCd > 0 || A.Hp <= bloodCost) return false;
+            if (A.MoveLockT > 0) { if (A.IsPlayer) MoveLockedText(A); return false; }      // 镇心印: 身法被禁
             if (dir.LengthSq < .001f) return false;
             A.Hp -= bloodCost; A.BlinkCd = 5f; A.BloodDashT = 2f; A.BloodDashDir = dir.Normalized();
             A.Invuln = MathF.Max(A.Invuln, .12f); A.Vel = A.BloodDashDir * (T.MISC.BASE_RUN * A.St.Spd * 2.4f);

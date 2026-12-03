@@ -21,6 +21,12 @@ namespace Qingyun.Game
     /// <summary>六个地点(山门广场/传功殿/静心院/灵药圃/问剑台/云海渡口)的基本几何体场景。坐标均为 Core 坐标(z 取反映射到 Unity)。</summary>
     public static class TownBuilder
     {
+        static readonly System.Collections.Generic.Dictionary<int,GameObject> StructureViews=new System.Collections.Generic.Dictionary<int,GameObject>();
+        public static void RefreshStructure(Qingyun.Core.Structure s)
+        {
+            GameObject g; if(s==null)return;
+            if(StructureViews.TryGetValue(s.Id,out g)&&g!=null) TownKit.Refresh(s,g); else TownKit.Refresh(s);   // 废城与灵光寺共用 TownKit 的登记表
+        }
         static Material _poolRippleMat;
         static Vector3 P(float x, float y, float z) { return new Vector3(x, y, -z); }
 
@@ -42,7 +48,7 @@ namespace Qingyun.Game
             var t = new TownInfo { Kind = kind };
             switch (kind)
             {
-                case "mortal_town": t.Name = "凡人城镇"; t.Radius = 110; t.SpawnX = 0; t.SpawnZ = 82; t.ExitX = 0; t.ExitZ = 99; t.ExitLabel = "离开废城"; t.Spots.AddRange(new[] { new Vector2(-43, 8), new Vector2(43, 9), new Vector2(-50, 48) }); break;
+                case "mortal_town": t.Name = "凡人城镇"; t.Radius = 190; t.SpawnX = 0; t.SpawnZ = 150; t.ExitX = 0; t.ExitZ = 170; t.ExitLabel = "离开废城"; t.Spots.AddRange(new[] { new Vector2(-43, 8), new Vector2(43, 9), new Vector2(-50, 48) }); break;
                 case "plaza": t.Name = "山门广场"; t.Radius = 44; t.SpawnX = 0; t.SpawnZ = 6; t.ExitX = 0; t.ExitZ = 30; t.ExitLabel = "下山 · 回地图"; t.Spots.AddRange(new[] { new Vector2(-6, -6), new Vector2(7, -9), new Vector2(0, -16), new Vector2(-12, 2), new Vector2(12, 3), new Vector2(0, 14), new Vector2(0, 0) }); break;
                 case "hall": t.Name = "传功殿"; t.Radius = 30; t.SpawnX = 0; t.SpawnZ = 9; t.ExitX = 0; t.ExitZ = 16.2f; t.ExitLabel = "出殿"; t.Spots.AddRange(new[] { new Vector2(-6, -6), new Vector2(6, -6), new Vector2(0, -12), new Vector2(-10, 0), new Vector2(10, 0), new Vector2(0, 2) }); break;
                 case "quiet": t.Name = "静心院"; t.Radius = 28; t.SpawnX = -2; t.SpawnZ = 19; t.ExitX = 10; t.ExitZ = 26.2f; t.ExitLabel = "出院"; t.Spots.AddRange(new[] { new Vector2(-6, 6), new Vector2(6, 2), new Vector2(0, -6), new Vector2(-10, -4), new Vector2(10, -6), new Vector2(0, 12) }); break;
@@ -91,6 +97,8 @@ namespace Qingyun.Game
                 var r0 = Scenery.BuildBattle("plaza"); info.Root = r0; AddGate(r0.transform, 0, -26); AddGate(r0.transform, 0, 30); AddPlazaDetails(r0.transform); return info;
             }
             if (kind == "mortal_town") return BuildMortalTown(info);
+            if (kind == "lingguang_temple") return EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind }));   // 离线截图(QingyunShots)走这里; 游戏里 GameApp.BuildScene 已直接分支
+            if (kind == "mountain_path") return EvilScenes.BuildMountainPath(EvilScenes.MountainInfo(new TownInfo { Kind = kind }));
             var root = new GameObject("Town_" + kind); info.Root = root; var t = root.transform;
             if (Scenery.Night) { ArtTown.Build(kind, info, t); AddGate(t, info.ExitX, info.ExitZ + 1); return info; }
             Color floorC = kind == "dock" ? new Color(.55f, .42f, .3f) : kind == "herb" ? new Color(.5f, .6f, .4f) : kind == "quiet" ? new Color(.7f, .72f, .66f) : new Color(.74f, .73f, .7f);
@@ -136,17 +144,11 @@ namespace Qingyun.Game
             return info;
         }
 
-        public const int MortalMountains = 14; public const float MortalMountainRing = 134f;
+        public const int MortalMountains = 20; public const float MortalMountainRing = 235f;
         static float MortalPeakR(int i) { return 24f + (i % 3) * 4f; }
         /// <summary>凡人城镇的碰撞体(Core 坐标): 废屋、血池石柱、外围山脉。</summary>
         public static void MortalColliders(System.Collections.Generic.List<Qingyun.Core.Collider> list)
         {
-            for (int i = 0; i < 18; i++)
-            {
-                float a = i * 2.39996f, r = 42 + (i % 3) * 12, w = 9 + (i % 3) * 2, h = 4 + (i % 4) * .6f;
-                list.Add(new Qingyun.Core.Collider(Mathf.Cos(a) * r, Mathf.Sin(a) * r, w * .55f, -2, h + 4));
-            }
-            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; list.Add(new Qingyun.Core.Collider(Mathf.Cos(a) * 18, Mathf.Sin(a) * 18, .6f, -2, 5.2f)); }
             for (int i = 0; i < MortalMountains; i++)
             {
                 float a = i * Mathf.PI * 2 / MortalMountains, x = Mathf.Cos(a) * MortalMountainRing, z = Mathf.Sin(a) * MortalMountainRing, r = MortalPeakR(i);
@@ -157,14 +159,16 @@ namespace Qingyun.Game
 
         static TownInfo BuildMortalTown(TownInfo info)
         {
+            StructureViews.Clear();
             var root = new GameObject("Town_MortalRuins"); info.Root = root; var t = root.transform;
+            var plan = Qingyun.Core.TownPlan.Build(1);
+            TownKit.Reset(t, false);
             Scenery.SetupLight(t, new Color(.55f, .58f, .68f), .72f, new Color(.25f, .2f, .22f), new Color(.3f, .28f, .32f), .015f, new Color(.45f, .12f, .13f));
-            var dirt = Mats.Solid(new Color(.19f, .17f, .16f)); var road = Mats.Solid(new Color(.32f, .29f, .27f));
             var stone = Mats.Solid(new Color(.36f, .32f, .29f)); var wood = Mats.Solid(new Color(.24f, .15f, .12f));
-            var roof = Mats.Solid(new Color(.18f, .2f, .22f)); var blood = Mats.Glow(new Color(.42f, .018f, .028f), 1.2f);
-            Prim.Make(PrimitiveType.Cube, t, dirt, P(0, -1.3f, 0), new Vector3(220, 2, 220), "earth");
-            Prim.Make(PrimitiveType.Cube, t, road, P(0, -.2f, 0), new Vector3(15, .25f, 178), "main road");
-            Prim.Make(PrimitiveType.Cube, t, road, P(0, -.18f, 2), new Vector3(174, .25f, 15), "cross road");
+            var blood = Mats.Glow(new Color(.42f, .018f, .028f), 1.2f);
+            Prim.Make(PrimitiveType.Cube, t, Mats.Solid(new Color(.17f, .15f, .14f)), P(0, -1.02f, 0), new Vector3(560, 2, 560), "earth");
+            BuildTownGround(t, plan);
+            // ---- 中央血池(保留原画法)
             Prim.Make(PrimitiveType.Cylinder, t, stone, P(0, -.02f, 0), new Vector3(62, .4f, 62), "square");
             var basalt = Mats.Solid(new Color(.23f,.2f,.22f)); var rimStone = Mats.Solid(new Color(.43f,.36f,.34f));
             Prim.Make(PrimitiveType.Cylinder, t, basalt, P(0, .13f, 0), new Vector3(28.8f, .24f, 28.8f), "basin foundation");
@@ -179,7 +183,6 @@ namespace Qingyun.Game
                 var inlay=Prim.Make(PrimitiveType.Cube,t,ring==0?blood:rimStone,P(Mathf.Cos(a)*r,.66f,Mathf.Sin(a)*r),new Vector3(.92f,.045f,.18f));
                 inlay.transform.rotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);
             }
-            // Four broad steps give the basin a clear approach and a believable scale for people.
             for(int side=0;side<4;side++)
             {
                 float a=side*Mathf.PI*.5f; Vector3 dir=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
@@ -190,15 +193,7 @@ namespace Qingyun.Game
                 }
             }
             for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4, x = Mathf.Cos(a) * 18, z = Mathf.Sin(a) * 18; Cyl(t, wood, x, 0, z, .55f, 4.5f); Box(t, blood, x, 4.8f, z, .3f, .2f, .3f); }
-            var cloth = Mats.Solid(new Color(.42f, .035f, .055f)); var lantern = Mats.Glow(new Color(1f, .2f, .08f), 1.5f);
-            for (int i = 0; i < 10; i++)
-            {
-                float z = -78 + i * 17;
-                foreach (float side in new[] { -10f, 10f })
-                {
-                    Cyl(t, wood, side, 0, z, .18f, 3.6f); Box(t, lantern, side, 3.9f, z, .48f, .6f, .48f);
-                }
-            }
+            var cloth = Mats.Solid(new Color(.42f, .035f, .055f));
             for (int i = 0; i < 4; i++)
             {
                 float a = i * Mathf.PI * .5f + .35f, x = Mathf.Cos(a) * 23, z = Mathf.Sin(a) * 23;
@@ -206,30 +201,12 @@ namespace Qingyun.Game
                 for (int k = 0; k < 5; k++) { float off = (k - 2) * .65f; var stoneChip = Prim.Make(PrimitiveType.Cube, t, stone, P(x + off, .12f, z + off * .7f), new Vector3(.8f + .2f * (k % 2), .22f, .45f)); stoneChip.transform.rotation = Quaternion.Euler(0, i * 17 + k * 11, 0); }
             }
             for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; var line = Prim.Make(PrimitiveType.Cube, t, blood, P(Mathf.Cos(a) * 12, .025f, Mathf.Sin(a) * 12), new Vector3(20, .035f, .18f)); line.transform.rotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0); }
-            for (int i = 0; i < 18; i++)
-            {
-                float a = i * 2.39996f, r = 42 + (i % 3) * 12, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-                float w = 9 + (i % 3) * 2, h = 4 + (i % 4) * .6f;
-                var house=Prim.Empty("ruined_house_"+i,t); house.transform.localPosition=P(x,0,z);
-                // Keep the broken facades and doorways oriented toward the blood-pool square.
-                house.transform.localRotation=Quaternion.LookRotation(new Vector3(x,0,-z).normalized,Vector3.up);
-                Box(house.transform, stone, 0, h * .5f, 0, w, h, w * .72f); Box(house.transform, wood, w * .35f, 1.4f, w * .37f, .14f, 2.8f, .16f);
-                RuinGable(house.transform,roof,wood,0,h+.15f,0,w,i);
-                if (i % 3 != 1) Box(house.transform, wood, -w * .25f, h * .48f, -w * .38f, w * .24f, h * .9f, .2f);
-                // Add readable facade structure: lintel, broken shutters, and a dark open doorway.
-                Box(house.transform, wood, 0, 2.65f, w * .365f, w * .44f, .22f, .26f);
-                Box(house.transform, Mats.Solid(new Color(.09f,.075f,.075f)), w*.1f, 1.15f, w*.367f, w*.24f, 2.2f, .11f);
-                for(int side=-1;side<=1;side+=2)
-                {
-                    Box(house.transform, wood, side*w*.29f, 1.15f, w*.39f, .18f, 2.45f, .2f);
-                    if((i+side)%3!=0) { var shutter=Prim.Make(PrimitiveType.Cube,house.transform,wood,P(side*w*.56f,2.15f,w*.39f),new Vector3(w*.18f,.9f,.16f)); shutter.transform.localRotation=Quaternion.Euler(0,side*14,side*8); }
-                }
-                Box(house.transform, stone, 0, .24f, w*.5f, w*.72f, .28f, .72f);
-                var beam = Prim.Make(PrimitiveType.Cube, house.transform, wood, P(w * .8f, .3f, 1), new Vector3(w * .9f, .35f, .45f)); beam.transform.localRotation = Quaternion.Euler(0, i * 23, 9);
-                if (i % 2 == 0) Cyl(house.transform, stone, -w, 0, 4, .65f, 1.2f);
-            }
+            // ---- 全部结构(TownKit: 每座一个合并网格, 三态外观)
+            var bt = Prim.Empty("structures", t).transform;
+            foreach (var s in plan) StructureViews[s.Id] = TownKit.Build(s, bt);
+            BuildTownProps(t, plan);
             var ridgeStone=Mats.Toon(new Color(.42f,.45f,.48f),.3f,new Color(.08f,.06f,.075f),.12f);
-            // 外围山脉: 整体在可行走半径(110)之外, 出生点(0,82)不会落进山里; 碰撞体与此处同源(MortalColliders)
+            // 外围山脉: 碰撞体与此处同源(MortalColliders)
             for (int i = 0; i < MortalMountains; i++)
             {
                 float a=i*Mathf.PI*2/MortalMountains, x=Mathf.Cos(a)*MortalMountainRing, z=Mathf.Sin(a)*MortalMountainRing;
@@ -239,6 +216,153 @@ namespace Qingyun.Game
                 Art.Peak(t,P(x+flank.x*r*.46f,-4,z+flank.z*r*.46f),h*.58f,r*.76f,1200+i,false,ridgeStone);
             }
             AddGate(t, info.ExitX, info.ExitZ); return info;
+        }
+
+        /// <summary>按 64 米分块的顶点色网格(便于视锥剔除), 用于地面、街道、田地、杂物。</summary>
+        class KitChunks
+        {
+            readonly Dictionary<int, KitMesh> _c = new Dictionary<int, KitMesh>(); readonly float _cell;
+            public KitChunks(float cell) { _cell = cell; }
+            public KitMesh At(float ux, float uz) { int key = (Mathf.FloorToInt(ux / _cell) + 100) * 1000 + Mathf.FloorToInt(uz / _cell) + 100; KitMesh k; if (!_c.TryGetValue(key, out k)) { k = new KitMesh(); _c[key] = k; } return k; }
+            public void Build(Transform parent, string name) { foreach (var kv in _c) kv.Value.Build(name + "_" + kv.Key, parent, TownKit.Body, TownKit.Warm); _c.Clear(); }
+        }
+        static bool NearStructure(List<Qingyun.Core.Structure> plan, float x, float z, float pad)
+        {
+            foreach (var s in plan) { float r = Mathf.Max(s.W, s.D) * .5f + pad; float dx = s.X - x, dz = s.Z - z; if (dx * dx + dz * dz < r * r) return true; }
+            return false;
+        }
+
+        /// <summary>地面(土/草顶点色网格) + 石板街 + 土巷 + 河渠 + 田垄。</summary>
+        static void BuildTownGround(Transform t, List<Qingyun.Core.Structure> plan)
+        {
+            var g = new KitChunks(64); var rnd = new System.Random(5);
+            // 地面: 城内多夯土, 城外多草
+            const float step = 6f, ext = 252f;
+            for (float z = -ext; z < ext; z += step) for (float x = -ext; x < ext; x += step)
+            {
+                bool inside = Mathf.Abs(x) < 130 && Mathf.Abs(z) < 130; float n = Mathf.PerlinNoise(x * .021f + 3, z * .021f + 7);
+                Color c = inside ? Color.Lerp(new Color(.22f, .19f, .16f), new Color(.2f, .22f, .15f), n * .7f) : Color.Lerp(new Color(.17f, .22f, .14f), new Color(.24f, .23f, .16f), n);
+                c *= .92f + (float)rnd.NextDouble() * .12f; c.a = 1;
+                g.At(x, -z).Quad(P(x, 0, z), P(x + step, 0, z), P(x + step, 0, z + step), P(x, 0, z + step), c, Vector3.up);
+            }
+            // 石板街
+            int si = 0;
+            foreach (var st in Qingyun.Core.TownPlan.Streets)
+            {
+                float y = .02f + (si++ % 6) * .003f; bool alongZ = st.D >= st.W; float len = alongZ ? st.D : st.W, wid = alongZ ? st.W : st.D;
+                int nl = Mathf.Max(1, Mathf.RoundToInt(len / 2.2f)), nw = Mathf.Max(1, Mathf.RoundToInt(wid / 1.6f)); float sl = len / nl, sw = wid / nw;
+                for (int i = 0; i < nl; i++) for (int j = 0; j < nw; j++)
+                {
+                    float off = (j % 2) * sl * .5f, a0 = -len * .5f + i * sl + off, a1 = Mathf.Min(len * .5f, a0 + sl - .08f), b0 = -wid * .5f + j * sw, b1 = b0 + sw - .08f; if (a1 <= a0) continue;
+                    float x0, x1, z0, z1; if (alongZ) { x0 = st.X + b0; x1 = st.X + b1; z0 = st.Z + a0; z1 = st.Z + a1; } else { x0 = st.X + a0; x1 = st.X + a1; z0 = st.Z + b0; z1 = st.Z + b1; }
+                    float k = .85f + (float)rnd.NextDouble() * .22f; Color c = new Color(.33f * k, .32f * k, .31f * k);
+                    if (rnd.NextDouble() < .04) continue;   // 缺砖
+                    g.At((x0 + x1) * .5f, -(z0 + z1) * .5f).Quad(P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1), c, Vector3.up);
+                }
+                // 两侧排水沟(深色条)
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    float e = sd * (wid * .5f + .15f);
+                    for (int i = 0; i < nl; i++) { float a0 = -len * .5f + i * sl, a1 = a0 + sl; Vector3 p0 = alongZ ? P(st.X + e - .15f, .015f, st.Z + a0) : P(st.X + a0, .015f, st.Z + e - .15f), p2 = alongZ ? P(st.X + e + .15f, .015f, st.Z + a1) : P(st.X + a1, .015f, st.Z + e + .15f); g.At(p0.x, p0.z).Quad(p0, new Vector3(p2.x, p0.y, p0.z), p2, new Vector3(p0.x, p0.y, p2.z), new Color(.1f, .09f, .09f), Vector3.up); }
+                }
+            }
+            // 土巷
+            foreach (var a in Qingyun.Core.TownPlan.Alleys)
+                g.At(a.X, -a.Z).Quad(P(a.X - a.W * .5f, .012f, a.Z - a.D * .5f), P(a.X + a.W * .5f, .012f, a.Z - a.D * .5f), P(a.X + a.W * .5f, .012f, a.Z + a.D * .5f), P(a.X - a.W * .5f, .012f, a.Z + a.D * .5f), new Color(.27f, .23f, .19f), Vector3.up);
+            // 河渠: 水面 + 石砌岸 + 芦苇
+            var water = new KitMesh();
+            foreach (var r in Qingyun.Core.TownPlan.River)
+            {
+                water.Quad(P(r.X - r.W * .5f, .03f, r.Z - r.D * .5f), P(r.X + r.W * .5f, .03f, r.Z - r.D * .5f), P(r.X + r.W * .5f, .03f, r.Z + r.D * .5f), P(r.X - r.W * .5f, .03f, r.Z + r.D * .5f), Color.white, Vector3.up);
+                bool alongZ = r.D >= r.W; float len = alongZ ? r.D : r.W; int n = Mathf.RoundToInt(len / 3f);
+                for (int i = 0; i < n; i++)
+                    for (int sd = -1; sd <= 1; sd += 2)
+                    {
+                        float u = -len * .5f + (i + .5f) * len / n; float x = alongZ ? r.X + sd * (r.W * .5f + .3f) : r.X + u, z = alongZ ? r.Z + u : r.Z + sd * (r.D * .5f + .3f);
+                        if (NearStructure(plan, x, z, -3f) && Mathf.Abs(Mathf.Abs(z) - 130) < 4) continue;
+                        var k = g.At(x, -z); float c = .4f + (float)rnd.NextDouble() * .08f;
+                        k.Box(P(x, .14f, z), alongZ ? new Vector3(.6f, .34f, len / n - .06f) : new Vector3(len / n - .06f, .34f, .6f), new Color(c, c * .98f, c * .94f));
+                        if (rnd.NextDouble() < .12) for (int q = 0; q < 5; q++) k.Box(P(x - sd * (.7f + (float)rnd.NextDouble() * .4f), .5f, z + (float)rnd.NextDouble() * 2 - 1), new Vector3(.05f, 1f + (float)rnd.NextDouble() * .6f, .05f), new Color(.3f, .38f, .2f), Quaternion.Euler((float)rnd.NextDouble() * 20 - 10, 0, (float)rnd.NextDouble() * 20 - 10));
+                    }
+            }
+            var wg = water.Build("river water", t, TownKit.WaterMat, TownKit.Warm);
+            TownKit.GlowBatchBegin(t);
+            foreach (var r in Qingyun.Core.TownPlan.River) for (int i = 0; i < 10; i++) TownKit.Glow(t, P(r.X + ((float)rnd.NextDouble() - .5f) * r.W * .6f, .06f, r.Z - r.D * .45f + i * r.D * .1f), 1.6f, new Color(.45f, .6f, .8f, .18f));
+            TownKit.GlowBatchEnd();
+            // 田: 土底 + 田垄 + 庄稼
+            foreach (var f in Qingyun.Core.TownPlan.Fields)
+            {
+                var k = g.At(f.X, -f.Z); bool ridgeZ = f.D >= f.W; float len = ridgeZ ? f.D : f.W, wid = ridgeZ ? f.W : f.D; int n = Mathf.Max(2, Mathf.RoundToInt(wid / 1.1f)); bool fallow = rnd.NextDouble() < .3;
+                k.Box(P(f.X, .02f, f.Z), new Vector3(f.W, .04f, f.D), new Color(.2f, .15f, .11f));
+                for (int i = 0; i < n; i++)
+                {
+                    float u = -wid * .5f + (i + .5f) * wid / n; Vector3 c = ridgeZ ? P(f.X + u, .1f, f.Z) : P(f.X, .1f, f.Z + u);
+                    k.Box(c, ridgeZ ? new Vector3(.5f, .16f, len - .8f) : new Vector3(len - .8f, .16f, .5f), new Color(.27f, .2f, .14f));
+                    if (fallow) continue;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        if (rnd.NextDouble() < .2) continue; float a0 = -len * .5f + .5f + q * (len - 1) / 4f, sl = (len - 1) / 4f - .4f, hh = .3f + (float)rnd.NextDouble() * .3f;
+                        Vector3 cc = ridgeZ ? P(f.X + u, .18f + hh * .5f, f.Z + a0 + sl * .5f) : P(f.X + a0 + sl * .5f, .18f + hh * .5f, f.Z + u);
+                        k.Box(cc, ridgeZ ? new Vector3(.32f, hh, sl) : new Vector3(sl, hh, .32f), new Color(.2f + (float)rnd.NextDouble() * .06f, .3f, .14f));
+                    }
+                }
+            }
+            g.Build(t, "ground");
+        }
+
+        /// <summary>街灯(多半熄了)、翻倒的杂物、血迹、城外坟地补几座小坟。</summary>
+        static void BuildTownProps(Transform t, List<Qingyun.Core.Structure> plan)
+        {
+            var g = new KitChunks(64); var rnd = new System.Random(9); var pr = Prim.Empty("props", t).transform;
+            TownKit.GlowBatchBegin(pr);
+            Color post = new Color(.24f, .16f, .11f);
+            foreach (var st in Qingyun.Core.TownPlan.Streets)
+            {
+                bool alongZ = st.D >= st.W; float len = alongZ ? st.D : st.W, wid = alongZ ? st.W : st.D; float gap = wid >= 10 ? 17 : 26;
+                for (float u = -len * .5f + 6; u < len * .5f - 4; u += gap)
+                    for (int sd = -1; sd <= 1; sd += 2)
+                    {
+                        float x = alongZ ? st.X + sd * (wid * .5f + .7f) : st.X + u, z = alongZ ? st.Z + u : st.Z + sd * (wid * .5f + .7f);
+                        if (x * x + z * z < 36 * 36 || NearStructure(plan, x, z, .6f)) continue;
+                        var k = g.At(x, -z); var p = P(x, 0, z); bool fallen = rnd.NextDouble() < .15, lit = !fallen && rnd.NextDouble() < .55;
+                        if (fallen) { k.Beam(p + new Vector3(0, .12f, 0), p + new Vector3(3.4f * (float)(rnd.NextDouble() - .5) * 2, .12f, 1.5f), .16f, .16f, post); k.Ellipsoid(p + new Vector3(1.2f, .2f, .8f), new Vector3(.27f, .2f, .27f), new Color(.3f, .07f, .06f), 6, 3); continue; }
+                        k.Prism(p, .12f, .1f, 3.6f, 6, post); Vector3 arm = alongZ ? new Vector3(-sd * .7f, 0, 0) : new Vector3(0, 0, sd * .7f);
+                        k.Beam(p + new Vector3(0, 3.45f, 0), p + arm + new Vector3(0, 3.45f, 0), .08f, .08f, post);
+                        Vector3 lp = p + arm + new Vector3(0, 2.85f, 0); k.Beam(lp + new Vector3(0, .3f, 0), lp + new Vector3(0, .6f, 0), .02f, .02f, post);
+                        k.Prism(lp + new Vector3(0, .26f, 0), .12f, .12f, .07f, 6, new Color(.15f, .1f, .08f));
+                        k.Sub = lit ? 1 : 0; k.Ellipsoid(lp, new Vector3(.24f, .3f, .24f), lit ? new Color(1f, .32f, .16f) : new Color(.3f, .07f, .06f), 8, 4); k.Sub = 0;
+                        if (lit) TownKit.Glow(pr, lp, 1.5f, new Color(1f, .35f, .15f, .55f));
+                    }
+            }
+            // 街上杂物与血迹
+            Color[] junk = { new Color(.38f, .27f, .18f), new Color(.3f, .22f, .15f), new Color(.55f, .48f, .32f), new Color(.45f, .42f, .4f) };
+            for (int i = 0, made = 0; i < 400 && made < 90; i++)
+            {
+                var st = Qingyun.Core.TownPlan.Streets[rnd.Next(Qingyun.Core.TownPlan.Streets.Count)]; float x = st.X + ((float)rnd.NextDouble() - .5f) * st.W * .9f, z = st.Z + ((float)rnd.NextDouble() - .5f) * st.D * .9f;
+                if (Mathf.Abs(x) > 128 || Mathf.Abs(z) > 128 || x * x + z * z < 33 * 33 || NearStructure(plan, x, z, .8f)) continue;
+                var k = g.At(x, -z); var p = P(x, 0, z); made++; int kind = rnd.Next(5);
+                if (kind == 0) k.Quad(p + new Vector3(-1.2f, .045f, -.8f), p + new Vector3(1.4f, .045f, -.6f), p + new Vector3(1f, .045f, .9f), p + new Vector3(-.9f, .045f, 1.1f), new Color(.22f, .02f, .03f), Vector3.up);
+                else if (kind == 1) { k.Push(p + new Vector3(0, .35f, 0), Quaternion.Euler(90, rnd.Next(360), 0)); k.Prism(new Vector3(0, -.4f, 0), .35f, .38f, .8f, 8, junk[0]); k.Pop(); }
+                else if (kind == 2) for (int q = 0; q < 3; q++) k.Box(p + new Vector3((float)rnd.NextDouble() * 2 - 1, .05f, (float)rnd.NextDouble() * 2 - 1), new Vector3(1.6f, .06f, .22f), junk[1], Quaternion.Euler(0, rnd.Next(180), 0));
+                else if (kind == 3) k.Prism(p, .3f, .4f, .4f, 8, junk[2]);
+                else k.Box(p + new Vector3(0, .3f, 0), new Vector3(.6f, .6f, .6f), junk[3] * .8f, Quaternion.Euler(0, rnd.Next(90), rnd.Next(2) * 25));
+            }
+            // 坟地补几座无碑小坟与枯树(没有碰撞, 只是远景)
+            var graves = plan.FindAll(s => (s.Name ?? "").Contains("坟"));
+            if (graves.Count > 0)
+            {
+                float cx = 0, cz = 0; foreach (var s in graves) { cx += s.X; cz += s.Z; } cx /= graves.Count; cz /= graves.Count;
+                for (int i = 0, made = 0; i < 80 && made < 12; i++)
+                {
+                    float x = cx + ((float)rnd.NextDouble() - .5f) * 26, z = cz + ((float)rnd.NextDouble() - .5f) * 22; if (NearStructure(plan, x, z, 1.2f) || Mathf.Abs(x) < 137 && Mathf.Abs(z) < 137) continue;
+                    var k = g.At(x, -z); var p = P(x, 0, z); made++;
+                    k.Ellipsoid(p, new Vector3(.8f, .55f, 1.1f), new Color(.28f, .27f, .2f), 7, 3);
+                    if (rnd.NextDouble() < .6) k.Box(p + new Vector3(0, .4f, -1.2f), new Vector3(.45f, .8f, .12f), new Color(.42f, .42f, .4f), Quaternion.Euler(rnd.Next(-15, 15), 0, rnd.Next(-15, 15)));
+                    if (made % 4 == 0) TownKit.BroadTree(k, p + new Vector3(2.5f, 0, 1.5f), 6f, rnd, true, false);
+                }
+            }
+            TownKit.GlowBatchEnd();
+            g.Build(pr, "props");
         }
 
         static void AddPlazaDetails(Transform t)

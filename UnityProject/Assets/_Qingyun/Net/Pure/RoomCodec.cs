@@ -6,7 +6,8 @@ namespace Qingyun.Net.Wire
     /// <summary>Binary codec for room state, commands, chat and match results. All reliable-channel messages.</summary>
     public static class RoomCodec
     {
-        public const byte Version = 3;
+        /// <summary>4: RoomOptions 末尾追加 Sect0/Sect1(双方门派)。旧版本消息一律拒收; 握手协议号同步升到 2, 旧客户端在审批时即被拒。</summary>
+        public const byte Version = 4;
 
         // ---------------------------------------------------------------- loadout / seat config
         private const int F_Guard = 1, F_Jade = 2, F_Qi = 4, F_Blink = 8, F_Wave = 16, F_Mist = 32, F_Pofog = 64, F_Palm = 128;
@@ -77,6 +78,8 @@ namespace Qingyun.Net.Wire
             w.WriteByte(o.SenseLimit);
             w.WriteByte(o.CountdownSeconds);
             w.WriteBool(o.FriendlySpawn);
+            w.WriteByte(o.Sect0);
+            w.WriteByte(o.Sect1);
         }
 
         public static void ReadOptions(ByteReader r, RoomOptions o)
@@ -94,6 +97,9 @@ namespace Qingyun.Net.Wire
             o.SenseLimit = r.ReadByte();
             o.CountdownSeconds = r.ReadByte();
             o.FriendlySpawn = r.ReadBool();
+            o.Sect0 = r.ReadByte();
+            o.Sect1 = r.ReadByte();
+            if (!Catalog.SectValid(o.Sect0) || !Catalog.SectValid(o.Sect1)) throw new FormatException("sect");
         }
 
         // ---------------------------------------------------------------- state

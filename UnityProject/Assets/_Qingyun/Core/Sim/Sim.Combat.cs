@@ -31,6 +31,7 @@ namespace Qingyun.Core
         public bool HurtActor(Actor B, float dmg, Vec3 from)
         {
             if (B.Invuln > 0 || B.Dead || (B.IsPlayer && T.God)) return false;
+            dmg = HookIncomingDamage(B, dmg, from); if (dmg <= 0) return false;
             if (B.MFog) { dmg *= .65f; if (Time - B.NoManaT > 1.5f) { Text(B.Chest, "化雾", "qi"); B.NoManaT = Time - .5f; } }      // 化雾: 伤害减免 35%
             B.QiHitT = Time;
             if (B.Qi > 0)
@@ -77,7 +78,7 @@ namespace Qingyun.Core
         public void KillActor(Actor B)
         {
             B.Hp = 0; B.Dead = true;
-            int left = 0; for (int i = 0; i < Actors.Count; i++) { var X = Actors[i]; if (X != B && X.Team == Team.Enemy && !X.Dead) left++; }
+            int left = 0; for (int i = 0; i < Actors.Count; i++) { var X = Actors[i]; if (X != B && X.Team == Team.Enemy && !X.Dead && !X.Phantom) left++; }
             if (left == 0) { SlowK = .25f; SlowT = 1.2f; EndT = 1.8f; Hitstop(.2f); DoShake(.9f); }      // 击杀慢动作只在最后一个敌人倒下时触发
             else { DoShake(.35f); Hitstop(.05f); if (B.Team == Team.Enemy) BarkKey("win_minion", false); }
             Burst(B.Chest, 0xffffff, left > 0 ? 30 : 60, 12, 1, .9f);

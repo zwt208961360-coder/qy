@@ -80,6 +80,30 @@ namespace Qingyun.Net.Wire
             return -1;
         }
 
+        // ---- 门派 (index = wire id; 与 Core Sects.Ids 同序, 见 Docs/SETTINGS_邪道线·风雨楼·心灯庙.md 第 6 节) ----
+        public static readonly string[] SectIds = { "qingyun", "xindeng", "wudu", "fengyu" };
+        public static readonly string[] SectNames = { "青云", "心灯庙", "雾都", "风雨楼" };
+        public static readonly string[] SectDesc =
+        {
+            "飞剑 随身剑 玉盾 剑气 乾坤梭 以身合剑; 青云心法 观微诀",
+            "降魔杵 随身剑 玉盾 传灯手 镇心印 狮子吼 金刚定; 心灯录 明镜台",
+            "控水珠 随身剑 黑煞真气 乾坤梭 聚云 破雾掌 汲血 羽灯; 雾都心法 九幽雾诀",
+            "控水珠 随身剑 黑煞真气 飘摇 幽冥刺 聚云 破雾掌 汲血 羽灯; 雾都心法 九幽雾诀"
+        };
+        public const byte DefaultSect0 = 0;     // 青云
+        public const byte DefaultSect1 = 2;     // 雾都
+        public static bool SectValid(int s) { return s >= 0 && s < SectIds.Length; }
+        public static string SectId(int s) { return SectValid(s) ? SectIds[s] : SectIds[0]; }
+        public static string SectName(int s) { return SectValid(s) ? SectNames[s] : SectNames[0]; }
+        public static bool SectEvil(int s) { return s == 2 || s == 3; }
+
+        /// <summary>队伍显示名: 门派名; 双方同门时加 甲/乙 区分。</summary>
+        public static string TeamLabel(RoomOptions o, int team)
+        {
+            string n = SectName(o.SectOf(team));
+            return o.Sect0 == o.Sect1 ? (team == 0 ? "甲方·" : "乙方·") + n : n;
+        }
+
         public struct Mods { public float Sw, Hp, Mist, MDur, Spd, Water; }
 
         public static Mods GongfaMods(Loadout l)

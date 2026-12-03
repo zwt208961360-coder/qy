@@ -13,6 +13,7 @@ namespace Qingyun.Core
                 float dx = pos.X - c.X, dz = pos.Z - c.Z, m = c.R + rad;
                 if (dx * dx + dz * dz < m * m) { float d = MathF.Sqrt(dx * dx + dz * dz); if (d > 1e-4f) { pos.X = c.X + dx / d * m; pos.Z = c.Z + dz / d * m; } }
             }
+            PushOutBoxes(ref pos, rad);      // 结构盒子: 见 Sim.Ground.cs(能踩上去的不挡, 头顶以上的不挡)
         }
 
         /// <summary>
@@ -27,32 +28,39 @@ namespace Qingyun.Core
             else if (bloodDashing) { mv = A.BloodDashDir; dashWant = false; }
             bool moving = mv.LengthSq > .0001f;
             float spd = merging ? T.Sword.Speed * A.St.Wspd * A.MergeK : T.MISC.BASE_RUN * A.St.Spd * (bloodDashing ? 2.4f : 1f);
-            A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0;         // 举盾时也可以遁
+            A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0 && A.MoveLockT <= 0;         // 举盾时也可以遁
             if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
             if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; }
             float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
             A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
             float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
-            if (A.Fly) { A.Pos.X = nx; A.Pos.Z = nz; float rr = MathF.Sqrt(nx * nx + nz * nz); if (rr > 118) { A.Pos.X *= 118 / rr; A.Pos.Z *= 118 / rr; } }
+            if (A.Fly) { A.Pos.X = nx; A.Pos.Z = nz; float rr = MathF.Sqrt(nx * nx + nz * nz); if (rr > Env.FlyRadius) { A.Pos.X *= Env.FlyRadius / rr; A.Pos.Z *= Env.FlyRadius / rr; } }
             else if (Env.Walkable(nx, nz)) { A.Pos.X = nx; A.Pos.Z = nz; }
             else if (Env.Walkable(nx, A.Pos.Z)) A.Pos.X = nx;
             else if (Env.Walkable(A.Pos.X, nz)) A.Pos.Z = nz;
             A.Kb *= MathF.Exp(-dt * 8);
             PushOut(ref A.Pos, A.HbR + .02f);
-            float g = Env.TerrainH(A.Pos.X, A.Pos.Z);
+            float g = GroundAt(A.Pos.X, A.Pos.Y, A.Pos.Z, A.HbR * .85f);      // 地面 = 地形与脚下可踩的盒子顶(楼板/楼梯/瓦砾/矮墙/屋顶), 见 Sim.Ground.cs
             if (A.Fly)
             {
-                A.Pos.Y = MathF.Min(T.SKY.CEIL, A.Pos.Y + (A.Vel.Y + A.Kb.Y) * dt); A.Vy = 0; A.OnGround = false;
-                float minY = MathF.Max(g, -6) + .25f; if (A.Pos.Y < minY) { A.Pos.Y = minY; if (A.Vel.Y < 0) A.Vel.Y = 0; }
+                float ny = MathF.Min(T.SKY.CEIL, A.Pos.Y + (A.Vel.Y + A.Kb.Y) * dt);
+                ny = HeadClamp(A, A.Pos.Y, ny, out bool bump); if (bump && A.Vel.Y > 0) A.Vel.Y = 0;      // 屋顶/楼板挡住向上飞
+                A.Pos.Y = ny; A.Vy = 0; A.OnGround = false;
+                float minY = MathF.Max(g, Env.MinFlyY) + .25f; if (A.Pos.Y < minY) { A.Pos.Y = minY; if (A.Vel.Y < 0) A.Vel.Y = 0; }
                 if (A.WantLand && !AirOnly && A.Pos.Y <= g + .3f && g > -2) { A.Fly = false; A.OnGround = true; }
             }
-            else if (A.Pos.Y < -9)
+            else if (A.Pos.Y < Env.FallY && A.Pos.Y < g - 3)
             {
-                A.Pos = new Vec3(Env.SpawnX, Env.TerrainH(Env.SpawnX, Env.SpawnZ), Env.SpawnZ); A.Vy = 0; A.Vel = Vec3.Zero;
+                A.Pos = new Vec3(Env.SpawnX, FloorAt(Env.SpawnX, Env.SpawnZ), Env.SpawnZ); A.Vy = 0; A.Vel = Vec3.Zero;
                 if (A.IsPlayer) Text(A.Chest, "坠崖·回坪", "hurt");
             }
             else if (A.OnGround) { if (g < A.Pos.Y - .7f) A.OnGround = false; else A.Pos.Y = g; }
-            if (!A.OnGround && !A.Fly) { A.Vy -= 22 * dt; A.Pos.Y += A.Vy * dt; if (A.Pos.Y <= g && A.Vy <= 0) { A.Pos.Y = g; A.Vy = 0; A.OnGround = true; } }
+            if (!A.OnGround && !A.Fly)
+            {
+                A.Vy -= 22 * dt; float ny = A.Pos.Y + A.Vy * dt;
+                if (A.Vy > 0) { ny = HeadClamp(A, A.Pos.Y, ny, out bool bump); if (bump) A.Vy = 0; }      // 起跳撞头
+                A.Pos.Y = ny; if (A.Pos.Y <= g && A.Vy <= 0) { A.Pos.Y = g; A.Vy = 0; A.OnGround = true; }
+            }
             if (AirOnly)
             {
                 // 云海战场的安全高度下限：云散坠落也会被托住，不能落到村落上空。
@@ -65,7 +73,7 @@ namespace Qingyun.Core
                     Events.Bark(A.Name, warning); if (A.IsPlayer) Events.Hint(warning, 3.5f); A.LowAltitudeWarnT = 7f;
                 }
             }
-            if (merging) { UpdateBoxes(A); MergeContact(A, moveFrom, A.Pos); }
+            if (merging) { UpdateBoxes(A); MergeContact(A, moveFrom, A.Pos); MergeStructures(A); }
             A.Hspeed = A.Vel.Length;
         }
 
@@ -121,6 +129,7 @@ namespace Qingyun.Core
             A.BeamCd = MathF.Max(0, A.BeamCd - dt); A.PalmCd = MathF.Max(0, A.PalmCd - dt);
             if (A.MergeT > 0) { A.MergeT = MathF.Max(0, A.MergeT - dt); A.Ling -= MergeDrain * A.MergeK * dt; if (A.Ling <= 0) { A.Ling = 0; A.MergeT = 0; } if (A.MergeT <= 0) A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd); } A.BloodDashT = MathF.Max(0, A.BloodDashT - dt);
             TickBlood(A, dt);
+            HookTick(A, dt);
             if (A.Bind > 0) A.Bind -= dt;
             A.MistCd = MathF.Max(0, A.MistCd - dt); A.Invuln = MathF.Max(0, A.Invuln - dt); A.ShieldCd = MathF.Max(0, A.ShieldCd - dt); A.WaveCd = MathF.Max(0, A.WaveCd - dt);
             A.BlinkCd = MathF.Max(0, A.BlinkCd - dt); A.SwordCd = MathF.Max(0, A.SwordCd - dt); A.CastT = MathF.Max(0, A.CastT - dt);

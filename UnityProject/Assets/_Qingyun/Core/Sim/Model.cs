@@ -23,7 +23,7 @@ namespace Qingyun.Core
     }
 
     /// <summary>法宝位配置(不得超过 SLOTS: 主角能拿的才是敌人能拿的)。</summary>
-    public class Loadout
+    public partial class Loadout
     {
         public int Swords = 3;
         public bool Guard = true, Jade = true, Blink = true, Wave = true, Mist, Qi, Palm, Blood;      // Blood: 汲血(邪修专属神通)
@@ -101,7 +101,7 @@ namespace Qingyun.Core
     public class ThreatRec { public float T, React; public string Plan; public DefKind Kind; public float Trig; public bool Done, Perf; }
 
     /// <summary>AI 参数与内部状态(aiDef)。</summary>
-    public class AiState
+    public partial class AiState
     {
         public float BloodChk; public float Skill = .7f; public bool Sense, CanFly; public float Want = 10, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1, WaveP = .15f, DefP = 1;
         public string Prefer; public bool Cover, MistUse;
@@ -119,7 +119,7 @@ namespace Qingyun.Core
     public class QueuedAct { public string Act; public Weapon Tw; public float T; }
 
     /// <summary>战斗角色(玩家与 AI 同一结构: ACTORS 里的元素)。</summary>
-    public class Actor
+    public partial class Actor
     {
         public int Id; public bool IsPlayer; public Team Team = Team.Enemy; public string Name = "", Kind = "";
         public int Realm, Stage; public Stats St = new Stats();
@@ -183,7 +183,12 @@ namespace Qingyun.Core
     public class WorldEnv
     {
         public List<Collider> Colliders = new List<Collider>();
+        public List<Structure> Structures = new List<Structure>();
+        public bool Destructible;
+        public float FlyRadius = 118;
         public float SpawnX, SpawnZ = 6; public bool AirOnly; public string Kind = "plaza";
+        /// <summary>飞行最低高度 / 地面单位低于此高度视为坠崖回出生点(山道、灵光寺地势低, 由场景放宽)。</summary>
+        public float MinFlyY = -6, FallY = -9;
         public virtual float TerrainH(float x, float z) => 0;
         public virtual bool Walkable(float x, float z) => true;
         /// <summary>飞剑在袖口的位置与出袖方向(默认: 肩侧偏前, 方向=角色朝向)。</summary>

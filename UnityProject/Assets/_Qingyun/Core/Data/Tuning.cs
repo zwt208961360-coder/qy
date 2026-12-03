@@ -95,7 +95,7 @@ namespace Qingyun.Core
     /// 路径格式: "MISC.DUR_PARRY"、"FABAO.sword.dmg"、"REALMS.1.hp"、"STAGES.2.k"、"SLOTS.sword"、"SKY.BASE"、
     /// "GONGFA.qingyun.sword.per"; 大小写不敏感。
     /// </summary>
-    public class Tuning
+    public partial class Tuning
     {
         public const int R_JIDI = 1;      // 筑基的下标(主线起点)
         public List<RealmDef> REALMS;
@@ -136,6 +136,8 @@ namespace Qingyun.Core
                 ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
                     Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 1% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
             };
+            AddExtraGongfa();      // 心灯庙功法(Sim.Xindeng.cs)
+            AddFengyuGongfa();     // 风雨楼功法(Tuning.Fengyu.cs)
             FABAO = new Dictionary<string, FabaoDef>(StringComparer.OrdinalIgnoreCase)
             {
                 ["sword"] = new FabaoDef { Name = "飞剑", Cost = 4, Dmg = 12, Speed = 40, Cd = .16f },

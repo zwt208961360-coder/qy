@@ -233,7 +233,8 @@ namespace Qingyun.Net
                 Rect col = new Rect(r.x + team * (colW + 8f), r.y, colW, r.height);
                 GUI.color = TeamColor(team);
                 int total = st.Count(team, SeatKind.Human) + st.Count(team, SeatKind.Ai);
-                GUI.Label(new Rect(col.x + 4f, col.y, col.width, 24f), TeamId.Name((byte)team) + " · " + TeamId.Sect((byte)team) + "  (" + total + " 人, 不限人数)", _lbl);
+                byte sect = st.Options.SectOf(team);
+                GUI.Label(new Rect(col.x + 4f, col.y, col.width, 24f), (team == 0 ? "我方 · " : "敌方 · ") + Catalog.TeamLabel(st.Options, team) + (Catalog.SectEvil(sect) ? " (邪道)" : " (正道)") + "  (" + total + " 人, 不限人数)", _lbl);
                 GUI.color = Color.white;
                 // 显示: 已有人/已锁定的座位 + 1 个空座, 避免 16 个空位铺满屏幕
                 List<int> shown = new List<int>();
@@ -317,11 +318,12 @@ namespace Qingyun.Net
 
             Loadout eff = RoomModel.EffectiveFor(st, seat);
             string realm = Catalog.RealmLabel(eff.Realm, eff.Stage) + (st.Options.UniformRealm ? " (统一)" : "");
-            string preset = s.Cfg.Preset < LoadoutTable.PresetCount ? LoadoutTable.PresetName((byte)team, s.Cfg.Preset) : "自定义";
+            string preset = s.Cfg.Preset < LoadoutTable.PresetCount ? LoadoutTable.PresetName((byte)(Catalog.SectEvil(st.Options.SectOf(team)) ? TeamId.Xie : TeamId.Zheng), s.Cfg.Preset) : "自定义";
             GUI.Label(new Rect(c.x + 62f, c.y + 28f, c.width - 70f, 22f), realm + " · " + preset, _small);
 
-            List<string> chips = LoadoutRules.Chips(eff);
-            GUI.Label(new Rect(c.x + 8f, c.y + 56f, c.width - 16f, c.height - 88f), string.Join(" · ", chips.ToArray()), _chip);
+            // 开局按本方门派套法宝功法(Sects.Apply), 所以卡片显示门派配置而不是座位里的自定义法宝
+            byte sect = st.Options.SectOf(team);
+            GUI.Label(new Rect(c.x + 8f, c.y + 56f, c.width - 16f, c.height - 88f), Catalog.SectName(sect) + ": " + Catalog.SectDesc[Catalog.SectValid(sect) ? sect : 0], _chip);
 
             // actions
             float by = c.yMax - 28f;
@@ -336,7 +338,7 @@ namespace Qingyun.Net
                 bx += 66f;
                 int other = FirstOpenSeat(st, 1 - team);
                 GUI.enabled = other >= 0;
-                if (GUI.Button(new Rect(bx, by, 90f, 24f), "换到" + TeamId.Name((byte)(1 - team)), _btn)) Send(RoomCmdKind.Move, seat, other);
+                if (GUI.Button(new Rect(bx, by, 90f, 24f), "换到" + (team == 0 ? "敌方" : "我方"), _btn)) Send(RoomCmdKind.Move, seat, other);
                 GUI.enabled = true;
             }
         }
@@ -389,6 +391,15 @@ namespace Qingyun.Net
             GUILayout.Label("地图", _lbl);
             int map = GUILayout.Toolbar(o.Map, ArenaMaps.Names, _btn);
             if (map != o.Map) { o.Map = (byte)map; changed = true; applyNow = true; }
+
+            // 双方门派: 决定该方全员(含 AI 补位)的法宝功法与配色; 一改立即同步给所有客人
+            for (int t = 0; t < 2; t++)
+            {
+                GUILayout.Label((t == 0 ? "我方门派" : "敌方门派") + " · " + Catalog.SectName(o.SectOf(t)), _lbl);
+                int sc = GUILayout.Toolbar(o.SectOf(t), Catalog.SectNames, _btn);
+                if (sc != o.SectOf(t)) { o.SetSect(t, (byte)sc); changed = true; applyNow = true; }
+                GUILayout.Label(Catalog.SectDesc[Catalog.SectValid(o.SectOf(t)) ? o.SectOf(t) : 0], _small);
+            }
 
             bool uni = GUILayout.Toggle(o.UniformRealm, " 统一修为 (全员同一境界)", _lbl);
             if (uni != o.UniformRealm) { o.UniformRealm = uni; changed = true; applyNow = true; }
@@ -475,7 +486,8 @@ namespace Qingyun.Net
             bool canEdit = lobby && (_s.IsHost || (s.IsHuman && s.ClientId == _s.LocalClientId));
             int team = RoomState.TeamOf(seat);
             string who = s.IsAi ? s.Cfg.AiName : s.Nick;
-            GUILayout.Label("正在编辑: " + TeamId.Name((byte)team) + "第" + (RoomState.IndexOf(seat) + 1) + "席 · " + who + (canEdit ? "" : " (只读)"), _lbl);
+            GUILayout.Label("正在编辑: " + Catalog.TeamLabel(st.Options, team) + "第" + (RoomState.IndexOf(seat) + 1) + "席 · " + who + (canEdit ? "" : " (只读)"), _lbl);
+            GUILayout.Label("注意: 开局时按本方门派「" + Catalog.SectName(st.Options.SectOf(team)) + "」统一套用门派法宝、功法与配色, 这里只有境界(未统一修为时)生效。", _small);
             GUI.enabled = canEdit;
             Loadout l = _cfg.Loadout;
             bool changed = false, realmApply = false;
@@ -484,13 +496,14 @@ namespace Qingyun.Net
             // role presets
             GUILayout.Label("角色预设 (快速填充)", _small);
             GUILayout.BeginHorizontal();
+            byte side = (byte)(Catalog.SectEvil(st.Options.SectOf(team)) ? TeamId.Xie : TeamId.Zheng);     // 预设表按本方门派正邪取
             for (int p = 0; p < LoadoutTable.PresetCount; p++)
             {
-                if (GUILayout.Button(LoadoutTable.PresetName((byte)team, p), _btn))
+                if (GUILayout.Button(LoadoutTable.PresetName(side, p), _btn))
                 {
                     int realm = st.Options.UniformRealm ? st.Options.UniRealm : l.Realm;
                     int stage = st.Options.UniformRealm ? st.Options.UniStage : l.Stage;
-                    l.CopyFrom(LoadoutTable.Get((byte)team, p, realm, stage));
+                    l.CopyFrom(LoadoutTable.Get(side, p, realm, stage));
                     _cfg.Preset = (byte)p; changed = true; presetClicked = true;
                 }
             }
@@ -533,7 +546,7 @@ namespace Qingyun.Net
             changed |= ToggleItem("mist", ref l.Mist, effRealm);
             changed |= ToggleItem("pofog", ref l.Pofog, effRealm);
             changed |= ToggleItem("palm", ref l.Palm, effRealm);
-            if (team == TeamId.Xie) changed |= ToggleItem("blood", ref l.Blood, effRealm);      // 汲血: 邪修专属
+            if (Catalog.SectEvil(st.Options.SectOf(team))) changed |= ToggleItem("blood", ref l.Blood, effRealm);      // 汲血: 邪修(雾都/风雨楼)专属
             GUILayout.EndHorizontal();
 
             // gongfa
@@ -675,7 +688,7 @@ namespace Qingyun.Net
             {
                 int open = FirstOpenSeat(st, team);
                 GUI.enabled = lobby && open >= 0;
-                if (GUILayout.Button("+ " + TeamId.Name((byte)team) + " AI", _btn)) Send(RoomCmdKind.AddAi, open, 0);
+                if (GUILayout.Button("+ " + Catalog.TeamLabel(st.Options, team) + " AI", _btn)) Send(RoomCmdKind.AddAi, open, 0);
             }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
@@ -688,7 +701,7 @@ namespace Qingyun.Net
                 if (!s.IsAi) continue;
                 any = true;
                 GUILayout.Space(4f);
-                GUILayout.Label(TeamId.Name((byte)RoomState.TeamOf(seat)) + "第" + (RoomState.IndexOf(seat) + 1) + "席 · " + s.Cfg.AiName
+                GUILayout.Label(Catalog.TeamLabel(st.Options, RoomState.TeamOf(seat)) + "第" + (RoomState.IndexOf(seat) + 1) + "席 · " + s.Cfg.AiName
                     + (s.AutoFill ? " (补位)" : ""), _lbl);
                 SeatConfig c = s.Cfg.Clone();
                 bool changed = false;
@@ -794,14 +807,14 @@ namespace Qingyun.Net
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Box(r, GUIContent.none, _box);
-            string head = res.Winner == MatchResultMsg.Draw ? "平局" : TeamId.Name(res.Winner) + "获胜";
+            string head = res.Winner == MatchResultMsg.Draw ? "平局" : Catalog.TeamLabel(st.Options, res.Winner) + "获胜";
             string why = res.Reason == MatchResultMsg.ReasonElimination ? "全歼对手" : (res.Reason == MatchResultMsg.ReasonTimeUp ? "时间到, 按总气血比例判定" : "对局中断");
             GUI.color = res.Winner == MatchResultMsg.Draw ? Color.white : TeamColor(res.Winner);
             GUI.Label(new Rect(r.x + 20f, r.y + 10f, r.width - 40f, 40f), head, _title);
             GUI.color = Color.white;
             GUI.Label(new Rect(r.x + 20f, r.y + 50f, r.width - 40f, 24f),
                 why + " · 用时 " + ((int)res.Duration / 60) + ":" + ((int)res.Duration % 60).ToString("00")
-                + " · 剩余气血 正道 " + (res.HpFracZheng * 100f).ToString("0") + "% / 邪道 " + (res.HpFracXie * 100f).ToString("0") + "%", _small);
+                + " · 剩余气血 " + Catalog.TeamLabel(st.Options, 0) + " " + (res.HpFracZheng * 100f).ToString("0") + "% / " + Catalog.TeamLabel(st.Options, 1) + " " + (res.HpFracXie * 100f).ToString("0") + "%", _small);
 
             float y = r.y + 84f;
             string[] cols = { "队伍", "玩家", "击杀", "死亡", "伤害", "精防", "延迟", "气血" };
@@ -814,7 +827,7 @@ namespace Qingyun.Net
                 ResultRow row = res.Rows[i];
                 x = r.x + 20f;
                 GUI.color = TeamColor(row.Team);
-                string[] cells = { TeamId.Name(row.Team), (row.IsAi ? "[AI] " : "") + row.Nick, row.Kills + "", row.Deaths + "", row.Damage.ToString("0"),
+                string[] cells = { Catalog.TeamLabel(st.Options, row.Team),(row.IsAi ? "[AI] " : "") + row.Nick, row.Kills + "", row.Deaths + "", row.Damage.ToString("0"),
                     row.PerfectDefs + "", row.IsAi ? "-" : row.RttMs + "ms", (row.HpFrac * 100f).ToString("0") + "%" };
                 for (int k = 0; k < cells.Length; k++) { GUI.Label(new Rect(x, y, w[k], 22f), cells[k], _small); x += w[k]; }
                 GUI.color = Color.white;

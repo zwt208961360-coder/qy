@@ -44,6 +44,7 @@ namespace Qingyun.Core
             A.MaxHp = MathUtil.JsRound(r.Hp * (1 + gm.Hp)); A.MaxLing = r.Ling * s;
             float om = A.MaxQi; A.MaxQi = MathUtil.JsRound(r.Qi * s * 10) / 10;
             A.Qi = om > 0 ? MathF.Min(A.MaxQi, A.Qi / om * A.MaxQi) : A.MaxQi;      // 改境界时保持比例, 初次为满
+            XindengStats(A, r, gm);      // 心灯录: 护体真气加成 / 心灯被毁(Sim.Xindeng.cs)
         }
 
         public string RealmLabel(Actor A) => A.Realm == 0 ? "凡人" : T.REALMS[A.Realm].Name + T.STAGES[A.Stage].Name;

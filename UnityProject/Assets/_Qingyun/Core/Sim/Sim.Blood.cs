@@ -20,6 +20,7 @@ namespace Qingyun.Core
             if (!A.Loadout.Blood) { if (A.IsPlayer) Events.Hint("未装备汲血", 2f); return false; }
             if (A.BloodCd > 0) return false;
             if (tgt == null || tgt.Dead || tgt.Gone || tgt.Team == A.Team) { if (A.IsPlayer) Events.Hint("汲血需先锁定敌人(中键锁定, 或准星对准)", 2.5f); return false; }
+            if (tgt.Phantom) { if (A.IsPlayer) Events.Hint("幻影无血可汲", 1.5f); return false; }      // 羽灯鸟妖不能被汲血
             if (A.Chest.DistanceTo(tgt.Chest) > BloodRange) { if (A.IsPlayer) Events.Hint("目标太远", 1.5f); return false; }
             if (A.Ling < BloodCost) { NoMana(A); return false; }
             A.Ling -= BloodCost; A.BloodT = BloodDuration; A.BloodTgt = tgt; A.BloodCd = BloodCooldown; A.CastT = .5f; A.BloodFxT = 0;

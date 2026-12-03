@@ -471,4 +471,104 @@ namespace Qingyun.Net.Tests
             Assert.True(l.Allow(1, 5.5));          // window slid
         }
     }
+
+    /// <summary>联机房间选门派(RoomOptions.Sect0/Sect1, RoomCodec.Version 4)与门派动作映射。</summary>
+    public class SectTests
+    {
+        private static RoomCmd Opt(RoomOptions o)
+        {
+            RoomCmd c = new RoomCmd(); c.Kind = RoomCmdKind.SetOptions; c.HasOptions = true; c.Options.CopyFrom(o); return c;
+        }
+
+        [Fact]
+        public void DefaultsAreQingyunVsWudu()
+        {
+            RoomOptions o = new RoomOptions();
+            Assert.Equal("qingyun", Catalog.SectId(o.Sect0));
+            Assert.Equal("wudu", Catalog.SectId(o.Sect1));
+            Assert.Equal(o.Sect1, o.SectOf(1));
+            Assert.Equal(new[] { "qingyun", "xindeng", "wudu", "fengyu" }, Catalog.SectIds);   // 与 Core Sects.Ids 同序
+            Assert.True(Catalog.SectEvil(3)); Assert.False(Catalog.SectEvil(1));
+        }
+
+        [Fact]
+        public void SectsSurviveStateAndCmdRoundTrip()
+        {
+            RoomModel m = new RoomModel(1, "房主", 1);
+            m.OnJoin(2, "客人");
+            m.State.Options.Sect0 = 1; m.State.Options.Sect1 = 3;      // 心灯庙 vs 风雨楼
+            byte[] bytes = RoomCodec.EncodeState(m.State);
+            RoomState d = new RoomState();
+            Assert.True(RoomCodec.TryDecodeState(bytes, d));
+            Assert.Equal((byte)1, d.Options.Sect0);
+            Assert.Equal((byte)3, d.Options.Sect1);
+            Assert.Equal(bytes, RoomCodec.EncodeState(d));
+
+            RoomCmd c = new RoomCmd(); c.Kind = RoomCmdKind.SetOptions; c.HasOptions = true; c.Options.Sect0 = 2; c.Options.Sect1 = 2;
+            RoomCmd dc = new RoomCmd();
+            Assert.True(RoomCodec.TryDecodeCmd(RoomCodec.EncodeCmd(c), dc));
+            Assert.Equal((byte)2, dc.Options.Sect0); Assert.Equal((byte)2, dc.Options.Sect1);
+            Assert.Equal("甲方·雾都", Catalog.TeamLabel(dc.Options, 0));      // 同门对战
+        }
+
+        [Fact]
+        public void OldVersionAndBadSectRejected()
+        {
+            RoomState s = new RoomState();
+            byte[] bytes = RoomCodec.EncodeState(s);
+            bytes[0] = 3;                                                  // 旧版本(无门派字段)
+            Assert.False(RoomCodec.TryDecodeState(bytes, new RoomState()));
+            s.Options.Sect1 = 9;                                           // 越界门派
+            Assert.False(RoomCodec.TryDecodeState(RoomCodec.EncodeState(s), new RoomState()));
+            Assert.Equal(2, Handshake.ProtocolVersion);
+        }
+
+        [Fact]
+        public void HostChangesSectImmediatelyAndPlanCarriesIt()
+        {
+            RoomModel m = new RoomModel(1, "房主", 1);
+            Assert.True(m.OnJoin(2, "客人"));
+            string err;
+            int guest = m.State.FindSeat(2);
+            m.Apply(2, new RoomCmd { Kind = RoomCmdKind.SetReady, Arg = 1 }, out err);
+            RoomOptions o = m.State.Options.Clone(); o.Sect0 = 3; o.Sect1 = 0;   // 风雨楼 vs 青云
+            ushort v = m.State.Version;
+            Assert.True(m.Apply(1, Opt(o), out err), err);
+            Assert.NotEqual(v, m.State.Version);                           // 触发广播
+            Assert.False(m.State.Seats[guest].Ready);                      // 客人需重新准备
+            // 敌方改成青云(正道)后, 座位里不应残留汲血
+            for (int i = 0; i < RoomState.SeatsPerTeam; i++)
+            {
+                SeatInfo si = m.State.Seats[RoomState.SeatId(1, i)];
+                if (!si.IsEmpty) Assert.False(si.Cfg.Loadout.Blood);
+            }
+            List<PlannedActor> plan = RoomModel.PlanFromState(m.State);
+            foreach (PlannedActor p in plan) Assert.Equal(p.Team == 0 ? (byte)3 : (byte)0, p.Sect);
+            // 越界门派被房主侧纠正为默认
+            o.Sect0 = 77; o.Sect1 = 200;
+            Assert.True(m.Apply(1, Opt(o), out err), err);
+            Assert.Equal(Catalog.DefaultSect0, m.State.Options.Sect0);
+            Assert.Equal(Catalog.DefaultSect1, m.State.Options.Sect1);
+        }
+
+        [Fact]
+        public void SectActionStringsMap()
+        {
+            string[] acts = { "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra" };
+            short[] args = { SectAct.Piaoyao, SectAct.YoumingPress, SectAct.YoumingRelease, SectAct.Yudeng, SectAct.Seal, SectAct.Roar, SectAct.Vajra };
+            for (int i = 0; i < acts.Length; i++)
+            {
+                Assert.Equal(args[i], SectAct.FromString(acts[i]));
+                Assert.Equal(acts[i], SectAct.ToActString(args[i]));
+            }
+            Assert.Equal((short)0, SectAct.FromString("sword"));
+            // 动作随输入帧往返
+            InputFrameMsg f = new InputFrameMsg();
+            ActionEvt a; a.Seq = 7; a.Kind = (byte)ActionKind.Sect; a.Arg = SectAct.YoumingRelease; f.Actions.Add(a);
+            InputFrameMsg g = new InputFrameMsg();
+            Assert.True(WireCodec.TryDecodeInput(WireCodec.EncodeInput(f), g));
+            Assert.Equal((byte)ActionKind.Sect, g.Actions[0].Kind);
+            Assert.Equal(SectAct.YoumingRelease, g.Actions[0].Arg);
+        }
+    }
 }

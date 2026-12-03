@@ -39,16 +39,40 @@ namespace Qingyun.Game
             Hud.Text(new Rect(0, H * .08f, W * .36f, 110 * s), "青云试剑", Hud.Big, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
             Hud.Text(new Rect(0, H * .08f + 100 * s, W * .36f, 30), "云海之上，以剑问道", Hud.Title, new Color(.85f, .9f, 1f), TextAnchor.MiddleCenter);
             float bw = W * .36f - 80, x = 40, y = H * .34f, bh = 44 * s, g = 10 * s;
-            bool hasSave = !string.IsNullOrEmpty(PlayerPrefs.GetString(JourneyState.SaveKey, ""));
-            if (Button(new Rect(x, y, bw, bh), "从头来过")) { NewJourney(); } y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "继续旅程", hasSave)) { ContinueJourney(); } y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "第三章 · 凡人城镇")) StartChapter3Entry(); y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "演武场 · 木傀儡")) StartArena("puppet"); y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "演武场 · 赵凌")) StartArena("zhaoling"); y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "演武场 · 云海群战")) StartArena("cloudgroup"); y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) OpenNet(); y += bh + g;
-            if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
-            Hud.Text(new Rect(20, H - 54 * s, W * .36f, 50), "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 聚云  G 神识  V 视角  B 功法  F2 开发面板", Hud.Small, new Color(.75f, .78f, .8f));
+            if (_titleMenu == "qingyun")
+            {
+                Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 青云线 —", Hud.Title, new Color(.85f, .92f, 1f), TextAnchor.MiddleCenter);
+                bool hasSave = !string.IsNullOrEmpty(PlayerPrefs.GetString(JourneyState.SaveKey, ""));
+                if (Button(new Rect(x, y, bw, bh), "从头来过")) { RestoreQingyunHero(); NewJourney(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "继续旅程", hasSave)) { RestoreQingyunHero(); ContinueJourney(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "第三章 · 凡人城镇")) { RestoreQingyunHero(); StartChapter3Entry(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "演武场 · 木傀儡")) { RestoreQingyunHero(); StartArena("puppet"); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "演武场 · 赵凌")) { RestoreQingyunHero(); StartArena("zhaoling"); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "演武场 · 云海群战")) { RestoreQingyunHero(); StartArena("cloudgroup"); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
+            }
+            else if (_titleMenu == "evil")
+            {
+                Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 邪道 · 雾都线 —", Hud.Title, new Color(1f, .62f, .55f), TextAnchor.MiddleCenter);
+                bool unlocked = EvilUnlocked;
+                if (Button(new Rect(x, y, bw, bh), "第一章 · 山道截杀")) StartEvilChapter(1); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), unlocked ? "第二章 · 夜袭灵光寺" : "第二章 · 夜袭灵光寺（未解锁）", unlocked)) StartEvilChapter(2); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
+                y += bh + g * 2;
+                var ws = new GUIStyle(Hud.Small) { wordWrap = true, fontSize = Mathf.RoundToInt(14 * s) };
+                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章。", ws, new Color(.85f, .78f, .76f));
+            }
+            else
+            {
+                if (Button(new Rect(x, y, bw, bh), "青云线")) { _titleMenu = "qingyun"; RestoreQingyunHero(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "邪道 · 雾都线")) _titleMenu = "evil"; y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) { RestoreQingyunHero(); OpenNet(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
+            }
+            string keys = _titleMenu == "evil"
+                ? "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 聚云  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角"
+                : "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 聚云  G 神识  V 视角  B 功法  F2 开发面板";
+            Hud.Text(new Rect(20, H - 54 * s, W * .36f, 50), keys, Hud.Small, new Color(.75f, .78f, .8f));
         }
 
         // ------------------------------------------------------------ 旅程

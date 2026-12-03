@@ -48,6 +48,8 @@ namespace Qingyun.Net.Wire
         public const ushort QiChannel = 1 << 13;
         public const ushort ManaDry = 1 << 14;
         public const ushort Reserved = 1 << 15;
+        /// <summary>幻化出来的分身(羽灯鸟妖): 客人据此把镜像 actor 标为幻影(Summoner = 同队最近的施术者)。与 Reserved 同位。</summary>
+        public const ushort Phantom = 1 << 15;
 
         public static int GetDefKind(ushort flags) { return (flags & DefKindMask) >> DefKindShift; }
         public static ushort SetDefKind(ushort flags, int kind)
@@ -126,7 +128,32 @@ namespace Qingyun.Net.Wire
         CtlStart = 8,
         CtlEnd = 9,
         CloudCast = 10,
-        Blood = 11
+        Blood = 11,
+        /// <summary>门派神通, Arg 见 SectAct: 飘摇/幽冥刺按下/松开/羽灯/镇心印/狮子吼/金刚定。</summary>
+        Sect = 12
+    }
+
+    /// <summary>ActionKind.Sect 的 Arg, 与客人动作字符串一一对应。</summary>
+    public static class SectAct
+    {
+        public const short Piaoyao = 1;        // "piao"   -> Sim.KeyPiaoyao
+        public const short YoumingPress = 2;   // "you+"   -> Sim.YoumingPress
+        public const short YoumingRelease = 3; // "you-"   -> Sim.YoumingRelease
+        public const short Yudeng = 4;         // "yudeng" -> Sim.KeyYudeng
+        public const short Seal = 5;           // "seal"   -> Sim.KeySeal
+        public const short Roar = 6;           // "roar"   -> Sim.KeyRoar
+        public const short Vajra = 7;          // "vajra"  -> Sim.KeyVajra
+
+        private static readonly string[] Names = { null, "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra" };
+
+        /// <summary>动作字符串 -> Arg; 不是门派动作返回 0。</summary>
+        public static short FromString(string a)
+        {
+            for (int i = 1; i < Names.Length; i++) if (Names[i] == a) return (short)i;
+            return 0;
+        }
+
+        public static string ToActString(short arg) { return arg > 0 && arg < Names.Length ? Names[arg] : null; }
     }
 
     /// <summary>One-shot action produced by the client; resent in every input frame until acked.</summary>

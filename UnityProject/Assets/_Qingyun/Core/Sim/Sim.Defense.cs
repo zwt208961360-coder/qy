@@ -109,6 +109,7 @@ namespace Qingyun.Core
         public bool CanSee(Actor obs, Actor tgt)
         {
             if (MistN == 0 || obs.Team == tgt.Team || tgt.InMist == null || tgt.InMist == obs.InMist) return true;
+            if (MirrorSees(obs)) return true;      // 明镜台: 雾中的人对他不隐身(Sim.Xindeng.cs)
             return obs.Chest.DistanceSq(tgt.Chest) <= 36;
         }
 
@@ -126,9 +127,9 @@ namespace Qingyun.Core
             float r = SenseRange(obs); return obs.Chest.DistanceSq(tgt.Chest) <= r * r;
         }
         /// <summary>神识范围(米): 境界决定, 观微诀每层再 +10%。凡人几乎无神识。</summary>
-        public float SenseRange(Actor A) { float r = T.REALMS[A.Realm].Sense; int lv = GongfaLv(A, "guanwei"); return r * (1 + .1f * lv); }
+        public float SenseRange(Actor A) { float r = T.REALMS[A.Realm].Sense; int lv = GongfaLv(A, "guanwei"); return r * (1 + .1f * lv + MirrorSenseK(A)); }      // 明镜台每层 +20%(Sim.Xindeng.cs)
         /// <summary>神识是否开启(玩家 G 开关; AI 看 ai.Sense)</summary>
-        public bool SenseOn(Actor A) => A.IsPlayer ? Assist && GongfaLv(A, "guanwei") > 0 : A.Ai != null && A.Ai.Sense;
+        public bool SenseOn(Actor A) => A.IsPlayer ? Assist && HasSenseArt(A) : A.Ai != null && A.Ai.Sense;
         /// <summary>神识"看见"目标: 开启、范围内、未被更高境界的云遮断; 不受墙体/云雾视线影响(云内的人也只是看不清, 神识仍可见其身影与气血)。</summary>
         public bool SenseSees(Actor obs, Actor tgt) => obs != tgt && !tgt.Dead && !tgt.Gone && SenseOn(obs) && SenseOK(obs, tgt);
         /// <summary>神识看不见这把来剑(被扰乱, 或剑/其主人处于更高境界的云里)</summary>

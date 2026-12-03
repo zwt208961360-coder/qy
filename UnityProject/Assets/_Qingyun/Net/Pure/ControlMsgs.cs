@@ -118,7 +118,8 @@ namespace Qingyun.Net.Wire
     /// <summary>Connection-approval payload: magic 'Q''Y', protocol, build id, nickname.</summary>
     public static class Handshake
     {
-        public const byte ProtocolVersion = 1;
+        /// <summary>2: 房间配置加入双方门派(RoomCodec.Version 4)、新动作 ActionKind.Sect。旧客户端(1)审批时被拒并提示更新。</summary>
+        public const byte ProtocolVersion = 2;
         public const int MaxNickChars = 12;
 
         public static byte[] Encode(string build, string nick)

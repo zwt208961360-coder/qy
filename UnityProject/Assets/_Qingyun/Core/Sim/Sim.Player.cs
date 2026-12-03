@@ -35,7 +35,7 @@ namespace Qingyun.Core
             Vec3 f = P.AimDir, o = P.Input.CamPos; Actor best = null; float ba = .6f;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Team == P.Team || !LockValid(P, B)) continue;
+                var B = Actors[i]; if (B.Team == P.Team || B.Phantom || !LockValid(P, B)) continue;      // 羽灯鸟妖不可锁定
                 float a = (B.Chest - o).Normalized().AngleTo(f); if (a < ba) { ba = a; best = B; }
             }
             return best;
@@ -45,7 +45,7 @@ namespace Qingyun.Core
         public void LockPress(Actor P)
         {
             if (Mode != GameMode.Fight || P.Dead || Ready > 0) return;
-            if (!Assist || P.Dis || GongfaLv(P, "guanwei") == 0) { Events.Hint("需开启神识（G）才能锁定", 2.5f); return; }
+            if (!Assist || P.Dis || !HasSenseArt(P)) { Events.Hint("需开启神识（G）才能锁定", 2.5f); return; }
             var b = LockPick(P);
             if (P.Lock != null) { if (b != null && b != P.Lock) P.Lock = b; else P.Lock = null; }
             else if (b != null) P.Lock = b;
@@ -70,7 +70,7 @@ namespace Qingyun.Core
 
         public void ToggleSense(Actor P)
         {
-            if (GongfaLv(P, "guanwei") == 0) { Assist = false; P.Q = null; if (Mode == GameMode.Fight) Text(P.Chest, "尚未习得观微诀", "hurt"); return; }
+            if (!HasSenseArt(P)) { Assist = false; P.Q = null; if (Mode == GameMode.Fight) Text(P.Chest, "尚未习得观微诀", "hurt"); return; }
             Assist = !Assist; P.Q = null;
         }
 
@@ -240,8 +240,8 @@ namespace Qingyun.Core
         {
             if (Env.Kind != "mortal_town" || !P.IsPlayer) return;
             float r2 = P.Pos.X * P.Pos.X + P.Pos.Z * P.Pos.Z;
-            if (r2 < 86f * 86f) { _edgeSaid = false; return; }
-            if (_edgeSaid || r2 < 92f * 92f || Time - _edgeT < 2.5f) return;
+            if (r2 < 176f * 176f) { _edgeSaid = false; return; }
+            if (_edgeSaid || r2 < 182f * 182f || Time - _edgeT < 2.5f) return;
             _edgeSaid = true; _edgeT = Time;
             bool story = FightKind == "town_blood_pit";
             Events.Bark("心声", !story && P.Evil ? "保护血池！" : "我要保护城里的凡人！");

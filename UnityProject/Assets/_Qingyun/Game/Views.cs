@@ -57,7 +57,7 @@ namespace Qingyun.Game
         }
     }
 
-    public class ActorView
+    public partial class ActorView
     {
         public GameObject Root; public Actor A;
         GameObject _body; Transform _armL, _armR, _legL, _legR, _head, _torso;
@@ -73,9 +73,22 @@ namespace Qingyun.Game
 
         public static Look LookOf(Actor a)
         {
+            switch (a.Tag)      // 邪道线角色(campaign): 按 ActorSpec.Look 取外观
+            {
+                case "mohan": return new Look { Robe = 0x1e1014, Trim = 0xa8242c, Hair = 0x0c0a0c, Headband = 0x8a1c22, Belt = 0x5a1418, Outer = 0x180c10 };      // 墨寒: 黑红劲装
+                case "hansong": return new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22, Belt = 0x22446e };
+                case "suzhi": return new Look { Robe = 0x3a6aa8, Trim = 0xf2f6ff, Hair = 0x16161e, Female = true, LongHair = true, HairStyle = "long", Scale = .96f };
+                case "mingdeng": return new Look { Robe = 0xb8742a, Trim = 0xe8c060, Hair = 0xefc9ab, Outer = 0x9a3a1c, Belt = 0x6a3a1a, HairStyle = "bald", Scale = 1.04f };      // 光头 + 赭黄袈裟(念珠见 EvilLooks)
+                case "linchuan": return new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x201812, Headband = 0xe8efff };
+                case "qinyue": return new Look { Robe = 0x284f86, Trim = 0xdfe8ff, Hair = 0x121218, Heavy = true, Scale = 1.05f };
+                case "bailu": return new Look { Robe = 0xdfe8f6, Trim = 0x2f5f9a, Hair = 0x14141c, Female = true, LongHair = true, HairStyle = "long", Scale = .95f };
+                case "blood_crow": return new Look { Robe = 0x241619, Trim = 0x8f252d, Hair = 0x120b0b };
+            }
+            if (!string.IsNullOrEmpty(a.Sect) && (a.Kind == "player" || a.Kind == "fighter")) return new Look { Robe = Sects.Robe(a.Sect), Trim = Sects.Trim(a.Sect), Hair = 0x1a1a22 };   // net: 按门派配色(联机房间选门派)
             switch (a.Kind)
             {
                 case "player": return new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22 };
+                case "junior": return new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22, Scale = .95f };
                 case "zhaoling": return new Look { Robe = 0x9a2e2e, Trim = 0xe0b050, Hair = 0x22160f };
                 case "puppet": return new Look { Robe = 0x8a6a3c, Trim = 0x5a4020, Hair = 0x6a4a28 };
                 case "lin": return new Look { Robe = 0x3aa093, Trim = 0xf4fff8, Hair = 0x16202a, Female = true, LongHair = true, HairStyle = "long", Scale = .97f };
@@ -83,6 +96,7 @@ namespace Qingyun.Game
                 case "xueying": return new Look { Robe = 0x7a1a28, Trim = 0xd04050, Hair = 0x180808 };
                 case "guishou": return new Look { Robe = 0x30303e, Trim = 0x8a8aa8, Hair = 0x0c0c10 };
                 case "blood_bird": return new Look { Robe = 0x241619, Trim = 0x8f252d, Hair = 0x120b0b };
+                case "phantom_bird": return new Look { Robe = 0x2a5a8a, Trim = 0x8fd0ff, Hair = 0x1a3050 };      // 羽灯幻化的鸟妖(fengyu): 半透明幽蓝, 材质见 ActorView.Fengyu.cs
             }
             return a.Team == Team.Player ? new Look { Robe = 0x2f5f9a, Trim = 0xe8efff, Hair = 0x1a1a22 } : new Look { Robe = 0x553377, Trim = 0xb090d0, Hair = 0x14101a };
         }
@@ -124,7 +138,7 @@ namespace Qingyun.Game
             var bodyMat = _bodyMat = Mats.Toon(Color.white, .38f, null, .42f);
             var gsh = Shader.Find("Qingyun/Ghost"); _ghostMat = gsh != null ? new Material(gsh) : null;
             _hunched = L.Hunch;
-            if (a.Kind == "blood_bird")
+            if (a.Kind == "blood_bird" || a.Kind == Sim.PhantomKind)
             {
                 // 妖禽不是人形: 不搭人体, 用专门的低模禽类; 肢体变量指向占位节点以免动画空引用
                 Transform wl, wr; BirdArt.Build(_body.transform, bodyMat, out wl, out wr);
@@ -135,9 +149,11 @@ namespace Qingyun.Game
                 var rig = LP.Humanoid(_body.transform, U.Col(L.Robe), U.Col(L.Trim), U.Col(L.Hair), bodyMat, 1f, L.Female, L.LongHair, L.Beard || L.Elder, L.Heavy, L.HairStyle, L.Hunch,
                     L.Headband == 0 ? (Color?)null : U.Col(L.Headband), L.Outer == 0 ? (Color?)null : U.Col(L.Outer), L.Belt == 0 ? (Color?)null : U.Col(L.Belt));
                 _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
+                if (L.HairStyle == "bald") EvilLooks.Monk(_body.transform, rig.Head, bodyMat);      // 光头 + 念珠(campaign)
             }
             foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
-            if (a.Kind == "player" && GameApp.I != null && System.IO.File.Exists(VrmLoader.DefaultPath)) GameApp.I.StartCoroutine(AttachVrm());
+            FengyuSetup();      // fengyu: 羽灯鸟妖换半透明幽蓝材质(ActorView.Fengyu.cs)
+            if (a.Kind == "player" && a.Tag != "mohan" && GameApp.I != null && System.IO.File.Exists(VrmLoader.DefaultPath)) GameApp.I.StartCoroutine(AttachVrm());
 
             _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
             _sword = Prim.Empty("carrySword", Root.transform);
@@ -224,7 +240,8 @@ namespace Qingyun.Game
             SetMat(_puffMat, new Color(1, 1, 1, a.CloudBroken ? .15f : .75f * _puffK));
             _puff.transform.rotation = Quaternion.Euler(0, Time.time * 20f, 0);
             // 随身剑
-            var sh = a.Def.Shield; bool showSword = a.Loadout.Guard && !a.Dead;
+            var sh = a.Def.Shield; bool showSword = a.Loadout.Guard && !a.Dead && Sects.UsesGuardSword(a);      // 随身剑青云独有, 其他门派画法力团
+            ManaOrbUpdate(a, a.Loadout.Guard && !a.Dead && !showSword, dt);
             _sword.SetActive(showSword);
             if (showSword)
             {
@@ -449,7 +466,7 @@ namespace Qingyun.Game
             }
         }
         static void SetMat(Material m, Color c) { m.color = c; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); }
-        public void Destroy() { if (Root != null) UnityEngine.Object.Destroy(Root); if (_fpHands != null) UnityEngine.Object.Destroy(_fpHands); }
+        public void Destroy() { ManaOrbDestroy(); if (Root != null) UnityEngine.Object.Destroy(Root); if (_fpHands != null) UnityEngine.Object.Destroy(_fpHands); }
     }
 
     public class WeaponView
@@ -529,6 +546,7 @@ namespace Qingyun.Game
             bool hid = o != null && o.Hid && o != observer;
             bool show = !hid && w.State != WState.Idle && !(o != null && o.Gone) && !(o != null && o.Dead && w.State == WState.Orbit);
             if (w.Kind == WeaponKind.Wave && w.State != WState.Fly) show = false;
+            if (FengyuFx.HidesWeapon(w)) show = false;      // fengyu: 幽冥刺由 FengyuFx 画
             if (w.IsBeam && w.State != WState.Fly) show = false;
             if (w.IsPalm && w.State != WState.Fly) show = false;
             if (show != Root.activeSelf) Root.SetActive(show);
@@ -618,6 +636,8 @@ namespace Qingyun.Game
         public readonly Dictionary<Actor, ActorView> Actors = new Dictionary<Actor, ActorView>();
         readonly Dictionary<Weapon, WeaponView> _weapons = new Dictionary<Weapon, WeaponView>();
         readonly List<MistView> _mists = new List<MistView>();
+        readonly Dictionary<Mortal,GameObject> _mortals=new Dictionary<Mortal,GameObject>();
+        readonly List<Mortal> _tmpM=new List<Mortal>();
         readonly List<Actor> _tmpA = new List<Actor>(); readonly List<Weapon> _tmpW = new List<Weapon>();
         public bool HideLocalBody;
         public WorldView(Transform root) { _root = root; }
@@ -627,6 +647,8 @@ namespace Qingyun.Game
             // 创建
             for (int i = 0; i < sim.Actors.Count; i++) { var a = sim.Actors[i]; if (!Actors.ContainsKey(a)) Actors[a] = new ActorView(a, _root); }
             for (int i = 0; i < sim.Weapons.Count; i++) { var w = sim.Weapons[i]; if (!_weapons.ContainsKey(w)) _weapons[w] = new WeaponView(w, _root); }
+            foreach(var m in sim.Mortals) if(!_mortals.ContainsKey(m)) { var g=GameObject.CreatePrimitive(PrimitiveType.Capsule); g.name="Mortal_"+m.Id; g.transform.SetParent(_root,false); g.transform.localScale=new Vector3(m.Child?.7f:.42f,m.Child?.7f:.85f,.42f); g.GetComponent<Renderer>().sharedMaterial=Mats.Solid(new Color(.43f,.32f,.25f)); _mortals[m]=g; }
+            _tmpM.Clear(); foreach(var m in _mortals.Keys) if(!sim.Mortals.Contains(m)) _tmpM.Add(m); foreach(var m in _tmpM){UnityEngine.Object.Destroy(_mortals[m]);_mortals.Remove(m);}
             // 清理
             _tmpA.Clear(); foreach (var kv in Actors) if (!sim.Actors.Contains(kv.Key)) _tmpA.Add(kv.Key);
             foreach (var a in _tmpA) { Actors[a].Destroy(); Actors.Remove(a); }
@@ -634,11 +656,12 @@ namespace Qingyun.Game
             foreach (var w in _tmpW) { _weapons[w].Destroy(); _weapons.Remove(w); }
             foreach (var kv in Actors) kv.Value.Update(sim, dt, cam, observer, HideLocalBody && kv.Key == observer);
             foreach (var kv in _weapons) kv.Value.Update(sim, observer);
+            foreach(var kv in _mortals) { var m=kv.Key; var g=kv.Value; bool visible=m.State!=MortalState.Hide&&m.State!=MortalState.Rescued; g.SetActive(visible); if(visible){g.transform.position=U.V(m.Pos+new Vec3(0,m.State==MortalState.Dead?.15f:.82f,0));g.transform.rotation=Quaternion.Euler(m.State==MortalState.Dead?90:0,0,0);} }
             while (_mists.Count < sim.Mists.Length) _mists.Add(new MistView(_root));
             for (int i = 0; i < sim.Mists.Length; i++) _mists[i].Update(sim.Mists[i]);
         }
 
         public void Flash(Actor a, float t) { ActorView v; if (Actors.TryGetValue(a, out v)) v.QiFlash = t; }
-        public void Clear() { foreach (var kv in Actors) kv.Value.Destroy(); Actors.Clear(); foreach (var kv in _weapons) kv.Value.Destroy(); _weapons.Clear(); }
+        public void Clear() { foreach (var kv in Actors) kv.Value.Destroy(); Actors.Clear(); foreach (var kv in _weapons) kv.Value.Destroy(); _weapons.Clear(); foreach(var kv in _mortals) UnityEngine.Object.Destroy(kv.Value); _mortals.Clear(); }
     }
 }

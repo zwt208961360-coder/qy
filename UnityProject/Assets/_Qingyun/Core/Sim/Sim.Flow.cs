@@ -90,7 +90,7 @@ namespace Qingyun.Core
             };
             if (boss) s.Gongfa.Add(new GongfaLv("qingyun", 2));      // 赵凌修有青云心法二层 —— 主角也能得到
             var e = CreateActor(s);
-            e.Pos = new Vec3(at.X, Env.TerrainH(at.X, at.Z), at.Z); e.Phase2 = false;
+            e.Pos = new Vec3(at.X, FloorAt(at.X, at.Z), at.Z); e.Phase2 = false;
             if (AirOnly) { e.Fly = true; e.OnGround = false; e.Pos.Y += 6; e.Ai.CanFly = true; }
             UpdateBoxes(e); return e;
         }
@@ -109,8 +109,8 @@ namespace Qingyun.Core
             Vec3 Spot(float x, float z, float up)
             {
                 if (AirOnly) return new Vec3(x, MathF.Max(Env.TerrainH(x, z), -6) + up, z);
-                for (float t = 0; t <= 1.001f; t += .08f) { float px = MathUtil.Lerp(x, sx, t), pz = MathUtil.Lerp(z, sz, t); if (Env.Walkable(px, pz)) return new Vec3(px, MathF.Max(Env.TerrainH(px, pz), -6) + up, pz); }
-                return new Vec3(sx, MathF.Max(Env.TerrainH(sx, sz - 6), -6) + up, sz - 6);
+                for (float t = 0; t <= 1.001f; t += .08f) { float px = MathUtil.Lerp(x, sx, t), pz = MathUtil.Lerp(z, sz, t); if (Env.Walkable(px, pz)) return new Vec3(px, MathF.Max(FloorAt(px, pz), -6) + up, pz); }
+                return new Vec3(sx, MathF.Max(FloorAt(sx, sz - 6), -6) + up, sz - 6);
             }
             bool ao = AirOnly;
             var Lp = Spot(sx + 3.5f, sz - .5f, ao ? 8 : 0); var Bp = Spot(sx - 3, sz - 27, ao ? 14 : 8); var Xp = Spot(sx + 7, sz - 19, ao ? 6 : 0); var Gp = Spot(sx - 8, sz - 22, ao ? 11 : 3);
@@ -179,6 +179,7 @@ namespace Qingyun.Core
         /// <summary>剧情战斗: puppet / zhaoling / cloudgroup / town_blood_pit。</summary>
         public void StartFight(string kind, bool sandbox = false)
         {
+            if (StartEvilFight(kind)) return;      // 邪道线两章(见 Sim.Evil.cs)
             var P = Player; FightKind = kind; Sandbox = sandbox;
             bool group = kind == "cloudgroup", townFight = kind == "town_blood_pit"; string want = townFight ? "mortal_town" : group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
             RemoveEnemies();
@@ -191,7 +192,7 @@ namespace Qingyun.Core
             else if (townFight) foreach (var d in TownBloodRoster()) SpawnUnit(d);
             else SpawnEnemy(kind, sandbox ? EnemyRealm : Tuning.R_JIDI, kind == "zhaoling" ? 3 : 0, new Vec3(sx, 0, sz - 15));
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = GongfaLv(P, "guanwei") > 0;
-            P.Pos = new Vec3(sx, Env.TerrainH(sx, sz), sz); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.12f;
+            P.Pos = new Vec3(sx, FloorAt(sx, sz), sz); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.12f;
             if (AirOnly) { P.Fly = true; P.OnGround = false; P.Pos.Y += 4; }
             UpdateBoxes(P);
             Group = group; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 1.8f;
@@ -204,6 +205,7 @@ namespace Qingyun.Core
                 var bird = townFight ? b?.Bark("bird") : null; if (bird != null) for (int i = 0; i < bird.Count; i++) sc.Add(new ScriptedBark { T = 12 + i * 8, Who = bird[i].Who, Text = bird[i].Text });
                 Script = sc;
             }
+            SetupTownFight(townFight);      // 废城: 复原建筑、布置凡人与藏起来的师弟(Sim.Town.cs)
         }
     }
 }

@@ -6,7 +6,7 @@ namespace Qingyun.Core
     /// 模拟向表现层(Unity 特效/音效/UI)发出的事件。所有方法默认空实现, 按需覆写。
     /// 对应网页的 floatText / sfx.* / burst / hitstop / shake / bark / castBanner。
     /// </summary>
-    public class SimEvents
+    public partial class SimEvents
     {
         /// <summary>飘字。cls: dmg/crit/hurt/qi/stun/clash/parry</summary>
         public virtual void FloatText(Vec3 pos, string text, string cls) { }
@@ -21,6 +21,8 @@ namespace Qingyun.Core
         /// <summary>神通书法字(聚云/剑气/破雾/精准防御)</summary>
         public virtual void Banner(string name, int glow) { }
         public virtual void ActorKilled(Actor a) { }
+        public virtual void StructureChanged(Structure s) { }
+        public virtual void StructureHit(Structure s, Vec3 at) { }
         public virtual void PlayerDefeated() { }
         /// <summary>真气罩闪烁(受击/转化)</summary>
         public virtual void QiShell(Actor a, float t) { }

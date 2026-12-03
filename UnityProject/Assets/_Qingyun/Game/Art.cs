@@ -244,7 +244,7 @@ namespace Qingyun.Game
             }
             _roof = new Mesh { name = "roof" }; _roof.SetVertices(vs); _roof.SetTriangles(tri, 0); _roof.RecalculateNormals(); _roof.RecalculateBounds(); return _roof;
         }
-        static GameObject MeshObj(string name, Transform parent, Mesh m, Material mat, Vector3 pos, Vector3 scale, Quaternion? rot = null)
+        public static GameObject MeshObj(string name, Transform parent, Mesh m, Material mat, Vector3 pos, Vector3 scale, Quaternion? rot = null)
         {
             var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = pos; g.transform.localScale = scale; if (rot.HasValue) g.transform.localRotation = rot.Value;
             g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; return g;

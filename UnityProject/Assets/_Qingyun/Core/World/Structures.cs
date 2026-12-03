@@ -1,0 +1,47 @@
+using System;
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    public enum StructureKind { Dwelling, CourtyardHouse, Shop, Restaurant, Inn, Yamen, Temple, Pagoda, BellTower, Granary, Stable, Smithy, Workshop, Shrine, AncestralHall, Warehouse, Farmhouse, Pavilion, Archway, Bridge, Well, Wall, Gate, CornerTower, Stall, Tree, Statue, Lamp, Stairs, Rubble }
+    public enum StructState { Intact, Damaged, Destroyed }
+
+    public struct BoxCol
+    {
+        public float X, Z, HW, HD, Yaw, Y0, Y1;
+        public BoxCol(float x, float z, float hw, float hd, float yaw, float y0, float y1) { X=x; Z=z; HW=hw; HD=hd; Yaw=yaw; Y0=y0; Y1=y1; }
+        public float BoundR => MathF.Sqrt(HW*HW+HD*HD);
+        public bool PointInside(Vec3 p, float pad)
+        {
+            if (p.Y < Y0-pad || p.Y > Y1+pad) return false;
+            float c=MathF.Cos(Yaw), s=MathF.Sin(Yaw), dx=p.X-X, dz=p.Z-Z;
+            return MathF.Abs(dx*c-dz*s)<=HW+pad && MathF.Abs(dx*s+dz*c)<=HD+pad;
+        }
+        public Vec3 PushOut(Vec3 p, float rad)
+        {
+            if (p.Y < Y0 || p.Y > Y1+1.7f) return p;
+            float c=MathF.Cos(Yaw), s=MathF.Sin(Yaw), dx=p.X-X, dz=p.Z-Z;
+            float lx=dx*c-dz*s, lz=dx*s+dz*c, ex=HW+rad-MathF.Abs(lx), ez=HD+rad-MathF.Abs(lz);
+            if(ex<=0 || ez<=0) return p;
+            if(ex<ez) lx += (lx<0?-ex:ex); else lz += (lz<0?-ez:ez);
+            return new Vec3(X+lx*c+lz*s,p.Y,Z-lx*s+lz*c);
+        }
+    }
+
+    public class Structure
+    {
+        public int Id; public StructureKind Kind; public string Name=""; public float X,Z,Yaw,W,D,H,Hp,MaxHp; public bool Indestructible; public StructState State;
+        /// <summary>外壳参数(与 BuildingShell.Hollow 的入参一致, 外观层按它画墙/门洞/楼层): 层数、门洞宽、后墙是否开门、屋顶高。</summary>
+        public int Floors = 1; public float DoorW = 2.2f; public bool BackDoor; public float RoofH = 1.6f; public bool Hollow; public List<BoxCol> Boxes=new List<BoxCol>(); public int Variant,Seed;
+        public void SetDestroyedBox()
+        {
+            Boxes.Clear(); Boxes.Add(new BoxCol(X,Z,MathF.Max(.5f,W*.42f),MathF.Max(.5f,D*.42f),Yaw,0,1.2f));
+        }
+    }
+
+    public enum MortalState { Hide, Cower, Flee, Rescued, Dead }
+    public class Mortal
+    {
+        public int Id; public Vec3 Pos, FleeTarget; public float Yaw; public MortalState State; public int LookSeed; public bool Child,Female,Elder,HasFleeTarget; public float Hp=30; public int HouseId;
+    }
+}

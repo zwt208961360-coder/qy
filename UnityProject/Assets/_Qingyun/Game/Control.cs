@@ -87,9 +87,21 @@ namespace Qingyun.Game
             if (Pressed(Key.G) && !NoSense) Do("sense", () => Sim.ToggleSense(P));
             if (Pressed(Key.Space) && !ctl) Do("jump", () => Sim.KeyJump(P));
             if (Pressed(Key.F) && !ctl) Do("fly", () => Sim.KeyFly(P));
-            if (Pressed(Key.E) && !ctl) Do("blink", () => Sim.KeyBlink(P));
-            if (Pressed(Key.R) && !ctl) Do("wave+", () => Sim.BeginSkillCharge(P, false));
-            if (Released(Key.R)) Do("wave-", () => Sim.ReleaseSkillCharge(P, false));
+            if (Pressed(Key.E) && !ctl) { if (P.Loadout.Piaoyao) Do("piao", () => Sim.KeyPiaoyao(P)); else Do("blink", () => Sim.KeyBlink(P)); }      // 风雨楼: 飘摇替代乾坤梭
+            if (P.Loadout.Youming)      // 风雨楼: 幽冥刺(按住蓄力, 悬浮后再按一次发射)
+            {
+                if (Pressed(Key.R) && !ctl) Do("you+", () => Sim.YoumingPress(P));
+                if (Released(Key.R)) Do("you-", () => Sim.YoumingRelease(P));
+            }
+            else
+            {
+                if (Pressed(Key.R) && !ctl) Do("wave+", () => Sim.BeginSkillCharge(P, false));
+                if (Released(Key.R)) Do("wave-", () => Sim.ReleaseSkillCharge(P, false));
+            }
+            if (Pressed(Key.Digit5) && !ctl) Do("yudeng", () => Sim.KeyYudeng(P));      // 羽灯
+            if (Pressed(Key.Digit6) && !ctl) Do("seal", () => Sim.KeySeal(P));          // 镇心印
+            if (Pressed(Key.Digit7) && !ctl) Do("roar", () => Sim.KeyRoar(P));          // 狮子吼
+            if (Pressed(Key.Digit8) && !ctl) Do("vajra", () => Sim.KeyVajra(P));        // 金刚定
             if (Pressed(Key.Digit1) && !ctl) Do("spell1", () => Sim.KeyCastSpell(P, false));
             if (Pressed(Key.Digit4) && !ctl) Do("blood", () => Sim.KeyBlood(P));
             if (Pressed(Key.Digit2) && !ctl) Do("spell2+", () => Sim.BeginSkillCharge(P, true));
@@ -177,6 +189,9 @@ namespace Qingyun.Game
                     float dx = want.x - col.X, dz = -want.z - col.Z, m = col.R + .6f;
                     if (dx * dx + dz * dz < m * m) { float dd = Mathf.Sqrt(dx * dx + dz * dz); if (dd > 1e-3f) { want.x = col.X + dx / dd * m; want.z = -(col.Z + dz / dd * m); } }
                 }
+                var cp=U.C(want);
+                sim.CameraPushOut(ref cp, .6f);      // 结构盒子: 走 Sim 的空间网格(只查附近格子)
+                want=U.V(cp);
                 if (!_hasSmooth || Snap) { _smooth = want; _hasSmooth = true; Snap = false; } else _smooth = Vector3.Lerp(_smooth, want, 1 - Mathf.Exp(-dt * 30));
                 pos = _smooth;
             }
