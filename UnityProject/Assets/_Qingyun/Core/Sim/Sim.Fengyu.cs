@@ -44,7 +44,7 @@ namespace Qingyun.Core
         public float YoumingFleeBarkT = -99, YoumingPunishBarkT = -99;
         public const string YoumingName = "幽冥刺", PhantomKind = "phantom_bird";
         public const float YudengUpkeep = .015f, YudengBreakCd = 10f, PhantomHpK = .2f, PhantomBiteCd = 1.1f, PhantomBiteK = .8f;
-        public const float TingyuStill = 3f, TingyuBase = .4f, TingyuPerSec = .1f, TingyuCap = .8f, TingyuCapLv = .1f, TingyuLingLv = .06f;
+        public const float TingyuStill = 3f, TingyuBase = .4f, TingyuPerSec = .1f, TingyuCap = .8f, TingyuCapLv = .1f, TingyuLingLv = .12f;      // 法力每层 +12%(原 6%): 气血减半后同阶胜率 5~10%, 法力多了幽冥刺才放得出(Docs/BALANCE_REPORT.md)
 
         public bool IsYouming(Weapon w) => w != null && w.Owner != null && w.Owner.FyYoumingW == w;
         public static bool HidesWeaponView(Weapon w) => w != null && w.Name == YoumingName;

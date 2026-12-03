@@ -70,7 +70,8 @@ namespace Qingyun.Core
                 }
                 if (rec.Plan == null && now - rec.T >= rec.React)
                 {
-                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f : A.BlinkCd <= 0 && A.Ling > 14);
+                    // 邪修血遁要付最大气血 8%: 只为躲护体真气挡不住、且比这 8% 更痛的一击而遁(原先见剑就遁, 1v1 一局自损约半管血)
+                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.BlinkCd <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f && wp.Dmg / MathF.Max(.1f, A.St.Pow) > A.Qi + A.MaxHp * .08f : A.BlinkCd <= 0 && A.Ling > 14);
                     bool heavyAttack = wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f;
                     bool canCounter = false; if (wp.Kind == WeaponKind.Sword) foreach (var s in A.Swords) if (s.State == WState.Orbit && !s.Broken) { canCounter = true; break; }
                     int nClose = 0; for (int j = 0; j < A.NThr; j++) if (!A.Threats[j].Blind && MathF.Abs(A.Threats[j].Eta - th.Eta) < .6f) nClose++;
@@ -204,7 +205,7 @@ namespace Qingyun.Core
                 Vec3 ad = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); float dist = ad.Length; if (dist > 1e-4f) ad = ad / dist;
                 A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
                 // —— 走位: 保持距离 + 左右/上下游斗 ——
-                ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.2f, 2.6f); ai.StrafeT = rng.Range(1.3f, 2.8f); }
+                ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.8f, 1.8f); ai.StrafeT = rng.Range(1.3f, 2.8f); }      // 上下对称: 原先偏上(-1.2~2.6), 双方都"比对手高一点" → 越打越高, 3 分钟能爬到 128 米限高
                 int packSize = 0; for (int i = 0; i < w.Actors.Count; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
                 if (packSize >= 2 && !antiY)
                 {
@@ -310,8 +311,8 @@ namespace Qingyun.Core
                 else if (ai.MistT <= 0 && T2 != null && T2.Chest.DistanceTo(A.Chest) < 22) go = true;
                 if (go && act.CastMist(A, null)) { ai.MistT = 12 + rng.Range(0, 3); fr.Mist = true; }
             }
-            // —— 正道弟子: 看见邪道聚云据守 → 破雾掌驱散云雾(无需看见云内敌人, 正邪双方都装备破雾掌) ——
-            if (!A.Evil && A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f)
+            // —— 看见敌方聚云据守 → 破雾掌驱散云雾(无需看见云内敌人, 正邪双方都装备破雾掌; 邪道对邪道也拆, 否则雾都内战双方各守各的雾一直耗到超时) ——
+            if (A.Loadout.Palm && A.PalmCd <= 0 && A.Ling > T.Palm.Cost + A.MaxLing * .15f)
             {
                 Mist em = null;
                 for (int i = 0; i < w.Mists.Length; i++) { var m0 = w.Mists[i]; if (m0.On && m0.Live && m0.Team != A.Team && A.Chest.DistanceSq(m0.C) < 50f * 50f) { em = m0; break; } }

@@ -26,7 +26,7 @@ namespace Qingyun.Core
     /// </summary>
     public partial class Sim
     {
-        public const float ChandingCd = 10f, ChandingDur = 6f, ChandingR = 6f, ChandingHpK = .6f;
+        public const float ChandingCd = 10f, ChandingDur = 6f, ChandingR = 6f, ChandingHpK = .3f;      // 平衡测试: .6 时心灯 3v3 对青云胜率 80%+, 降为小型护罩
         public const float ZhefuCd = 12f, ZhefuDur = 5f, ZhefuSpd = 1.4f;
 
         public readonly ChandingBubble[] Bubbles = NewBubbles();
@@ -84,6 +84,7 @@ namespace Qingyun.Core
                     b.TextT = Time; Sfx("ting");
                     Text(B.Chest, ab >= 1 ? "禅定 " + ((int)MathUtil.JsRound(ab)) : "禅定", "qi"); Burst(B.Chest, 0xffe090, 8, 3, .35f, .5f);
                 }
+                break;      // 护罩不叠加: 一次伤害只由一个罩子承受, 打穿后余伤直接落到人身上
             }
             return dmg;
         }
