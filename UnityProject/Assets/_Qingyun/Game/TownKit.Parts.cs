@@ -678,6 +678,7 @@ namespace Qingyun.Game
         static void LampKind(Ctx c)
         {
             var k = c.K; bool dmg = c.Dmg; Color bronze = Cl(.55f, .4f, .2f); float s = Mathf.Max(.6f, c.S.H) / 1.9f;
+            if (FabaoModels.Lamp(c.T, s, dmg)) { float f0 = dmg ? .55f : 1f; Glow(c.T, k.ToLocal(V(0, 1.6f * s, 0)), 3.2f * s * f0, new Color(1f, .6f, .25f, .4f), true); return; }      // 法宝精模心灯(FabaoModels.cs)
             k.Prism(V(0, 0, 0), .58f * s, .52f * s, .15f * s, 6, Cl(.3f, .28f, .27f));
             k.Prism(V(0, .15f * s, 0), .38f * s, .24f * s, .28f * s, 6, bronze);
             k.Prism(V(0, .43f * s, 0), .09f * s, .09f * s, .65f * s, 6, bronze);

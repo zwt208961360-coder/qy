@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b8abbb3813e88f4685e1b8ccb25d65c, type: 3}
+  m_Name: FabaoBank
+  m_EditorClassIdentifier: Qingyun.Game::Qingyun.Game.FabaoBank
+  Entries:
+  - Id: finger_lotus
+    Mesh: {fileID: -3719440443560211110, guid: 7c6b2706cdce2db4e94afc94afd018b6, type: 3}
+    Slots:
+    - glow
+  - Id: jade_shield
+    Mesh: {fileID: 904472932749516788, guid: cf707f69f7103ea429317ee444929b2b, type: 3}
+    Slots:
+    - jade
+    - solid
+  - Id: mana_orb
+    Mesh: {fileID: 7817522483371351002, guid: 5f15db05bf10e6648b6426b542ce3a61, type: 3}
+    Slots:
+    - shell_mana
+    - glow
+  - Id: pestle
+    Mesh: {fileID: 678701460581921409, guid: 7b728ff6e54840f46b8344c98dbfb22a, type: 3}
+    Slots:
+    - solid
+  - Id: qi_shell
+    Mesh: {fileID: -8548312637884080239, guid: 9869d97646d6a474da6bd20e531e559f, type: 3}
+    Slots:
+    - shell_qi
+  - Id: sword_guard
+    Mesh: {fileID: -2590506607127411423, guid: 9d98556b6490db349a7eb5c1d6081ae2, type: 3}
+    Slots:
+    - solid
+    - glow
+  - Id: sword_qingyun
+    Mesh: {fileID: -2415144558135397500, guid: 692cafd1e0ad72a46b713216ac0d8bdd, type: 3}
+    Slots:
+    - solid
+    - glow
+  - Id: water_orb
+    Mesh: {fileID: 5787922178721161069, guid: c6d3af895466ff24aaf60443a53bd787, type: 3}
+    Slots:
+    - shell_water
+    - glow
+  - Id: xindeng_lamp
+    Mesh: {fileID: -4985557650231557280, guid: 2d469f2dbdce8454ea136068c3858258, type: 3}
+    Slots:
+    - solid
+    - glow
+  - Id: xindeng_lamp_dmg
+    Mesh: {fileID: 4083250049695632055, guid: bcacacb741e381342b38abca3056687f, type: 3}
+    Slots:
+    - solid
+    - glow
+  - Id: yudeng_lamp
+    Mesh: {fileID: -162402097026492979, guid: 0d86e216a25221040b38c709b848a930, type: 3}
+    Slots:
+    - solid
+    - glow

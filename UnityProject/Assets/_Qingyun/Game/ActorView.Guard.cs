@@ -24,6 +24,8 @@ namespace Qingyun.Game
                 var r = shell.GetComponent<Renderer>(); r.sharedMaterial = _orbMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _orbCore = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(_orbCore.GetComponent<UnityEngine.Collider>()); _orbCore.transform.SetParent(_orb.transform, false); _orbCore.transform.localScale = Vector3.one * .45f;
                 var rc = _orbCore.GetComponent<Renderer>(); rc.sharedMaterial = _orbCoreMat; rc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var fm = FabaoModels.Attach("mana_orb", _orb.transform, _orbMat, 1f, FabaoSkin.Follow.Alpha);      // 法宝精模: 流光法力壳 + 符环(缺失时仍用两层球)
+                if (fm != null) { var sk = fm.GetComponent<FabaoSkin>(); sk.Tint = c; sk.Spin = new Vector3(0, 110, 0); r.enabled = false; rc.enabled = false; }
             }
             var sh = a.Def.Shield;
             if (sh.Broken) { _orb.SetActive(false); return; }
