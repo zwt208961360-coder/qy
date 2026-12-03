@@ -115,7 +115,12 @@ namespace Qingyun.Core.Tests
             Assert.InRange(E.PlayerChan, .3f, .5f);
             for (int i = 0; i < 60 * (E4.PLAYER_CHAN_T + 1) && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); }
             Assert.True(E.DanTaken); Assert.True(E.Exposed); Assert.False(E.SeenBeforeGrab);
-            Assert.All(H.Party.Where(a => !a.Dead), a => Assert.Equal("player", a.Ai.Prefer));
+            Assert.All(H.Party.Where(a => !a.Dead), a => Assert.Equal(sim.Evil4Chaser(a) ? "player" : null, a.Ai.Prefer));
+            Assert.True(sim.Evil4Laden); Assert.True(E.VeilUntil > sim.Time, "屠九's blood mist covers the grab");
+            // 血雾一散: 林霜仍追, 远处守尸的筑基弟子看不见墨寒
+            sim.Time = E.VeilUntil + .1f; var lin = H.Party.First(a => a.Kind == "lin"); var du = H.Party.First(a => a.Kind == "duheng");
+            Put(sim, du, P.Pos.X + 40, P.Pos.Z); Put(sim, lin, P.Pos.X - 40, P.Pos.Z);
+            Assert.True(sim.CanSee(lin, P)); Assert.False(sim.CanSee(du, P));
         }
 
         [Fact] public void Righteous_sealing_the_dan_fails_the_chapter()
@@ -148,6 +153,14 @@ namespace Qingyun.Core.Tests
             H.Pos = BeastValley.Lair + new Vec3(0, 0, 40); H.Pos.Y = sim.Env.TerrainH(H.Pos.X, H.Pos.Z); H.Yaw = MathF.PI;
             for (int i = 0; i < 60 * 40 && failed == null; i++) sim.Step(1 / 60f);
             Assert.True(H.Enraged); Assert.NotNull(failed); Assert.True(H.Escaped); Assert.True(sim.EvilFailed);
+        }
+
+        [Fact] public void Pacing_multipliers_apply_only_to_the_rival_hunt()
+        {
+            var sim = Start(); Assert.Equal(E4.PARTY_DMG_K, sim.Hunt.PartyDmgK); Assert.Equal(E4.ENRAGE_K, sim.Hunt.EnrageAt);
+            var r = new Sim(null, new ValleyEnv(), new SimEvents(), new Rng(2)); r.EnvFactory = k => k == Sim.HuntScene ? new ValleyEnv() : new WorldEnv { Kind = k };
+            r.CreatePlayer(); r.StartFight(Sim.HuntKind);
+            Assert.False(r.Hunt.Rival); Assert.Equal(1f, r.Hunt.PartyDmgK); Assert.Equal(HB.ENRAGE_K, r.Hunt.EnrageAt); Assert.False(r.Evil4Laden);
         }
 
         [Fact] public void Leaving_for_another_fight_turns_evil4_off()

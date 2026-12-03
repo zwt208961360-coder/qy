@@ -39,6 +39,9 @@ namespace Qingyun.Core
         public Team BeastTeam = Team.Enemy, PartyTeam = Team.Player; public bool Rival;
         /// <summary>本场倍率: 兽招伤害 / 破围奔逃速度(邪道第四章没有陆沉引兽, 另行调参; 正道第四章恒为 1)。</summary>
         public float DmgK = 1f, RunK = 1f;
+        /// <summary>围猎队打兽的伤害倍率 / 破围线(≤0 = HB.ENRAGE_K)。邪道第四章用来缩短潜伏; 正道第四章恒为默认。</summary>
+        public float PartyDmgK = 1f, EnrageK = -1f;
+        public float EnrageAt => EnrageK > 0 ? EnrageK : HB.ENRAGE_K;
         /// <summary>兽身/玄甲每次受伤(攻击者, 结算后的伤害)后回调; 邪道第四章用来算"动静"。</summary>
         public Action<Actor, float> OnPartHit;
         public Actor Body; public readonly List<BeastPlate> Plates = new List<BeastPlate>();
@@ -379,7 +382,7 @@ namespace Qingyun.Core
             H.CdStomp -= dt; H.CdBreath -= dt; H.CdTail -= dt; H.CdThrow -= dt; H.CdRoar -= dt;
             H.RetargetT -= dt;
             if (H.RetargetT <= 0 || H.Tgt == null || !HuntTargetable(H.Tgt)) { H.RetargetT = 1.5f; H.Tgt = PickBeastTarget(); }
-            if (!H.Enraged && hpK <= HB.ENRAGE_K && H.Act != BeastAct.Stagger) { StartEnrage(); return; }
+            if (!H.Enraged && hpK <= H.EnrageAt && H.Act != BeastAct.Stagger) { StartEnrage(); return; }
             if (H.Phase == 1 && hpK <= HB.PHASE2_K) { H.Phase = 2; HuntSay("beast_phase2"); }
             if (H.Act == BeastAct.Stagger)
             {
@@ -787,6 +790,7 @@ namespace Qingyun.Core
                 }
             }
             float v = dmg * k; if (v <= 0) return 0;
+            if (H.Rival && src != null && src.Team == H.PartyTeam) v *= H.PartyDmgK;
             AddThreat(src, v * (src != null && src.IsPlayer ? HB.THREAT_PLAYER_K : 1f));
             H.OnPartHit?.Invoke(src, v);
             if (tgt == H.Body && tgt.Hp - v <= 0)

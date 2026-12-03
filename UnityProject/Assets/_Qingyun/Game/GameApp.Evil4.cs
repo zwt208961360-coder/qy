@@ -128,7 +128,7 @@ namespace Qingyun.Game
                     Hud.Text(new Rect(bx, by - 26 * s, bw, 24 * s), "撼山兕" + state, Hud.Title, Hs.Enraged ? new Color(1f, .45f, .35f) : new Color(1f, .88f, .6f), TextAnchor.MiddleLeft);
                     var bar = new Rect(bx, by, bw, 14 * s); Hud.Box(bar, new Color(0, 0, 0, .7f));
                     Hud.Box(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * Mathf.Clamp01(B.Hp / Mathf.Max(1, B.MaxHp)), bar.height - 4), Hs.Enraged ? new Color(.85f, .2f, .12f) : new Color(.72f, .42f, .16f));
-                    Hud.Box(new Rect(bar.x + bar.width * HB.ENRAGE_K - 1, bar.y - 3, 2, bar.height + 6), new Color(1f, .9f, .6f, .8f));
+                    Hud.Box(new Rect(bar.x + bar.width * Hs.EnrageAt - 1, bar.y - 3, 2, bar.height + 6), new Color(1f, .9f, .6f, .8f));
                     Hud.Frame(bar, new Color(.86f, .7f, .3f), 1.5f);
                     float pw = (bw - 30 * s) / 4f;
                     for (int i = 0; i < 4 && i < Hs.Plates.Count; i++)
@@ -210,7 +210,7 @@ namespace Qingyun.Game
                     var hb = new Rect(px + 74 * s, ny + 5 * s, 110 * s, 8 * s); Hud.Box(hb, new Color(0, 0, 0, .6f));
                     if (a.Dead || a.Gone) Hud.Text(new Rect(hb.x, ny, hb.width, 18 * s), a.Dead ? "殒" : "退", Hud.Small, new Color(1f, .4f, .35f), TextAnchor.MiddleCenter);
                     else Hud.Box(new Rect(hb.x + 1, hb.y + 1, (hb.width - 2) * Mathf.Clamp01(a.Hp / Mathf.Max(1, a.MaxHp)), hb.height - 2), a.Hp < a.MaxHp * .3f ? new Color(.9f, .35f, .25f) : new Color(.4f, .8f, .5f));
-                    if (!a.Dead && !a.Gone) Hud.Text(new Rect(hb.xMax + 4 * s, ny, 60 * s, 18 * s), a == E.Harvester && E.DanOut ? "封丹" : hunting ? "围兽" : "追你", Hud.Small, hunting ? new Color(.75f, .8f, .85f) : new Color(1f, .5f, .4f));
+                    if (!a.Dead && !a.Gone) Hud.Text(new Rect(hb.xMax + 4 * s, ny, 60 * s, 18 * s), a == E.Harvester && E.DanOut && !E.DanTaken && !E.DanLost ? "封丹" : !hunting ? "追你" : Hs.Dead ? "守尸" : "围兽", Hud.Small, hunting ? new Color(.75f, .8f, .85f) : new Color(1f, .5f, .4f));
                     ny += 20 * s;
                 }
 
@@ -286,7 +286,7 @@ namespace Qingyun.Game
                 case "ev4expose": E.Suspicion = 1.2f; return "";
                 case "ev4beast":
                     if (a.Length > 1 && a[1] == "hp") { Hs.Body.Hp = Hs.Body.MaxHp * float.Parse(a[2]); return ""; }
-                    if (a.Length > 1 && a[1] == "enrage") { foreach (var p in Hs.Plates) p.A.Hp = 1; Hs.Body.Hp = Hs.Body.MaxHp * (HB.ENRAGE_K - .02f); return ""; }
+                    if (a.Length > 1 && a[1] == "enrage") { foreach (var p in Hs.Plates) p.A.Hp = 1; Hs.Body.Hp = Hs.Body.MaxHp * (Hs.EnrageAt - .02f); return ""; }
                     if (a.Length > 1 && a[1] == "kill") { Hs.Body.Hp = 1; return ""; }
                     return "";
                 case "ev4tp":

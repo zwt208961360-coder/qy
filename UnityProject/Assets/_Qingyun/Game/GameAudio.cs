@@ -25,6 +25,8 @@ namespace Qingyun.Game
             { "cloudgroup", "chihei_juebie" },      // 正道第二章 · 云海群战: 赤黑诀别(影之刃零)
             { "evil_temple", "tianfoku_jiamo" },    // 邪道第二章 · 灵光寺(佛寺): 天佛窟·迦摩战(逸剑风云决)
             { "evil_palace", "saiwai_zhanchang" },  // 邪道第三章 · 古修洞府: 塞外战场(逸剑风云决)
+            { "hunt_beast", "saiwai_zhanchang" },   // 正道第四章 · 断云谷围猎撼山兕: 塞外战场(逸剑风云决)
+            { "evil_hunt", "chihei_juebie" },       // 邪道第四章 · 断云谷夺丹: 赤黑诀别(影之刃零)
             { "puppet", "xiangyang_ersheng" },      // 演武 · 木傀儡: 向阳而生(影之刃零)
             { "zhaoling", "xiangyang_ersheng" },    // 演武 · 赵凌: 向阳而生(影之刃零)
         };
