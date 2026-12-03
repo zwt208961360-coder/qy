@@ -60,7 +60,7 @@ namespace Qingyun.Core
             bool full = A.Hp >= A.MaxHp - .01f; CalcStats(A);
             A.Hp = full ? A.MaxHp : MathF.Min(A.Hp, A.MaxHp); A.Ling = MathF.Min(A.Ling, A.MaxLing);
             if (!A.St.CanFly) A.Fly = false;
-            A.Loadout.Mist = CanMistCast(A);
+            if (A.IsPlayer || XSkill(A) == 0) A.Loadout.Mist = CanMistCast(A);      // 调息/禅定/蛰伏的 NPC 不看聚云功法, 保留配置; 玩家仍需习得聚云诀才解锁 X
         }
 
         /// <summary>功法精进(剧情/修炼): 重算属性, 气血上限增加时同步补上。</summary>
