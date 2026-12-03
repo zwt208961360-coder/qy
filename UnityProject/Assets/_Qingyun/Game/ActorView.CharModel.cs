@@ -1,0 +1,127 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using Qingyun.Core;
+
+namespace Qingyun.Game
+{
+    /// <summary>宽袖垂坠: 袖口一半权重挂在 slvL/slvR 上, 这两根骨每帧(在 VrmPose 的 IK 之后)摆回身体朝向 → 抬手时袖口自然下垂而不是跟着前臂竖起。</summary>
+    [DefaultExecutionOrder(50)]
+    public class SleeveDrape : MonoBehaviour
+    {
+        public Transform L, R, Root;
+        void LateUpdate()
+        {
+            if (Root == null) return;
+            var q = Root.rotation;
+            if (L != null) L.rotation = q; if (R != null) R.rotation = q;
+        }
+    }
+
+    /// <summary>
+    /// 精致人物(CharModels)挂到 ActorView: 拆掉 LP.Humanoid 的低模部件, 保留它的枢轴(_armL/_legL...)当动画源,
+    /// 每帧把枢轴角度拷到蒙皮骨骼, 再加肘/膝自然弯曲; 待机时复用 VrmPose 的双骨 IK(右手剑指掐胸前、左手拄剑)。
+    /// </summary>
+    public partial class ActorView
+    {
+        GameObject _cm; Transform[] _cmB; CharModels.Palette _cmPal; GameObject _cmFpFor; Transform _cbArmL, _cbArmR, _cbForeL, _cbForeR, _cbLegL, _cbLegR, _cbShinL, _cbShinR, _cbChest; string _cmId;
+        public string CharModelId { get { return _cmId; } }
+
+        bool CharModelSetup(Actor a, Look L)
+        {
+            if (!CharModels.Enabled) return false;
+            bool recolor; string id = CharModels.PickId(a, L, out recolor); if (id == null) return false;
+            var d = CharModels.Get(id); if (d == null) return false;
+            var mesh = CharModels.MeshFor(id, recolor ? CharModels.PaletteOf(L) : null); var mat = CharModels.NewMaterial(id);
+            if (mesh == null || mat == null) { if (mat != null) Object.Destroy(mat); return false; }
+            // 拆低模部件(枢轴是空节点, 保留)
+            foreach (var r in _body.GetComponentsInChildren<MeshRenderer>(true)) { var m = r.sharedMaterial; Object.DestroyImmediate(r.gameObject); if (m != null && m != _bodyMat) Object.Destroy(m); }
+            _cm = new GameObject("charModel"); _cm.transform.SetParent(_body.transform, false);
+            _cmB = new Transform[d.Bones.Length];
+            for (int i = 0; i < _cmB.Length; i++)
+            {
+                var t = new GameObject(d.Bones[i]).transform; int p = d.Parent[i];
+                t.SetParent(p < 0 ? _cm.transform : _cmB[p], false);
+                t.localPosition = d.BonePos[i] - (p < 0 ? Vector3.zero : d.BonePos[p]); _cmB[i] = t;
+            }
+            System.Func<string, Transform> B = n => { int k = d.Bone(n); return k >= 0 ? _cmB[k] : null; };
+            _cbArmL = B("armL"); _cbArmR = B("armR"); _cbForeL = B("foreL"); _cbForeR = B("foreR"); _cbLegL = B("legL"); _cbLegR = B("legR"); _cbShinL = B("shinL"); _cbShinR = B("shinR"); _cbChest = B("chest");
+            var smr = _cm.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = mesh; smr.bones = _cmB; smr.rootBone = _cmB[0]; smr.sharedMaterial = mat;
+            smr.localBounds = new Bounds(new Vector3(0, 1f, 0), new Vector3(1.8f, 2.4f, 1.8f));
+            smr.shadowCastingMode = ShadowCastingMode.On; smr.receiveShadows = true; smr.quality = SkinQuality.Bone2;
+            _origMats[smr] = smr.sharedMaterials;
+            _cmId = id; _cmPal = recolor ? CharModels.PaletteOf(L) : null;
+            if (B("slvL") != null || B("slvR") != null) { var sd = _cm.AddComponent<SleeveDrape>(); sd.L = B("slvL"); sd.R = B("slvR"); sd.Root = _cm.transform; }
+            // 待机姿势: 复用 VrmPose(双骨 IK)
+            var hR = B("handR"); var hL = B("handL");
+            if (_cbArmR != null && _cbForeR != null && hR != null && _cbArmL != null && _cbForeL != null && hL != null)
+            {
+                _pose = _cm.AddComponent<VrmPose>();
+                ArmRig(_pose.R, _cbArmR, _cbForeR, hR, -1f);
+                ArmRig(_pose.L, _cbArmL, _cbForeL, hL, 1f);
+            }
+            return true;
+        }
+
+        void ArmRig(VrmPose.Arm a, Transform up, Transform lo, Transform hand, float palmX)
+        {
+            a.Upper = up; a.Lower = lo; a.Hand = hand; a.RestUpper = up.localRotation; a.RestLower = lo.localRotation;
+            a.DirUpper = up.InverseTransformDirection((lo.position - up.position).normalized);
+            a.DirLower = lo.InverseTransformDirection((hand.position - lo.position).normalized);
+            a.L1 = (lo.position - up.position).magnitude; a.L2 = (hand.position - lo.position).magnitude;
+            var fdir = (hand.position - lo.position).normalized;
+            var mid = new GameObject("mid").transform; mid.SetParent(hand, false); mid.position = hand.position + fdir * .09f; a.Mid = mid;
+            a.LF = hand.InverseTransformDirection(fdir);
+            a.LP = hand.InverseTransformDirection(_cm.transform.TransformDirection(new Vector3(palmX, 0, 0)));
+            a.Curl = null; a.Straight = new Transform[0];
+        }
+
+        /// <summary>第一人称: 把 LP.Hand + 圆柱袖换成同一人物的精致剑指手臂(&lt;id&gt;_fp.bytes), 位置/动作仍由原代码驱动 _fpPose。</summary>
+        void CharModelFpArm()
+        {
+            if (_fpPose == null || _cmFpFor == _fpPose || !_fpPose.activeInHierarchy) return;
+            _cmFpFor = _fpPose;
+            var fid = _cmId + "_fp"; var mesh = CharModels.MeshFor(fid, _cmPal); var mat = CharModels.NewMaterial(fid);
+            if (mesh == null || mat == null) { if (mat != null) Object.Destroy(mat); return; }
+            var kids = new System.Collections.Generic.List<GameObject>();
+            foreach (Transform t in _fpPose.transform) kids.Add(t.gameObject);
+            foreach (var k in kids) Object.Destroy(k);
+            var g = new GameObject("fpArm"); g.transform.SetParent(_fpPose.transform, false);
+            g.AddComponent<MeshFilter>().sharedMesh = mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+        }
+
+        void CharModelUpdate(Actor a)
+        {
+            if (_cm == null) return;
+            CharModelFpArm();
+            float sw = a.OnGround && !a.Fly ? Mathf.Clamp01(a.Hspeed / 5f) : 0f;
+            _cbLegL.localRotation = _legL.localRotation; _cbLegR.localRotation = _legR.localRotation;
+            _cbArmL.localRotation = _armL.localRotation; _cbArmR.localRotation = _armR.localRotation;
+            // 膝: 迈步时后腿屈膝; 飞行时双腿微屈后收
+            float fly = a.Fly && !a.Dead ? 1f : 0f;
+            float kL = Mathf.Max(0f, Mathf.Sin(_phase + 1.1f)) * 42f * sw + fly * 18f + 3f;
+            float kR = Mathf.Max(0f, Mathf.Sin(_phase + 1.1f + Mathf.PI)) * 42f * sw + fly * 24f + 3f;
+            if (_cbShinL != null) _cbShinL.localRotation = Quaternion.Euler(kL, 0, 0);
+            if (_cbShinR != null) _cbShinR.localRotation = Quaternion.Euler(kR, 0, 0);
+            // 肘: 自然微屈, 摆臂向前时多屈一些; 抬臂出招时伸直
+            float axL = Signed(_armL.localEulerAngles.x), axR = Signed(_armR.localEulerAngles.x);
+            if (_cbForeL != null) _cbForeL.localRotation = Quaternion.Euler(-(10f + Mathf.Max(0, -axL) * .45f) * (axL < -60 ? .2f : 1f), 0, 0);
+            if (_cbForeR != null) _cbForeR.localRotation = Quaternion.Euler(-(10f + Mathf.Max(0, -axR) * .45f) * (axR < -60 ? .2f : 1f), 0, 0);
+            // 呼吸
+            if (_cbChest != null) _cbChest.localScale = new Vector3(1f, 1f + Mathf.Sin(Time.time * 1.7f + _phase * .05f) * .006f, 1f);
+            if (_pose != null)
+            {
+                bool sword = Sects.UsesGuardSword(a);
+                if (!sword && _pose.L != null) _pose.L.Weight = 0f;                    // 不拄剑的门派: 左手自然下垂
+                if (a.Evil && _pose.R != null && _cmId != "monk") _pose.R.Weight = 0f;  // 邪修: 不掐剑指
+                if (_cmId == "monk" && _pose.R != null)
+                {   // 僧: 单掌立于胸前
+                    var rt = Root.transform;
+                    _pose.R.Target = rt.TransformPoint(new Vector3(.02f, 1.28f, .26f)); _pose.R.Pole = rt.TransformPoint(new Vector3(.45f, .95f, 0f));
+                    _pose.R.WantFinger = (Vector3.up * .97f + rt.forward * .2f).normalized; _pose.R.WantPalm = -rt.right;
+                }
+            }
+        }
+    }
+}

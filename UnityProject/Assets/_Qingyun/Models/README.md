@@ -1,5 +1,11 @@
 # 角色模型放置目录 / Character models
 
+> **现状(精致人物管线)**: 人物现在由 `Tools/Blender/chars` 的 Python 生成器出模
+> (`python Tools/Blender/chars/build.py all`, 只需 numpy, 有 Blender 时可加 `--fbx`),
+> 输出到 `Models/Characters/Resources/CharModels/<id>.bytes + <id>_tex.png`,
+> 运行时由 `Game/CharModels.cs` + `Game/ActorView.CharModel.cs` 加载(蒙皮网格, 骨骼由原程序化枢轴驱动)。
+> `CharModels.Enabled = false` 或删掉资源即回到下文的旧画法(LP.Humanoid / player.vrm)。
+
 游戏目前是**全程序化建模**（`Assets/_Qingyun/Game/Lowpoly.cs` 里的 `LP.Humanoid` 用旋转体拼人），
 没有导入过任何 fbx。要在脸部/手上做到"真人级"，最省事的是换成现成的绑定人形模型。
 

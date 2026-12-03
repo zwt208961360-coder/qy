@@ -156,20 +156,21 @@ namespace Qingyun.Game
                     L.Headband == 0 ? (Color?)null : U.Col(L.Headband), L.Outer == 0 ? (Color?)null : U.Col(L.Outer), L.Belt == 0 ? (Color?)null : U.Col(L.Belt));
                 _torso = rig.Torso; _head = rig.Head; _armL = rig.ArmL; _armR = rig.ArmR; _legL = rig.LegL; _legR = rig.LegR;
                 if (L.HairStyle == "bald") EvilLooks.Monk(_body.transform, rig.Head, bodyMat);      // 光头 + 念珠(campaign)
+                CharModelSetup(a, L);      // 精致人物(ActorView.CharModel.cs): 有模型就替换低模, 否则保留
             }
             foreach (var r in _body.GetComponentsInChildren<Renderer>()) _bodyRenders.Add(r);
             FengyuSetup();      // fengyu: 羽灯鸟妖换半透明幽蓝材质(ActorView.Fengyu.cs)
-            if (a.Kind == "player" && a.Tag != "mohan" && GameApp.I != null && System.IO.File.Exists(VrmLoader.DefaultPath)) GameApp.I.StartCoroutine(AttachVrm());
+            if (_cm == null && a.Kind == "player" && a.Tag != "mohan" && GameApp.I != null && System.IO.File.Exists(VrmLoader.DefaultPath)) GameApp.I.StartCoroutine(AttachVrm());
 
             _swordMat = Mats.Toon(new Color(.82f, .9f, 1f), .8f, new Color(.25f, .5f, .6f), 1f);
             _sword = Prim.Empty("carrySword", Root.transform);
-            SwordArt.Build(_sword.transform, "jian", Color.white, new Color(.82f, .66f, .28f), 1.3f, true, _swordMat);
+            if (FabaoModels.Attach("sword_guard", _sword.transform, _swordMat, 1.3f) == null) SwordArt.Build(_sword.transform, "jian", Color.white, new Color(.82f, .66f, .28f), 1.3f, true, _swordMat);      // 法宝精模(FabaoModels.cs), 缺失时用旧程序网格
 
             _jadeMat = Mats.Glass(new Color(.4f, 1f, .75f, .45f));
             _jade = Prim.Make(PrimitiveType.Cylinder, Root.transform, _jadeMat, Vector3.zero, new Vector3(1.6f, .03f, 1.6f), "jade");
-            _jade.transform.SetParent(Root.transform, false);
+            _jade.transform.SetParent(Root.transform, false); FabaoModels.Replace(_jade, "jade_shield", _jadeMat, FabaoSkin.Follow.Jade, new Vector3(1.7f, .04f, 1.7f));
             _qiMat = Mats.Glass(new Color(.12f, .05f, .2f, .4f));
-            _qiShell = Prim.Make(PrimitiveType.Sphere, Root.transform, _qiMat, Vector3.zero, Vector3.one, "qiShell");
+            _qiShell = Prim.Make(PrimitiveType.Sphere, Root.transform, _qiMat, Vector3.zero, Vector3.one, "qiShell"); FabaoModels.Replace(_qiShell, "qi_shell", _qiMat, FabaoSkin.Follow.Qi, Vector3.one);
             _puffMat = Scenery.Night ? Mats.ToonAlpha(new Color(1, 1, 1, .6f), .2f) : Mats.Glass(new Color(1, 1, 1, .6f), true);
             if (Scenery.Night) _puffMat.SetColor("_Emission", new Color(.3f, .4f, .45f));
             _puff = Prim.Empty("puff", Root.transform);
@@ -239,6 +240,7 @@ namespace Qingyun.Game
             MirrorVrm();
             UpdatePose(cam, hideBody, a);
             UpdateFirstPersonHands(cam, hideBody, a);
+            CharModelUpdate(a);
             // 云
             _puffK = Mathf.MoveTowards(_puffK, a.Fly && !a.Dead ? 1 : 0, dt * 4);
             Act(_puff, _puffK > .02f && !ghost); _puff.transform.localPosition = new Vector3(0, .05f, 0); _puff.transform.localScale = Vector3.one * (.4f + .6f * _puffK);
@@ -443,7 +445,7 @@ namespace Qingyun.Game
                 cuffTrim.transform.localRotation = Quaternion.Euler(90, 0, 0);
 
                 _rideSword = Prim.Empty("MergedSwordRide", _fpHands.transform);
-                SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
+                if (FabaoModels.Attach("sword_qingyun", _rideSword.transform, null, 1.7f) == null) SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
             }
             bool riding = actor.MergeT > 0; if (actor.CtlW != null) visible = false;      // 御剑视角不显示人物的手
             _fpHands.SetActive((visible && _vrm == null) || riding); _fpPose.SetActive(visible && !riding && _vrm == null); _rideSword.SetActive(riding);
@@ -492,7 +494,7 @@ namespace Qingyun.Game
             foreach (var r in _rs)
             {
                 if (r == null || (skip != null && r.transform.IsChildOf(skip)) || r.GetComponent<TextMesh>() != null) continue;
-                r.GetSharedMaterials(_ms); foreach (var m in _ms) if (m != null) into.Add(m);
+                r.GetSharedMaterials(_ms); foreach (var m in _ms) if (m != null && !FabaoModels.IsShared(m)) into.Add(m);      // 法宝精模共享材质不随视图销毁
             }
             _rs.Clear(); _ms.Clear();
         }
@@ -537,6 +539,7 @@ namespace Qingyun.Game
                 // 金刚杵: 金色杵身 + 两端三股杵头(锥) + 中段握环
                 _m = Mats.Solid(new Color(.95f, .76f, .3f), .85f);
                 var core = Prim.Empty("pestle", Root.transform); _core = core.transform;
+                if (FabaoModels.Attach("pestle", _core, _m) == null) {
                 var shaft = Prim.Make(PrimitiveType.Cylinder, _core, _m, Vector3.zero, new Vector3(.12f, .55f, .12f), "shaft"); shaft.transform.localRotation = Quaternion.Euler(90, 0, 0);
                 var grip = Prim.Make(PrimitiveType.Sphere, _core, Mats.Glow(new Color(1f, .85f, .4f), .9f), Vector3.zero, new Vector3(.24f, .24f, .3f), "grip");
                 for (int e = -1; e <= 1; e += 2)
@@ -549,17 +552,22 @@ namespace Qingyun.Game
                         prong.transform.localRotation = Quaternion.Euler(e * 90, 0, 0);
                     }
                 }
+                }
             }
             else if (w.IsFinger)
             {
                 // 拈花指: 一点金光 + 莲瓣光晕
                 _m = Mats.Glow(new Color(1f, .86f, .45f), 1.2f);
+                var lotus = FabaoModels.Attach("finger_lotus", Root.transform, null, 1.4f);
+                if (lotus != null) { _core = lotus.transform; lotus.GetComponent<FabaoSkin>().Spin = new Vector3(0, 0, 140); }
+                else {
                 _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one * .22f, "finger").transform;
                 var petals = Prim.Empty("petals", Root.transform);
                 for (int k = 0; k < 5; k++)
                 {
                     var p = Prim.Make(PrimitiveType.Sphere, petals.transform, Mats.Glass(new Color(1f, .8f, .55f, .55f), true), Vector3.zero, new Vector3(.1f, .03f, .3f), "petal");
                     p.transform.localRotation = Quaternion.Euler(0, 0, k * 72f) * Quaternion.Euler(0, 0, 0); p.transform.localPosition = Quaternion.Euler(0, 0, k * 72f) * new Vector3(0, .14f, -.05f);
+                }
                 }
             }
             else if (w.IsOrb && w.Owner != null && w.Owner.Kind == "blood_bird")
@@ -579,8 +587,11 @@ namespace Qingyun.Game
             else if (w.IsOrb)
             {
                 _m = Mats.Glass(new Color(.35f, .7f, 1f, .85f), true);
+                var orb = FabaoModels.Attach("water_orb", Root.transform, null);
+                if (orb != null) { _core = orb.transform; orb.GetComponent<FabaoSkin>().Spin = new Vector3(40, 160, 0); }
+                else {
                 _core = Prim.Make(PrimitiveType.Sphere, Root.transform, _m, Vector3.zero, Vector3.one * .55f, "orb").transform;
-                Prim.Make(PrimitiveType.Sphere, Root.transform, Mats.Glass(new Color(.7f, .9f, 1f, .35f), true), Vector3.zero, Vector3.one * .85f, "halo");
+                Prim.Make(PrimitiveType.Sphere, Root.transform, Mats.Glass(new Color(.7f, .9f, 1f, .35f), true), Vector3.zero, Vector3.one * .85f, "halo"); }
             }
             else if (w.Kind == WeaponKind.Wave)
             {
@@ -591,13 +602,14 @@ namespace Qingyun.Game
             {
                 _m = Mats.Solid(new Color(.85f, .9f, 1f), .8f);
                 var core = Prim.Empty("sword", Root.transform); _core = core.transform;
-                SwordArt.Build(_core, "jian", Color.white, new Color(.8f, .66f, .3f), 1f, false, _m);
+                if (FabaoModels.Attach("sword_qingyun", _core, _m) == null) SwordArt.Build(_core, "jian", Color.white, new Color(.8f, .66f, .3f), 1f, false, _m);
             }
             _rs = Root.GetComponentsInChildren<Renderer>();
             if (w.Kind == WeaponKind.Sword && !w.IsBeam && !w.IsPalm)
             {
                 _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
                 _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
+                if (FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb);      // 精模在用时: 加色发光拖尾
             }
         }
 

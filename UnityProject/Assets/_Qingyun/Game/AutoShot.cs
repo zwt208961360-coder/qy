@@ -54,12 +54,14 @@ namespace Qingyun.Game
                     else if (c == "camfoe") { CamFoe = a.Length > 1 ? a[1] : null; }      // camfoe <名字>: 镜头跟拍该角色(同 camjr 的取景); camfoe 关闭
                     else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
                     else if (c == "ch3") G.StartChapter3Entry();
+                    else if (c == "ch4" || c == "hunt" || c == "huntcam" || c == "beastact" || c == "huntinfo") log += G.HuntShot(a);      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
                     else if (c == "pinfo") log += "pos=" + G.Local.Pos + " assist=" + G.Sim.Assist + " gf=" + G.Sim.GongfaLv(G.Local, "guanwei") + " env=" + G.Sim.Env.Kind + " cols=" + G.Sim.Env.Colliders.Count + " | ";
                     else if (c == "camjr") { CamJr = float.Parse(a[1]); CamJrH = a.Length > 2 ? float.Parse(a[2]) : 4f; }      // camjr d h: 镜头跟拍沈砚(前侧方 d 米, 高 h 米); camjr 0 关闭
                     else if (c == "jinfo") { var J = G.Sim.Junior; log += "t=" + Time.timeSinceLevelLoad.ToString("0.0") + " "; if (J == null) log += "junior=null | "; else log += "junior pos=" + J.Pos + " fly=" + J.Fly + " gone=" + J.Gone + " dead=" + J.Dead + " hp=" + J.Hp + " vel=" + J.Vel + " ground=" + G.Sim.FloorAt(J.Pos.X, J.Pos.Z) + " | "; var cnt = new System.Collections.Generic.Dictionary<MortalState, int>(); float near = 0; int nn = 0; foreach (var m in G.Sim.Mortals) { cnt[m.State] = cnt.TryGetValue(m.State, out var q) ? q + 1 : 1; if (J != null && m.Pos.DistanceTo(J.Pos) < 12) { nn++; near += m.Pos.DistanceTo(J.Pos); } } foreach (var kv in cnt) log += kv.Key + "=" + kv.Value + " "; log += "near12=" + nn + " | "; }
                     else if (c == "fight") { G.Sim.T.God = true; G.Phase = Phase.Story; G.Sim.StartFight(a[1]); G.Sim.Ready = 0; }      // fight <kind>: 正式阵容开打(玩家无敌, 供测帧率)
                     else if (c == "birdfight") { G.Sim.StartFight("town_blood_pit", true); G.Sim.Ready = 0; }
                     else if (c == "tobird") { foreach (var A in G.Sim.Actors) if (A.Kind == "blood_bird") { var P = G.Local; var d = A.Pos - P.Pos; P.Pos = A.Pos + new Vec3(0, 0, -9) + new Vec3(0, 0, 0); P.Pos.Y = A.Pos.Y; P.Fly = true; P.OnGround = false; G.Ctl.Yaw = MathUtil.LookYaw(0, 1); G.Ctl.Pitch = 0; log += "bird=" + A.Pos + " | "; break; } }
+                    else if (c == "chars") CharLineup.Show(a);      // chars [距离] [转角] [old]: 镜头前摆一排人物(CharLineup.cs)
                     else if (c == "showbird") { var cm = Camera.main; var fa = new Actor { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy }; var vv = new ActorView(fa, null); var fw = cm.transform.forward; fw.y = 0; fw.Normalize(); vv.Root.transform.position = cm.transform.position + fw * float.Parse(a.Length > 1 ? a[1] : "9") - Vector3.up * 2.2f; vv.Root.transform.rotation = Quaternion.LookRotation(-fw + cm.transform.right * .45f, Vector3.up); }
                     else if (c == "audioinfo") { var src = GameAudio.Instance != null ? GameAudio.Instance.GetComponentInChildren<AudioSource>(true) : null; foreach (var asr in GameAudio.Instance.GetComponentsInChildren<AudioSource>(true)) if (asr.clip != null && asr.gameObject.name == "BGM") log += "bgm clip=" + asr.clip.name + " len=" + asr.clip.length + " playing=" + asr.isPlaying + " vol=" + asr.volume + " | "; }
                     else if (c == "nethost") { G.OpenNet(); var rt0 = Qingyun.Net.NetBootstrap.Runtime; rt0.Session.StartHost(7777, "测试", Qingyun.Net.Wire.NetGameMode.Arena3v3); log += "nethost " + (rt0.Session.Room != null) + " | "; }
@@ -71,7 +73,11 @@ namespace Qingyun.Game
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
                     else if (c == "fabao") log += "fabao " + FabaoModels.Showcase(a.Length > 1 ? a[1] : "all", a.Length > 2 ? float.Parse(a[2]) : 3f) + " | ";      // fabao <id,id|all> <距离>: 法宝精模展台
                     else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
-                    else if (c == "log") log += "fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
+                    else if (c == "banner") G.Hud.ShowBanner(st.Trim().Substring(7), 1);      // banner <文字>: 标题卡截图
+                    else if (c == "cine") G.Sim.Mode = GameMode.Wait;
+                    else if (c == "haze") { foreach (var rr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (rr.name == "hazeRing") rr.enabled = a[1] == "1"; }      // haze 0/1: 远景雾带开关(同场景对比帧率)      // cine: 切到过场环绕镜头(截图看取景用)
+                    else if (c == "dlg") { G.Hud.StartDialogue(new System.Collections.Generic.List<DialogueLine> { new DialogueLine(a.Length > 1 ? a[1] : "林霜", "云海之下便是凡人村落。此战只许胜，不许把邪修引下去——你可听明白了？") }, null); }      // dlg <说话人>: 对白框截图
+                    else if (c == "log") log +="fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
                 }
                 catch (Exception e) { log += c + ": " + e.Message + "\n"; }
                 if (c == "wait") yield return new WaitForSeconds(float.Parse(a[1]));
@@ -134,6 +140,7 @@ namespace Qingyun.Game
         void LateUpdate()
         {
             var G = GameApp.I; if (G == null || G.Sim == null) return; var cm = Camera.main; if (cm == null) return;
+            if (G.HuntCamOn) { cm.transform.position = G.HuntCamPos; cm.transform.LookAt(G.HuntCamAt); return; }
             Actor J = G.Sim.Junior; float camD = CamJr;
             if (!string.IsNullOrEmpty(CamFoe)) { J = null; camD = 7; foreach (var A in G.Sim.Actors) if (A.Name == CamFoe && !A.Dead) { J = A; break; } }
             else if (CamJr <= 0) return;

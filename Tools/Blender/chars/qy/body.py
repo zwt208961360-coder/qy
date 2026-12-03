@@ -1,0 +1,868 @@
+"""Parametric 修仙 character: head/face, hair styles, layered hanfu (inner robe, outer robe, cross collar,
+sash, cords, jade pendant), wide or narrow sleeves, hands (剑指 right / relaxed left), trousers + cloud boots,
+plus optional monk kasaya, hood + mantle, rain hat (斗笠), over-coat (大氅), mask, beard.
+
+Blender coords: Z up, character faces -Y, character's LEFT is +X.  Units: metres.
+Skeleton (heads):   body(root) chest head  armL foreL handL  armR foreR handR  legL shinL  legR shinR
+"""
+import math
+from . import geom as G
+from . import atlas as A
+from .builder import Builder
+
+TAU = math.pi * 2
+
+
+def deg(a): return a * math.pi / 180
+
+
+class Char:
+    def __init__(self, P):
+        self.P = P
+        self.sex = P.get('sex', 'm')
+        f = self.sex == 'f'
+        self.h = P.get('height', 1.0) * (0.95 if f else 1.0)     # vertical scale
+        self.w = P.get('width', 1.0) * (0.9 if f else 1.0)       # lateral scale
+        self.B = Builder(P['name'])
+        self.B.tex_name = P['name']
+        self.setup_roles()
+        self.setup_bones()
+
+    # ================================================================== basics
+    def Z(self, z): return z * self.h
+
+    def setup_roles(self):
+        C = self.P['colors']; B = self.B
+        def c(k, d): return C.get(k, d)
+        B.role('outer', c('outer', (.36, .45, .52)), 'cloth', 'robe')
+        B.role('inner', c('inner', (.9, .89, .85)), 'cloth', None)
+        B.role('trim', c('trim', (.78, .82, .84)), 'silk', 'trim')
+        B.role('belt', c('belt', (.1, .12, .15)), 'silk', 'belt')
+        B.role('cord', c('cord', (.6, .64, .66)), 'silk', 'trim')
+        B.role('pants', c('pants', (.72, .72, .7)), 'cloth', None)
+        B.role('boot', c('boot', (.07, .07, .08)), 'cloth', None)
+        B.role('sole', c('sole', (.85, .84, .8)), 'cloth', None)
+        B.role('skin', c('skin', (.94, .8, .7)), 'skin', None)
+        B.role('face', (1, 1, 1), 'skin', None)
+        B.role('hair', c('hair', (.05, .05, .06)), 'hair', 'hair')
+        B.role('jade', c('jade', (.55, .82, .7)), 'jade', None)
+        B.role('metal', c('metal', (.8, .78, .72)), 'metal', None)
+        B.role('cloak', c('cloak', c('outer', (.3, .3, .3))), 'cloth', 'outer')
+        B.role('kasaya', c('kasaya', (.55, .2, .12)), 'cloth', None)
+        B.role('straw', c('straw', (.58, .48, .32)), 'cloth', None)
+        B.role('veil', c('veil', (.06, .05, .06)), 'silk', None)
+        B.role('wood', c('wood', (.55, .4, .25)), 'cloth', None)
+        B.role('mask', c('mask', (.08, .07, .08)), 'cloth', None)
+        B.role('beads', c('beads', (.3, .17, .1)), 'jade', None)
+
+    def setup_bones(self):
+        B = self.B; Z = self.Z; w = self.w
+        B.bone('body', None, (0, 0, 0))
+        B.bone('chest', 'body', (0, 0, Z(1.10)))
+        B.bone('head', 'chest', (0, 0, Z(1.52)))
+        self.arm = {}
+        for s, nm in ((1, 'L'), (-1, 'R')):
+            S = (s * .185 * w, 0, Z(1.43))
+            d = G.norm((s * .13, -.025, -1))
+            E = G.add(S, G.mul(d, .29 * self.h)); W = G.add(E, G.mul(d, .255 * self.h))
+            B.bone('arm' + nm, 'chest', S); B.bone('fore' + nm, 'arm' + nm, E); B.bone('hand' + nm, 'fore' + nm, W)
+            B.bone('slv' + nm, 'fore' + nm, E)          # sleeve drape: kept upright by the runtime (gravity), cuff blends to it
+            self.arm[s] = (S, E, W, d)
+            hip = (s * .095 * w, 0, Z(.93)); knee = (s * .10 * w, -.01, Z(.5))
+            B.bone('leg' + nm, 'body', hip); B.bone('shin' + nm, 'leg' + nm, knee)
+        f = self.sex == 'f'
+        self.head_c = (0, -.004, Z(1.665) if not f else Z(1.665) + .004)
+        self.head_s = .965 if f else 1.0
+
+    # ------------------------------------------------------------------ weights
+    def w_skirt(self, co):
+        x, y, z = co; Z = self.Z
+        t = G.smooth(Z(.97), Z(.40), z) * .88
+        wl = 1 / (1 + math.exp(-x / .035))
+        d = {'body': 1 - t}
+        if t > 0: d['legL'] = t * wl; d['legR'] = t * (1 - wl)
+        top = G.smooth(Z(1.0), Z(1.12), z)
+        if top > 0: d['chest'] = top * d.pop('body')
+        return d
+
+    def w_torso(self, co):
+        z = co[2]; t = G.smooth(self.Z(1.0), self.Z(1.1), z)
+        return {'chest': t, 'body': 1 - t} if t < 1 else {'chest': 1.0}
+
+    def w_robe(self, co):
+        return self.w_skirt(co) if co[2] < self.Z(1.02) else self.w_torso(co)
+
+    def w_arm(self, s, drape=0.0):
+        S, E, W, d = self.arm[s]; nm = 'L' if s > 0 else 'R'
+        L1 = G.length(G.sub(E, S)); L2 = G.length(G.sub(W, E))
+        def f(co):
+            p = G.dot(G.sub(co, S), d)
+            sh = G.smooth(.13, -.02, p) * .55
+            el = G.smooth(L1 - .07, L1 + .06, p)
+            r = {'arm' + nm: (1 - sh) * (1 - el), 'fore' + nm: (1 - sh) * el}
+            if sh > 0: r['chest'] = sh
+            if drape > 0:
+                g = drape * G.smooth(L1 + .02, L1 + L2 + .08, p)
+                if g > 0: r['slv' + nm] = r['fore' + nm] * g; r['fore' + nm] *= 1 - g
+            return r
+        return f
+
+    # ================================================================== torso surface
+    def robe_keys(self):
+        f = self.sex == 'f'; k = self.P.get('bulk', 1.0)
+        # (z, a=half width, bf=front depth, bb=back depth)
+        keys = [(1.515, .062, .053, .06), (1.49, .08, .068, .074), (1.468, .128, .086, .092), (1.442, .168, .106, .108),
+                (1.415, .205, .122, .118), (1.36, .2, .13, .124), (1.28, .188, .13, .12), (1.18, .172, .118, .114),
+                (1.10, .163, .11, .11), (1.04, .168, .114, .118), (.96, .188, .13, .14), (.80, .203, .145, .15),
+                (.55, .22, .158, .164), (.30, .238, .172, .178), (.08, .256, .19, .19)]
+        if f:
+            keys = [(1.515, .056, .048, .055), (1.49, .072, .062, .068), (1.468, .115, .08, .085), (1.442, .165, .1, .1),
+                    (1.415, .186, .114, .108), (1.36, .18, .13, .112), (1.29, .172, .138, .11), (1.2, .155, .118, .104),
+                    (1.12, .142, .1, .1), (1.05, .15, .105, .11), (.96, .175, .124, .136), (.80, .192, .14, .148),
+                    (.55, .212, .155, .162), (.30, .232, .17, .176), (.06, .252, .19, .19)]
+        out = []
+        for (z, a, bf, bb) in keys:
+            kk = k if z < 1.45 else 1.0
+            out.append((z, (a * self.w * kk, bf * kk * (1 if z > 1.1 else self.P.get('skirt', 1.0)), bb * kk * (1 if z > 1.1 else self.P.get('skirt', 1.0)))))
+        out.sort(key=lambda q: q[0])
+        return out
+
+    def robe_point(self, th, z, off=0.0, fold=True):
+        keys = self.robe_keys()
+        zz = z / self.h
+        a, bf, bb = G.catmull(keys, zz)
+        n = 2.5 if zz > 1.05 else 2.2
+        x, y = G.superellipse(th, a + off, bf + off, bb + off, n)
+        if fold and zz < 1.0:
+            amp = .011 * G.smooth(1.0, .1, zz) * self.P.get('folds', 1.0)
+            f = math.sin(th * 7 + 1.3) * .6 + math.sin(th * 11 + .4) * .4
+            r = math.hypot(x, y) + 1e-9
+            x += x / r * amp * f; y += y / r * amp * f
+        return (x, y, z)
+
+    def fold_shade(self, th, z):
+        zz = z / self.h
+        if zz >= 1.0: return 1.0
+        f = math.sin(th * 7 + 1.3) * .6 + math.sin(th * 11 + .4) * .4
+        return 1 + .10 * f * G.smooth(1.0, .2, zz)
+
+    def collar_z(self, th):
+        """z of the lapel edge for the visible V (front); None outside the opening."""
+        d = math.degrees(th) % 360
+        if 30 <= d <= 90: return G.catmull([(30, 1.485), (60, 1.43), (90, 1.31)], d) * self.h
+        if 90 < d <= 150: return G.catmull([(90, 1.33), (100, 1.365), (120, 1.43), (150, 1.485)], d) * self.h
+        return None
+
+    # ================================================================== robe
+    def build_robe(self):
+        B = self.B; Z = self.Z
+        hem = self.P.get('hem', .08)
+        zs = [hem] + [z for z in (.14, .22, .32, .44, .56, .68, .8, .9, .98, 1.04, 1.1, 1.16, 1.22, 1.28, 1.33, 1.37, 1.40, 1.425, 1.442, 1.458, 1.474, 1.49, 1.503, 1.515) if z > hem + .04]
+        N = 40
+        rows, ths = [], [TAU * j / N for j in range(N)]
+        for z in zs:
+            rows.append([self.robe_point(th, Z(z)) for th in ths])
+        kas = self.P.get('kasaya')
+
+        def role(fi, cen):
+            x, y, z = cen; th = math.atan2(-y, x)
+            if z < Z(hem + .06): return 'trim' if self.P.get('hem_trim', True) else 'outer'
+            cz = self.collar_z(th)
+            if cz is not None and z > cz - .004: return 'inner'
+            return 'outer'
+
+        def shade(co):
+            th = math.atan2(-co[1], co[0]); return self.fold_shade(th, co[2])
+
+        def uv(i, u, v): return A.weave_uv(u * 6, (i % 2) * .5 + .25)
+        B.add_grid(rows, True, role, uv, self.w_robe, shade)
+        # inner robe hem peeking below the outer
+        if .06 < hem < .3:
+            rows = []
+            for z in (.035, .1, .2, .32):
+                rows.append([self.robe_point(th, Z(z), -.02, False) for th in ths])
+            B.add_grid(rows, True, 'inner', None, self.w_skirt, .95)
+        self.build_collar()
+        self.build_sash()
+
+    def surf_frame(self, th, z, off):
+        p = self.robe_point(th, z, off, False)
+        pa = self.robe_point(th + .01, z, off, False); pz = self.robe_point(th, z + .01, off, False)
+        tu = G.norm(G.sub(pa, p)); tz = G.norm(G.sub(pz, p))
+        n = G.norm(G.cross(tz, tu))
+        if G.dot(n, (p[0], p[1], 0)) < 0: n = G.mul(n, -1)
+        return p, n
+
+    def band_on_surface(self, pts_thz, width, off, role, uvf=None, piping=None):
+        """pts_thz: list of (theta, z) -> ribbon lying on the robe surface."""
+        B = self.B
+        path, nrm = [], []
+        for th, z in pts_thz:
+            p, n = self.surf_frame(th, z, off); path.append(p); nrm.append(n)
+        rows, Ls = [], [0.0]
+        for i in range(1, len(path)): Ls.append(Ls[-1] + G.length(G.sub(path[i], path[i - 1])))
+        for i, p in enumerate(path):
+            T = G.norm(G.sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
+            sd = G.norm(G.cross(nrm[i], T))
+            row = []
+            for k in (-.5, -.25, 0, .25, .5):
+                q = G.add(p, G.mul(sd, k * width)); q = G.add(q, G.mul(nrm[i], .0025 * (1 - 4 * k * k)))
+                row.append(q)
+            rows.append(row)
+        Ltot = Ls[-1]
+
+        def uv(i, u, v):
+            if uvf: return uvf(Ls[min(int(round(v * (len(Ls) - 1))), len(Ls) - 1)], u)
+            return A.WHITE_UV
+        B.add_grid(rows, False, role, uv if uvf else None, self.w_robe, None)
+        if piping:
+            for edge in (-.5, .5):
+                pp = []
+                for i, p in enumerate(path):
+                    T = G.norm(G.sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
+                    sd = G.norm(G.cross(nrm[i], T)); pp.append(G.add(G.add(p, G.mul(sd, edge * width)), G.mul(nrm[i], .002)))
+                B.add_tube(pp, .0028, 4, piping, self.w_robe, None, None, False, False)
+
+    def build_collar(self):
+        h = self.h; P = self.P
+        top = [(125, 1.075), (116, 1.15), (104, 1.25), (90, 1.32), (72, 1.39), (52, 1.445), (32, 1.482), (10, 1.5), (-30, 1.51), (-90, 1.515),
+               (-150, 1.51), (-190, 1.5), (-212, 1.482), (-235, 1.44), (-250, 1.39), (-262, 1.34)]
+        pts = []
+        for i in range(len(top) - 1):
+            (a0, z0), (a1, z1) = top[i], top[i + 1]
+            for k in range(3):
+                t = k / 3; pts.append((deg(a0 + (a1 - a0) * t), (z0 + (z1 - z0) * t) * h))
+        pts.append((deg(top[-1][0]), top[-1][1] * h))
+        trimuv = lambda L, u: A.trim_uv(L * 4.0, u)
+        self.band_on_surface(pts, .05 * self.w, .009, 'trim', trimuv, 'belt')
+        # inner white collar just inside the outer collar near the neck
+        inner = [(70, 1.425), (50, 1.465), (30, 1.492), (0, 1.508), (-90, 1.52), (-180, 1.508), (-210, 1.492), (-230, 1.465), (-250, 1.425)]
+        pts = []
+        for i in range(len(inner) - 1):
+            (a0, z0), (a1, z1) = inner[i], inner[i + 1]
+            for k in range(3):
+                t = k / 3; pts.append((deg(a0 + (a1 - a0) * t), (z0 + (z1 - z0) * t) * h))
+        pts.append((deg(inner[-1][0]), inner[-1][1] * h))
+        if self.P.get('inner_band'): self.band_on_surface(pts, .022 * self.w, .005, 'inner', None, None)
+
+    def build_sash(self):
+        B = self.B; Z = self.Z; N = 32; ths = [TAU * j / N for j in range(N)]
+        z0, z1 = Z(self.P.get('sash_lo', 1.0)), Z(self.P.get('sash_hi', 1.13))
+        rows = []
+        for z in (z0, (z0 + z1) / 2, z1):
+            rows.append([self.robe_point(th, z, .013, False) for th in ths])
+        B.add_grid(rows, True, 'belt', lambda i, u, v: A.weave_uv(u * 8, v), self.w_torso, None)
+        for z in (z0, z1):
+            ring = [self.robe_point(th, z, .015, False) for th in ths] + [self.robe_point(0, z, .015, False)]
+            B.add_tube(ring, .004, 5, 'trim', self.w_torso, None, None, False, False)
+        # silk cord around the sash, knot front-left, two hanging tails with tassels
+        zc = (z0 + z1) / 2
+        ring = [self.robe_point(th, zc, .02, False) for th in ths] + [self.robe_point(0, zc, .02, False)]
+        B.add_tube(ring, .0045, 5, 'cord', self.w_torso, None, None, False, False)
+        kth = deg(72); kp, kn = self.surf_frame(kth, zc, .026)
+        self.ball(kp, (.016, .012, .014), 'cord', self.w_torso)
+        for i, (dth, L) in enumerate(((-.12, .42), (.05, .34))):
+            path = []
+            for k in range(8):
+                t = k / 7; z = zc - L * self.h * t
+                p, n = self.surf_frame(kth + dth * t, z, .03 + .012 * t)
+                path.append(p)
+            B.add_tube(path, .0042, 5, 'cord', self.w_skirt, None, None, False, False)
+            self.tassel(path[-1], .07, 'cord')
+        if self.P.get('pendant', True):
+            pth = deg(self.P.get('pendant_th', 52)); path = []
+            for k in range(6):
+                t = k / 5; p, n = self.surf_frame(pth, z0 - Z(.16) * t, .024 + .01 * t); path.append(p)
+            B.add_tube(path, .003, 4, 'cord', self.w_skirt, None, None, False, False)
+            c, n = self.surf_frame(pth, z0 - Z(.16) - .03, .034)
+            self.disc(c, n, .03, .011, 'jade')
+            self.ball(G.add(c, (0, 0, -.038)), (.008, .008, .009), 'cord', self.w_skirt)
+            self.tassel(G.add(c, (0, 0, -.042)), .09, 'cord')
+
+    # ================================================================== small parts
+    def ball(self, c, r, role, weights, rings=5, sides=8, shade=None):
+        rows = []
+        for i in range(rings + 1):
+            ph = math.pi * i / rings
+            rows.append([(c[0] + r[0] * math.sin(ph) * math.cos(TAU * j / sides), c[1] + r[1] * math.sin(ph) * math.sin(TAU * j / sides), c[2] - r[2] * math.cos(ph)) for j in range(sides)])
+        return self.B.add_grid(rows, True, role, None, weights, shade)
+
+    def tassel(self, top, L, role):
+        rows = []
+        for k, (dz, r) in enumerate(((0, .006), (-.012, .011), (-.02, .008), (-L * .5, .012), (-L, .016))):
+            rows.append([(top[0] + r * math.cos(TAU * j / 8), top[1] + r * math.sin(TAU * j / 8), top[2] + dz) for j in range(8)])
+        self.B.add_grid(rows, True, role, None, self.w_skirt, lambda co: .8 + .2 * G.smooth(top[2] - L, top[2], co[2]), cap1=False, cap0=True)
+
+    def disc(self, c, n, R, r, role):
+        """bi (jade disc) facing n."""
+        up = (0, 0, 1); sd = G.norm(G.cross(up, n)); up2 = G.cross(n, sd); rows = []
+        N = 14
+        for (rad, dep) in ((r, .004), (R, .004), (R, -.004), (r, -.004)):
+            rows.append([G.add(G.add(c, G.mul(n, dep)), G.add(G.mul(sd, math.cos(TAU * j / N) * rad), G.mul(up2, math.sin(TAU * j / N) * rad))) for j in range(N)])
+        rows.append(rows[0])
+        self.B.add_grid(rows, True, role, None, self.w_skirt, None)
+
+    # ================================================================== arms + hands
+    def build_arms(self):
+        B = self.B; P = self.P
+        wide = P.get('sleeve', 'wide')
+        for s in (1, -1):
+            S, E, W, d = self.arm[s]; nm = 'L' if s > 0 else 'R'
+            start = G.add(S, G.mul(d, -.035)); end = G.add(W, G.mul(d, .07 if wide != 'narrow' else -.01))
+            n = 14; path = [G.lerp3(start, end, i / (n - 1)) for i in range(n)]
+            front = (0, -1, 0)
+            if wide == 'wide':
+                k = P.get('sleeve_w', 1.0)
+                def rad(t, k=k): return (.058 + .09 * k * t ** 1.7, .05 + .028 * t)            # (front-back, side)
+            elif wide == 'mid':
+                def rad(t): return (.056 + .058 * t ** 1.4, .05 + .022 * t)
+            else:
+                def rad(t): return (.054 - .012 * t, .05 - .01 * t)
+            # sleeve drapes: the hanging belly sits below/behind the arm axis
+            def shift(t): return G.mul(G.norm((0, .5, -.6)), .0 if wide == 'narrow' else .045 * t ** 2)
+            path2 = [G.add(p, shift(i / (n - 1))) for i, p in enumerate(path)]
+            wf = self.w_arm(s, self.P.get('drape', .6) if wide != 'narrow' else 0.0)
+
+            def role(fi, cen, end=end, d=d):
+                return 'trim' if G.dot(G.sub(cen, end), d) > -.045 else 'outer'
+
+            def sh(co, start=start, d=d):
+                p = G.dot(G.sub(co, start), d)
+                return 1 + .07 * math.sin(p * 40 + co[1] * 30)
+            B.add_tube(path2, rad, 12, role if wide != 'narrow' else 'outer', wf, sh, lambda i, u, v: A.trim_uv(u * 5, .5) if v > .9 else A.WHITE_UV, cap0=False, cap1=False, twist_up=front)
+            if wide != 'narrow':
+                # lining inside the cuff (inner colour)
+                lp = path2[-4:]
+                B.add_tube(lp, lambda t: (rad(.8 + .2 * t)[0] - .006, rad(.8 + .2 * t)[1] - .006), 14, 'inner', wf, .8, None, False, False, twist_up=front)
+                # inner robe's narrow white cuff at the wrist
+                B.add_tube([G.add(W, G.mul(d, -.09)), G.add(W, G.mul(d, .005))], (.038, .036), 10, 'inner', self.w_arm(s), None, None, False, False, twist_up=front)
+            else:
+                # bracer (护腕) on narrow sleeves
+                B.add_tube([G.add(W, G.mul(d, -.12)), G.add(W, G.mul(d, -.065)), G.add(W, G.mul(d, -.005))], lambda t: (.043 + .004 * t, .041 + .004 * t), 10, 'belt', wf, None, None, False, True, twist_up=front)
+                B.add_tube([G.add(W, G.mul(d, -.125)), G.add(W, G.mul(d, -.115))], (.047, .045), 10, 'trim', wf, None, None, False, False, twist_up=front)
+            self.build_hand(s, P.get('hand_r', 'sword') if s < 0 else 'relaxed')
+
+    def build_hand(self, s, pose, frame=None, bone=None):
+        B = self.B; nm = 'L' if s > 0 else 'R'
+        sc = .92 if self.sex == 'f' else 1.0
+        if frame is None:
+            S, E, W, d = self.arm[s]
+            D = d; Pn = G.norm((-s, 0, 0)); Pn = G.norm(G.sub(Pn, G.mul(D, G.dot(Pn, D))))
+            Sd = G.norm(G.cross(D, Pn))
+            if Sd[1] > 0: Sd = G.mul(Sd, -1)          # thumb side faces front
+        else:
+            W, D, Pn, Sd = frame
+        wb = bone or ('hand' + nm)
+        Wp = G.add(W, G.mul(D, .004))
+        pal = [G.add(Wp, G.mul(D, t * .092 * sc)) for t in (0, .35, .7, 1)]
+        B.add_tube(pal, lambda t: (sc * (.026 + .013 * min(1, t * 1.6) - .002 * t), sc * (.016 - .003 * t)), 8, 'skin', wb, None, None, True, True, twist_up=Sd)
+        fingers = [('index', .025, (.044, .026, .021), .0088), ('middle', .008, (.049, .029, .023), .009),
+                   ('ring', -.009, (.045, .027, .021), .0085), ('little', -.025, (.035, .021, .018), .0075)]
+        for i, (fn, off, Ls, r) in enumerate(fingers):
+            base = G.add(G.add(Wp, G.mul(D, .088 * sc)), G.mul(Sd, off * sc))
+            if pose == 'sword': ang = (0, 4, 4) if i < 2 else (75, 95, 60)
+            elif pose == 'palm': ang = (2, 4, 2)
+            else: ang = (22 + i * 6, 30 + i * 5, 20)
+            path = [base]; a = 0; p = base
+            for k in range(3):
+                a += ang[k]; dirv = G.add(G.mul(D, math.cos(deg(a))), G.mul(Pn, math.sin(deg(a))))
+                if i >= 2 and pose == 'sword': dirv = G.norm(G.add(dirv, G.mul(Sd, .12)))
+                mid = G.add(p, G.mul(dirv, Ls[k] * sc * .5)); p = G.add(p, G.mul(dirv, Ls[k] * sc)); path += [mid, p]
+            B.add_tube(path, lambda t, r=r: sc * r * (1 - .25 * t), 6, 'skin', wb, lambda co: .97, None, False, True, twist_up=Pn)
+        tb = G.add(G.add(G.add(Wp, G.mul(D, .022 * sc)), G.mul(Sd, .03 * sc)), G.mul(Pn, .012 * sc))
+        if pose == 'sword': dirs = [G.norm((G.add(G.add(G.mul(D, .7), G.mul(Sd, .45)), G.mul(Pn, .55)))), G.norm(G.add(G.add(G.mul(D, .55), G.mul(Sd, -.2)), G.mul(Pn, .8))), G.norm(G.add(G.mul(D, .2), G.mul(Sd, -.9)))]
+        else: dirs = [G.norm(G.add(G.add(G.mul(D, .75), G.mul(Sd, .45)), G.mul(Pn, .35))), G.norm(G.add(G.mul(D, .85), G.mul(Pn, .5))), G.norm(G.add(G.mul(D, .7), G.mul(Pn, .7)))]
+        path = [tb]; p = tb
+        for k, L in enumerate((.04, .032, .026)):
+            mid = G.add(p, G.mul(dirs[k], L * sc * .5)); p = G.add(p, G.mul(dirs[k], L * sc)); path += [mid, p]
+        B.add_tube(path, lambda t: sc * (.012 - .003 * t), 6, 'skin', wb, None, None, False, True, twist_up=Pn)
+
+    # ================================================================== legs + boots
+    def build_legs(self):
+        B = self.B; Z = self.Z
+        for s in (1, -1):
+            nm = 'L' if s > 0 else 'R'
+            hip = (s * .095 * self.w, 0, Z(.95)); knee = (s * .1 * self.w, -.01, Z(.5)); ank = (s * .102 * self.w, .0, Z(.1))
+            B.add_tube([hip, G.lerp3(hip, knee, .5), knee], lambda t: .072 - .02 * t, 8, 'pants', 'leg' + nm, None, None, False, False)
+            B.add_tube([knee, G.lerp3(knee, ank, .5), ank], lambda t: .052 - .012 * t, 8, 'pants', 'shin' + nm, None, None, False, False)
+            top = Z(self.P.get('boot_top', .3))
+            B.add_tube([(ank[0], .002, top), (ank[0], .004, (top + .09) / 2), (ank[0], .006, .09)], lambda t: .05 - .004 * t, 10, 'boot', 'shin' + nm, None, None, False, False)
+            B.add_tube([(ank[0], .006, top + .005), (ank[0], .006, top - .012)], .054, 10, 'trim', 'shin' + nm, None, None, False, False)
+            # foot: loft from heel to upturned cloud toe
+            rows = []
+            for (yy, zb, ht, ww) in ((.06, .0, .075, .036), (.03, .0, .09, .045), (-.04, .0, .065, .048), (-.12, .0, .048, .044), (-.18, .006, .036, .034), (-.215, .02, .02, .018)):
+                ring = []
+                for j in range(10):
+                    a = TAU * j / 10; cx, cz = math.cos(a), math.sin(a)
+                    ring.append((ank[0] + cx * ww, yy, zb + ht * .5 + cz * ht * .5 + .012))
+                rows.append(ring)
+            B.add_grid(rows, True, 'boot', None, 'shin' + nm, None, True, True)
+            rows = [[(ank[0] + math.cos(TAU * j / 10) * ww * 1.06, yy, .012 + math.sin(TAU * j / 10) * .012) for j in range(10)] for (yy, ww) in ((.065, .036), (.0, .047), (-.12, .046), (-.2, .03))]
+            B.add_grid(rows, True, 'sole', None, 'shin' + nm, None, True, True)
+
+    # ================================================================== head
+    def head_point(self, th, ph, female=False, raw=False):
+        """th: around (90deg = front), ph: 0 bottom .. pi top. returns head-local point."""
+        k = self.head_s
+        rx, ryf, ryb, rz = .076, .094, .104, .118
+        dx = math.sin(ph) * math.cos(th); dy = -math.sin(ph) * math.sin(th); dz = -math.cos(ph)
+        x = rx * dx; y = (ryf if dy < 0 else ryb) * dy + .006; z = rz * dz
+        if raw: return (x * k, y * k, z * k)
+        f = female
+        # jaw / chin taper
+        jt = G.smooth(-.005, -.112, z)
+        x *= 1 - (.30 if not f else .36) * jt
+        if y > 0: y *= 1 - .5 * G.smooth(-.02, -.11, z)
+        # cranium fuller at back-top
+        if y > 0 and z > -.03: y *= 1 + .05 * G.smooth(-.03, .06, z)
+        front = G.clamp(-dy * 1.6)
+        ax = abs(x)
+        if front > 0:
+            off = 0.0
+            # flatten face plane slightly and round the sides
+            off += .004 * G.gauss(x * x, .03) * G.smooth(-.1, -.06, z)
+            off += .006 * G.gauss((ax - .028) ** 2, .016) * G.gauss((z - .031) ** 2, .007)                       # brow ridge
+            off -= .010 * G.gauss((ax - .031) ** 2, .011) * G.gauss((z - .011) ** 2, .0085)                      # eye sockets
+            off += .0035 * G.gauss((ax - .031) ** 2, .009) * G.gauss((z - .009) ** 2, .005)                      # eyeball bulge
+            # nose
+            nz = G.catmull([(-.046, 0), (-.041, .009), (-.034, .02), (-.026, .02), (-.012, .013), (.005, .008), (.022, .004), (.03, 0)], z) if -.046 < z < .03 else 0
+            nw = G.catmull([(-.046, .011), (-.034, .0095), (-.02, .0068), (.0, .0058), (.03, .0065)], z) if -.046 < z < .03 else .01
+            nsc = .85 if f else 1.0
+            off += nz * nsc * G.gauss(x * x, nw)
+            off += .0055 * nsc * G.gauss((ax - .0115) ** 2, .0055) * G.gauss((z + .038) ** 2, .0045)           # alae
+            off += .005 * G.gauss((ax - .047) ** 2, .013) * G.gauss((z + .004) ** 2, .013)                      # cheekbones
+            # mouth
+            lip = 1.25 if f else 1.0
+            off += .0075 * lip * G.gauss(x * x, .015) * G.gauss((z + .051) ** 2, .0055)                          # upper lip
+            off += .0065 * lip * G.gauss(x * x, .012) * G.gauss((z + .064) ** 2, .005)                           # lower lip
+            off -= .0025 * G.gauss(x * x, .016) * G.gauss((z + .0575) ** 2, .0018)
+            off -= .003 * G.gauss(x * x, .012) * G.gauss((z + .075) ** 2, .005)                                  # mentolabial fold
+            off += (.0085 if not f else .006) * G.gauss(x * x, .018) * G.gauss((z + .094) ** 2, .011)           # chin
+            y -= off * front
+        if not f:
+            jaw = G.gauss((ax - .056) ** 2, .012) * G.gauss((z + .07) ** 2, .02)
+            x += math.copysign(.005 * jaw, x)
+        return (x * k, y * k, z * k)
+
+    def to_world(self, p):
+        c = self.head_c; return (p[0] + c[0], p[1] + c[1], p[2] + c[2])
+
+    def head_grid(self, cols=36, rows=34):
+        th = []
+        for j in range(cols):
+            u = j / cols - .5
+            th.append(math.pi / 2 + TAU * (u - .5 * math.sin(TAU * u) / TAU))
+        ph = []
+        for i in range(rows + 1):
+            t = i / rows
+            ph.append(math.pi * (t - .09 * math.sin(TAU * t) / TAU * 2.2))
+        return th, ph
+
+    def build_head(self):
+        B = self.B; f = self.sex == 'f'
+        th, ph = self.head_grid()
+        rows = [[self.to_world(self.head_point(a, p, f)) for a in th] for p in ph[1:-1]]
+        bald = self.P.get('hair') == 'bald'
+        def uvf(fi, c, li, rows=rows):
+            return None
+        verts = [p for r in rows for p in r]
+        R, N = len(rows), len(th); faces = []; fuv = []
+        hc = self.head_c
+
+        def uvp(p):
+            return A.face_uv((p[0] - hc[0]) / self.head_s, (p[2] - hc[2]) / self.head_s)
+        for i in range(R - 1):
+            for j in range(N):
+                j2 = (j + 1) % N
+                a, b, c, d = i * N + j, i * N + j2, (i + 1) * N + j2, (i + 1) * N + j
+                faces.append((a, d, c, b))
+        bot = len(verts); verts.append(self.to_world(self.head_point(0, 0, f)))
+        top = len(verts); verts.append(self.to_world(self.head_point(0, math.pi, f)))
+        for j in range(N):
+            j2 = (j + 1) % N
+            faces.append((j2, j, bot)); faces.append(((R - 1) * N + j, (R - 1) * N + j2, top))
+        uvs = [tuple(uvp(verts[k]) for k in fc) for fc in faces]
+        B.add_mesh(verts, faces, 'face', uvs, 'head', None)
+        # neck
+        nr = .047 if not f else .04
+        B.add_tube([(0, .012, self.Z(1.45)), (0, .01, self.Z(1.53)), (0, .006, self.head_c[2] - .06)], lambda t: (nr * (1 - .08 * t), nr * 1.05 * (1 - .08 * t)), 12, 'skin', lambda co: {'head': G.smooth(self.Z(1.5), self.Z(1.56), co[2]), 'chest': 1 - G.smooth(self.Z(1.5), self.Z(1.56), co[2])}, None, None, False, False, twist_up=(0, -1, 0))
+        # ears
+        for s in (1, -1):
+            c = self.to_world((s * .074 * self.head_s, .012, .002))
+            rows = []
+            for i in range(6):
+                t = i / 5; a = math.pi * t
+                ring = []
+                for j in range(8):
+                    b = TAU * j / 8
+                    ring.append((c[0] + s * (.006 + .006 * math.cos(b)) * self.head_s, c[1] + (.012 * math.sin(a) * (1 + .1 * math.cos(b)) + .004 * t) * self.head_s, c[2] + (-.03 * math.cos(a) * (1 + .1 * math.sin(b)) - .002) * self.head_s))
+                rows.append(ring)
+            B.add_grid(rows, True, 'skin', None, 'head', .93, True, True)
+
+    # ================================================================== hair
+    def hairline(self, th):
+        """head-local z of hairline at angle th (deg, 90 = front)."""
+        d = (math.degrees(th) - 90) % 360
+        if d > 180: d -= 360
+        ad = abs(d)
+        keys = [(0, .066), (20, .062), (45, .05), (62, .036), (74, .024), (86, .028), (100, .026), (122, -.01), (150, -.058), (180, -.072)]
+        if self.P.get('hair') == 'bald': keys = [(0, .08), (60, .05), (100, .02), (180, -.02)]
+        return G.catmull(keys, ad)
+
+    def build_hair_cap(self, role='hair', thick=.0085, top_puff=.008):
+        B = self.B; f = self.sex == 'f'
+        cols = 36; ths = [math.pi / 2 + TAU * j / cols for j in range(cols)]
+        rows = []
+        Nr = 11
+        for i in range(Nr):
+            t = i / (Nr - 1); ring = []
+            for a in ths:
+                zh = self.hairline(a)
+                ph0 = math.acos(G.clamp(-zh / .118, -1, 1))
+                p_ = ph0 + (math.pi - ph0) * (t ** .85)
+                p = self.head_point(a, min(p_, math.pi - 1e-3), f)
+                cen = (0, .006, -.01)
+                rd = G.norm(G.sub(p, cen))
+                th_ = thick * (.25 + .75 * G.smooth(0, .25, t)) + top_puff * t * t
+                q = G.add(p, G.mul(rd, th_))
+                ring.append(self.to_world(q))
+            rows.append(ring)
+
+        def uv(i, u, v): return A.hair_uv(u * 9, 1 - v)
+
+        def sh(co):
+            return 1.0
+        B.add_grid(rows, True, role, uv, 'head', sh, False, True, flip=True)
+
+    def strand(self, path, w0, w1, weights, sd=None, role='hair', curl=.35):
+        sides = []
+        for i in range(len(path)):
+            T = G.norm(G.sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
+            s = sd if sd else G.norm(G.cross(T, (0, -1, 0)) if abs(T[1]) < .9 else (1, 0, 0))
+            s = G.norm(G.sub(s, G.mul(T, G.dot(s, T)))); sides.append(s)
+        return self.B.add_ribbon(path, sides, lambda t: w0 + (w1 - w0) * t, role, weights, lambda co: 1.0, lambda i, u, v: A.hair_uv(u * .6 + (len(path) % 7) * .13, v), curl=curl)
+
+    def bun(self, c, r, role='hair', twist=8):
+        rows = []
+        for i in range(9):
+            ph = math.pi * i / 8
+            ring = []
+            for j in range(14):
+                a = TAU * j / 14
+                rr = 1 + .08 * math.sin(a * 3 + ph * 4)
+                ring.append(self.to_world((c[0] + r[0] * math.sin(ph) * math.cos(a) * rr, c[1] + r[1] * math.sin(ph) * math.sin(a) * rr, c[2] - r[2] * math.cos(ph))))
+            rows.append(ring)
+        self.B.add_grid(rows, True, role, lambda i, u, v: A.hair_uv(u * 4 + v * 2, .3 + .4 * v), 'head', None)
+
+    def build_hair(self):
+        st = self.P.get('hair', 'guan_long'); B = self.B; f = self.sex == 'f'
+        if st == 'bald':
+            return
+        if st == 'hood':
+            self.build_hair_cap(thick=.006, top_puff=.0)
+            return
+        self.build_hair_cap()
+        hs = self.head_s
+        bun_c = (0, .028, .124) if st != 'female' else (0, .05, .118)
+        if st in ('guan_long', 'bun_band', 'guan', 'elder_crown', 'ponytail', 'female'):
+            r = (.03, .03, .032) if st != 'female' else (.042, .036, .034)
+            self.bun(bun_c, r)
+        if st in ('guan_long', 'guan'):
+            # jade/silver crown (玉冠) around the bun + hairpin
+            c = bun_c; rows = []
+            for k, (dz, rr) in enumerate(((-.022, .034), (-.004, .036), (.01, .036))):
+                ring = []
+                for j in range(16):
+                    a = TAU * j / 16; front = max(0, -math.sin(a))
+                    hz = dz + (.016 * front ** 3 if k == 2 else 0)
+                    ring.append(self.to_world((c[0] + rr * math.cos(a), c[1] + rr * math.sin(a), c[2] + hz)))
+                rows.append(ring)
+            B.add_grid(rows, True, 'jade' if self.P.get('guan_jade', True) else 'metal', None, 'head', None)
+            ring = [self.to_world((c[0] + .037 * math.cos(TAU * j / 16), c[1] + .037 * math.sin(TAU * j / 16), c[2] - .02)) for j in range(17)]
+            B.add_tube(ring, .0035, 5, 'metal', 'head', None, None, False, False)
+            B.add_tube([self.to_world((-.075, c[1] + .002, c[2] + .006)), self.to_world((.075, c[1] + .002, c[2] + .006))], .0032, 6, 'metal', 'head', None, None, True, True)
+            self.ball(self.to_world((.078, c[1] + .002, c[2] + .006)), (.007, .007, .007), 'jade', 'head')
+        if st == 'elder_crown':
+            c = bun_c; rows = []
+            for k, (dz, rx, ry) in enumerate(((-.02, .036, .03), (.03, .04, .028), (.07, .045, .026))):
+                rows.append([self.to_world((c[0] + rx * math.cos(TAU * j / 12), c[1] + ry * math.sin(TAU * j / 12), c[2] + dz)) for j in range(12)])
+            B.add_grid(rows, True, 'metal', None, 'head', None, False, True)
+            B.add_tube([self.to_world((-.08, c[1], c[2] + .03)), self.to_world((.08, c[1], c[2] + .03))], .0035, 6, 'jade', 'head', None, None, True, True)
+        if st == 'bun_band':
+            c = bun_c
+            ring = [self.to_world((c[0] + .032 * math.cos(TAU * j / 14), c[1] + .032 * math.sin(TAU * j / 14), c[2] - .012)) for j in range(15)]
+            B.add_tube(ring, .007, 6, 'trim', 'head', None, None, False, False)
+            for s in (1, -1):    # ribbon tails
+                p0 = (s * .01, c[1] + .03, c[2] - .012)
+                path = [self.to_world(G.add(p0, (s * .01 * t, .03 * t, -.17 * t * t - .02 * t))) for t in (0, .2, .4, .6, .8, 1)]
+                self.strand(path, .014, .01, 'head', (1, 0, 0), 'trim', .1)
+        # front locks (鬓发)
+        for s in (1, -1):
+            if st == 'elder_crown' and False: continue
+            L = .13 if not f else .22
+            p0 = (s * .058, -.062, .06)
+            path = [self.to_world(G.add(p0, (s * (.016 * math.sin(t * 3.0) + .006 * t), .006 * t - .004 * math.sin(t * 3), -L * t))) for t in (0, .15, .3, .45, .6, .75, .9, 1)]
+            self.strand(path, .02, .003, 'head', None, 'hair', .45)
+        # long hair down the back
+        if st in ('guan_long', 'female', 'elder_crown', 'ponytail'):
+            if st == 'ponytail':
+                c = bun_c; z_end = .82 if not f else .8
+                for k in range(7):
+                    a = (k - 3) * .014
+                    pts = [self.to_world((a + .0, c[1] + .03, c[2])), self.to_world((a * 1.5, c[1] + .07, c[2] - .05)), self.to_world((a * 2, .14, -.12))]
+                    pts += [(a * 3, .17, self.Z(1.38)), (a * 3.4, .18, self.Z(1.25)), (a * 3.6, .175, self.Z(1.12))]
+                    path = G.resample(G.bezier(pts[0], pts[1], pts[2], pts[3], 8) + pts[4:], 10)
+                    self.strand(path, .036, .012, self.w_hairback, None, 'hair', .5)
+            else:
+                n = 13 if not f else 15
+                zend0 = self.Z(1.16 if not f else .92)
+                for k in range(n):
+                    t = k / (n - 1); a = deg(205 + 130 * t)
+                    zend = zend0 - .05 * math.sin(math.pi * t) + .025 * ((k * 7) % 3 - 1)
+                    lay = k % 2
+                    zt = -.02 if not lay else -.045
+                    p0 = self.head_point(a, math.acos(G.clamp(-zt / .118, -1, 1)), f)
+                    p0 = G.add(p0, G.mul(G.norm((p0[0], p0[1] - .006, 0)), .01))
+                    x0 = p0[0]; xe = x0 * (1.4 if not f else 2.1)
+                    w0 = self.to_world(p0)
+                    # path hugs the back of the robe
+                    pts = [w0]
+                    for zz in [w0[2] - .06, self.Z(1.52), self.Z(1.45), self.Z(1.38)] + [zend + (self.Z(1.38) - zend) * (1 - q / 4) for q in range(1, 5)]:
+                        if zz > self.Z(1.47):
+                            yb = w0[1] + .015 + self.P.get('hair_off', 0.0) * .7
+                        else:
+                            _, bb = self.robe_back(zz, x0)
+                            yb = bb + .02 + .006 * lay + self.P.get('hair_off', 0.0)
+                        frac = G.clamp((w0[2] - zz) / (w0[2] - zend))
+                        pts.append((x0 + (xe - x0) * frac, yb, zz))
+                    path = G.resample(pts, 10)
+                    wd = .052 if not f else .056
+                    self.strand(path, wd, wd * .45, self.w_hairback, None, 'hair', .45)
+        if st == 'female':
+            # hairpins (步摇): pin + dangling jade drops
+            c = bun_c
+            for s, ang in ((1, 25), (-1, -30)):
+                a0 = self.to_world((s * .01, c[1] - .01, c[2] + .02)); a1 = self.to_world((s * .085, c[1] - .02, c[2] + .045))
+                B.add_tube([a0, a1], .0028, 5, 'metal', 'head', None, None, True, True)
+                self.ball(a1, (.009, .009, .009), 'jade', 'head')
+                for q in range(2):
+                    top = G.add(a1, (s * .006 * q, 0, -.006))
+                    B.add_tube([top, G.add(top, (0, 0, -.05 - .02 * q))], .0012, 4, 'metal', 'head', None, None, False, False)
+                    self.ball(G.add(top, (0, 0, -.055 - .02 * q)), (.0045, .0045, .007), 'jade', 'head')
+            # flower/ribbon band around bun
+            ring = [self.to_world((c[0] + .043 * math.cos(TAU * j / 14), c[1] + .037 * math.sin(TAU * j / 14), c[2] - .02)) for j in range(15)]
+            B.add_tube(ring, .0055, 6, 'trim', 'head', None, None, False, False)
+
+    def w_hairback(self, co):
+        t = G.smooth(self.Z(1.62), self.Z(1.5), co[2])
+        return {'head': 1 - t, 'chest': t} if t > 0 else {'head': 1.0}
+
+    def robe_back(self, z, x):
+        """back surface y at height z for lateral position x (approx)."""
+        best = None
+        for k in range(48):
+            th = deg(200 + 140 * k / 47); p = self.robe_point(th, z, 0, False)
+            if best is None or abs(p[0] - x) < abs(best[0] - x): best = p
+        return best[0], best[1]
+
+    # ================================================================== extras
+    def build_beard(self):
+        B = self.B; f = False
+        for k in range(7):
+            t = k / 6; x = (t - .5) * .05
+            p0 = self.to_world(self.head_point(deg(90 + (t - .5) * 50), .45, f))
+            p0 = G.add(p0, (0, -.004, 0))
+            L = .16 - abs(t - .5) * .12
+            path = [G.add(p0, (x * .3 * q, -.012 * math.sin(q * 2), -L * q)) for q in (0, .2, .4, .6, .8, 1)]
+            self.strand(path, .02, .006, 'head', (1, 0, 0), 'hair', .3)
+        for s in (1, -1):      # moustache
+            p0 = self.to_world((s * .004, -.106, -.046))
+            path = [G.add(p0, (s * .03 * q, .01 * q, -.025 * q * q)) for q in (0, .25, .5, .75, 1)]
+            self.strand(path, .007, .003, 'head', None, 'hair', .2)
+
+    def build_kasaya(self):
+        B = self.B; Z = self.Z; N = 40
+        ths = [TAU * j / N for j in range(N + 1)]
+        def kline(th): return Z(1.30) + Z(.17) * math.cos(th)
+        zs = [Z(z) for z in (.42, .55, .7, .85, .95, 1.0)]
+        rows = []
+        for z in zs + [None] * 8:
+            pass
+        rows = []
+        for i in range(15):
+            t = i / 14
+            ring = []
+            for th in ths[:-1]:
+                zt = kline(th); zb = Z(.42 + .04 * math.sin(th * 2))
+                z = zb + (zt - zb) * t
+                off = .03 if z > Z(1.0) else .022
+                ring.append(self.robe_point(th, z, off, True))
+            rows.append(ring)
+
+        def shade(co):
+            th = math.atan2(-co[1], co[0]); s = th * .2 / .2
+            gx = abs(math.sin(th * 9)); gz = abs(math.sin(co[2] * 22))
+            return .78 + .22 * min(1, min(gx, gz) * 6)
+        B.add_grid(rows, True, 'kasaya', None, self.w_robe, shade)
+        # edge band along the diagonal
+        pts = [(th, kline(th)) for th in ths]
+        path = [self.robe_point(th, z, .034, False) for th, z in pts]
+        B.add_tube(path, .009, 5, 'trim', self.w_robe, None, None, False, False)
+        # gold ring clasp at left chest
+        c, n = self.surf_frame(deg(55), Z(1.38), .04)
+        self.disc(c, n, .022, .014, 'metal')
+        # big prayer beads
+        for k in range(24):
+            a = TAU * k / 24; front = max(0.0, math.sin(a))
+            pr, nr = self.surf_frame(a, Z(1.47) - Z(.21) * front ** 1.6, .036)
+            big = k == 6
+            r = .024 if big else .016
+            self.ball(pr, (r, r, r), 'metal' if big else 'beads', 'chest', 4, 7)
+
+    def build_hood(self):
+        B = self.B; f = self.sex == 'f'
+        cols = 30; rows = []
+        for i in range(12):
+            t = i / 11; ph = deg(28) + (math.pi - deg(28)) * t
+            ring = []
+            for j in range(cols + 1):
+                a = deg(128 + (360 - 76) * j / cols)          # leave front opening 52..128 deg
+                p = self.head_point(a, min(ph, math.pi - 1e-3), f, raw=True)
+                cen = (0, .01, 0); rd = G.norm(G.sub(p, cen))
+                q = G.add(p, G.mul(rd, .03 + .01 * (1 - t)))
+                if t < .25:   # flare down onto shoulders
+                    q = G.add(q, G.mul((rd[0], rd[1], 0), .06 * (.25 - t) * 4))
+                    q = (q[0], q[1], q[2] - .04 * (.25 - t) * 4)
+                ring.append(self.to_world(q))
+            rows.append(ring)
+        tip = rows[-1]
+        B.add_grid(rows, False, 'cloak', None, 'head', None, False, False)
+        # mantle over the shoulders
+        Z = self.Z; N = 36; mr = []
+        for (z, off) in ((1.5, .012), (1.475, .03), (1.45, .045), (1.41, .055), (1.35, .062), (1.29, .066)):
+            mr.append([self.robe_point(TAU * j / N, Z(z) + .012 * math.sin(TAU * j / N * 5), off, False) for j in range(N)])
+        B.add_grid(mr, True, lambda fi, c: 'trim' if c[2] < Z(1.30) else 'cloak', None, 'chest', None)
+
+    def build_mask(self):
+        """cloth veil over the lower face."""
+        B = self.B; f = self.sex == 'f'; rows = []
+        for i in range(8):
+            t = i / 7; ph = deg(8) + deg(78) * t
+            ring = []
+            for j in range(15):
+                a = deg(20 + 140 * j / 14)
+                p = self.head_point(a, ph, f)
+                rd = G.norm(G.sub(p, (0, .006, -.01)))
+                ring.append(self.to_world(G.add(p, G.mul(rd, .004 + .006 * (1 - t)))))
+            rows.append(ring)
+        B.add_grid(rows, False, 'mask', None, 'head', None)
+
+    def build_douli(self):
+        """conical rain hat with a gauze veil at the back and sides."""
+        B = self.B; N = 28; c = (0, .01, .1)
+        rows = []
+        for (r, z) in ((.002, .21), (.06, .175), (.14, .13), (.22, .09), (.27, .07)):
+            rows.append([self.to_world((c[0] + r * math.cos(TAU * j / N), c[1] + r * math.sin(TAU * j / N), z)) for j in range(N)])
+        B.add_grid(rows, True, 'straw', None, 'head', lambda co: .85 + .15 * abs(math.sin(math.atan2(co[1] - self.head_c[1], co[0]) * 14)))
+        ring = [self.to_world((.272 * math.cos(TAU * j / N), c[1] + .272 * math.sin(TAU * j / N), .068)) for j in range(N + 1)]
+        B.add_tube(ring, .006, 5, 'belt', 'head', None, None, False, False)
+        if not self.P.get('veil'): return
+        rows = []
+        for k, dz in enumerate((0, -.08, -.16, -.22)):
+            ring = []
+            for j in range(23):
+                a = deg(165 + 210 * j / 22)
+                rr = .265 - .01 * k
+                ring.append(self.to_world((rr * math.cos(a), c[1] + rr * math.sin(a), .068 + dz + .01 * math.sin(a * 9))))
+            rows.append(ring)
+        B.add_grid(rows, False, 'veil', None, 'head', lambda co: .9 + .1 * math.sin(co[0] * 80))
+
+    def build_overcoat(self):
+        """long open coat (大氅) over everything, standing collar."""
+        B = self.B; Z = self.Z; N = 36; rows = []
+        zs = [.05, .2, .4, .6, .8, .95, 1.06, 1.16, 1.26, 1.34, 1.4, 1.44, 1.47, 1.5, 1.545]
+        for z in zs:
+            ring = []
+            for j in range(N + 1):
+                a = deg(112 + (360 - 44) * j / N)
+                off = .028 + (.03 * G.smooth(1.0, .1, z)) + (.02 if z > 1.38 else 0)
+                ring.append(self.robe_point(a, Z(z), off, True))
+            rows.append(ring)
+        def role(fi, cen):
+            th = (math.degrees(math.atan2(-cen[1], cen[0])) - 90) % 360
+            return 'trim' if (th < 30 or th > 330 or cen[2] < Z(.12)) else 'cloak'
+        B.add_grid(rows, False, role, lambda i, u, v: A.trim_uv(v * 12, u * 3 % 1), self.w_robe, lambda co: self.fold_shade(math.atan2(-co[1], co[0]) + .5, co[2]))
+
+    def build_cape(self):
+        B = self.B; Z = self.Z; rows = []
+        for (z, a, by) in ((1.46, .17, .02), (1.3, .21, .05), (1.0, .24, .08), (.7, .26, .1), (.48, .27, .11)):
+            ring = []
+            for j in range(13):
+                t = j / 12 - .5; th = deg(270 + t * 150)
+                p = self.robe_point(th, Z(z), by, z < 1.0)
+                ring.append(p)
+            rows.append(ring)
+        B.add_grid(rows, False, lambda fi, c: 'trim' if c[2] < Z(.52) else 'cloak', None, self.w_robe, None)
+
+    # ================================================================== puppet
+    def build_puppet(self):
+        """wooden training puppet: jointed segments, all 'wood'."""
+        B = self.B; Z = self.Z
+        def seg(a, b, r0, r1, bone):
+            B.add_tube([a, G.lerp3(a, b, .5), b], lambda t: r0 + (r1 - r0) * t, 8, 'wood', bone, lambda co: .9 + .1 * math.sin(co[2] * 60 + co[0] * 30), None, True, True)
+        def joint(c, r, bone): self.ball(c, (r, r, r), 'wood', bone, 4, 8, .8)
+        seg((0, 0, Z(.98)), (0, 0, Z(1.42)), .13, .16, 'chest')
+        B.add_tube([(0, 0, Z(1.12)), (0, 0, Z(1.24))], .175, 10, 'belt', 'chest', None, None, False, False)
+        seg((0, 0, Z(.92)), (0, 0, Z(1.0)), .14, .12, 'body')
+        joint((0, 0, Z(1.5)), .05, 'head')
+        self.ball(self.to_world((0, 0, .0)), (.085, .09, .11), 'wood', 'head', 8, 12, lambda co: .9 + .1 * math.sin(co[2] * 90))
+        B.add_tube([self.to_world((0, -.088, .015)), self.to_world((0, -.1, .015))], .03, 8, 'mask', 'head', None, None, True, True)   # painted visor band
+        for s in (1, -1):
+            nm = 'L' if s > 0 else 'R'; S, E, W, d = self.arm[s]
+            joint(S, .05, 'arm' + nm); seg(S, E, .045, .04, 'arm' + nm); joint(E, .04, 'fore' + nm); seg(E, W, .038, .032, 'fore' + nm)
+            self.ball(G.add(W, G.mul(d, .06)), (.04, .03, .05), 'wood', 'hand' + nm, 4, 8)
+            hip = (s * .095, 0, Z(.93)); knee = (s * .1, -.01, Z(.5)); ank = (s * .1, 0, Z(.08))
+            joint(hip, .06, 'leg' + nm); seg(hip, knee, .06, .048, 'leg' + nm); joint(knee, .048, 'shin' + nm); seg(knee, ank, .045, .038, 'shin' + nm)
+            B.add_tube([(s * .1, .05, .03), (s * .1, -.17, .03)], (.04, .03), 8, 'wood', 'shin' + nm, None, None, True, True, twist_up=(0, 0, 1))
+
+    # ================================================================== first-person arm
+    def build_fp_arm(self):
+        """右手剑指 + 前臂袖, LP.Hand convention after export: wrist at origin, fingers +Z(unity), palm -Y, thumb -X.
+        Blender frame for that: D=(0,-1,0), palm=(0,0,-1), thumb=(1,0,0)."""
+        B = Builder(self.P['name'] + '_fp'); B.roles = self.B.roles; B.role_idx = self.B.role_idx
+        B.bone('hand', None, (0, 0, 0))
+        keep = self.B; self.B = B
+        W = (0, 0, 0); D = (0, -1, 0); Pn = (0, 0, -1); Sd = (1, 0, 0)
+        self.build_hand(-1, self.P.get('hand_r', 'sword'), (W, D, Pn, Sd), 'hand')
+        back = G.mul(D, -1)
+        wide = self.P.get('sleeve', 'wide')
+        if wide == 'narrow':
+            B.add_tube([G.mul(back, .34), G.mul(back, .1), G.mul(back, .0)], lambda t: (.045 + .004 * t, .043 + .004 * t), 14, 'belt', 'hand', None, None, False, True, twist_up=(0, 0, 1))
+            B.add_tube([G.mul(back, .125), G.mul(back, .112)], (.05, .048), 14, 'trim', 'hand', None, None, False, False, twist_up=(0, 0, 1))
+        else:
+            B.add_tube([G.mul(back, .2), G.mul(back, .1), G.mul(back, .005)], (.031, .029), 14, 'inner', 'hand', None, None, False, False, twist_up=(0, 0, 1))
+            # 抬手掐诀时宽袖顺重力滑向肘部: 袖口退到腕后 ~.17, 露出白色内衫袖口
+            path = [G.add(G.mul(back, .58 - .41 * t), (0, 0, -.015 * t * t)) for t in (0, .25, .5, .75, 1)]
+            B.add_tube(path, lambda t: (.06 + .03 * t * t, .056 + .01 * t), 16, lambda fi, c: 'trim' if c[1] < .2 else 'outer', 'hand', lambda co: .9 + .1 * G.smooth(.55, .2, co[1]), lambda i, u, v: A.trim_uv(u * 5, .5) if v > .85 else A.WHITE_UV, False, False, twist_up=(0, 0, 1))
+            B.add_tube(path[-2:], lambda t: (.058 + .03 * t, .052 + .01 * t), 16, 'inner', 'hand', .8, None, False, False, twist_up=(0, 0, 1))
+        self.B = keep
+        return B
+
+    # ================================================================== assemble
+    def build(self):
+        P = self.P
+        if P.get('kind') == 'puppet':
+            self.build_puppet(); return self.B
+        self.build_legs()
+        self.build_robe()
+        if P.get('kasaya'): self.build_kasaya()
+        if P.get('overcoat'): self.build_overcoat()
+        if P.get('cape'): self.build_cape()
+        self.build_arms()
+        self.build_head()
+        self.build_hair()
+        if P.get('beard'): self.build_beard()
+        if P.get('hood'): self.build_hood()
+        if P.get('mask'): self.build_mask()
+        if P.get('douli'): self.build_douli()
+        return self.B
