@@ -195,6 +195,8 @@ namespace Qingyun.Game
             DrawNpcCommandHud();
             DrawEvilHud();      // 邪道线关卡目标/胜负(GameApp.Evil.cs)
             DrawHuntHud();      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
+            DrawTowerHud();     // 试剑塔(GameApp.Tower.cs)
+            DrawEvil4Hud();     // 邪道第四章 断云谷夺丹(GameApp.Evil4.cs)
         }
 
         // ------------------------------------------------------------ 开局 / 演武场

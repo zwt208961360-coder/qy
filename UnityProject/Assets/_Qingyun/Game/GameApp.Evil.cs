@@ -26,6 +26,7 @@ namespace Qingyun.Game
         public void StartEvilChapter(int ch)
         {
             if (Phase == Phase.Net) return;
+            if (ch == 4) { if (EvilUnlocked4) StartEvil4Chapter(); return; }      // 第四章·断云谷夺丹(GameApp.Evil4.cs)
             if (ch < 1 || ch > 3) return;
             if (ch == 2 && !EvilUnlocked) return;
             if (ch == 3 && !EvilUnlocked3) return;
@@ -57,6 +58,7 @@ namespace Qingyun.Game
             {
                 if (PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);
                 _evilSub = (Sim.PalaceBossDown ? "顾长风败亡" : "顾长风含恨遁走") + "，三名正道结丹也没能拦住你。\n太虚真人的遗宝，随墨寒杀出洞府，落入风雨楼之手。";
+                PlayerPrefs.SetInt(Sim.EvilUnlock4Key, 1); PlayerPrefs.Save(); _evilSub += "\n已解锁：第四章 · 断云谷夺丹";
             }
         }
 
@@ -86,8 +88,8 @@ namespace Qingyun.Game
                 float by = r.yMax - 76 * s, bw = 170 * s, bh = 50 * s;
                 if (win)
                 {
-                    int nextCh = Sim.FightKind == "evil_ambush" ? 2 : Sim.FightKind == "evil_temple" ? 3 : 0; bool next = nextCh > 0;
-                    if (next && Button(new Rect(r.x + 50 * s, by, bw + 30 * s, bh), EvilChapterTitles[nextCh])) { _evilResult = ""; StartEvilChapter(nextCh); }
+                    int nextCh = Sim.FightKind == "evil_ambush" ? 2 : Sim.FightKind == "evil_temple" ? 3 : Sim.FightKind == "evil_palace" ? 4 : 0; bool next = nextCh > 0;
+                    if (next && Button(new Rect(r.x + 50 * s, by, bw + 30 * s, bh), nextCh == 4 ? Evil4Title : EvilChapterTitles[nextCh])) { _evilResult = ""; StartEvilChapter(nextCh); }
                     if (Button(new Rect(next ? r.xMax - 50 * s - bw : r.center.x - bw * .5f, by, bw, bh), "返回邪道线")) EvilBack();
                 }
                 else

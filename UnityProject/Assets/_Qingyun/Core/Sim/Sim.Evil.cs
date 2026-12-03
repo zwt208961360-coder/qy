@@ -62,6 +62,7 @@ namespace Qingyun.Core
         /// <summary>离开邪道线: 换回陆沉(新建主角, 法宝由各入口重新配置), 恢复正道台词。</summary>
         public void RestoreHero()
         {
+            ExitTower();      // 试剑塔主角也换回陆沉(Sim.Tower.cs)
             RestoreStories();
             var P = Player; if (P == null || P.Tag != "mohan") return;
             RemoveActor(P); var N = CreatePlayer(); N.Input.CamPos = new Vec3(0, 3, 12);
@@ -87,6 +88,7 @@ namespace Qingyun.Core
         bool StartEvilFight(string kind)
         {
             if (kind == "evil_palace") return StartEvilPalace();      // 第三章·古修洞府(Sim.Evil3.cs)
+            if (kind == Evil4Kind) return StartEvil4();      // 第四章·断云谷夺丹(Sim.Evil4.cs)
             if (kind != "evil_ambush" && kind != "evil_temple") return false;
             bool ambush = kind == "evil_ambush";
             FightKind = kind; Sandbox = false; Spar = false;

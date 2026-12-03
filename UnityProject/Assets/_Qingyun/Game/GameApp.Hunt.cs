@@ -103,7 +103,7 @@ namespace Qingyun.Game
         static readonly string[] PlateShort = { "左肩", "右肩", "背脊", "尾根" };
         void DrawHuntHud()
         {
-            if (Sim == null || Phase == Phase.Title || Phase == Phase.Map || !Sim.HuntOn) return;
+            if (Sim == null || Phase == Phase.Title || Phase == Phase.Map || !Sim.HuntOn || Sim.Evil4On) return;      // 邪道第四章另有 HUD(GameApp.Evil4.cs)
             var Hs = Sim.Hunt; float W = Screen.width, H = Screen.height, s = Mathf.Clamp(H / 900f, .7f, 1.5f);
             bool fight = Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Dead || Sim.Mode == GameMode.Wait;
             if (fight && !Hs.Dead && !Hud.InDialogue)

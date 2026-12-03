@@ -49,5 +49,9 @@ namespace Qingyun.Core
         // ---- 盟友闪避 ----
         /// <summary>盟友察觉前摇的反应时间 = REACT0 + (1-技能)×REACT_SK + 随机(0~REACT_RND)。</summary>
         public static float REACT0 = .18f, REACT_SK = .85f, REACT_RND = .3f;
+
+        // ---- 邪道第四章(Rival) ----
+        /// <summary>单次命中兽身/玄甲的伤害上限(结算倍率之前): 幽冥刺按最大气血比例结算, 对巨兽须封顶。</summary>
+        public static float HIT_CAP_RIVAL = 600f;
     }
 }

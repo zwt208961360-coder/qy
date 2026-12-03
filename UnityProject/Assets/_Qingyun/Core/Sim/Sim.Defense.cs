@@ -130,6 +130,7 @@ namespace Qingyun.Core
         /// <summary>遮蔽视线: 云内角色对云外(或另一团云)且距离&gt;6米的敌方"不可见"; 友军永远可见。</summary>
         public bool CanSee(Actor obs, Actor tgt)
         {
+            if (Evil4Masked(obs, tgt)) return false;      // 邪道第四章: 墨寒一行未暴露前, 正道看不见他们(Sim.Evil4.cs)
             if (MistN == 0 || obs.Team == tgt.Team || tgt.InMist == null || tgt.InMist == obs.InMist) return true;
             if (MirrorSees(obs)) return true;      // 明镜台: 雾中的人对他不隐身(Sim.Xindeng.cs)
             return obs.Chest.DistanceSq(tgt.Chest) <= 36;

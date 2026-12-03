@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace Qingyun.Core
 {
-    public enum Team { Player, Enemy }
+    /// <summary>Wild: 不属任何一方的野兽(邪道第四章的撼山兕), 与两边都敌对、不计入胜负。</summary>
+    public enum Team { Player, Enemy, Wild }
     /// <summary>防御法宝种类: 随身剑(sword) / 玉盾(jade) / 黑煞真气(qi)</summary>
     public enum DefKind { Sword, Jade, Qi }
     public enum WeaponKind { Sword, Wave }

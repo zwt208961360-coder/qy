@@ -213,6 +213,7 @@ namespace Qingyun.Core
         /// <summary>剧情战斗: puppet / zhaoling / cloudgroup / town_blood_pit。</summary>
         public void StartFight(string kind, bool sandbox = false)
         {
+            if (StartTowerFight(kind)) return;     // 试剑塔 tower_N(Sim.Tower.cs); 其他战斗: 退出试剑塔(换回陆沉)
             if (StartHuntFight(kind)) return;      // 正道第四章·围猎撼山兕(见 Sim.Hunt.cs); 其他战斗: 退出围猎状态
             if (StartEvilFight(kind)) return;      // 邪道线两章(见 Sim.Evil.cs)
             var P = Player; FightKind = kind; Sandbox = sandbox;

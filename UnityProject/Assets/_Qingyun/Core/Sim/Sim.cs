@@ -170,6 +170,7 @@ namespace Qingyun.Core
                 UpdateEnemies(dt);
                 UpdateFormation(dt);      // 血池大阵 / 元婴计时(Sim.Formation.cs)
                 UpdateHunt(dt);           // 第四章撼山兕: 兽脑 / 掷石 / 困兽旗 / 兽身碰撞(Sim.Hunt.cs)
+                UpdateTower(dt);          // 试剑塔: 计时 / 援兵 / 护法 / 塔主换相 / 胜负(Sim.Tower.cs)
                 UpdateWeapons(dt, fighting);
                 if (P != null) { if (fighting) ComputeThreats(P); else P.NThr = 0; }
                 if (Mode == GameMode.Fight && HasFoes && EAlive == 0 && P != null && !P.Dead)

@@ -10,6 +10,7 @@ namespace Qingyun.Core
         /// </summary>
         static bool AiFlee(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
         {
+            if (AiEvil4(A, dt, w, act, ref fr)) return true;      // 邪道第四章: 同伴潜伏随行 / 林霜取丹(AiBrain.Evil4.cs)
             var sim = w as Sim; if (sim == null || !sim.EvilFight) return false;
             if (sim.EvilThink(A, dt, act, ref fr))
             {

@@ -39,7 +39,8 @@ namespace Qingyun.Game
             Hud.Text(new Rect(0, H * .08f, W * .36f, 110 * s), "青云试剑", Hud.Big, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
             Hud.Text(new Rect(0, H * .08f + 100 * s, W * .36f, 30), "云海之上，以剑问道", Hud.Title, new Color(.85f, .9f, 1f), TextAnchor.MiddleCenter);
             float bw = W * .36f - 80, x = 40, y = H * .34f, bh = 44 * s, g = 10 * s;
-            if (_titleMenu == "qingyun")
+            if (_titleMenu == "tower") DrawTowerMenu(x, y, bw, bh, g, s);      // 试剑塔塔门(GameApp.Tower.cs)
+            else if (_titleMenu == "qingyun")
             {
                 Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 青云线 —", Hud.Title, new Color(.85f, .92f, 1f), TextAnchor.MiddleCenter);
                 bool hasSave = !string.IsNullOrEmpty(PlayerPrefs.GetString(JourneyState.SaveKey, ""));
@@ -60,15 +61,17 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), unlocked ? "第二章 · 夜袭灵光寺" : "第二章 · 夜袭灵光寺（未解锁）", unlocked)) StartEvilChapter(2); y += bh + g;
                 bool unlocked3 = EvilUnlocked3;
                 if (Button(new Rect(x, y, bw, bh), unlocked3 ? "第三章 · 古修洞府" : "第三章 · 古修洞府（未解锁）", unlocked3)) StartEvilChapter(3); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked4 ? Evil4Title : Evil4Title + "（未解锁）", EvilUnlocked4)) StartEvilChapter(4); y += bh + g;      // GameApp.Evil4.cs
                 if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
                 y += bh + g * 2;
                 var ws = Hud.Sized(Hud.Small, Mathf.RoundToInt(14 * s), true);
-                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章，第二章胜利后解锁第三章。", ws, new Color(.85f, .78f, .76f));
+                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章，第二章胜利后解锁第三章，第三章胜利后解锁第四章。", ws, new Color(.85f, .78f, .76f));
             }
             else
             {
                 if (Button(new Rect(x, y, bw, bh), "青云线")) { _titleMenu = "qingyun"; RestoreQingyunHero(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "邪道 · 雾都线")) _titleMenu = "evil"; y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "试剑塔")) _titleMenu = "tower"; y += bh + g;      // 十二层挑战(GameApp.Tower.cs)
                 if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) { RestoreQingyunHero(); OpenNet(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
             }
