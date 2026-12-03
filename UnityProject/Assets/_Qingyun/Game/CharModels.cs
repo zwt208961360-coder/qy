@@ -111,9 +111,15 @@ namespace Qingyun.Game
             var c = U.Col(rgb); float h, s, v; Color.RGBToHSV(c, out h, out s, out v);
             return Color.HSVToRGB(h, s * sat, Mathf.Clamp01(v * val));      // 收敛饱和度: 国漫写实的克制配色
         }
+        /// <summary>深色发的贴图把顶点色当"高光色"再压暗(build.py paint_hair dark), 所以 Look 里的深发色要提亮约 2.4 倍。</summary>
+        static Color HairTone(Color c)
+        {
+            float l = (c.r + c.g + c.b) / 3f; if (l >= .4f) return c;
+            return new Color(Mathf.Clamp01(c.r * 2.4f + .03f), Mathf.Clamp01(c.g * 2.4f + .03f), Mathf.Clamp01(c.b * 2.4f + .04f), 1);
+        }
         public static Palette PaletteOf(Look L)
         {
-            var p = new Palette { Robe = Calm(L.Robe), Trim = Calm(L.Trim, .45f, .95f), Hair = L.Hair != 0 ? (Color?)U.Col(L.Hair) : null };
+            var p = new Palette { Robe = Calm(L.Robe), Trim = Calm(L.Trim, .45f, .95f), Hair = L.Hair != 0 ? (Color?)HairTone(U.Col(L.Hair)) : null };
             if (L.Belt != 0) p.Belt = Calm(L.Belt, .6f, .85f);
             if (L.Outer != 0) p.Outer = Calm(L.Outer);
             p.Key = L.Robe + "_" + L.Trim + "_" + L.Hair + "_" + L.Belt + "_" + L.Outer;

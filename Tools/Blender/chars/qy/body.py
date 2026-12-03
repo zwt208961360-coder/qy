@@ -44,7 +44,7 @@ class Char:
         B.role('sole', c('sole', (.85, .84, .8)), 'cloth', None)
         B.role('skin', c('skin', (.94, .8, .7)), 'skin', None)
         B.role('face', (1, 1, 1), 'skin', None)
-        B.role('hair', c('hair', (.05, .05, .06)), 'hair', 'hair')
+        B.role('hair', c('hair', (.2, .2, .23)), 'hair', 'hair')
         B.role('jade', c('jade', (.55, .82, .7)), 'jade', None)
         B.role('metal', c('metal', (.8, .78, .72)), 'metal', None)
         B.role('cloak', c('cloak', c('outer', (.3, .3, .3))), 'cloth', 'outer')
@@ -153,23 +153,41 @@ class Char:
         if 90 < d <= 150: return G.catmull([(90, 1.33), (100, 1.365), (120, 1.43), (150, 1.485)], d) * self.h
         return None
 
+    def v_opening(self, z):
+        """(thL, thR) radians of the V opening at height z (collar_z inverted); both = front below the V."""
+        def inv(a, b):          # collar_z monotonic on [a,b] degrees
+            za, zb = self.collar_z(deg(a)), self.collar_z(deg(b))
+            lo, hi = (a, b)
+            if (z - za) * (z - zb) > 0: return a if abs(z - za) < abs(z - zb) else b
+            for _ in range(30):
+                m = (lo + hi) / 2; zm = self.collar_z(deg(m))
+                if (zm - z) * (za - z) > 0: lo = m
+                else: hi = m
+            return (lo + hi) / 2
+        L = inv(30.001, 89.999); R = inv(90.001, 149.999)
+        if z <= self.collar_z(deg(89.999)): L = 90
+        if z <= self.collar_z(deg(90.001)): R = 90
+        return deg(L), deg(R)
+
     # ================================================================== robe
     def build_robe(self):
         B = self.B; Z = self.Z
         hem = self.P.get('hem', .08)
         zs = [hem] + [z for z in (.14, .22, .32, .44, .56, .68, .8, .9, .98, 1.04, 1.1, 1.16, 1.22, 1.28, 1.33, 1.37, 1.40, 1.425, 1.442, 1.458, 1.474, 1.49, 1.503, 1.515) if z > hem + .04]
-        N = 40
-        rows, ths = [], [TAU * j / N for j in range(N)]
+        # 每圈 = Ni 列内衫(V 领开口 thL..thR) + No 列外袍(thR..thL+2π); 开口边界正好落在顶点上 → 领口不再有锯齿台阶。
+        # V 底以下 thL=thR=前中, 内衫列退化为零宽。
+        Ni, No = 8, 32; N = Ni + No
+        rows = []
         for z in zs:
+            thL, thR = self.v_opening(Z(z))
+            ths = [thL + (thR - thL) * k / Ni for k in range(Ni)] + [thR + (thL + TAU - thR) * k / No for k in range(No)]
             rows.append([self.robe_point(th, Z(z)) for th in ths])
         kas = self.P.get('kasaya')
 
         def role(fi, cen):
-            x, y, z = cen; th = math.atan2(-y, x)
+            x, y, z = cen
             if z < Z(hem + .06): return 'trim' if self.P.get('hem_trim', True) else 'outer'
-            cz = self.collar_z(th)
-            if cz is not None and z > cz - .004: return 'inner'
-            return 'outer'
+            return 'inner' if fi % N < Ni else 'outer'
 
         def shade(co):
             th = math.atan2(-co[1], co[0]); return self.fold_shade(th, co[2])
@@ -180,7 +198,7 @@ class Char:
         if .06 < hem < .3:
             rows = []
             for z in (.035, .1, .2, .32):
-                rows.append([self.robe_point(th, Z(z), -.02, False) for th in ths])
+                rows.append([self.robe_point(TAU * j / 40, Z(z), -.02, False) for j in range(40)])
             B.add_grid(rows, True, 'inner', None, self.w_skirt, .95)
         self.build_collar()
         self.build_sash()
@@ -421,16 +439,22 @@ class Char:
             off = 0.0
             # flatten face plane slightly and round the sides
             off += .004 * G.gauss(x * x, .03) * G.smooth(-.1, -.06, z)
-            off += .006 * G.gauss((ax - .028) ** 2, .016) * G.gauss((z - .031) ** 2, .007)                       # brow ridge
-            off -= .010 * G.gauss((ax - .031) ** 2, .011) * G.gauss((z - .011) ** 2, .0085)                      # eye sockets
-            off += .0035 * G.gauss((ax - .031) ** 2, .009) * G.gauss((z - .009) ** 2, .005)                      # eyeball bulge
-            # nose
-            nz = G.catmull([(-.046, 0), (-.041, .009), (-.034, .02), (-.026, .02), (-.012, .013), (.005, .008), (.022, .004), (.03, 0)], z) if -.046 < z < .03 else 0
-            nw = G.catmull([(-.046, .011), (-.034, .0095), (-.02, .0068), (.0, .0058), (.03, .0065)], z) if -.046 < z < .03 else .01
+            bsc = .75 if f else 1.0
+            off += .0085 * bsc * G.gauss((ax - .027) ** 2, .017) * G.gauss((z - .031) ** 2, .0065)               # brow ridge
+            off += .003 * bsc * G.gauss(x * x, .012) * G.gauss((z - .026) ** 2, .006)                             # glabella
+            off -= .0125 * G.gauss((ax - .030) ** 2, .0115) * G.gauss((z - .012) ** 2, .0085)                     # eye sockets
+            off -= .003 * G.gauss((ax - .016) ** 2, .005) * G.gauss((z - .012) ** 2, .006)                        # inner corner depth
+            off += .0038 * G.gauss((ax - .031) ** 2, .009) * G.gauss((z - .009) ** 2, .005)                      # eyeball bulge
+            # nose: higher, narrower bridge, defined tip
+            nz = G.catmull([(-.046, 0), (-.042, .01), (-.036, .0235), (-.029, .0245), (-.016, .0175), (.0, .0115), (.012, .0085), (.024, .004), (.032, 0)], z) if -.046 < z < .032 else 0
+            nw = G.catmull([(-.046, .0105), (-.036, .0088), (-.024, .0058), (-.008, .0046), (.012, .0048), (.032, .0065)], z) if -.046 < z < .032 else .01
             nsc = .85 if f else 1.0
             off += nz * nsc * G.gauss(x * x, nw)
-            off += .0055 * nsc * G.gauss((ax - .0115) ** 2, .0055) * G.gauss((z + .038) ** 2, .0045)           # alae
-            off += .005 * G.gauss((ax - .047) ** 2, .013) * G.gauss((z + .004) ** 2, .013)                      # cheekbones
+            off += .006 * nsc * G.gauss((ax - .0118) ** 2, .0052) * G.gauss((z + .038) ** 2, .0045)           # alae
+            off -= .0018 * G.gauss((ax - .0145) ** 2, .003) * G.gauss((z + .033) ** 2, .006)                    # alar groove
+            off += .0065 * G.gauss((ax - .047) ** 2, .012) * G.gauss((z + .002) ** 2, .012)                     # cheekbones
+            if not f: off -= .0035 * G.gauss((ax - .046) ** 2, .009) * G.gauss((z + .04) ** 2, .012)            # under-cheekbone plane
+            off -= .0012 * G.gauss(x * x, .0018) * G.gauss((z + .047) ** 2, .004)                               # philtrum groove
             # mouth
             lip = 1.25 if f else 1.0
             off += .0075 * lip * G.gauss(x * x, .015) * G.gauss((z + .051) ** 2, .0055)                          # upper lip
@@ -440,14 +464,14 @@ class Char:
             off += (.0085 if not f else .006) * G.gauss(x * x, .018) * G.gauss((z + .094) ** 2, .011)           # chin
             y -= off * front
         if not f:
-            jaw = G.gauss((ax - .056) ** 2, .012) * G.gauss((z + .07) ** 2, .02)
-            x += math.copysign(.005 * jaw, x)
+            jaw = G.gauss((ax - .056) ** 2, .012) * G.gauss((z + .072) ** 2, .016)
+            x += math.copysign(.0075 * jaw, x)
         return (x * k, y * k, z * k)
 
     def to_world(self, p):
         c = self.head_c; return (p[0] + c[0], p[1] + c[1], p[2] + c[2])
 
-    def head_grid(self, cols=36, rows=34):
+    def head_grid(self, cols=40, rows=36):
         th = []
         for j in range(cols):
             u = j / cols - .5
@@ -487,17 +511,35 @@ class Char:
         nr = .047 if not f else .04
         B.add_tube([(0, .012, self.Z(1.45)), (0, .01, self.Z(1.53)), (0, .006, self.head_c[2] - .06)], lambda t: (nr * (1 - .08 * t), nr * 1.05 * (1 - .08 * t)), 12, 'skin', lambda co: {'head': G.smooth(self.Z(1.5), self.Z(1.56), co[2]), 'chest': 1 - G.smooth(self.Z(1.5), self.Z(1.56), co[2])}, None, None, False, False, twist_up=(0, -1, 0))
         # ears
+        self.build_ears()
+
+    def build_ears(self):
+        """耳: 外轮廓(耳轮)卷边 + 对耳轮 + 耳甲凹陷 + 耳垂; 从侧面看是一枚略后倾的 C 形。"""
+        B = self.B; k = self.head_s; M = 16
+        # outline in the ear plane: (fwd, up) — fwd>0 toward the face. top wider, lobe narrow
+        def outline(a):
+            ca, sa = math.cos(a), math.sin(a)
+            fw = .0125 * ca * (1 - .25 * max(0, -sa)); up = .029 * sa if sa > 0 else .031 * sa
+            if sa < 0: fw -= .003 * (-sa)        # lobe tucks toward the back
+            return (fw - up * .22, up)           # top leans back ~12°
+        prof = [(-.15, -.004, .92), (0.0, .0055, 1.0), (.1, .0068, .93), (.2, .004, .86), (.38, .0058, .76), (.55, .0052, .62), (.75, .0015, .48), (.9, -.0005, .3), (1.0, -.001, 0.0)]
         for s in (1, -1):
-            c = self.to_world((s * .074 * self.head_s, .012, .002))
+            c = self.to_world((s * .072 * k, .014 * k, .0 * k))
+            cen = (-.002, -.006)          # concha centre (fwd, up), slightly forward-low
             rows = []
-            for i in range(6):
-                t = i / 5; a = math.pi * t
+            for (v, out, sc) in prof:
                 ring = []
-                for j in range(8):
-                    b = TAU * j / 8
-                    ring.append((c[0] + s * (.006 + .006 * math.cos(b)) * self.head_s, c[1] + (.012 * math.sin(a) * (1 + .1 * math.cos(b)) + .004 * t) * self.head_s, c[2] + (-.03 * math.cos(a) * (1 + .1 * math.sin(b)) - .002) * self.head_s))
+                for j in range(M):
+                    a = TAU * j / M
+                    fw, up = outline(a)
+                    fw = cen[0] + (fw - cen[0]) * sc if v >= 0 else fw * .9; up = cen[1] + (up - cen[1]) * sc if v >= 0 else up * .9
+                    flare = .004 * G.clamp(-fw / .012) if v >= 0 else 0      # back edge stands off the skull
+                    ring.append((c[0] + s * (out + flare) * k, c[1] - fw * k, c[2] + up * k))
                 rows.append(ring)
-            B.add_grid(rows, True, 'skin', None, 'head', .93, True, True)
+            def shade(co, c=c, s=s):
+                d = abs(co[0] - c[0]) / k
+                return .78 + .22 * G.smooth(.0005, .0055, d)
+            B.add_grid(rows, True, 'skin', None, 'head', shade, False, True)
 
     # ================================================================== hair
     def hairline(self, th):
@@ -505,7 +547,7 @@ class Char:
         d = (math.degrees(th) - 90) % 360
         if d > 180: d -= 360
         ad = abs(d)
-        keys = [(0, .066), (20, .062), (45, .05), (62, .036), (74, .024), (86, .028), (100, .026), (122, -.01), (150, -.058), (180, -.072)]
+        keys = [(0, .066), (20, .062), (45, .05), (62, .036), (72, .018), (80, -.006), (87, -.004), (95, .03), (108, .036), (124, -.01), (150, -.058), (180, -.072)]   # 鬓角下垂到耳前, 耳上留出
         if self.P.get('hair') == 'bald': keys = [(0, .08), (60, .05), (100, .02), (180, -.02)]
         return G.catmull(keys, ad)
 
@@ -833,20 +875,110 @@ class Char:
         B.bone('hand', None, (0, 0, 0))
         keep = self.B; self.B = B
         W = (0, 0, 0); D = (0, -1, 0); Pn = (0, 0, -1); Sd = (1, 0, 0)
-        self.build_hand(-1, self.P.get('hand_r', 'sword'), (W, D, Pn, Sd), 'hand')
+        self.build_hand_hq(W, D, Pn, Sd, self.P.get('hand_r', 'sword'), 'hand')
         back = G.mul(D, -1)
         wide = self.P.get('sleeve', 'wide')
+
+        def loft(dists, rad, M, role, uv, shade, fold=0.0, phase=0.0, tilt=0.0):
+            """rings around the forearm axis (back direction) at the given distances; rad(t)->(r_sd, r_pn)."""
+            rows = []
+            for k, dd in enumerate(dists):
+                t = k / (len(dists) - 1); r1, r2 = rad(t); ring = []
+                for j in range(M):
+                    a = TAU * j / M; f = 1 + fold * math.sin(5 * a + phase + 3 * t) * (.4 + .6 * t)
+                    c = G.mul(back, dd + tilt * math.sin(a) * (1 - t))
+                    ring.append(G.add(c, G.add(G.mul(Sd, math.cos(a) * r1 * f), G.mul(Pn, math.sin(a) * r2 * f))))
+                rows.append(ring)
+            B.add_grid(rows, True, role, uv, 'hand', shade)
+
+        weave = lambda i, u, v: A.weave_uv(u * 3, .1 + .8 * v)
         if wide == 'narrow':
-            B.add_tube([G.mul(back, .34), G.mul(back, .1), G.mul(back, .0)], lambda t: (.045 + .004 * t, .043 + .004 * t), 14, 'belt', 'hand', None, None, False, True, twist_up=(0, 0, 1))
-            B.add_tube([G.mul(back, .125), G.mul(back, .112)], (.05, .048), 14, 'trim', 'hand', None, None, False, False, twist_up=(0, 0, 1))
+            loft([.012, .03, .1, .22, .36], lambda t: (.04 + .006 * t, .036 + .006 * t), 18, 'belt', weave, lambda co: .82 + .18 * G.smooth(.0, .05, co[1]), .03, 1.0)
+            loft([.0, .022], lambda t: (.0415, .0375), 18, 'trim', lambda i, u, v: A.trim_uv(u * 3, v), None)
+            loft([.06, .072], lambda t: (.0425, .0385), 18, 'trim', lambda i, u, v: A.trim_uv(u * 3, v), None)
         else:
-            B.add_tube([G.mul(back, .2), G.mul(back, .1), G.mul(back, .005)], (.031, .029), 14, 'inner', 'hand', None, None, False, False, twist_up=(0, 0, 1))
-            # 抬手掐诀时宽袖顺重力滑向肘部: 袖口退到腕后 ~.17, 露出白色内衫袖口
-            path = [G.add(G.mul(back, .58 - .41 * t), (0, 0, -.015 * t * t)) for t in (0, .25, .5, .75, 1)]
-            B.add_tube(path, lambda t: (.06 + .03 * t * t, .056 + .01 * t), 16, lambda fi, c: 'trim' if c[1] < .2 else 'outer', 'hand', lambda co: .9 + .1 * G.smooth(.55, .2, co[1]), lambda i, u, v: A.trim_uv(u * 5, .5) if v > .85 else A.WHITE_UV, False, False, twist_up=(0, 0, 1))
-            B.add_tube(path[-2:], lambda t: (.058 + .03 * t, .052 + .01 * t), 16, 'inner', 'hand', .8, None, False, False, twist_up=(0, 0, 1))
+            # 内衫袖口: 白色细布, 微褶, 腕口压一道滚边; 内壁暗面
+            loft([.0, .025, .06, .1, .14, .19], lambda t: (.034 + .007 * math.sin(math.pi * min(1, t * 1.2)), .031 + .006 * math.sin(math.pi * min(1, t * 1.2))), 20, 'inner', weave,
+                 lambda co: (.86 + .14 * G.smooth(.0, .03, co[1])) * (1 - .25 * G.smooth(.11, .17, co[1])), .1, .7)
+            loft([-.004, .016], lambda t: (.0375, .0345), 20, 'trim', lambda i, u, v: A.trim_uv(u * 3, v), None)
+            loft([.0, .03], lambda t: (.031, .028), 20, 'inner', None, .5)
+            # 外袍宽袖: 抬手掐诀时顺重力滑向肘部, 袖口斜垂, 大褶; 袖口织锦滚边 + 内衬
+            c0 = .13
+            loft([c0, c0 + .028, c0 + .07, c0 + .16, c0 + .3, c0 + .46], lambda t: (.088 - .03 * t, .074 - .016 * t), 24,
+                 lambda fi, c: 'trim' if fi < 24 else 'outer', lambda i, u, v: A.trim_uv(u * 5, .1 + .8 * v * 5) if i == 0 else A.weave_uv(u * 5, .1 + .8 * v),
+                 lambda co: .78 + .22 * G.smooth(c0 + .4, c0 + .05, co[1]), .07, .4, .03)
+            loft([c0 + .004, c0 + .07], lambda t: (.08 - .01 * t, .067 - .008 * t), 24, 'inner', None, .62, .03, .4, .03)
         self.B = keep
         return B
+
+    def build_hand_hq(self, W, D, Pn, Sd, pose, wb):
+        """第一人称用的精细手: 掌部放样(大鱼际/小鱼际/指节隆起), 指节粗细起伏, 指尖圆, 指甲提亮, 关节掌侧压暗。"""
+        B = self.B; sc = .92 if self.sex == 'f' else 1.0; M = 16
+        Lp = .09 * sc; g1 = lambda x: math.exp(-x * x)
+        fingers = [(.024, (.045, .027, .021), .0090), (.0075, (.050, .030, .023), .0094),
+                   (-.009, (.046, .028, .021), .0088), (-.0245, (.036, .022, .018), .0077)]
+        rows = []
+        for t in (-.45, -.2, 0, .2, .4, .6, .8, .93, 1.0):
+            c = G.add(W, G.mul(D, Lp * t))
+            if t < 0: wsd, hpn = sc * (.027 + .0 * t), sc * (.02 + .004 * t)
+            else: wsd, hpn = sc * (.026 + .017 * G.smooth(0, .55, t)), sc * (.018 - .004 * t)
+            if t >= 1.0: wsd *= .97; hpn *= .85
+            ring = []
+            for j in range(M):
+                a = TAU * j / M; ca, sa = math.cos(a), math.sin(a)
+                ex = math.copysign(abs(ca) ** .75, ca); ey = math.copysign(abs(sa) ** .85, sa)
+                rs, rp = wsd * ex, hpn * ey
+                bump = 0.0
+                if t >= 0:
+                    bump += .0075 * sc * g1((a - deg(40)) / .55) * g1((t - .3) / .22)        # 大鱼际
+                    bump += .0035 * sc * g1((a - deg(140)) / .5) * g1((t - .45) / .3)         # 小鱼际
+                    if t > .85 and sa < -.2:
+                        for (o, _, _) in fingers: bump += .0032 * sc * g1((rs - o * sc) / .006)  # 指节
+                p = G.add(c, G.add(G.mul(Sd, rs + ca * bump), G.mul(Pn, rp + sa * bump)))
+                ring.append(p)
+            rows.append(ring)
+        palm_back = G.mul(Pn, -1)
+        B.add_grid(rows, True, 'skin', None, wb, lambda co: .93 + .1 * G.clamp(G.dot(co, palm_back) / .02), False, True)
+        for i, (off, Ls, r) in enumerate(fingers):
+            base = G.add(G.add(W, G.mul(D, Lp * .96)), G.mul(Sd, off * sc))
+            if pose == 'sword': ang = (0, 4, 4) if i < 2 else (78, 96, 62)
+            elif pose == 'palm': ang = (2, 4, 2)
+            else: ang = (22 + i * 6, 30 + i * 5, 20)
+            path, radii, a, p = [base], [r * 1.1], 0, base
+            prof = ((.5, .97), (1.0, .93), (.5, .86), (1.0, .85), (.5, .8), (.85, .76))
+            dirv = D
+            for k in range(3):
+                a += ang[k]; dirv = G.add(G.mul(D, math.cos(deg(a))), G.mul(Pn, math.sin(deg(a))))
+                if i >= 2 and pose == 'sword': dirv = G.norm(G.add(dirv, G.mul(Sd, .1)))
+                for fr, rr in prof[k * 2:k * 2 + 2]:
+                    path.append(G.add(p, G.mul(dirv, Ls[k] * sc * fr))); radii.append(r * rr)
+                p = G.add(p, G.mul(dirv, Ls[k] * sc))
+            # 圆指尖
+            path.append(G.add(p, G.mul(dirv, .005 * sc))); radii.append(r * .62)
+            path.append(G.add(p, G.mul(dirv, .0085 * sc))); radii.append(r * .3)
+            n = len(path); tip = path[-3]; nail_dir = G.mul(Pn, -1)
+            if i >= 2 and pose == 'sword':
+                nail_dir = G.norm(G.cross(dirv, Sd)); nail_dir = nail_dir if G.dot(nail_dir, G.mul(Pn, -1)) > -.2 else G.mul(nail_dir, -1)
+
+            def fshade(co, tip=tip, nail_dir=nail_dir, path=path, r=r):
+                d = G.sub(co, tip); s = 1.0
+                if G.length(d) < .013 * sc and G.dot(d, nail_dir) > .35 * r: s = 1.12        # 指甲
+                for q in path[2:-3:2]:                                                       # 关节掌侧褶
+                    e = G.sub(co, q)
+                    if G.length(e) < .0055 and G.dot(e, Pn) > .3 * r: s = min(s, .86)
+                return s
+            B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .86, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, fshade, None, False, True, twist_up=Pn)
+        tb = G.add(G.add(G.add(W, G.mul(D, .02 * sc)), G.mul(Sd, .028 * sc)), G.mul(Pn, .011 * sc))
+        if pose == 'sword': dirs = [G.norm(G.add(G.add(G.mul(D, .7), G.mul(Sd, .45)), G.mul(Pn, .55))), G.norm(G.add(G.add(G.mul(D, .55), G.mul(Sd, -.25)), G.mul(Pn, .8))), G.norm(G.add(G.mul(D, .25), G.mul(Sd, -.9)))]
+        else: dirs = [G.norm(G.add(G.add(G.mul(D, .75), G.mul(Sd, .45)), G.mul(Pn, .35))), G.norm(G.add(G.mul(D, .85), G.mul(Pn, .5))), G.norm(G.add(G.mul(D, .7), G.mul(Pn, .7)))]
+        path, radii, p = [tb], [.015], tb
+        for k, (L, rs) in enumerate(((.042, (.0145, .0128)), (.032, (.0118, .0112)), (.026, (.0105, .0095)))):
+            path.append(G.add(p, G.mul(dirs[k], L * sc * .5))); radii.append(rs[0])
+            p = G.add(p, G.mul(dirs[k], L * sc)); path.append(p); radii.append(rs[1])
+        path.append(G.add(p, G.mul(dirs[2], .005 * sc))); radii.append(.0068)
+        path.append(G.add(p, G.mul(dirs[2], .0085 * sc))); radii.append(.0032)
+        n = len(path)
+        B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .88, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, None, None, False, True, twist_up=Pn)
 
     # ================================================================== assemble
     def build(self):

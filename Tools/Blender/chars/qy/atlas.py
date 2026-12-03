@@ -87,6 +87,18 @@ class Canvas:
             self.blend(F, self.ellipse(X, Z, sx * .03, .003, .022, .012, 1.0), sk * np.array([.88, .8, .8]), .25)   # under-eye/socket
             self.blend(F, self.ellipse(X, Z, sx * .042, -.018, .02, .015, 1.0), warm, .25 + makeup * .45)          # cheek warmth
         self.blend(F, self.ellipse(X, Z, 0, -.072, .03, .016, 1.0), warm, .25)                                      # chin
+        # 立体感: 眼窝上缘阴影、鼻侧阴影、颧骨高光、下颌线、额/鼻梁高光(克制, 不上妆感)
+        hi = np.minimum(sk * 1.07, 1)
+        for sx in (-1, 1):
+            self.blend(F, self.ellipse(X, Z, sx * .031, .0185, .017, .0065, 1.0), sk * np.array([.8, .72, .72]), .32)      # upper orbit
+            self.blend(F, self.ellipse(X, Z, sx * .016, .006, .006, .012, 1.0), sk * np.array([.8, .72, .72]), .3)          # inner corner / nose root
+            self.blend(F, self.stroke_mask(X, Z, [(sx * .0125, .0), (sx * .0135, -.02), (sx * .016, -.033)], [.003, .0035, .004], .003), sk * .78, .3)   # nose side
+            self.blend(F, self.ellipse(X, Z, sx * .047, -.004, .014, .008, 1.0), hi, .35)                                     # cheekbone light
+            self.blend(F, self.ellipse(X, Z, sx * .062, -.07, .02, .03, 1.0), shade, .3 if sex == 'm' else .18)            # jaw side
+            self.blend(F, self.ellipse(X, Z, sx * .025, -.098, .03, .012, 1.0), shade, .22)                                  # under jaw
+        self.blend(F, self.stroke_mask(X, Z, [(0, .016), (0, -.005), (0, -.026)], [.0028, .0024, .003], .002), hi, .45)    # nose bridge light
+        self.blend(F, self.ellipse(X, Z, 0, .06, .03, .03, 1.0), hi, .25)                                                    # forehead light
+        self.blend(F, self.ellipse(X, Z, 0, -.044, .006, .0045, 1.0), sk * .8, .3)                                           # under-nose shadow
         dark = (.07, .055, .055)
         for sx in (-1, 1):
             ex, ez = sx * .031, .010
@@ -114,7 +126,7 @@ class Canvas:
             xs = np.linspace(ex - sx * hw * .98, ex + sx * hw * 1.0, 14)
             pts = []; ws = []
             for k, xx in enumerate(xs):
-                ss = k / (len(xs) - 1); pts.append((xx, ez + .0022 * ss + hu * math.sin(math.pi * ss ** .9) ** .8 + .0003)); ws.append(.0011 + .0016 * ss ** 1.2)
+                ss = k / (len(xs) - 1); pts.append((xx, ez + .0022 * ss + hu * math.sin(math.pi * ss ** .9) ** .8 + .0003)); ws.append(.0014 + .0019 * ss ** 1.2)
             wing = (ex + sx * (hw + .0032), ez + .0022 + .0024 if sex == 'f' else ez + .0022 + .0012)
             pts.append(wing); ws.append(.0003)
             self.blend(F, self.stroke_mask(X, Z, pts, ws, .0004), dark, .95)
@@ -139,9 +151,10 @@ class Canvas:
                 else:  # 'thick' / elder long brows
                     bp = [(sx * .010, .022), (sx * .022, .027), (sx * .035, .028), (sx * .048, .024), (sx * .06, .012)]
                     bw = [.0046, .005, .0045, .0034, .0012]
-                m = self.stroke_mask(X, Z, bp, bw, .0007)
-                hairy = .75 + .25 * np.sin(X * 4200 * sx + Z * 2600)
-                self.blend(F, m * hairy, bc, .92)
+                m = self.stroke_mask(X, Z, bp, bw, .0005)
+                hairy = .7 + .3 * np.clip(np.sin(X * 4200 * sx + Z * 2600) * 1.4, -1, 1)       # 眉毛逐根走向
+                self.blend(F, self.stroke_mask(X, Z, bp, [w * 1.5 for w in bw], .0015), sk * .82, .35)   # soft brow shadow
+                self.blend(F, m * hairy, bc, .97)
         # nose
         for sx in (-1, 1):
             self.blend(F, self.stroke_mask(X, Z, [(sx * .0085, .004), (sx * .0092, -.02), (sx * .011, -.034)], [.004, .005, .006], .003), sk * .8, .25)
@@ -172,7 +185,7 @@ class Canvas:
             pass
 
     # ------------------------------------------------------------ strips
-    def paint_hair(self, seed=3):
+    def paint_hair(self, seed=3, dark=False):
         v0, v1 = int(HAIR_V[0] * S) - 6, int(HAIR_V[1] * S) + 6
         u = np.arange(S) / S; t = (np.arange(v1 - v0) / (v1 - v0))[:, None]
         rng = np.random.RandomState(seed)
@@ -181,11 +194,27 @@ class Canvas:
             f = rng.randint(6, 180); ph = rng.rand() * 6.283; a = rng.rand() / (1 + f * .02)
             val += a * np.sin(2 * np.pi * f * u + ph)
         val = (val - val.min()) / (val.max() - val.min())
-        fine = .82 + .18 * val[None, :]
-        streak = .92 + .08 * np.sin(2 * np.pi * 3 * u[None, :] + t * 2.0)
-        tip = 1 - .12 * t ** 2
-        g = np.clip(fine * streak * tip, 0, 1)
-        self.img[v0:v1, :, :] = g[..., None]
+        if not dark:
+            fine = .82 + .18 * val[None, :]
+            streak = .92 + .08 * np.sin(2 * np.pi * 3 * u[None, :] + t * 2.0)
+            g = np.clip(fine * streak * (1 - .12 * t ** 2), 0, 1)
+            self.img[v0:v1, :, :] = g[..., None]; return
+        # 深色发: 顶点色是"高光色", 贴图压暗 → 发束分缕(缕间暗缝) + 一圈断续的高光带 + 冷暖细微差
+        ph = np.zeros(S, np.float32)
+        for k in range(6):
+            ph += rng.rand() * .5 * np.sin(2 * np.pi * rng.randint(1, 5) * u + rng.rand() * 6.283)
+        clump = np.abs(np.sin(np.pi * (22 * u + ph))) ** .45                       # 0 in the gaps between clumps
+        clump = clump[None, :] * (1 - .25 * t * np.abs(np.sin(np.pi * (44 * u + ph * 1.7)))[None, :])  # clumps split toward tips
+        fine = val[None, :]
+        base = (.2 + .22 * fine + .18 * clump) * (1 - .25 * t ** 2)
+        wob = .025 * np.sin(2 * np.pi * (5 * u[None, :] + ph[None, :] * .3)) + .02 * np.sin(2 * np.pi * 11 * u[None, :])
+        band = np.exp(-((t - (.3 + wob)) / .065) ** 2) * (.35 + .65 * fine) * clump
+        band2 = np.exp(-((t - (.62 + wob)) / .05) ** 2) * .4 * fine * clump
+        g = np.clip(base + (1 - base) * (band * .85 + band2), 0, 1)
+        warm = (np.sin(2 * np.pi * 7 * u + ph * 2) * .5 + .5)[None, :]
+        self.img[v0:v1, :, 0] = np.clip(g * (1 + .07 * warm), 0, 1)
+        self.img[v0:v1, :, 1] = g
+        self.img[v0:v1, :, 2] = np.clip(g * (1.06 - .07 * warm), 0, 1)
 
     def paint_trim(self):
         v0, v1 = int(TRIM_V[0] * S) - 4, int(TRIM_V[1] * S) + 4
@@ -212,7 +241,11 @@ class Canvas:
         v0, v1 = int(WEAVE_V[0] * S) - 4, int(WEAVE_V[1] * S) + 4
         u = np.arange(S) / S; t = np.arange(v1 - v0) / (v1 - v0)
         U, T = np.meshgrid(u, t)
-        g = .955 + .025 * np.sin(2 * np.pi * 256 * U) * np.sin(2 * np.pi * 26 * T) + .02 * np.sin(2 * np.pi * 9 * U + 3 * T)
+        # 细布: 斜纹 + 经纬 + 竹节纱(粗细不匀) + 大块晕染; u 方向用整数频率保证平铺
+        g = (.935 + .028 * np.sin(2 * np.pi * (192 * U + 14 * T))
+             + .018 * np.sin(2 * np.pi * 256 * U) * np.sin(2 * np.pi * 30 * T)
+             + .016 * (np.sin(2 * np.pi * 37 * U + 1.1) * np.sin(2 * np.pi * 7 * T + .4) + np.sin(2 * np.pi * 61 * U + 2.3) * np.sin(2 * np.pi * 5 * T + 1.9))
+             + .022 * np.sin(2 * np.pi * 5 * U + 2.1 * T) * np.sin(2 * np.pi * 3 * U + 1.0))
         self.img[v0:v1, :, :] = np.clip(g, 0, 1)[..., None]
 
     def save(self, path):

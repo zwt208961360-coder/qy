@@ -41,7 +41,8 @@ def build_one(cid, fbx=False, views=True, ao=True):
         f = P.get('face', {})
         cv.paint_face(P['colors'].get('skin', (.94, .8, .7)), P.get('sex', 'm'), f.get('brow', 'sword' if P.get('sex', 'm') == 'm' else 'willow'),
                       f.get('lips'), f.get('age', 0.0), f.get('eye', (.2, .13, .09)), f.get('makeup', 0.0), P.get('hair') == 'bald')
-    cv.paint_hair(); cv.paint_trim(); cv.paint_weave()
+    hc = P['colors'].get('hair', (.13, .13, .15))
+    cv.paint_hair(dark=(hc[0] + hc[1] + hc[2]) / 3 < .4); cv.paint_trim(); cv.paint_weave()
     os.makedirs(RES, exist_ok=True); os.makedirs(OUT, exist_ok=True)
     if ao and in_blender(): B.bake_ao()
     elif ao: analytic_ao(B)
