@@ -30,7 +30,7 @@ namespace Qingyun.Core
             float spd = merging ? T.Sword.Speed * A.St.Wspd * A.MergeK : T.MISC.BASE_RUN * A.St.Spd * (bloodDashing ? 2.4f : 1f);
             A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0 && A.MoveLockT <= 0;         // 举盾时也可以遁
             if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
-            if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; if (A.RootT > 0 || A.TiaoxiT > 0) spd = 0; }      // 定身(金刚杵/狮子吼): 走不动, 击退照常
+            if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; if (A.ZhefuT > 0) spd *= ZhefuSpd; if (A.RootT > 0 || A.TiaoxiT > 0) spd = 0; }      // 定身(金刚杵/狮子吼): 走不动, 击退照常
             float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
             A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
             float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
@@ -156,6 +156,7 @@ namespace Qingyun.Core
             if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * (A.Evil && A.InMist != null && A.InMist.Team == A.Team ? 2.2f : 1f) * (A.InLampAura ? XD.LAMP_LING_K : 1f) * (A.TiaoxiT > 0 ? TiaoxiLingK : 1f) * dt);   // 邪道在己方雾内回蓝 ×2.2 | 心灯灵光内正道 ×LAMP_LING_K | 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
             A.Ling = MathF.Min(A.MaxLing, A.Ling);
             TickTiaoxi(A, dt);      // 青云调息: 计时 / 真气 / 回血
+            TickXSkill(A, dt);      // 禅定罩 / 蛰伏计时(Sim.XSkill.cs)
             if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * .02f * dt);      // 化雾: 己方云里每秒回 2% 气血
         }
 

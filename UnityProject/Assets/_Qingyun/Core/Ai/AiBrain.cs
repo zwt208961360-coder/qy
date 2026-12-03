@@ -152,6 +152,7 @@ namespace Qingyun.Core
             var antiT = AntiYouming(A, dt, w, ai); bool antiY = antiT != null;      // 破幽冥刺(AiBrain.AntiYouming.cs): 青云/心灯庙见风雨楼起手幽冥刺 → 锁定他贴身缠斗
             if (antiY) T2 = antiT;
             A.Target = T2;
+            AiXSkill(A, ai, T2, w, act, ref fr);      // 禅定 / 蛰伏(AiBrain.XSkill.cs): 心灯庙/风雨楼的 AI 走 HookThink 提前返回, 故放在前面
             if (HookThink(A, dt, w, act, ref fr)) return fr;
             // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
             bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * .65f && A.Ling < Sim.BloodCost + 14f;
@@ -168,7 +169,7 @@ namespace Qingyun.Core
                 int living = 0; for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }
                 bigFight = living >= 3;      // 邪道知道青云功法灌伤快, 倾向起雾结阵、呆在雾内应战
                 var ms = w.Mists; for (int i = 0; i < ms.Length; i++) { var m0 = ms[i]; if (m0.On && m0.Live && m0.Team == A.Team && A.Chest.DistanceSq(m0.C) < 45f * 45f) { fm = m0; break; } }
-                if (bigFight && fm == null && A.Loadout.Mist && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && !bloodReserve)
+                if (bigFight && fm == null && A.Loadout.Mist && w.XSkill(A) == 0 && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && !bloodReserve)
                 {
                     Vec3 sum = A.Chest; int cnt = 1;
                     for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (o != A && !o.Dead && !o.Gone && o.Team == A.Team && o.Chest.DistanceSq(A.Chest) < 24f * 24f) { sum = sum + o.Chest; cnt++; } }
@@ -263,7 +264,7 @@ namespace Qingyun.Core
             AiTacticalBlink(A, T2, brawl, antiY || linHunt || ai.OrderT > 0, w, act, ai, dt, ref fr);      // 战术遁法(AiBrain.Blink.cs): 截击 / 扑向枯竭之敌 / 闪避蓄力重招
             // —— 锁定: 需 神识(ai.sense) + 法力 + 未被云雾扰乱; 技能越高锁得越快 ——
             {
-                bool ok = ai.SenseLive && T2 != null && !A.Dis && w.SenseOK(A, T2) && A.Ling > 0 && !A.Dry && !T2.Dead;
+                bool ok = ai.SenseLive && T2 != null && !A.Dis && w.SenseOK(A, T2) && A.Ling > 0 && !A.Dry && !T2.Dead && !Sim.ZhefuHides(A, T2);      // 蛰伏: 高一阶及以下锁不住
                 if (A.Lock != null && (!ok || A.Lock != T2)) { A.Lock = null; ai.LockT = 0; fr.LockOff = true; }
                 else if (A.Lock == null && ok) { ai.LockT += dt; if (ai.LockT >= .2f + (1 - sk) * 2.5f) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; } }
                 else if (!ok) ai.LockT = 0;
@@ -293,7 +294,7 @@ namespace Qingyun.Core
                     }
                 }
                 ai.CoverMistT -= dt;
-                if (ai.CoverMistT <= 0 && A.Loadout.Mist && !w.UsesTiaoxi(A) && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
+                if (ai.CoverMistT <= 0 && A.Loadout.Mist && w.XSkill(A) == 0 && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .45f && P.InMist == null)
                 {
                     float pd = A.Pos.DistanceTo(P.Pos);
                     if (pd < 14 && (P.Hp < P.MaxHp * .5f || P.NThr >= 2)) { ai.CoverMistT = 6; if (act.CastMist(A, pd < 12 ? (A.Chest + P.Chest) * .5f : (Vec3?)null)) fr.Mist = true; if (A.Kind == "lin") w.BarkKey("ally_help", false); }
@@ -301,7 +302,7 @@ namespace Qingyun.Core
                 }
             }
             // —— 聚云(首领): 被来剑锁定 / 气血<60% / 每 ~12 秒且与目标距离<22 ——
-            if (ai.MistUse && A.Loadout.Mist && !w.UsesTiaoxi(A) && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null && !bloodReserve)
+            if (ai.MistUse && A.Loadout.Mist && w.XSkill(A) == 0 && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && A.InMist == null && !bloodReserve)
             {
                 ai.MistT -= dt; bool go = false;
                 if (A.NThr > 0 && A.Threats[0].Eta < 1.2f && !A.Threats[0].Blind) go = true;

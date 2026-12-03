@@ -23,7 +23,7 @@ namespace Qingyun.Core
         /// </summary>
         public bool LockValid(Actor P, Actor B)
         {
-            if (B == null || B.Dead || B.Gone || B.Team == P.Team || Mode != GameMode.Fight || P.Dead || !Assist || P.Dis || !SenseOK(P, B) || P.Ling <= 0 || P.Dry) return false;      // 神识可隔墙/隔云雾锁定(范围由境界决定)
+            if (B == null || B.Dead || B.Gone || B.Team == P.Team || Mode != GameMode.Fight || P.Dead || !Assist || P.Dis || !SenseOK(P, B) || P.Ling <= 0 || P.Dry || ZhefuHides(P, B)) return false;      // 神识可隔墙/隔云雾锁定(范围由境界决定)
             return B.Chest.DistanceSq(P.Chest) < T.MISC.LOCK_R * T.MISC.LOCK_R;
         }
 

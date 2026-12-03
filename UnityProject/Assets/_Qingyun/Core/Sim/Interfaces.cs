@@ -47,6 +47,8 @@ namespace Qingyun.Core
         bool CanMistCast(Actor a);
         /// <summary>青云弟子的 X 是调息而不是聚云。</summary>
         bool UsesTiaoxi(Actor a);
+        /// <summary>X 键: 0 聚云 / 1 调息 / 2 禅定(心灯庙) / 3 蛰伏(风雨楼)。</summary>
+        int XSkill(Actor a);
         bool CanSee(Actor obs, Actor tgt);
         bool SenseOK(Actor obs, Actor tgt);
         Actor NearestOpp(Team team, Vec3 from);

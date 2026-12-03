@@ -18,7 +18,7 @@ namespace Qingyun.Core
         public const float TiaoxiDur = 5f, TiaoxiCd = 12f, TiaoxiLingK = 3f, TiaoxiQiK = 3f, TiaoxiHp = .02f;
 
         /// <summary>青云弟子(含未设门派的正道)的 X 是调息, 其余门派仍是聚云。</summary>
-        public bool UsesTiaoxi(Actor A) => A != null && (A.Sect == "qingyun" || (string.IsNullOrEmpty(A.Sect) && !A.Evil));
+        public bool UsesTiaoxi(Actor A) => A != null && (A.Sect == "qingyun" || (string.IsNullOrEmpty(A.Sect) && !A.Evil && A.Team == Team.Player));      // 未设门派的通用敌人仍是聚云
 
         public bool CastTiaoxi(Actor A)
         {

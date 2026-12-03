@@ -577,7 +577,7 @@ namespace Qingyun.Core
                         float tt = d / (Sim.YoumingSpeed * A.St.Wspd);
                         Vec3 lead = T2.Chest + T2.Vel * (tt * (.5f + .5f * sk));
                         lead.X += rng.Range(-1, 1) * (1 - sk) * 1.2f; lead.Y += rng.Range(-1, 1) * (1 - sk) * .6f;
-                        if (A.Lock != T2 && S.SenseSees(A, T2) && !A.Dry && A.Ling > 0) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; }      // 有神识: 出手前锁定目标, 让幽冥刺追踪
+                        if (A.Lock != T2 && S.SenseSees(A, T2) && !Sim.ZhefuHides(A, T2) && !A.Dry && A.Ling > 0) { A.Lock = T2; ai.LockT = 0; fr.LockOn = true; }      // 有神识: 出手前锁定目标, 让幽冥刺追踪
                         S.FireYouming(A, lead);
                     }
                 }

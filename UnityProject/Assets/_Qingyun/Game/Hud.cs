@@ -116,7 +116,7 @@ namespace Qingyun.Game
             if (Visible) DrawStructures(s);      // 建筑名 + 耐久条(Hud.Structures.cs)
             DrawFormation(fighting, W0, H0, s);  // 血池大阵: 耐久条 + 元婴倒计时 + 降临横幅(Hud.Formation.cs)
             float hintY = 70 * s;      // 邪道线顶部目标面板(Hud.Evil.cs, 顶 8s, 高 38s + 24s × 行数)之下, 免得与提示叠字
-            if (Sim != null && Sim.EvilFight && fighting) hintY = (8 + 38 + 24 * (Sim.FightKind == "evil_temple" ? 5 : Sim.FightKind == "evil_palace" ? 3 : 2) + 6) * s;
+            if (Sim != null && Sim.EvilFight && fighting) hintY = (8 + 38 + 24 * (Sim.FightKind == "evil_temple" ? 5 : Sim.FightKind == "evil_palace" ? 2 + Sim.EvilTargets.Count : 2) + 6) * s;      // 古修洞府: 追兵赶到后面板变高(与 Hud.Evil.cs 行数一致)
             if (_hintT > 0 && _hint.Length > 0) Text(new Rect(0, hintY, W0, 30), _hint, _title, new Color(1f, .93f, .7f, Mathf.Clamp01(_hintT)), TextAnchor.MiddleCenter);
             if (TopText.Length > 0) Text(new Rect(0, 10, W0, 30), TopText, _title, new Color(.95f, .9f, .75f), TextAnchor.MiddleCenter);
             if (_bannerT > 0 && _banner.Length > 0)
@@ -228,7 +228,10 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = "Z", Name = "黑煞", Has = L.Qi, Active = P.ShieldUp && P.DefKind == DefKind.Qi, Cd = P.ShieldCd, CdMax = T.MISC.GUARD_CD, Dur = P.Def.Qi.Q, Sub = P.Def.Qi.Broken ? "损毁" : "" });
             if (!L.Piaoyao) slots.Add(new Slot { Key = "E", Name = "人剑合一", Has = L.Blink, Active = P.MergeT > 0, Cd = P.MergeT > 0 ? 0 : P.BlinkCd, CdMax = Sim.MergeCd, Dur = P.MergeMax > 0 ? P.MergeT / P.MergeMax : 1, Sub = P.MergeT > 0 ? P.MergeT.ToString("0.0") + "秒 ×" + P.MergeK.ToString("0.0") : "" });
             slots.Add(new Slot { Key = "R", Name = "剑气", Has = L.Wave, Cd = P.WaveCd, CdMax = T.Wave.Cd, Dur = 1, Sub = "30" });
-            if (Sim.UsesTiaoxi(P)) slots.Add(new Slot { Key = "X", Name = "调息", Has = L.Mist, Active = P.TiaoxiT > 0, Cd = P.TiaoxiT > 0 ? 0 : P.MistCd, CdMax = Sim.TiaoxiCd, Dur = P.TiaoxiT > 0 ? P.TiaoxiT / Sim.TiaoxiDur : 1, Sub = P.TiaoxiT > 0 ? P.TiaoxiT.ToString("0.0") + "秒" : "0" });
+            int xk = Sim.XSkill(P); ChandingFx.Get();      // 禅定罩特效层(任何人都可能撑罩)
+            if (xk == 2) { ChandingBubble cb = null; foreach (var b in Sim.Bubbles) if (b.On && b.Owner == P) { cb = b; break; } slots.Add(new Slot { Key = "X", Name = "禅定", Has = L.Mist, Active = cb != null, Cd = P.MistCd, CdMax = Sim.ChandingCd, Dur = cb != null ? cb.Hp / cb.MaxHp : 1, Sub = cb != null ? cb.Life.ToString("0.0") + "秒" : "0" }); }
+            else if (xk == 3) slots.Add(new Slot { Key = "X", Name = "蛰伏", Has = L.Mist, Active = P.ZhefuT > 0, Cd = P.ZhefuT > 0 ? 0 : P.MistCd, CdMax = Sim.ZhefuCd, Dur = P.ZhefuT > 0 ? P.ZhefuT / Sim.ZhefuDur : 1, Sub = P.ZhefuT > 0 ? P.ZhefuT.ToString("0.0") + "秒" : "0" });
+            else if (xk == 1) slots.Add(new Slot { Key = "X", Name = "调息", Has = L.Mist, Active = P.TiaoxiT > 0, Cd = P.TiaoxiT > 0 ? 0 : P.MistCd, CdMax = Sim.TiaoxiCd, Dur = P.TiaoxiT > 0 ? P.TiaoxiT / Sim.TiaoxiDur : 1, Sub = P.TiaoxiT > 0 ? P.TiaoxiT.ToString("0.0") + "秒" : "0" });
             else slots.Add(new Slot { Key = "X", Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "0" });
             slots.Add(new Slot { Key = "1", Name = L.Nianhua ? "拈花指" : "破雾", Has = L.Pofog > 0 || L.Nianhua, Cd = P.BeamCd, CdMax = L.Nianhua ? T.Finger.Cd : T.Pofog.Cd, Dur = 1 });
             slots.Add(new Slot { Key = "2", Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });

@@ -76,7 +76,7 @@ namespace Qingyun.Core
         public void ClearMists()
         {
             foreach (var m in Mists) { m.On = false; m.Live = false; }
-            MistN = 0;
+            MistN = 0; ClearBubbles();      // 禅定罩(Sim.XSkill.cs)随场景复位
             foreach (var A in Actors) { A.InMist = null; A.Dis = false; A.Hid = false; }
         }
 
@@ -86,7 +86,7 @@ namespace Qingyun.Core
         public bool CastMist(Actor A, Vec3? at = null)
         {
             var F = T.MistF;
-            if (UsesTiaoxi(A)) return CastTiaoxi(A);      // 青云弟子: 聚云改为调息(Sim.Tiaoxi.cs)
+            switch (XSkill(A)) { case 1: return CastTiaoxi(A); case 2: return CastChanding(A); case 3: return CastZhefu(A); }      // 青云: 调息(Sim.Tiaoxi.cs) | 心灯庙: 禅定 | 风雨楼: 蛰伏(Sim.XSkill.cs)
             if (A.IsPlayer && !CanMistCast(A)) { if (Time - A.NoManaT > 1) { Text(A.Chest, "尚未习得聚云诀", "hurt"); A.NoManaT = Time; } return false; }
             if (!A.Loadout.Mist || !CanMistCast(A) || A.Dead || A.MistCd > 0 || A.Ling < F.Cost || A.Stagger > 0) return false;
             Mist m = null;
