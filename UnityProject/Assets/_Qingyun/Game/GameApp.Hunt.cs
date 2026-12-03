@@ -55,11 +55,20 @@ namespace Qingyun.Game
                 new StoryStep { Type = StepType.Fn, Fn = () => { _cineCenter = new Vector3(0, 7, -20); var sp = BeastValley.PartySpawn; var pp = Sim.Player; pp.Pos = new Vec3(sp.X, Sim.FloorAt(sp.X, sp.Z), sp.Z); pp.Fly = false; pp.OnGround = true; pp.Yaw = Mathf.PI; } },
                 new StoryStep { Type = StepType.Dialogue, Lines = L.Section("hunt_intro") },
                 new StoryStep { Type = StepType.Fight, Arg = Sim.HuntKind },
-                new StoryStep { Type = StepType.Fn, Fn = () => { r.Steps[r.Step].Lines = HuntOutro(); _cineCenter = Sim.Hunt != null ? U.V(Sim.Hunt.Pos) + new Vector3(0, 6, 0) : new Vector3(0, 6, 0); } },
+                new StoryStep { Type = StepType.Fn, Fn = () => { r.Steps[r.Step].Lines = HuntOutro(); _cineCenter = HuntOutroCenter(); } },
                 new StoryStep { Type = StepType.Dialogue, Lines = null },
                 new StoryStep { Type = StepType.Fn, Fn = EndChapter4 },
             };
             r.Step = 0; r.NextStep();
+        }
+
+        /// <summary>尾声过场镜头中心: 兽尸上方, 抬到环绕轨道(CameraRig 半径 11, 中心偏 +6 z)沿途最高地面之上 —— 原先兽身 +6 米的轨道离兽尸只有 11 米、低于兽背, 镜头贴在兽皮/山坡上。</summary>
+        Vector3 HuntOutroCenter()
+        {
+            if (Sim.Hunt == null) return new Vector3(0, 6, 0);
+            var c = U.V(Sim.Hunt.Pos); float top = c.y + 8f;      // 兽尸本身高约 13 米(背脊玄甲), 轨道须高过兽背
+            for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8f, ux = c.x + Mathf.Sin(a) * 11f, uz = c.z + Mathf.Cos(a) * 11f + 6f; top = Mathf.Max(top, BeastValley.Height(ux, -uz)); }
+            return new Vector3(c.x, top + 6f, c.z);
         }
 
         /// <summary>尾声台词: 无人阵亡 / 有人阵亡({0} = 名单) / 折损过半, 再接收尾。</summary>

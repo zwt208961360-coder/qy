@@ -163,6 +163,47 @@ namespace Qingyun.Game
         }
         public void DebugSpar(string kind) { Phase = Phase.Town; Sim.Mode = GameMode.Town; Sim.StartSpar(kind); }
 
+        /// <summary>
+        /// AutoShot "flow ...": 走一遍旅程/章节流程(相当于点按钮)。new / cont / talk / npc 名字(瞬移到 NPC 身旁再交谈) / skip(跳过对白) / fight / nofight(选择框) /
+        /// site 地点 / days N(闭关) / ch2 / evil N / evnext / evback / twnext / twback / e4back / hunt retry|giveup / info。每次都返回当前状态。
+        /// </summary>
+        public string DebugFlow(string[] a)
+        {
+            string c = a.Length > 1 ? a[1] : "info";
+            if (c == "new") { _titleMenu = "qingyun"; RestoreQingyunHero(); NewJourney(); }
+            else if (c == "cont") { RestoreQingyunHero(); ContinueJourney(); }
+            else if (c == "talk") OnInteract();
+            else if (c == "npc") { var n = _npcs.Find(x => x.Def != null && x.Def.Name == a[2]); if (n == null) return "no npc " + a[2] + " | "; var P = Sim.Player; P.Pos = n.A.Pos + new Vec3(1.2f, 0, 0); OnInteract(); }
+            else if (c == "skip") Hud.SkipDialogue();
+            else if (c == "fight") { if (_choice != null) { var f = _choiceFight; _choice = null; Ctl.SetCursor(true); f(); } }
+            else if (c == "nofight") { if (_choice != null) { var k = _choiceSkip; _choice = null; k(); } }
+            else if (c == "site") EnterSite(a[2]);
+            else if (c == "days") AdvanceCultivationDays(int.Parse(a[2]));
+            else if (c == "ch2") StartCh2();
+            else if (c == "evil") StartEvilChapter(int.Parse(a[2]));
+            else if (c == "arena") { RestoreQingyunHero(); StartArena(a[2]); }      // 同标题「演武场」按钮
+            else if (c == "ch3e") { RestoreQingyunHero(); StartChapter3Entry(); }      // 同标题「第三章」按钮
+            else if (c == "ch4e") { RestoreQingyunHero(); StartChapter4Entry(); }      // 同标题「第四章」按钮
+            else if (c == "esc") Ctl.OnEscape?.Invoke();
+            else if (c == "restoreprefs")
+            {   // 测试后还原存档: 旅程存档写回 a[2] 文件里的 JSON(缺省则删掉), 试剑塔进度删掉。编辑器缓存 PlayerPrefs, 直接改注册表会被覆盖, 须走 API
+                string jf = a.Length > 2 ? a[2] : null;
+                if (jf != null && System.IO.File.Exists(jf)) PlayerPrefs.SetString(JourneyState.SaveKey, System.IO.File.ReadAllText(jf)); else PlayerPrefs.DeleteKey(JourneyState.SaveKey);
+                PlayerPrefs.DeleteKey(TowerProgress.SaveKey); _towerProg = null; PlayerPrefs.Save();
+            }
+            else if (c == "won") { Sim.Mode = GameMode.Wait; Sim.OnFightWon?.Invoke(); }      // 直接按胜利结算(如古修洞府须破禁制+夺宝+出洞)
+            else if (c == "evnext") { int nx = Sim.FightKind == "evil_ambush" ? 2 : Sim.FightKind == "evil_temple" ? 3 : 4; _evilResult = ""; StartEvilChapter(nx); }
+            else if (c == "evback") EvilBack();
+            else if (c == "twnext") TowerNext();
+            else if (c == "twback") TowerBack();
+            else if (c == "e4back") Evil4Back();
+            else if (c == "e4retry") Evil4Retry();
+            else if (c == "hunt") { if (a[2] == "retry") HuntRetry(); else HuntGiveUp(); }
+            string fl = ""; if (Journey != null) foreach (var k in new[] { "exam_done", "lin_called", "ch2_done", "jindan_breakthrough", "town_story_started", "town_story_done", "hunt_started", "hunt_done" }) if (Journey.Flag(k)) fl += k + ",";
+            return "flow " + c + ": P=" + (Local != null ? Local.Name + "/" + Local.Sect + "/r" + Local.Realm + "/swords" + Local.Loadout.Swords : "-") + " phase=" + Phase + " mode=" + Sim.Mode + " fight=" + Sim.FightKind + " dlg=" + Hud.InDialogue + " choice=" + (_choice != null ? _choiceKind : "-") + " menu=" + _titleMenu + " env=" + Sim.Env.Kind
+                + " stage=" + (Journey != null ? Journey.Stage + " site=" + Journey.Site + " day=" + Journey.Day + " realm=" + Sim.Player.Realm + " flags=" + fl : "-") + " ev=" + _evilResult + " tw=" + _towerResult + " e4=" + _e4Result + " hf=" + _huntFail + " npcs=" + string.Join(",", _npcs.ConvertAll(x => x.Def != null ? x.Def.Name : "?").ToArray()) + " | ";
+        }
+
         void SaveJourney() { try { var P = Sim.Player; string j = Journey != null ? Journey.Save(P) : null; if (j != null) { PlayerPrefs.SetString(JourneyState.SaveKey, j); PlayerPrefs.Save(); } } catch (Exception e) { Debug.LogWarning("[Qingyun] save: " + e.Message); } }
 
         public void ContinueJourney()
@@ -428,7 +469,7 @@ namespace Qingyun.Game
                     Journey.SetFlagTrue("exam_started"); Journey.Stage = "exam"; SaveJourney(); Hud.TopText = "";
                     FadeThen(() => { Phase = Phase.Story; Runner.StartChapter1(S1); });
                 }
-                else if (beginsTownStory) { Journey.SetFlagTrue("town_story_started"); SaveJourney(); FadeThen(() => { Phase = Phase.Story; Runner.StartChapter3(S3); }); }
+                else if (beginsTownStory) { Journey.SetFlagTrue("town_story_started"); SaveJourney(); FadeThen(() => { Phase = Phase.Story; Hud.TopText = ""; Runner.StartChapter3(S3); }); }      // TopText: 城镇里每帧写任务行, 进剧情后清掉(否则第三章战斗全程挂着"结丹后回山门…")
                 else if (pick.Trigger) StartCh2(); else { Sim.Mode = GameMode.Town; SaveJourney(); }
             });
         }

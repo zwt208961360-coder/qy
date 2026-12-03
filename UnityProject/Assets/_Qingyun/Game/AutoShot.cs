@@ -54,6 +54,7 @@ namespace Qingyun.Game
                     else if (c == "camfoe") { CamFoe = a.Length > 1 ? a[1] : null; }      // camfoe <名字>: 镜头跟拍该角色(同 camjr 的取景); camfoe 关闭
                     else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
                     else if (c == "ch3") G.StartChapter3Entry();
+                    else if (c == "flow") log += G.DebugFlow(a);      // 旅程/章节流程(GameApp.Journey.cs DebugFlow)
                     else if (c == "tower") log += G.TowerShot(a);      // 试剑塔: tower menu [门派] / tower N [门派] / tower win|god|unlock|phase K(GameApp.Tower.cs)
                     else if (c == "ch4" || c == "hunt" || c == "huntcam" || c == "beastact" || c == "huntinfo") log += G.HuntShot(a);      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
                     else if (c == "evil4" || c.StartsWith("ev4")) log += G.Evil4Shot(a);      // 邪道第四章 断云谷夺丹(GameApp.Evil4.cs)

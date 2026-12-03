@@ -116,7 +116,7 @@ namespace Qingyun.Game
                 else clock = "用时 " + Sim.FightT.ToString("0") + " 秒";
                 Hud.Text(new Rect(px + 14 * s, py + 4 * s, pw - 28 * s, 28 * s), clock + "　余敌 " + Sim.TowerFoesAlive, Hud.Title, cc, TextAnchor.MiddleRight);
                 Hud.Text(new Rect(px + 14 * s, py + 34 * s, pw - 28 * s, 24 * s), F.Goal, Hud.Sized(Hud.Small, Mathf.RoundToInt(13 * s), false), new Color(.82f, .85f, .88f), TextAnchor.MiddleLeft);
-                float by = py + 70 * s;
+                float by = Mathf.Max(py + 70 * s, 70 * s + 34 + 22 * s);      // 护法/塔主血条放到 Hud 提示行(y = 70*s, 高 30)之下, 否则"守护沈砚…/最后一相…"提示压在血条标签上
                 if (Sim.TowerWard != null) { TowerBar(new Rect(px, by, pw, 14 * s), "沈砚 · 冲关中", Sim.TowerWard.Hp / Mathf.Max(1, Sim.TowerWard.MaxHp), new Color(.35f, .7f, .95f), s); by += 34 * s; }
                 var B = Sim.TowerBoss;
                 if (B != null && !B.Dead)

@@ -126,7 +126,7 @@ namespace Qingyun.Net
 
             if (_d != null && _d.IsPlaying)
             {
-                if (ShowLatencyHud) DrawHud();
+                if (ShowLatencyHud) DrawHud(vw);
             }
             else if (Visible && !(_s.IsActive && _s.IsArena))
             {
@@ -146,13 +146,14 @@ namespace Qingyun.Net
             GUI.matrix = old;
         }
 
-        private void DrawHud()
+        private void DrawHud(float vw)
         {
             string t;
             if (_s.IsHost) t = "联机 · 房主";
             else t = "联机 · 延迟 " + _s.LocalRttMs + " ms";
-            GUI.Label(new Rect(10f, 6f, 260f, 24f), t, _small);
-            if (GUI.Button(new Rect(10f, 30f, 96f, 24f), _s.IsHost ? (_s.IsArena ? "回到房间" : "结束对局") : "离开联机", _btn))
+            float x = vw - 180f;      // 右上角: 左上角是玩家名字/气血条(Hud), 放那里会叠字、按钮被血条盖住
+            GUI.Label(new Rect(x, 6f, 170f, 24f), t, _small);
+            if (GUI.Button(new Rect(x, 30f, 96f, 24f), _s.IsHost ? (_s.IsArena ? "回到房间" : "结束对局") : "离开联机", _btn))
             {
                 if (_s.IsHost) { if (_s.IsArena) _d.HostBackToRoom(); else _d.HostEndMatch("房主结束了对局"); }
                 else _d.LeaveSession();
