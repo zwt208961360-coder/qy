@@ -39,6 +39,9 @@ namespace Qingyun.Core
         }
 
         /// <summary>被 X 精准防御后, 来剑反震回去, 威力取反震者的 pow。</summary>
+        /// <summary>这件法宝此刻是不是「玩家自己打出去的」: 玩家的剑被别人精准防御弹回之后就不算了(顿帧/震屏只跟玩家自己的出手走)。</summary>
+        bool PlayerOwns(Weapon w) => w.Owner != null && w.Owner.IsPlayer && !w.Reflected;
+
         public void Reflect(Weapon w, Actor X)
         {
             var T2 = NearestFoe(X, w.Pos);
@@ -317,7 +320,7 @@ namespace Qingyun.Core
                     HurtActor(B, w.Dmg * RealmDmgK(w.Owner, B) / B.St.Pow, w.Pos);
                     if (w.IsOrb) BindActor(B, w);
                     if (w.IsBeam) BindActor(B, w, T.Pofog.Bind);
-                    if (B.IsPlayer || w.Owner.IsPlayer) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }
+                    if (B.IsPlayer || PlayerOwns(w)) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }      // 被敌人弹回的剑不算玩家出手: 它打中友军时不该让画面顿一下
                     Burst(B.Chest, wave ? 0xbff4ff : 0xffe28a, 18, 10, .5f, .7f);
                     if (!wave) { HitDur(w, T.MISC.DUR_BODY, B.St.Pow); EndFly(w); return; }
                 }
