@@ -9,9 +9,9 @@ namespace Qingyun.Core.Tests
 {
     /// <summary>
     /// 正道第六章 酣战·率禁军攻观星楼 平衡模拟: 主角(结丹圆满 + 高级青云心法)交给 AI 代打(技能 .7 ≈ 普通玩家),
-    /// 关卡意图见 GuanxingTests.WinRate(破门 → 每层符柱 → 上楼前调息 → 观星台), 跑 N 个种子统计胜率。
-    /// 胜 = 魔道小队全灭; 负 = 主角战死 / 900 秒未分胜负。目标 45%~55%(断言放宽到 35%~65% 容纳随机波动)。
-    /// 环境变量: GX_SIM_N(缺省 40; 0 = 跳过)、GX_SIM_SKILL(缺省 .7)、GX_SIM_SEED0(缺省 101)。数值旋钮在 GxTune(Sim.Guanxing.cs)。
+    /// 关卡意图见 GuanxingTests.WinRate(默认: 破门 → 每层打光黑甲兵 → 上楼前调息 → 观星台; GX_SIM_PLAN=fly: 开局直接飞上观星台), 跑 N 个种子统计胜率。
+    /// 胜 = 魔道小队全灭; 负 = 主角战死 / 900 秒未分胜负。目标约五成; 现断言为实测值 ±15 个百分点(待用户决定)。
+    /// 环境变量: GX_SIM_N(缺省 40; 0 = 跳过)、GX_SIM_SKILL(缺省 .7)、GX_SIM_SEED0(缺省 101)、GX_SIM_PLAN(fly)。数值旋钮在 GxTune(Sim.Guanxing.cs)。
     /// </summary>
     public class GuanxingBalanceTests
     {
@@ -38,7 +38,9 @@ namespace Qingyun.Core.Tests
             }
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg time {rs.Average(r => r.T):0}s; loss stages {string.Join(",", rs.Where(r => !r.Win).GroupBy(r => r.Stage).OrderBy(g => g.Key).Select(g => g.Key + "x" + g.Count()))}; arrows hit avg {rs.Average(r => r.ArrowHits):0}, melee {rs.Average(r => r.MeleeHits):0}");
             _out.WriteLine(sb.ToString());
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, 0f, .20f);      // 原始编成实测 5%(N=40), 待用户决定是否调(小队 AI .5/.4 一轮只到 8%)
+            // 实测 17.5%(7/40, N=40, 种子 101-140, 默认打法"破门带禁军逐层打"), 待用户决定; 断言 = 实测 ±15 个百分点。
+            // 另一打法"开局直接飞上观星台"(GX_SIM_PLAN=fly)实测 3%(1/40): 一人对六个修士, 禁军还在劈门。去掉阵法之前(带星锁/禁空)实测 5%。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp) Assert.InRange(rate, .025f, .325f);
         }
     }
 }

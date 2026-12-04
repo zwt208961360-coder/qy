@@ -22,7 +22,10 @@ namespace Qingyun.Game
         /// <summary>着色器缺失(或不支持 instancing)时为 false, Spawn 会返回 null。</summary>
         public static bool Supported { get { Init(); return _anim != null; } }
 
-        class Cluster { public Vector3 C; public float R; public Bounds B; public readonly List<Matrix4x4>[] Live = new List<Matrix4x4>[Kinds]; public readonly List<Matrix4x4>[] Dead = new List<Matrix4x4>[4]; public bool On = true; }
+        class Cluster { public Vector3 C; public float R; public Bounds B; public readonly List<Matrix4x4>[] Live = new List<Matrix4x4>[Kinds]; public readonly List<Matrix4x4>[] Dead = new List<Matrix4x4>[4]; public readonly List<Man> Men = new List<Man>(); public bool On = true; }
+        /// <summary>精模凡人(MortalCrowd): K = 上面的兵种号 0..6, Dead = 尸身, Ph = 动作相位(0..1), M = 站位矩阵(直立)。</summary>
+        struct Man { public Matrix4x4 M; public int K; public bool Dead; public float Ph; }
+        static bool _men; static MortalCrowd.Kit[] _kit;      // 0..6 兵种 + 7 禁军战马 + 8 魔教刀盾手(盾碎了的不画, 战团里都带盾)
         readonly List<Cluster> _clusters = new List<Cluster>();
         readonly Matrix4x4[][] _bufLive = new Matrix4x4[Kinds][]; readonly int[] _nLive = new int[Kinds];
         readonly Matrix4x4[][] _bufDead = new Matrix4x4[4][]; readonly int[] _nDead = new int[4];
@@ -77,6 +80,9 @@ namespace Qingyun.Game
                     float sj = .94f + R() * .1f, sm = .94f + R() * .12f;
                     c.Live[kj].Add(M * Matrix4x4.TRS(mid - d * gap, Quaternion.LookRotation(d), Vector3.one * sj));      // 禁军面朝魔教
                     c.Live[km].Add(M * Matrix4x4.TRS(mid + d * gap, Quaternion.LookRotation(-d), Vector3.one * sm));
+                    float pp = R();      // 一对人的出手相位: 一个攻时另一个守(错开半拍)
+                    c.Men.Add(new Man { M = M * Matrix4x4.TRS(mid - d * gap, Quaternion.LookRotation(d), Vector3.one * sj), K = kj, Ph = pp });
+                    c.Men.Add(new Man { M = M * Matrix4x4.TRS(mid + d * gap, Quaternion.LookRotation(-d), Vector3.one * sm), K = km, Ph = Mathf.Repeat(pp + .5f, 1f) });
                     if (R() < .45f) c.Live[KFlash].Add(M * Matrix4x4.TRS(mid + Vector3.up * (1.25f + R() * .4f), Quaternion.Euler(R() * 360, R() * 360, R() * 360), Vector3.one * (.8f + R() * .5f)));
                 }
                 // 弓手: 各在自家阵后一排, 朝对面放箭(禁军 2~3 人, 魔教 1~2 人)
@@ -86,15 +92,18 @@ namespace Qingyun.Game
                     bool imp = i < nb; float along = (R() - .5f) * c.R * 1.3f;
                     var p = spots[h] + side * along + fdir * ((imp ? -1 : 1) * (c.R * .5f + R() * 2.5f));
                     float yaw = front + (imp ? 0 : Mathf.PI) + (R() - .5f) * .5f;
-                    c.Live[imp ? 2 : 6].Add(M * Matrix4x4.TRS(p, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0), Vector3.one * (.95f + R() * .08f)));
+                    var am = M * Matrix4x4.TRS(p, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0), Vector3.one * (.95f + R() * .08f));
+                    c.Live[imp ? 2 : 6].Add(am); c.Men.Add(new Man { M = am, K = imp ? 2 : 6, Ph = R() });
                 }
                 // 尸身: 横七竖八, 两军都有
                 int dead = 2 + density + (int)(R() * 2);
                 for (int i = 0; i < dead; i++)
                 {
                     float a = R() * Mathf.PI * 2, r = R() * c.R; var p = spots[h] + new Vector3(Mathf.Cos(a) * r, .2f, Mathf.Sin(a) * r);
-                    var rot = Quaternion.Euler(0, R() * 360, 0) * Quaternion.Euler(R() < .5f ? 88 : -88, 0, (R() - .5f) * 30);
-                    c.Dead[(int)(R() * 4) & 3].Add(M * Matrix4x4.TRS(p, rot, Vector3.one));
+                    float dyaw = R() * 360; var rot = Quaternion.Euler(0, dyaw, 0) * Quaternion.Euler(R() < .5f ? 88 : -88, 0, (R() - .5f) * 30);
+                    int dk = (int)(R() * 4) & 3;
+                    c.Dead[dk].Add(M * Matrix4x4.TRS(p, rot, Vector3.one));
+                    c.Men.Add(new Man { M = M * Matrix4x4.TRS(p - new Vector3(0, .2f, 0), Quaternion.Euler(0, dyaw, 0), Vector3.one), K = DeadKind[dk], Dead = true });      // 精模: 倒地姿势在骨骼里
                 }
                 // 旗: 两军各一面, 插在各自阵后
                 c.Live[KBanImp].Add(M * Matrix4x4.TRS(spots[h] - fdir * (c.R * .55f) + side * ((R() - .5f) * 6), Quaternion.Euler(0, front * Mathf.Rad2Deg + 90 + (R() - .5f) * 30, (R() - .5f) * 8), Vector3.one));
@@ -120,13 +129,56 @@ namespace Qingyun.Game
                 var c = _clusters[i]; if (!c.On) continue;
                 if ((c.C - cp).sqrMagnitude > cd2 || !GeometryUtility.TestPlanesAABB(_planes, c.B)) continue;
                 dc++;
+                if (_men)
+                {   // 精模: 旗与星芒仍用旧网格, 兵卒与尸身走 MortalCrowd
+                    for (int q = KBanImp; q < Kinds; q++) { var l = c.Live[q]; var buf = _bufLive[q]; for (int j = 0; j < l.Count && _nLive[q] < MaxInst; j++) buf[_nLive[q]++] = l[j]; }
+                    float tt = Time.time; foreach (var m in c.Men) Animate(m, tt);
+                    continue;
+                }
                 for (int q = 0; q < Kinds; q++) { var l = c.Live[q]; var buf = _bufLive[q]; for (int j = 0; j < l.Count && _nLive[q] < MaxInst; j++) buf[_nLive[q]++] = l[j]; }
                 for (int q = 0; q < 4; q++) { var l = c.Dead[q]; var buf = _bufDead[q]; for (int j = 0; j < l.Count && _nDead[q] < MaxInst; j++) buf[_nDead[q]++] = l[j]; }
             }
             int n = 0; int layer = gameObject.layer;
+            if (_men) foreach (var k in _kit) if (k != null) { n += k.Pending; k.Flush(layer); }
             for (int q = 0; q < Kinds; q++) if (_nLive[q] > 0) { Graphics.DrawMeshInstanced(_meshes[q], 0, q == KBanImp || q == KBanEvil ? _still : _anim, _bufLive[q], _nLive[q], null, ShadowCastingMode.Off, false, layer); n += _nLive[q]; }
             for (int q = 0; q < 4; q++) if (_nDead[q] > 0) { Graphics.DrawMeshInstanced(_meshes[DeadKind[q]], 0, _still, _bufDead[q], _nDead[q], null, ShadowCastingMode.Off, false, layer); n += _nDead[q]; }
             DrawnClusters = dc; DrawnInstances = n;
+        }
+
+        /// <summary>
+        /// 一名精模凡人的动作(布景, 不连 Sim): 捉对厮杀的按周期「对峙 → 前摇 → 劈砍/突刺 → 收招」循环(劈砍用 SwordSwing 同一条曲线),
+        /// 弓手「开弓 → 撒放 → 再取箭」, 骑兵在原地勒马, 尸身倒地。周期相位来自生成时的随机数, 同一对人错开半拍(一攻一守)。
+        /// </summary>
+        void Animate(Man m, float t)
+        {
+            var mc = MortalCrowd.C.Idle; float u = t / 3.2f + m.Ph; var M = m.M;
+            int k = m.K; MortalCrowd.Kit kit = k == 3 ? _kit[3] : _kit[k];
+            if (m.Dead) { kit.Add(M, MortalCrowd.C.Dead, 1f); return; }
+            if (k == 3)
+            {   // 骑兵: 马原地踏步/勒马, 人竖枪, 不时平端冲刺的架势
+                float x = Mathf.Repeat(t / 4.5f + m.Ph, 1f); var hc = x < .35f ? MortalCrowd.C.HWalk : MortalCrowd.C.Stand; float hu = x < .35f ? t * .9f + m.Ph : t * .3f + m.Ph;
+                _kit[7].Add(M, hc, hu); kit.Add(M, x < .35f ? MortalCrowd.C.Charge : hc, hu); return;
+            }
+            if (k == 2 || k == 6)
+            {
+                float x = Mathf.Repeat(t / 3.6f + m.Ph, 1f) * 3.6f;
+                if (x < .55f) { mc = MortalCrowd.C.Draw; u = x / .55f; } else if (x < .95f) { mc = MortalCrowd.C.Release; u = (x - .55f) / .4f; }
+                kit.Add(M, mc, u); return;
+            }
+            bool pole = k == 0 || k == 5; float wind = pole ? .45f : .35f, P = 2.6f;
+            float y = Mathf.Repeat(t / P + m.Ph, 1f) * P;
+            M = M * Matrix4x4.Translate(new Vector3(0, 0, .22f * Mathf.Sin(t * .8f + m.Ph * 6.283f)));      // 进退步
+            if (y >= 1f)
+            {
+                float a = y - 1f;
+                if (pole) { mc = MortalCrowd.C.Thrust; u = a < wind ? a / wind * SwordSwing.HitU : SwordSwing.HitU + (1 - SwordSwing.HitU) * Mathf.Clamp01((a - wind) / .55f); }
+                else
+                {
+                    float s = a < wind ? SwordSwing.MortalPhase(a / wind, -1) : SwordSwing.MortalPhase(-1, a - wind);
+                    if (s >= 0 && s <= 1) { mc = MortalCrowd.C.Swing; u = s; } else if (s > 1) { mc = MortalCrowd.C.Recover; u = s - 1; }
+                }
+            }
+            kit.Add(M, mc, u);
         }
 
         // ================================================================ 网格(一次性生成, 全局共享)
@@ -135,8 +187,16 @@ namespace Qingyun.Game
             if (_tried) return; _tried = true;
             var sh = Shader.Find("Qingyun/Crowd");
             if (sh == null || !sh.isSupported || !SystemInfo.supportsInstancing) { Debug.LogWarning("[Qingyun] CitySkirmish: Qingyun/Crowd shader unavailable — skirmish scenery off"); return; }
-            _anim = new Material(sh) { enableInstancing = true, name = "crowd_anim" }; _anim.SetFloat("_Anim", 1); _anim.SetFloat("_Speed", 1);
-            _still = new Material(sh) { enableInstancing = true, name = "crowd_still" }; _still.SetFloat("_Anim", 0);
+            // 材质从 Resources/Crowd/QYCrowd.mat 复制(资产勾了 GPU Instancing → 打包时保留实例化变体); 资产缺失时才退回运行时新建
+            _anim = MortalCrowd.OldCrowdMat(1) ?? new Material(sh) { enableInstancing = true, name = "crowd_anim" }; _anim.SetFloat("_Anim", 1); _anim.SetFloat("_Speed", 1);
+            _still = MortalCrowd.OldCrowdMat(0) ?? new Material(sh) { enableInstancing = true, name = "crowd_still" }; _still.SetFloat("_Anim", 0);
+            // 兵卒精模(MortalCrowd): 禁军 枪兵/剑盾兵(长牌)/弓手/骑兵 + 战马, 魔教 刀盾手(圆盾)/长柄刀手/弓手
+            if (MortalCrowd.Supported)
+            {
+                _kit = new[] { MortalCrowd.Get(MortalCrowd.Kind.Spear, true), MortalCrowd.Get(MortalCrowd.Kind.Sword, true), MortalCrowd.Get(MortalCrowd.Kind.Archer, true), MortalCrowd.Get(MortalCrowd.Kind.Rider, true),
+                               MortalCrowd.Get(MortalCrowd.Kind.Dao, false), MortalCrowd.Get(MortalCrowd.Kind.Glaive, false), MortalCrowd.Get(MortalCrowd.Kind.Archer, false), MortalCrowd.Get(MortalCrowd.Kind.Horse, true) };
+                _men = true; foreach (var kk in _kit) if (kk == null) _men = false;
+            }
             _meshes = new Mesh[Kinds];
             for (int k = 0; k < Kinds; k++) _meshes[k] = BuildMesh(k);
         }

@@ -94,6 +94,47 @@ namespace Qingyun.Game
             _mesh[key] = m; return m;
         }
 
+        /// <summary>顶点色(同 MeshFor: 部位色 × 明暗, alpha = 材质类型), 供拼网格(子网格 / 凡人群众)复用。</summary>
+        public static Color[] VertexColors(Data d, Palette pal)
+        {
+            var roleC = new Color[d.RoleRgb.Length];
+            for (int i = 0; i < roleC.Length; i++)
+            {
+                Color c = d.RoleRgb[i]; string k = d.RoleKey[i];
+                if (pal != null)
+                {
+                    if (k == "robe" && pal.Robe.HasValue) c = pal.Robe.Value; else if (k == "trim" && pal.Trim.HasValue) c = pal.Trim.Value;
+                    else if (k == "belt" && pal.Belt.HasValue) c = pal.Belt.Value; else if (k == "hair" && pal.Hair.HasValue) c = pal.Hair.Value;
+                    else if (k == "outer" && pal.Outer.HasValue) c = pal.Outer.Value;
+                }
+                roleC[i] = c;
+            }
+            var cols = new Color[d.P.Length];
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = roleC[d.Role[i]] * d.Shade[i];
+                c = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1).linear; c.a = d.MType[i] / 255f; cols[i] = c;
+            }
+            return cols;
+        }
+
+        /// <summary>只含「权重主要落在 bones 上」的三角面的蒙皮子网格(与 MeshFor 同骨骼顺序/绑定姿势), 例如第一人称时单独显示的前臂。</summary>
+        public static Mesh SubMesh(string id, Palette pal, string[] bones, float minW)
+        {
+            var d = Get(id); if (d == null) return null;
+            var on = new bool[d.Bones.Length]; foreach (var n in bones) { int k = d.Bone(n); if (k >= 0) on[k] = true; }
+            var keep = new List<int>();
+            System.Func<int, bool> V = v => { var b = d.BW[v]; float w = 0; if (on[b.boneIndex0]) w += b.weight0; if (on[b.boneIndex1]) w += b.weight1; if (on[b.boneIndex2]) w += b.weight2; if (on[b.boneIndex3]) w += b.weight3; return w >= minW; };
+            for (int t = 0; t + 2 < d.Idx.Length; t += 3) if (V(d.Idx[t]) && V(d.Idx[t + 1]) && V(d.Idx[t + 2])) { keep.Add(d.Idx[t]); keep.Add(d.Idx[t + 1]); keep.Add(d.Idx[t + 2]); }
+            if (keep.Count == 0) return null;
+            var m = new Mesh { name = "char_" + id + "_sub" };
+            if (d.P.Length > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.vertices = d.P; m.normals = d.N; m.uv = d.UV; m.colors = VertexColors(d, pal); m.boneWeights = d.BW; m.SetTriangles(keep, 0);
+            var bp = new Matrix4x4[d.Bones.Length]; for (int i = 0; i < bp.Length; i++) bp[i] = Matrix4x4.Translate(-d.BonePos[i]);
+            m.bindposes = bp; m.RecalculateBounds(); m.UploadMeshData(true);
+            return m;
+        }
+
         public static Material NewMaterial(string id)
         {
             if (!_shTried) { _shTried = true; _sh = Shader.Find("Qingyun/Char"); }

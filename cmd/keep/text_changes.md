@@ -149,3 +149,16 @@ How hints reach the screen:
 
 **Fallback deacon text:**
 - The fallback in GameApp.Journey.cs was rewritten. The real deacon text in npcs.json is unchanged except for 陆沉's reply.
+
+# 观星楼去阵法, 2026-12-05
+
+The user's request: "观星楼的几个机制阵法去掉，还能用一次性飞上去。" 血幕、星锁、符柱、天门都没了，提到它们的台词改掉。两份 story6_lines.json（`_Qingyun/Data` 与 `StreamingAssets/Data`）同改、逐字节一致、数组长度不变。story6 本来就没有配音，不涉及音频。
+
+| 段名[下标] | 说话人 | 原文 | 新文 |
+|---|---|---|---|
+| gx_intro[5] | 严照 | 我的人大半压在正阳门和东华门，只能拨给你一队禁军——弓手、刀盾、长枪，外加六骑，整四十人，都是凡人。院子上空罩着一层血幕，飞不进去——只能从观星门硬闯。 | 我的人大半压在正阳门和东华门，只能拨给你一队禁军——弓手、刀盾、长枪，外加六骑，整四十人，都是凡人。你飞得进去，他们可飞不进去——要带上他们，就得把观星门轰开。 |
+| barks.gx_floor1[0] | 陆沉 | 天井上面那道血光……是禁制。得先找到撑着它的东西。 | 天井一直通到楼顶……禁军走楼梯，我先清这一层。 |
+| barks.gx_grille[0] | 陆沉 | 符柱一碎，星锁就松了。再往上。 | 这层清干净了。禁军跟上，再往上。 |
+| barks.gx_heaven[0] | 陆沉 | 天门开了。楼顶的，等着。 | 司天监拿下了。楼顶的，等着。 |
+
+触发时机也变了：gx_grille 现在在一到三层"本层黑甲兵打光"时说（主角在本层才说），gx_heaven 在四层打光时说。

@@ -80,5 +80,7 @@ namespace Qingyun.Game
         }
 
         void LateUpdate() { Solve(R); Solve(L); }
+        /// <summary>立即解一次(凡人群众烘动画贴图时用: MortalCrowd.cs)。</summary>
+        public void SolveNow() { Solve(R); Solve(L); }
     }
 }

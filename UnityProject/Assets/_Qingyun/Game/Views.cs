@@ -260,6 +260,7 @@ namespace Qingyun.Game
                     if (dd.sqrMagnitude > 1e-4f) _sword.transform.rotation = Quaternion.LookRotation(dd.normalized, Vector3.up);
                     _sword.transform.localScale = Vector3.one * .62f;
                 }
+                else if (Swinging) { }      // 近身斩挥剑中: 剑已握在左手(SwingPose)
                 else if (_pose != null)
                 {
                     // 拄剑: 剑尖朝下立在身体左前方, 柄端约及腰腹, 左手握柄
@@ -395,6 +396,7 @@ namespace Qingyun.Game
                 }
                 else _pose.L.Target = _sword != null ? _sword.transform.TransformPoint(new Vector3(0, 0, -.10f)) : BodyPt(new Vector3(-.27f, .92f, .34f));
             }
+            SwingPose(firstPerson, a);      // 随身剑近身斩: 引剑 → 挥弧 → 收招(ActorView.Swing.cs), 覆盖上面的待机目标
         }
 
         /// <summary>身体(含飞行/转弯倾斜, 不含缩放)局部点 → 世界。待机姿势(剑指、拄剑)都要跟着倾斜的身体走。</summary>

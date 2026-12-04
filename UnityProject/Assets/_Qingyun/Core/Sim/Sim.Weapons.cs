@@ -204,7 +204,7 @@ namespace Qingyun.Core
             if (next > s.State)
             {
                 var prev = s.State; s.State = next;
-                if (next == StructState.Destroyed) { s.Hp = 0; CollapseStructure(s); }
+                if (next == StructState.Destroyed) { s.Hp = 0; GxStructureFell(s); CollapseStructure(s); }      // 观星楼部件: 先让站在上面的人往下掉(Sim.Guanxing.cs)
                 else if (prev == StructState.Intact && s.Hollow) TownPlan.OpenRoofHole(s);
                 GridUpdate(s);      // 盒子变了: 更新空间网格
                 Events.StructureChanged(s);

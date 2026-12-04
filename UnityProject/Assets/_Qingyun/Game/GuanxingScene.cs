@@ -7,7 +7,8 @@ namespace Qingyun.Game
 {
     /// <summary>
     /// 正道第六章「酣战」观星楼外观: 黄昏的承天京皇城西北角。门前广场 → 朱墙外院(墙头垛口、门楼) → 四层观星楼(每层腰檐、朱柱、天井) → 楼顶观星台(白石台沿 + 浑天仪)。
-    /// 碰撞盒与 Core 同源(GuanxingPlan.Build): 拆不动的墙/楼板/台沿合并成静态网格; 门、拒马、床弩、符柱、星锁、大柱由 GuanxingView 单独画并按状态显隐。
+    /// 碰撞盒与 Core 同源(GuanxingPlan.Build): 拆不动的门楼/楼板/台沿合并成静态网格; 院墙段、楼墙段、窗棂由 GuanxingParts 逐件画(按 id 与 Core 部件一一对应, 打坏换残骸);
+    /// 门、拒马、床弩、大柱由 GuanxingView 单独画并按状态显隐。
     /// 远景复用邪道第五章的皇城远景(CityScene.BuildBackdrop, 只读调用) + 禁军与魔教拼杀的布景人群(CitySkirmish.Spawn)。
     /// </summary>
     public static class GuanxingScene
@@ -21,7 +22,72 @@ namespace Qingyun.Game
         public static bool IsDynamic(Structure s)
         {
             var n = s.Name ?? "";
-            return n == "观星门" || n == "楼门" || n == "拒马" || n.StartsWith("床弩") || n.StartsWith("星锁") || n.StartsWith("镇星符柱") || n.StartsWith("大柱") || n == "浑天仪";
+            return n == "观星门" || n == "楼门" || n == "拒马" || n.StartsWith("床弩") || n.StartsWith("大柱") || n == "浑天仪";
+        }
+
+        /// <summary>楼体墙面部件(院墙段 / 楼墙段 / 窗棂): 不进静态网格, GuanxingParts 逐件画。</summary>
+        public static bool IsPart(Structure s) => GuanxingPlan.IsWallPart(s.Name);
+
+        /// <summary>画一件墙面部件(世界坐标)。院墙: 青砖墙裙 + 朱墙 + 黄琉璃压顶 + 外侧垛口; 楼墙: 朱墙(一层带青砖墙裙, 窗槛横墙用木色); 窗: 朱漆窗框 + 木窗棂。</summary>
+        public static void DrawPart(KitMesh k, Structure s)
+        {
+            string n = s.Name ?? ""; float cxm = (GuanxingPlan.CX0 + GuanxingPlan.CX1) * .5f, czm = (GuanxingPlan.CZ0 + GuanxingPlan.CZ1) * .5f;
+            if (n.StartsWith("院墙"))
+            {
+                foreach (var b in s.Boxes)
+                {
+                    k.Box(P(b.X, 1f, b.Z), new Vector3(b.HW * 2 + .3f, 2f, b.HD * 2 + .3f), Brick);
+                    k.Box(P(b.X, (2f + b.Y1) * .5f, b.Z), new Vector3(b.HW * 2, b.Y1 - 2f, b.HD * 2), RedWall);
+                    k.Box(P(b.X, b.Y1 + .1f, b.Z), new Vector3(b.HW * 2 + .5f, .2f, b.HD * 2 + .5f), TileGold);
+                    bool alongX = b.HW > b.HD; float len = alongX ? b.HW : b.HD;
+                    float outS = alongX ? Mathf.Sign(b.Z - czm) : Mathf.Sign(b.X - cxm);
+                    for (float u = -len + 1.2f; u <= len - 1.2f; u += 2.6f)
+                    {
+                        float mx = alongX ? b.X + u : b.X + outS * (b.HW - .25f), mz = alongX ? b.Z + outS * (b.HD - .25f) : b.Z + u;
+                        k.Box(P(mx, b.Y1 + .65f, mz), alongX ? new Vector3(1.3f, 1.1f, .5f) : new Vector3(.5f, 1.1f, 1.3f), Brick);
+                    }
+                }
+            }
+            else if (n.StartsWith("窗·"))
+            {
+                foreach (var b in s.Boxes)
+                {
+                    bool alongX = b.HW > b.HD; float len = (alongX ? b.HW : b.HD) * 2, h = b.Y1 - b.Y0, th = Mathf.Max(.12f, (alongX ? b.HD : b.HW) * 2);
+                    Vector3 U(float u, float y) => alongX ? P(b.X + u, y, b.Z) : P(b.X, y, b.Z + u);
+                    Vector3 Sz(float w, float hh) => alongX ? new Vector3(w, hh, th) : new Vector3(th, hh, w);
+                    for (float u = -len * .5f + .55f; u < len * .5f - .3f; u += .75f) k.Box(U(u, b.Y0 + h * .5f), Sz(.09f, h), Timber);      // 竖棂
+                    for (float y = b.Y0 + .55f; y < b.Y1 - .3f; y += .75f) k.Box(U(0, y), Sz(len, .09f), Timber);      // 横棂
+                    k.Box(U(0, b.Y0 + .08f), Sz(len, .16f), RedWall); k.Box(U(0, b.Y1 - .08f), Sz(len, .16f), RedWall);
+                    k.Box(U(-len * .5f + .08f, b.Y0 + h * .5f), Sz(.16f, h), RedWall); k.Box(U(len * .5f - .08f, b.Y0 + h * .5f), Sz(.16f, h), RedWall);
+                }
+            }
+            else
+            {
+                foreach (var b in s.Boxes)
+                {
+                    float h = b.Y1 - b.Y0; bool ground = b.Y0 < 1;
+                    BoxOf(k, b, h < 1.5f ? Timber : RedWall);
+                    if (ground && h > 3) k.Box(P(b.X, b.Y0 + .6f, b.Z), new Vector3(b.HW * 2 + .2f, 1.2f, b.HD * 2 + .2f), Brick);      // 一层青砖墙裙
+                }
+            }
+        }
+
+        /// <summary>部件打坏后的残骸: 部件底部一堆碎砖断木(院墙/一层落在地上, 楼上的落在本层楼板边)。</summary>
+        public static void DrawRuin(KitMesh k, Structure s, System.Random rnd)
+        {
+            string n = s.Name ?? ""; bool window = n.StartsWith("窗·"); float y0 = float.MaxValue; foreach (var b in s.Boxes) y0 = Mathf.Min(y0, b.Y0);
+            if (window) y0 -= 1.2f;      // 窗棂落在窗槛下的楼板上
+            int pieces = window ? 6 : Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(s.W, s.D) * 1.4f), 6, 18);
+            for (int i = 0; i < pieces; i++)
+            {
+                float u = ((float)rnd.NextDouble() - .5f) * Mathf.Max(s.W, s.D) * .9f, v = ((float)rnd.NextDouble() - .5f) * 2.6f;
+                bool alongX = s.W >= s.D;
+                if (y0 > 1) { float inward = alongX ? -Mathf.Sign(s.Z - GuanxingPlan.TC.Z) : -Mathf.Sign(s.X - GuanxingPlan.TC.X); v = (Mathf.Abs(v) + .5f) * inward; }      // 楼上的残骸落在楼板上(不悬在楼外)
+                float x = s.X + (alongX ? u : v), z = s.Z + (alongX ? v : u);
+                var col = window ? Timber : i % 3 == 0 ? Brick : n.StartsWith("院墙") && i % 3 == 1 ? TileGold : RedWall;
+                float sz = window ? .2f : .5f + (float)rnd.NextDouble() * .9f;
+                k.Box(P(x, y0 + sz * .4f, z), new Vector3(sz * (window ? 6 : 1.6f), sz * .8f, sz * (window ? .6f : 1.2f)), col, Quaternion.Euler((float)rnd.NextDouble() * 25, (float)rnd.NextDouble() * 180, (float)rnd.NextDouble() * 25));
+            }
         }
 
         public static TownInfo Build(TownInfo info)
@@ -49,6 +115,7 @@ namespace Qingyun.Game
             }
             CitySkirmish.Spawn(t, spots, 11, 1);
             root.AddComponent<GuanxingView>();
+            root.AddComponent<GuanxingParts>();
             return info;
         }
 
@@ -98,28 +165,11 @@ namespace Qingyun.Game
 
         static void BuildStatic(Transform t, List<Structure> plan)
         {
-            var k = new KitMesh(); float cxm = (GuanxingPlan.CX0 + GuanxingPlan.CX1) * .5f, czm = (GuanxingPlan.CZ0 + GuanxingPlan.CZ1) * .5f;
+            var k = new KitMesh();
             foreach (var s in plan)
             {
-                if (IsDynamic(s)) continue; string n = s.Name ?? "";
-                if (n.StartsWith("院墙"))
-                {
-                    foreach (var b in s.Boxes)
-                    {
-                        // 下段青砖、上段朱墙、黄琉璃瓦压顶; 外侧一排垛口
-                        k.Box(P(b.X, 1f, b.Z), new Vector3(b.HW * 2 + .3f, 2f, b.HD * 2 + .3f), Brick);
-                        k.Box(P(b.X, (2f + b.Y1) * .5f, b.Z), new Vector3(b.HW * 2, b.Y1 - 2f, b.HD * 2), RedWall);
-                        k.Box(P(b.X, b.Y1 + .1f, b.Z), new Vector3(b.HW * 2 + .5f, .2f, b.HD * 2 + .5f), TileGold);
-                        bool alongX = b.HW > b.HD; float len = alongX ? b.HW : b.HD;
-                        float outS = alongX ? Mathf.Sign(b.Z - czm) : Mathf.Sign(b.X - cxm);
-                        for (float u = -len + 1.2f; u <= len - 1.2f; u += 2.6f)
-                        {
-                            float mx = alongX ? b.X + u : b.X + outS * (b.HW - .25f), mz = alongX ? b.Z + outS * (b.HD - .25f) : b.Z + u;
-                            k.Box(P(mx, b.Y1 + .65f, mz), alongX ? new Vector3(1.3f, 1.1f, .5f) : new Vector3(.5f, 1.1f, 1.3f), Brick);
-                        }
-                    }
-                }
-                else if (n == "门楼")
+                if (IsDynamic(s) || IsPart(s)) continue; string n = s.Name ?? "";      // 院墙段、楼墙段、窗棂: GuanxingParts 逐件画
+                if (n == "门楼")
                 {
                     foreach (var b in s.Boxes) BoxOf(k, b, RedWall);
                     // 门楼: 墙顶上的一间重檐小楼
@@ -128,15 +178,6 @@ namespace Qingyun.Game
                     foreach (var x in new[] { -6.5f, -2.2f, 2.2f, 6.5f }) foreach (var dz in new[] { -1.9f, 1.9f }) k.Prism(P(x, y0 + .5f, z + dz), .28f, .26f, 3.6f, 8, Timber);
                     k.Box(P(0, y0 + 4.1f, z), new Vector3(14f, .5f, 4.4f), Timber);
                     k.Roof(P(0, y0 + 4.3f, z), 9.2f, 4.2f, 2.6f, RoofStyle.HipGable, Tile, TileGold, Under, .5f);
-                }
-                else if (n.StartsWith("楼墙"))
-                {
-                    foreach (var b in s.Boxes)
-                    {
-                        float h = b.Y1 - b.Y0; bool ground = b.Y0 < 1;
-                        BoxOf(k, b, ground && b.Y1 - b.Y0 > 3 ? RedWall : h < 1.5f ? Timber : RedWall);
-                        if (ground && h > 3) k.Box(P(b.X, b.Y0 + .6f, b.Z), new Vector3(b.HW * 2 + .2f, 1.2f, b.HD * 2 + .2f), Brick);      // 一层青砖墙裙
-                    }
                 }
                 else if (n.StartsWith("楼板") || n == "观星台")
                 {

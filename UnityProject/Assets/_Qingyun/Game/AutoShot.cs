@@ -15,8 +15,10 @@ namespace Qingyun.Game
     public class AutoShot : MonoBehaviour
     {
         // 工程根目录/cmd: 不绑定具体机器盘符, 换机器/换目录也能用。
-        public static readonly string Dir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath)), "cmd").Replace('\\', '/');
-        public static bool Wanted() { return Application.isEditor && File.Exists(Dir + "/shot.json"); }
+        /// <summary>打包后的 exe 里设环境变量 QY_AUTOSHOT_DIR(放 shot.json 的目录)也能跑同一套截图脚本, 跑完自动退出。</summary>
+        static readonly string EnvDir = System.Environment.GetEnvironmentVariable("QY_AUTOSHOT_DIR");
+        public static readonly string Dir = (string.IsNullOrEmpty(EnvDir) ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath)), "cmd") : EnvDir).Replace('\\', '/');
+        public static bool Wanted() { return (Application.isEditor || !string.IsNullOrEmpty(EnvDir)) && File.Exists(Dir + "/shot.json"); }
 
         IEnumerator Start()
         {
@@ -88,6 +90,11 @@ namespace Qingyun.Game
                     else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // camat px py pz tx ty tz [fov]: 固定机位(Unity 坐标, 可选竖直视角); camat 关闭
                     else if (c == "webcam") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), -float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), -float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // webcam px py pz tx ty tz [fov]: 同 camat, 但用网页调试台(WebLab)/Sim 坐标(z 取反), 对齐 shanmen.js 的 VIEWS
                     else if (c == "flylean") { ForceLean = a.Length >= 3; if (ForceLean) { ForceVf = float.Parse(a[1]); ForceVr = float.Parse(a[2]); } }      // flylean vf vr: 本机角色按此速度(前/右, m/s)算倾斜(飞行前冲/转弯姿势); flylean off
+                    else if (c == "slashat") log += SlashAt(G, float.Parse(a[1]));      // slashat u: 主角贴近最近的敌人起一次随身剑近身斩, 挥到相位 u 时冻结时间(u&gt;1 = 收招, 1+r); 之后用 rwait / shot / unfreeze
+                    else if (c == "unfreeze") { Time.timeScale = 1; FreezeU = -1; }
+                    else if (c == "camrel") { CamRel = a.Length >= 4; if (CamRel) { CamRelD = float.Parse(a[1]); CamRelH = float.Parse(a[2]); CamRelYaw = float.Parse(a[3]); } }      // camrel 距离 高度 方位角: 镜头绕主角(0 = 正前方), 看胸口; camrel 关闭
+                    else if (c == "lookgx") log += GxLook(G, a);      // lookgx ally|foe 兵种|序号 [距离 高度 方位角 第几个]: 镜头对准观星楼某个凡人兵
+                    else if (c == "posegx") log += GxPose(G, a);      // posegx ally|foe 兵种 第几个 wind|strike|aim 秒: 把该兵的动作摆到某一刻并冻结时间(调试凡人挥砍/拉弓)
                     else if (c == "god") G.Sim.T.God = a.Length < 2 || a[1] != "0";      // god [0]: 玩家无敌(截图时不被打死打断姿势)
                     else if (c == "handcam") { HandCam = a.Length >= 5; if (HandCam) { HandCamR = a[1] != "L"; HandCamD = float.Parse(a[2]); HandCamYaw = float.Parse(a[3]); HandCamPitch = float.Parse(a[4]); } }      // handcam R|L 距离 方位角 俯仰: 镜头近拍本机角色的手(方位角相对角色朝向, 0=正前方); handcam off
                     else if (c == "banner") G.Hud.ShowBanner(st.Trim().Substring(7), 1);      // banner <文字>: 标题卡截图
@@ -101,6 +108,7 @@ namespace Qingyun.Game
                 }
                 catch (Exception e) { log += c + ": " + e.Message + "\n"; }
                 if (c == "wait") yield return new WaitForSeconds(float.Parse(a[1]));
+                else if (c == "rwait") yield return new WaitForSecondsRealtime(float.Parse(a[1]));      // 冻结时间(timeScale 0)时也能等
                 else if (c == "vrm")
                 {
                     GameObject vrmGo = null; yield return VrmLoader.Load(a.Length > 1 ? a[1] : VrmLoader.DefaultPath, g => vrmGo = g);
@@ -152,16 +160,72 @@ namespace Qingyun.Game
                     try { File.WriteAllBytes(Dir + "/out/" + a[1] + ".png", tex.EncodeToPNG()); } catch (Exception e) { log += "shot: " + e.Message + "\n"; }
                     Destroy(tex);
                 }
+                else if (c == "slashat" || c == "posegx" || c == "unfreeze" || Time.timeScale <= 0) yield return new WaitForSecondsRealtime(.3f);      // 会冻结时间的命令: 按真实时间等
                 else yield return new WaitForSeconds(.3f);
             }
+            Time.timeScale = 1; FreezeU = -1;
             File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
+            if (!Application.isEditor) { try { File.Delete(Dir + "/shot.json"); } catch { } Application.Quit(); }
         }
         public static float CamJr, CamJrH = 4f; public static string CamFoe; public static bool CamAt; public static Vector3 CamAtP, CamAtT; public static float CamAtFov;
         public static bool ForceLean; public static float ForceVf, ForceVr;
         public static bool HandCam, HandCamR = true; public static float HandCamD = .45f, HandCamYaw, HandCamPitch;
+        // ---- 挥剑/凡人动作截图(冻结在某一相位)
+        public static float FreezeU = -1; static float _recT; public static bool CamRel; public static float CamRelD, CamRelH, CamRelYaw;
+        static string SlashAt(GameApp G, float u)
+        {
+            var P = G.Local; Actor tg = null; float best = 1e9f;
+            foreach (var A in G.Sim.Actors) { if (A == P || A.Dead || A.Gone || A.Team == P.Team) continue; float d = A.Pos.DistanceTo(P.Pos); if (d < best) { best = d; tg = A; } }
+            if (tg == null) return "slashat: no target | ";
+            var fw = new Vec3(Mathf.Sin(tg.Yaw), 0, Mathf.Cos(tg.Yaw));
+            P.Pos = new Vec3(tg.Pos.X + fw.X * 1.9f, tg.Pos.Y, tg.Pos.Z + fw.Z * 1.9f); P.Vel = Vec3.Zero; P.Yaw = MathUtil.LookYaw(tg.Pos.X - P.Pos.X, tg.Pos.Z - P.Pos.Z);
+            P.MeleeCd = 0; P.SlashT = 0; P.ShieldUp = false; P.Stagger = 0; P.Ling = P.MaxLing; G.Sim.Ready = 0;
+            { G.Ctl.Yaw = MathUtil.AngLerp(P.Yaw + Mathf.PI, P.Yaw + Mathf.PI, 1); G.Ctl.Pitch = -.05f; if (P.Input != null) P.Input.CamYaw = G.Ctl.Yaw; }      // 镜头(第一人称)也转向目标: 角色朝向 = Ctl.Yaw + π(NetBridge 同一约定)
+            bool ok = G.Sim.MeleeSlash(P); FreezeU = u; _recT = 0;
+            if (!ok) { P.SlashMax = P.SlashT = G.Sim.T.MISC.MELEE_T; P.SlashHit = false; P.SlashTgt = tg; P.SlashDir = (tg.Chest - P.Chest).Normalized(); P.SlashYaw = MathUtil.LookYaw(P.SlashDir.X, P.SlashDir.Z); }      // 目标判定没过(例如木傀儡在雾里): 直接起挥剑动画(截图用)
+            return "slashat " + ok + " tgt=" + tg.Name + (ok ? "" : " stag=" + P.Stagger + " broken=" + P.Def.Shield.Broken + " ready=" + G.Sim.Ready + " guard=" + P.Loadout.Guard + " d=" + tg.Pos.DistanceTo(P.Pos) + " cd=" + P.MeleeCd + " ling=" + P.Ling) + " shUp=" + P.ShieldUp + " slashT=" + P.SlashT + " | ";
+        }
+        static System.Collections.Generic.List<GxSoldier> GxList(GameApp G, string side) { var X = G.Sim.Gx; return X == null ? null : side == "ally" ? X.Allies : X.Soldiers; }
+        static GxSoldier GxFind(GameApp G, string side, string who, int nth)
+        {
+            var l = GxList(G, side); if (l == null) return null; int idx;
+            if (int.TryParse(who, out idx)) return idx >= 0 && idx < l.Count ? l[idx] : null;
+            foreach (var s in l) if (s.Role.ToString().ToLowerInvariant() == who.ToLowerInvariant() && !s.A.Dead && !s.A.Gone && nth-- <= 0) return s;
+            return null;
+        }
+        static string GxLook(GameApp G, string[] a)
+        {
+            int nth = a.Length > 6 ? int.Parse(a[6]) : 0; var s = GxFind(G, a[1], a[2], nth); if (s == null) return "gxlook: none | ";
+            float d = a.Length > 3 ? float.Parse(a[3]) : 4, h = a.Length > 4 ? float.Parse(a[4]) : 1.2f, yaw = a.Length > 5 ? float.Parse(a[5]) : 30;
+            var t = U.V(s.A.Pos) + Vector3.up * 1.15f; var dir = U.YawRot(s.A.Yaw) * Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            CamAt = true; CamAtP = t + dir * d + Vector3.up * h; CamAtT = t; CamAtFov = 0;
+            return "gxlook " + s.Role + " ally=" + s.Ally + " pos=" + s.A.Pos + " | ";
+        }
+        static string GxPose(GameApp G, string[] a)
+        {
+            var s = GxFind(G, a[1], a[2], int.Parse(a[3])); if (s == null) return "gxpose: none | ";
+            string m = a[4]; float x = float.Parse(a[5]);
+            if (m == "wind") { s.Act = GxAct.Wind; s.ActT = x; }
+            else if (m == "aim") { s.Act = GxAct.Aim; s.ActT = x; }
+            else { s.Act = GxAct.Idle; s.StrikeT = G.Sim.Time - x; }
+            Time.timeScale = 0; return "gxpose " + s.Role + " " + m + " " + x + " | ";
+        }
+
         void LateUpdate()
         {
             var G = GameApp.I; if (G == null || G.Sim == null) return; var cm = Camera.main; if (cm == null) return;
+            if (FreezeU >= 0 && G.Local != null)
+            {
+                var P = G.Local; bool hit;
+                if (FreezeU <= 1) hit = P.SlashT <= 0 || 1 - P.SlashT / P.SlashMax >= FreezeU;
+                else { if (P.SlashT <= 0) _recT += Time.deltaTime; hit = _recT >= (FreezeU - 1) * SwordSwing.PlayerRecoverT; }
+                if (hit) { Time.timeScale = 0; FreezeU = -1; }
+            }
+            if (CamRel && G.Local != null)
+            {
+                var p = U.V(G.Local.Pos) + Vector3.up * 1.2f; var dir = U.YawRot(G.Local.Yaw) * Quaternion.Euler(0, CamRelYaw, 0) * Vector3.forward;
+                cm.transform.position = p + dir * CamRelD + Vector3.up * CamRelH; cm.transform.LookAt(p); return;
+            }
             if (CamAt) { cm.transform.position = CamAtP; cm.transform.LookAt(CamAtT); if (CamAtFov > 0) cm.fieldOfView = CamAtFov; return; }
             if (HandCam && G.Local != null && G.World != null)
             {

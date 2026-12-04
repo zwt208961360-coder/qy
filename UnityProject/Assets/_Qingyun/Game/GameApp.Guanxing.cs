@@ -84,11 +84,11 @@ namespace Qingyun.Game
         }
 
         // ------------------------------------------------------------ HUD
-        /// <summary>当前目标结构(门 / 楼门 / 本层符柱), 观星台阶段为 null。</summary>
+        /// <summary>当前目标结构(观星门 / 楼门; 主角在楼外时), 楼内与观星台为 null。</summary>
         static Structure GxObjective(GuanxingState G)
         {
+            if (G.HeroFloor != 0) return null;
             if (G.Stage == 0) return G.Gate; if (G.Stage == 1) return G.Door;
-            if (G.Stage >= 2 && G.Stage <= 5) return G.Anchors[G.Stage - 1];
             return null;
         }
 
@@ -116,7 +116,7 @@ namespace Qingyun.Game
                 for (int f = 0; f <= 5; f++)
                 {
                     float ry = py + 34 * s + f * rowH; bool here = G.HeroFloor == f;
-                    bool cleared = f == 0 ? G.Door != null && G.Door.State == StructState.Destroyed : f <= 4 ? G.Grilles[f] != null && G.Grilles[f].State == StructState.Destroyed : G.Won;
+                    bool cleared = f == 0 ? G.Door != null && G.Door.State == StructState.Destroyed : f <= 4 ? G.Cleared[f] : G.Won;
                     int left = G.SoldiersAlive(f), mine = G.AlliesAlive(f);
                     string txt = (cleared ? "✓ " : here ? "▶ " : "　") + GuanxingPlan.FloorNames[f] + (left > 0 ? "　黑甲 " + left : "") + (mine > 0 ? "　禁军 " + mine : "");
                     if (here) Hud.Box(new Rect(px + 3, ry - 1, pw - 6, rowH - 2), new Color(.8f, .3f, .2f, .16f + .06f * Mathf.Sin(t * 4)));
@@ -141,8 +141,8 @@ namespace Qingyun.Game
                     if (obj != null && obj.State != StructState.Destroyed) { float top = obj.Boxes.Count > 0 ? obj.Boxes[0].Y1 : 3; wp = new Vector3(obj.X, top + 2f, -obj.Z); label = obj.Name; }
                     else if (G.Stage >= 6 && G.Deputy != null && !G.Deputy.Dead && !G.Deputy.Gone) { wp = U.V(G.Deputy.Pos) + Vector3.up * 2.6f; label = "霍蚀（转仪）"; }
                     else { wp = Vector3.zero; label = null; }
-                    // 要上楼: 先指天井
-                    if (label != null && obj != null && G.Stage >= 3 && G.HeroFloor < G.Stage - 1 && G.HeroFloor >= 1) { wp = new Vector3(GuanxingPlan.TC.X, GuanxingPlan.FloorY(G.HeroFloor) + 4f, -GuanxingPlan.TC.Z); label = "天井（上楼）"; }
+                    // 本层已肃清: 指天井(御剑上楼; 禁军走西南角木梯)
+                    if (G.HeroFloor >= 1 && G.HeroFloor <= 4 && G.Cleared[G.HeroFloor]) { wp = new Vector3(GuanxingPlan.TC.X, GuanxingPlan.FloorY(G.HeroFloor) + 4f, -GuanxingPlan.TC.Z); label = "天井（上楼）"; }
                     if (label != null)
                     {
                         var sp = cam.WorldToScreenPoint(wp); bool front = sp.z > 0; float gx = sp.x, gy = H - sp.y; var col = new Color(1f, .45f, .35f);
@@ -178,8 +178,8 @@ namespace Qingyun.Game
 
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
         /// <summary>
-        /// AutoShot 指令: ch6(同标题按钮) / gx [god](直接开战) / gxstage N(破掉 N 之前的门/符柱并把主角放到该层, 6 = 观星台) /
-        /// gxcam 0..2(过场镜头) / gxtp 层(把主角放到某层) / gxstar(立刻落一颗血星) / gxwin(斩尽小队) / gxinfo。
+        /// AutoShot 指令: ch6(同标题按钮) / gx [god](直接开战) / gxstage N(破掉 N 之前的门、清掉之前各层的黑甲兵并把主角放到该层, 6 = 观星台) /
+        /// gxcam 0..2(过场镜头) / gxtp 层(把主角放到某层) / gxbreak 名字前缀(打坏名字以此开头的楼体部件, 如 院墙·南西·3) / gxstar(立刻落一颗血星) / gxwin(斩尽小队) / gxinfo。
         /// </summary>
         public string GuanxingShot(string[] a)
         {
@@ -204,10 +204,11 @@ namespace Qingyun.Game
             {
                 int n = int.Parse(a[1]);
                 if (n >= 1) Break(G.Gate); if (n >= 2) Break(G.Door);
-                for (int k = 1; k <= 4 && k <= n - 2; k++) Break(G.Anchors[k]);
+                for (int k = 1; k <= 4 && k <= n - 2; k++) foreach (var x in G.Soldiers) if (x.Floor == k && !x.A.Dead) Sim.KillActor(x.A);      // 之前各层的黑甲兵算已肃清
                 Tp(n <= 1 ? 0 : Mathf.Min(5, n - 1)); return "";
             }
             if (c == "gxtp" && a.Length > 1) { Tp(int.Parse(a[1])); return ""; }
+            if (c == "gxbreak" && a.Length > 1) { int nb = 0; foreach (var x in Sim.Env.Structures) if (x.Name != null && x.Name.StartsWith(a[1], System.StringComparison.Ordinal) && !x.Indestructible && x.State != StructState.Destroyed) { Break(x); nb++; } return "gxbreak " + nb + " | "; }
             if (c == "gxstar") { G.StarT = 0; return ""; }
             if (c == "gxwin") { foreach (var q in G.Squad) if (!q.Dead) Sim.KillActor(q); return ""; }
             if (c == "gxinfo")

@@ -407,10 +407,10 @@ namespace Qingyun.Core
         /// <summary>倒塌: 屋里(占地范围内、低于屋顶)的凡人死亡, 修士扣 15% 最大气血; 碰撞变成高 1.2 的瓦砾堆。</summary>
         void CollapseStructure(Structure s)
         {
-            float top = BoundOf(s).Top + .5f;
+            float top = BoundOf(s).Top + .5f, bot = float.MaxValue; foreach (var b in s.Boxes) bot = MathF.Min(bot, b.Y0);      // 楼上的墙段塌了砸不到楼下的人
             foreach (var a in Actors)
             {
-                if (a.Dead || a.Gone || a.Pos.Y > top || !InStructFoot(s, a.Pos, a.HbR)) continue;
+                if (a.Dead || a.Gone || a.Pos.Y > top || a.Pos.Y + BodyH < bot || !InStructFoot(s, a.Pos, a.HbR)) continue;
                 if (a.IsPlayer && T.God) continue;
                 a.Hp -= a.MaxHp * .15f; Text(a.Chest, "压伤", "hurt"); if (a.IsPlayer) DoShake(.5f);
                 if (a.Hp <= 0) { a.Hp = 0; if (a.IsPlayer) { a.Dead = true; Mode = GameMode.Dead; Events.PlayerDefeated(); } else KillActor(a); }

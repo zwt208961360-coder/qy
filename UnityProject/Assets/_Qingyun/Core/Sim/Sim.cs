@@ -173,7 +173,7 @@ namespace Qingyun.Core
                 UpdateTower(dt);          // 试剑塔: 计时 / 援兵 / 护法 / 塔主换相 / 胜负(Sim.Tower.cs)
                 UpdateEvil5(dt);          // 邪道第五章皇城: 阵眼 / 器械 / 援兵 / 守破口 / 胜负(Sim.Evil5.cs)
                 UpdateRescue(dt);         // 正道第五章 锁龙涧: 阵眼 / 阵震 / 分队 / 计时(Sim.Rescue.cs)
-                UpdateGuanxing(dt);       // 正道第六章 观星楼: 星锁 / 楼层唤醒 / 埋伏 / 箭矢 / 血星 / 胜负(Sim.Guanxing.cs)
+                UpdateGuanxing(dt);       // 正道第六章 观星楼: 进程 / 楼层唤醒 / 埋伏 / 箭矢 / 血星 / 胜负(Sim.Guanxing.cs)
                 UpdateTemple(dt);         // 邪道第二章 灵光寺: 护寺阵 / 金光震 / 五分钟元婴驰援 / 逃离(Sim.EvilTemple.cs)
                 UpdateWeapons(dt, fighting);
                 if (P != null) { if (fighting) ComputeThreats(P); else P.NThr = 0; }

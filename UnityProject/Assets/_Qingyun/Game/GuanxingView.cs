@@ -9,8 +9,8 @@ namespace Qingyun.Game
     /// 正道第六章 观星楼的动态外观(挂在场景根上, 只读 Sim.Gx, 不改模拟):
     /// · 黑甲军: 不建 ActorView(WorldView.Skip), 按兵种 × 姿势(持弓/拉弓/拔短剑/举盾/出剑/挺枪/前刺/骑兵/冲锋/校尉/床弩手)批量画(GPU instancing, Qingyun/Crowd 静止材质), 阵亡者倒地;
     /// · 箭 / 床弩矢(instancing), 床弩瞄准时的红色瞄线;
-    /// · 会被打碎/打开的结构: 观星门、楼门、拒马、床弩、镇星符柱(红光符带随耐久变暗)、星锁(天井红光禁制)、大柱, 按 State 显隐;
-    /// · 浑天仪(倒转的星环, 霍蚀死后停转、胜利后归位发金光)、血星引落点红圈、院子上空的血幕;
+    /// · 会被打碎/打开的结构: 观星门、楼门、拒马、床弩、大柱, 按 State 显隐(院墙段/楼墙段/窗棂见 GuanxingParts);
+    /// · 浑天仪(倒转的星环, 霍蚀死后停转、胜利后归位发金光)、血星引落点红圈;
     /// · 过场镜头(GameApp.GuanxingCam: 1 开场远景推近, 2 尾声绕观星台)。
     /// </summary>
     public class GuanxingView : MonoBehaviour
@@ -19,6 +19,7 @@ namespace Qingyun.Game
         enum M { ArcherIdle, ArcherAim, ArcherSword, ShieldIdle, ShieldStrike, SwordIdle, SpearBrace, SpearThrust, Cav, CavCharge, OfficerIdle, OfficerAim, OfficerStrike, Crew, Arrow, Bolt, Count }
         const int Kinds = (int)M.Count, MaxInst = 512;
         static Mesh[] _meshes, _allyMeshes; static Material _mat; static bool _tried;
+        GuanxingCrowd _crowd; WorldEnv _crowdEnv;
         readonly Matrix4x4[][] _buf = new Matrix4x4[Kinds][], _abuf = new Matrix4x4[Kinds][]; readonly int[] _n = new int[Kinds], _an = new int[Kinds];
 
         sealed class Dyn { public Structure S; public GameObject Go, Ruin; public StructState Shown; public Material Glow; public Color GlowC; }
@@ -27,7 +28,6 @@ namespace Qingyun.Game
         Transform _armRoot, _ring1, _ring2, _ring3; Material _armCore; Transform _armCoreT;
         Transform _star, _starFall; Material _starMat, _starFallMat;
         readonly LineRenderer[] _aim = new LineRenderer[3];
-        GameObject _veil; Material _veilMat;
         System.Func<Actor, bool> _skip;
 
         void Start()
@@ -37,7 +37,6 @@ namespace Qingyun.Game
             _skip = a => a.Kind == Sim.GxSoldierKind; WorldView.Skip = _skip;
             BuildArmillary();
             BuildStar();
-            BuildVeil();
             for (int i = 0; i < _aim.Length; i++)
             {
                 var g = new GameObject("ballistaAim" + i); g.transform.SetParent(transform, false);
@@ -181,7 +180,7 @@ namespace Qingyun.Game
             if (_tried) return; _tried = true;
             var sh = Shader.Find("Qingyun/Crowd");
             if (sh == null || !sh.isSupported || !SystemInfo.supportsInstancing) { Debug.LogWarning("[Qingyun] GuanxingView: Qingyun/Crowd unavailable — soldiers not drawn"); return; }
-            _mat = new Material(sh) { enableInstancing = true, name = "gx_soldier" }; _mat.SetFloat("_Anim", 0);
+            _mat = MortalCrowd.OldCrowdMat(0) ?? new Material(sh) { enableInstancing = true, name = "gx_soldier" }; _mat.SetFloat("_Anim", 0);      // 从材质资产复制: 保住打包后的实例化变体
             _meshes = new Mesh[Kinds]; Palette(false); for (int k = 0; k < Kinds; k++) _meshes[k] = Make((M)k);
             _allyMeshes = new Mesh[Kinds]; Palette(true); for (int k = 0; k < Kinds; k++) _allyMeshes[k] = k >= (int)M.Arrow ? _meshes[k] : Make((M)k);
             Palette(false);
@@ -239,36 +238,16 @@ namespace Qingyun.Game
                         k.Rod2(new Vector3(-1.9f, 1.25f, .4f), new Vector3(0, 1.2f, -.9f), .03f, new Color(.8f, .78f, .7f)); k.Rod2(new Vector3(1.9f, 1.25f, .4f), new Vector3(0, 1.2f, -.9f), .03f, new Color(.8f, .78f, .7f));
                         k.Rod2(new Vector3(0, 1.3f, -.9f), new Vector3(0, 1.3f, 1.9f), .09f, new Color(.45f, .32f, .2f)); k.Rod2(new Vector3(0, 1.3f, 1.9f), new Vector3(0, 1.3f, 2.3f), .16f, new Color(.62f, .64f, .68f));
                     }
-                    else if (n.StartsWith("星锁"))
-                    {
-                        var bar = new Color(.25f, .05f, .05f);
-                        for (float u = -w * .5f; u <= w * .5f + .01f; u += 1.6f) { k.Box(new Vector3(u, h * .5f, 0), new Vector3(.16f, h, dd), bar); k.Box(new Vector3(0, h * .5f, u), new Vector3(w, h, .16f), bar); }
-                        d.GlowC = new Color(1f, .15f, .12f); d.Glow = Mats.Glow(d.GlowC, 1.3f, false); d.Glow.mainTexture = FormationFx.RuneTex;
-                    }
-                    else if (n.StartsWith("镇星符柱"))
-                    {
-                        k.Prism(Vector3.zero, 1.1f, 1.0f, .5f, 8, GuanxingScene.Marble); k.Prism(new Vector3(0, .5f, 0), .78f, .7f, h - .9f, 8, new Color(.16f, .14f, .15f));
-                        k.Prism(new Vector3(0, h - .4f, 0), .95f, .6f, .5f, 8, GuanxingScene.Bronze);
-                        for (int f = 0; f < 4; f++) { float a = f * 90 + 45; var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; k.Box(dir * .74f + new Vector3(0, h * .55f, 0), new Vector3(.36f, 1.6f, .03f), new Color(.85f, .75f, .45f), Quaternion.Euler(0, a, 0)); }      // 黄符
-                        d.GlowC = new Color(1f, .16f, .1f); d.Glow = Mats.Glow(d.GlowC, 1.4f, false);
-                    }
                     k.Pop();
                     d.Go = k.Build(n, transform, TownKit.Body, TownKit.Warm);
-                    if (d.Glow != null)
-                    {
-                        if (n.StartsWith("星锁")) { var q = Prim.Make(PrimitiveType.Quad, d.Go.transform, d.Glow, c + Vector3.up * (h + .05f), new Vector3(w, dd, 1), "seal"); q.transform.rotation = Quaternion.Euler(90, 0, 0); var q2 = Prim.Make(PrimitiveType.Quad, d.Go.transform, d.Glow, c + Vector3.up * (h * .5f), new Vector3(w, dd, 1), "seal2"); q2.transform.rotation = Quaternion.Euler(-90, 0, 0); }
-                        else { Prim.Make(PrimitiveType.Cylinder, d.Go.transform, d.Glow, c + Vector3.up * (h * .62f), new Vector3(1.72f, .9f, 1.72f), "band"); var halo = Prim.Make(PrimitiveType.Quad, d.Go.transform, Mats.Glow(d.GlowC, 1.6f), c + Vector3.up * (h + 1.2f), Vector3.one * 3.2f, "halo"); halo.AddComponent<Billboard>(); }
-                    }
-                    // 碎后残骸(门: 碎木板; 符柱: 断桩; 其余: 散木)
-                    if (!n.StartsWith("星锁"))
+                    // 碎后残骸(门: 碎木板; 其余: 散木)
                     {
                         var kr = new KitMesh(); var rnd = new System.Random(s.Id); kr.Push(c, rot);
-                        if (n.StartsWith("镇星符柱")) kr.Prism(Vector3.zero, 1.1f, 1.0f, .5f, 8, GuanxingScene.Marble);
                         int pieces = n.EndsWith("门") ? 10 : 6;
                         for (int i = 0; i < pieces; i++)
                         {
                             float px = ((float)rnd.NextDouble() - .5f) * (w + 2), pz = ((float)rnd.NextDouble() - .5f) * (dd + 3);
-                            kr.Box(new Vector3(px, .15f, pz), new Vector3(.4f + (float)rnd.NextDouble() * .8f, .25f, 1f + (float)rnd.NextDouble() * 1.6f), n.EndsWith("门") ? new Color(.4f, .09f, .06f) : n.StartsWith("镇星符柱") ? new Color(.18f, .16f, .17f) : new Color(.36f, .25f, .14f), Quaternion.Euler(0, (float)rnd.NextDouble() * 180, (float)rnd.NextDouble() * 20));
+                            kr.Box(new Vector3(px, .15f, pz), new Vector3(.4f + (float)rnd.NextDouble() * .8f, .25f, 1f + (float)rnd.NextDouble() * 1.6f), n.EndsWith("门") ? new Color(.4f, .09f, .06f) : new Color(.36f, .25f, .14f), Quaternion.Euler(0, (float)rnd.NextDouble() * 180, (float)rnd.NextDouble() * 20));
                         }
                         kr.Pop(); d.Ruin = kr.Build(n + "_ruin", transform, TownKit.Body, TownKit.Warm); d.Ruin.SetActive(false);
                     }
@@ -288,17 +267,10 @@ namespace Qingyun.Game
                     if (d.Go != null && d.Go.activeSelf == gone) d.Go.SetActive(!gone);
                     if (d.Ruin != null && d.Ruin.activeSelf != gone) d.Ruin.SetActive(gone);
                 }
-                if (!gone && d.Glow != null)
-                {
-                    float hk = s.MaxHp > 0 && !s.Indestructible ? Mathf.Clamp01(s.Hp / s.MaxHp) : 1;
-                    float k = (s.Name.StartsWith("星锁") ? .9f + .35f * Mathf.Sin(t * 2.2f + s.Id) : .7f + 1.1f * hk + .3f * Mathf.Sin(t * 5f + s.Id));
-                    d.Glow.SetColor("_Color", new Color(d.GlowC.r * k, d.GlowC.g * k, d.GlowC.b * k, 1));
-                    if (s.Name.StartsWith("星锁")) d.Glow.mainTextureOffset = new Vector2(t * .05f, 0);
-                }
             }
         }
 
-        // ============================================================ 浑天仪 / 血星 / 血幕
+        // ============================================================ 浑天仪 / 血星
         void BuildArmillary()
         {
             var a = GuanxingPlan.Armillary; var c = new Vector3(a.X, a.Y, -a.Z);
@@ -335,24 +307,6 @@ namespace Qingyun.Game
             _starFall = Prim.Make(PrimitiveType.Quad, transform, _starFallMat, Vector3.zero, Vector3.one * 4f, "starFall").transform; _starFall.gameObject.AddComponent<Billboard>(); _starFall.gameObject.SetActive(false);
         }
 
-        /// <summary>院子与广场上空的血幕(楼外禁空): 一张半透明的暗红天幕, 楼身处留洞。</summary>
-        void BuildVeil()
-        {
-            _veilMat = Mats.Glow(new Color(.55f, .05f, .05f, .5f), .55f, false); _veilMat.mainTexture = FormationFx.RuneTex;
-            var g = new GameObject("bloodVeil"); g.transform.SetParent(transform, false);
-            float y = GuanxingPlan.CWallH + 2.6f, x0 = GuanxingPlan.CX0, x1 = GuanxingPlan.CX1, z0 = GuanxingPlan.CZ0, z1 = GuanxingPlan.PlazaZ1, th = GuanxingPlan.TH + 4.6f, tx = GuanxingPlan.TC.X, tz = GuanxingPlan.TC.Z;
-            var rects = new[] { (x0, z0, x1, tz - th), (x0, tz + th, x1, z1), (x0, tz - th, tx - th, tz + th), (tx + th, tz - th, x1, tz + th) };
-            var vs = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            foreach (var (a0, b0, a1, b1) in rects)
-            {
-                int i = vs.Count; vs.Add(new Vector3(a0, y, -b0)); vs.Add(new Vector3(a1, y, -b0)); vs.Add(new Vector3(a1, y, -b1)); vs.Add(new Vector3(a0, y, -b1));
-                uv.Add(new Vector2(a0 / 24f, b0 / 24f)); uv.Add(new Vector2(a1 / 24f, b0 / 24f)); uv.Add(new Vector2(a1 / 24f, b1 / 24f)); uv.Add(new Vector2(a0 / 24f, b1 / 24f));
-                tri.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3, i, i + 2, i + 1, i, i + 3, i + 2 });
-            }
-            var m = new Mesh { name = "gx_veil" }; m.SetVertices(vs); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateBounds();
-            g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = _veilMat; r.shadowCastingMode = ShadowCastingMode.Off; _veil = g;
-        }
-
         // ============================================================ 每帧
         void LateUpdate()
         {
@@ -363,8 +317,6 @@ namespace Qingyun.Game
             Structures(sim, t);
             Armillary(sim, G, t);
             Star(sim, G, t);
-            bool veil = G == null || !G.Won; if (_veil.activeSelf != veil) _veil.SetActive(veil);
-            if (veil) _veilMat.mainTextureOffset = new Vector2(t * .01f, t * .006f);
             Soldiers(sim, G, t);
             Cine(app, sim, t);
         }
@@ -397,6 +349,8 @@ namespace Qingyun.Game
             for (int i = 0; i < _aim.Length; i++) if (_aim[i].gameObject.activeSelf) _aim[i].gameObject.SetActive(false);
             if (_meshes == null || G == null) return;
             float now = sim.Time;
+            if (_crowd == null && GuanxingCrowd.Ok) _crowd = new GuanxingCrowd();      // 凡人精模(MortalCrowd): 黑甲/禁军按兵种 × 动作帧实例化
+            if (sim.Env != _crowdEnv) { _crowdEnv = sim.Env; if (_crowd != null) _crowd.Clear(); }
             foreach (var s in G.Soldiers) Soldier(G, s, now, _buf, _n);
             foreach (var s in G.Allies) Soldier(G, s, now, _abuf, _an);      // 禁军: 同款兵种网格, 朱袍明光甲; 上楼途中(Gone)不画
             foreach (var sh in G.Shots)
@@ -405,6 +359,7 @@ namespace Qingyun.Game
                 int mi = sh.Kind == 1 ? (int)M.Bolt : (int)M.Arrow; if (_n[mi] < MaxInst) _buf[mi][_n[mi]++] = Matrix4x4.TRS(p, Quaternion.LookRotation(v), Vector3.one);
             }
             int layer = gameObject.layer;
+            if (_crowd != null) _crowd.Flush(layer);
             for (int k = 0; k < Kinds; k++) if (_n[k] > 0) Graphics.DrawMeshInstanced(_meshes[k], 0, _mat, _buf[k], _n[k], null, ShadowCastingMode.Off, false, layer);
             for (int k = 0; k < Kinds; k++) if (_an[k] > 0) Graphics.DrawMeshInstanced(_allyMeshes[k], 0, _mat, _abuf[k], _an[k], null, ShadowCastingMode.Off, false, layer);
         }
@@ -433,7 +388,9 @@ namespace Qingyun.Game
                     if (A.Stagger > 0) rot *= Quaternion.Euler(-12, 0, 0);
                     mx = Matrix4x4.TRS(pos, rot, Vector3.one);
                 }
-                int mi = (int)m; if (n[mi] < MaxInst) buf[mi][n[mi]++] = mx;
+                int mi = (int)m;
+                if (_crowd != null) _crowd.Add(s, now);      // 精模; 下面的旧方块兵只在精模不可用时画
+                else if (n[mi] < MaxInst) buf[mi][n[mi]++] = mx;
                 // 床弩瞄线
                 if (R == GuanxingPlan.Role.Ballista && s.Mount >= 0 && s.Act == GxAct.Aim && !A.Dead && s.Mount < _aim.Length && G.Ballistae[s.Mount] != null)
                 {
