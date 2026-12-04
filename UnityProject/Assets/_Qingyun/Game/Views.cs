@@ -424,6 +424,10 @@ namespace Qingyun.Game
         void UpdateFirstPersonHands(Camera cam, bool visible, Actor actor)
         {
             if (cam == null) return;
+            // 镜头前的剑指/脚下飞剑只属于本机视角的角色(visible = 隐藏身体的观察者)。以前 riding 只看 MergeT,
+            // 任何 NPC 人剑合一(AI 闪避/追击)都会把挂在主镜头下的飞剑点亮 → 第三人称时玩家背后莫名冒出一把剑。
+            bool riding = actor.MergeT > 0 && visible; if (actor.CtlW != null) visible = false;      // 御剑视角不显示人物的手
+            if (!visible && !riding) { if (_fpHands != null && _fpHands.activeSelf) _fpHands.SetActive(false); return; }      // 非本机角色不必在镜头下建这套节点
             if (_fpHands == null || _fpCamera != cam)
             {
                 if (_fpHands != null) { var hm = new HashSet<Material>(); ViewMats.Collect(_fpHands, hm); ViewMats.DestroyAll(hm); UnityEngine.Object.Destroy(_fpHands); }
@@ -447,7 +451,6 @@ namespace Qingyun.Game
                 _rideSword = Prim.Empty("MergedSwordRide", _fpHands.transform);
                 if (FabaoModels.Attach("sword_qingyun", _rideSword.transform, null, 1.7f) == null) SwordArt.Build(_rideSword.transform, "footBlade", new Color(.72f, .9f, 1f), new Color(.84f, .7f, .34f), 1.7f, true);
             }
-            bool riding = actor.MergeT > 0; if (actor.CtlW != null) visible = false;      // 御剑视角不显示人物的手
             _fpHands.SetActive((visible && _vrm == null) || riding); _fpPose.SetActive(visible && !riding && _vrm == null); _rideSword.SetActive(riding);
             if (visible || riding)
             {
