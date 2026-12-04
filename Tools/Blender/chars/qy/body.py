@@ -17,6 +17,13 @@ def deg(a): return a * math.pi / 180
 
 
 class Char:
+    def __new__(cls, P=None, *a, **k):
+        # P['lod']='crowd' -> cheap mortal body (qy/mortal.py); everything else builds exactly as before
+        if cls is Char and P is not None and P.get('lod') == 'crowd':
+            from .mortal import Mortal
+            return super().__new__(Mortal)
+        return super().__new__(cls)
+
     def __init__(self, P):
         self.P = P
         self.sex = P.get('sex', 'm')
@@ -358,7 +365,7 @@ class Char:
                 # bracer (护腕) on narrow sleeves
                 B.add_tube([G.add(W, G.mul(d, -.12)), G.add(W, G.mul(d, -.065)), G.add(W, G.mul(d, -.005))], lambda t: (.043 + .004 * t, .041 + .004 * t), 10, 'belt', wf, None, None, False, True, twist_up=front)
                 B.add_tube([G.add(W, G.mul(d, -.125)), G.add(W, G.mul(d, -.115))], (.047, .045), 10, 'trim', wf, None, None, False, False, twist_up=front)
-            self.build_hand(s, P.get('hand_r', 'sword') if s < 0 else 'relaxed')
+            self.build_hand(s, P.get('hand_r', 'sword') if s < 0 else P.get('hand_l', 'grip'))
 
     def build_hand(self, s, pose, frame=None, bone=None):
         B = self.B; nm = 'L' if s > 0 else 'R'
@@ -371,29 +378,8 @@ class Char:
         else:
             W, D, Pn, Sd = frame
         wb = bone or ('hand' + nm)
-        Wp = G.add(W, G.mul(D, .004))
-        pal = [G.add(Wp, G.mul(D, t * .092 * sc)) for t in (0, .35, .7, 1)]
-        B.add_tube(pal, lambda t: (sc * (.026 + .013 * min(1, t * 1.6) - .002 * t), sc * (.016 - .003 * t)), 8, 'skin', wb, None, None, True, True, twist_up=Sd)
-        fingers = [('index', .025, (.044, .026, .021), .0088), ('middle', .008, (.049, .029, .023), .009),
-                   ('ring', -.009, (.045, .027, .021), .0085), ('little', -.025, (.035, .021, .018), .0075)]
-        for i, (fn, off, Ls, r) in enumerate(fingers):
-            base = G.add(G.add(Wp, G.mul(D, .088 * sc)), G.mul(Sd, off * sc))
-            if pose == 'sword': ang = (0, 4, 4) if i < 2 else (75, 95, 60)
-            elif pose == 'palm': ang = (2, 4, 2)
-            else: ang = (22 + i * 6, 30 + i * 5, 20)
-            path = [base]; a = 0; p = base
-            for k in range(3):
-                a += ang[k]; dirv = G.add(G.mul(D, math.cos(deg(a))), G.mul(Pn, math.sin(deg(a))))
-                if i >= 2 and pose == 'sword': dirv = G.norm(G.add(dirv, G.mul(Sd, .12)))
-                mid = G.add(p, G.mul(dirv, Ls[k] * sc * .5)); p = G.add(p, G.mul(dirv, Ls[k] * sc)); path += [mid, p]
-            B.add_tube(path, lambda t, r=r: sc * r * (1 - .25 * t), 6, 'skin', wb, lambda co: .97, None, False, True, twist_up=Pn)
-        tb = G.add(G.add(G.add(Wp, G.mul(D, .022 * sc)), G.mul(Sd, .03 * sc)), G.mul(Pn, .012 * sc))
-        if pose == 'sword': dirs = [G.norm((G.add(G.add(G.mul(D, .7), G.mul(Sd, .45)), G.mul(Pn, .55)))), G.norm(G.add(G.add(G.mul(D, .55), G.mul(Sd, -.2)), G.mul(Pn, .8))), G.norm(G.add(G.mul(D, .2), G.mul(Sd, -.9)))]
-        else: dirs = [G.norm(G.add(G.add(G.mul(D, .75), G.mul(Sd, .45)), G.mul(Pn, .35))), G.norm(G.add(G.mul(D, .85), G.mul(Pn, .5))), G.norm(G.add(G.mul(D, .7), G.mul(Pn, .7)))]
-        path = [tb]; p = tb
-        for k, L in enumerate((.04, .032, .026)):
-            mid = G.add(p, G.mul(dirs[k], L * sc * .5)); p = G.add(p, G.mul(dirs[k], L * sc)); path += [mid, p]
-        B.add_tube(path, lambda t: sc * (.012 - .003 * t), 6, 'skin', wb, None, None, False, True, twist_up=Pn)
+        # 第三人称也用精细手(掌部放样 + 指节起伏 + 圆指尖), 不再是 6 棱管子拼的手; 段数比第一人称略少
+        self.build_hand_hq(W, D, Pn, Sd, pose, wb, M=14, fsides=8, fsub=2)
 
     # ================================================================== legs + boots
     def build_legs(self):
@@ -974,74 +960,102 @@ class Char:
         self.B = keep
         return B
 
-    def build_hand_hq(self, W, D, Pn, Sd, pose, wb):
-        """第一人称用的精细手: 掌部放样(大鱼际/小鱼际/指节隆起), 指节粗细起伏, 指尖圆, 指甲提亮, 关节掌侧压暗。"""
-        B = self.B; sc = .92 if self.sex == 'f' else 1.0; M = 16
+    def build_hand_hq(self, W, D, Pn, Sd, pose, wb, M=16, fsides=12, fsub=3):
+        """精细手(第一人称与第三人称共用): 掌部放样(大鱼际/小鱼际/指节隆起), 指节粗细起伏, 指尖圆, 指甲提亮, 关节掌侧压暗。
+        pose: sword 剑指 / palm 立掌 / grip 握剑 / fist 握拳 / relaxed 自然。左右手的 (Sd, Pn, D) 手性相反, 掌部网格按手性翻面。"""
+        B = self.B; sc = .92 if self.sex == 'f' else 1.0
+        mirror = G.dot(G.cross(Sd, Pn), D) > 0
         Lp = .09 * sc; g1 = lambda x: math.exp(-x * x)
-        fingers = [(.024, (.045, .027, .021), .0090), (.0075, (.050, .030, .023), .0094),
-                   (-.009, (.046, .028, .021), .0088), (-.0245, (.036, .022, .018), .0077)]
+        # (横向偏移, 三节长, 根部半径): 指头比旧版粗一些、短一些, 四指并起来与掌宽齐平
+        fingers = [(.0255, (.042, .025, .019), .0100), (.0085, (.047, .028, .021), .0104),
+                   (-.0090, (.044, .026, .020), .0099), (-.0255, (.034, .021, .017), .0088)]
+
+        def spline(path, radii, sub=fsub):
+            """Catmull-Rom 细分控制点: 关节处弯成小圆弧而不是折角(折角处管子会捏扁/开口, 看起来有棱有角)。返回 (点, 半径, 原控制点序号)。"""
+            n = len(path); P2, R2, K2 = [], [], []
+            for k in range(n - 1):
+                p0, p1, p2, p3 = path[max(k - 1, 0)], path[k], path[k + 1], path[min(k + 2, n - 1)]
+                for s_ in range(sub):
+                    t = s_ / sub; t2, t3 = t * t, t * t * t
+                    q = tuple(.5 * ((2 * p1[c]) + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3) for c in range(3))
+                    P2.append(q); R2.append(radii[k] + (radii[k + 1] - radii[k]) * t); K2.append(k + t)
+            P2.append(path[-1]); R2.append(radii[-1]); K2.append(n - 1)
+            return P2, R2, K2
+
         rows = []
-        for t in (-.45, -.2, 0, .2, .4, .6, .8, .93, 1.0):
+        for t in (-.45, -.2, 0, .2, .4, .6, .75, .86, .93, .98, 1.02, 1.06):
             c = G.add(W, G.mul(D, Lp * t))
-            if t < 0: wsd, hpn = sc * (.027 + .0 * t), sc * (.02 + .004 * t)
-            else: wsd, hpn = sc * (.026 + .017 * G.smooth(0, .55, t)), sc * (.018 - .004 * t)
-            if t >= 1.0: wsd *= .97; hpn *= .85
+            if t < 0: wsd, hpn = sc * .027, sc * (.02 + .004 * t)
+            else: wsd, hpn = sc * (.026 + .016 * G.smooth(-.05, .75, t)), sc * (.018 - .004 * min(t, 1.0))
+            if t > .8:                                                                       # 指根处按椭圆收圆, 不留平切口/方角
+                u = min(1.0, (t - .8) / .27); wsd *= math.sqrt(max(0.0, 1 - .5 * u * u)); hpn *= math.sqrt(max(0.0, 1 - .82 * u * u))
             ring = []
             for j in range(M):
                 a = TAU * j / M; ca, sa = math.cos(a), math.sin(a)
-                ex = math.copysign(abs(ca) ** .75, ca); ey = math.copysign(abs(sa) ** .85, sa)
+                ex = math.copysign(abs(ca) ** .88, ca); ey = math.copysign(abs(sa) ** .92, sa)
                 rs, rp = wsd * ex, hpn * ey
                 bump = 0.0
                 if t >= 0:
-                    bump += .0075 * sc * g1((a - deg(40)) / .55) * g1((t - .3) / .22)        # 大鱼际
-                    bump += .0035 * sc * g1((a - deg(140)) / .5) * g1((t - .45) / .3)         # 小鱼际
-                    if t > .85 and sa < -.2:
-                        for (o, _, _) in fingers: bump += .0032 * sc * g1((rs - o * sc) / .006)  # 指节
+                    bump += .0095 * sc * g1((a - deg(38)) / .6) * g1((t - .28) / .25)        # 大鱼际(拇指根)
+                    bump += .004 * sc * g1((a - deg(142)) / .5) * g1((t - .45) / .3)         # 小鱼际
+                    if .82 < t <= 1.0 and sa < -.2:
+                        for (o, _, _) in fingers: bump += .0036 * sc * g1((rs - o * sc) / .0065)  # 指节
                 p = G.add(c, G.add(G.mul(Sd, rs + ca * bump), G.mul(Pn, rp + sa * bump)))
                 ring.append(p)
             rows.append(ring)
         palm_back = G.mul(Pn, -1)
-        B.add_grid(rows, True, 'skin', lambda i, u, v: A.tint_uv((.7 if i >= 7 else .12) * (1 - math.sin(TAU * u)) / 2 + .05, (1 - math.sin(TAU * u)) / 2), wb, lambda co: .93 + .1 * G.clamp(G.dot(co, palm_back) / .02), False, True)
+        B.add_grid(rows, True, 'skin', lambda i, u, v: A.tint_uv((.5 if i >= 9 else .35 if i == 8 else .22 if i == 7 else .12) * (1 - math.sin(TAU * u)) / 2 + .05, (1 - math.sin(TAU * u)) / 2), wb, lambda co: .93 + .1 * G.clamp(G.dot(co, palm_back) / .02), False, True, mirror)
         for i, (off, Ls, r) in enumerate(fingers):
-            base = G.add(G.add(W, G.mul(D, Lp * .96)), G.mul(Sd, off * sc))
+            base = G.add(G.add(W, G.mul(D, Lp * .93)), G.mul(Sd, off * sc))
             if pose == 'sword': ang = (0, 4, 4) if i < 2 else (78, 96, 62)
             elif pose == 'palm': ang = (2, 4, 2)
-            else: ang = (22 + i * 6, 30 + i * 5, 20)
-            path, radii, a, p = [base], [r * 1.1], 0, base
-            prof = ((.5, .97), (1.0, .93), (.5, .86), (1.0, .85), (.5, .8), (.85, .76))
+            elif pose == 'grip': ang = (50 + i * 5, 74 + i * 3, 48)      # 握剑柄: 四指环握, 指尖回扣到掌侧
+            elif pose == 'fist': ang = (84, 98, 64)
+            else: ang = (18 + i * 6, 26 + i * 5, 16)
+            path, radii, a, p = [base], [r * 1.08], 0, base
+            prof = ((.5, .95), (1.0, .93), (.5, .86), (1.0, .86), (.5, .8), (.85, .77))
             dirv = D
             for k in range(3):
                 a += ang[k]; dirv = G.add(G.mul(D, math.cos(deg(a))), G.mul(Pn, math.sin(deg(a))))
                 if i >= 2 and pose == 'sword': dirv = G.norm(G.add(dirv, G.mul(Sd, .1)))
+                if pose in ('grip', 'fist', 'relaxed'): dirv = G.norm(G.add(dirv, G.mul(Sd, .05 * (1.5 - i))))      # 指尖略向中指收拢
                 for fr, rr in prof[k * 2:k * 2 + 2]:
                     path.append(G.add(p, G.mul(dirv, Ls[k] * sc * fr))); radii.append(r * rr)
                 p = G.add(p, G.mul(dirv, Ls[k] * sc))
-            # 圆指尖
-            path.append(G.add(p, G.mul(dirv, .005 * sc))); radii.append(r * .62)
-            path.append(G.add(p, G.mul(dirv, .0085 * sc))); radii.append(r * .3)
-            n = len(path); tip = path[-3]; nail_dir = G.mul(Pn, -1)
-            if i >= 2 and pose == 'sword':
+            # 圆指尖(半球收口)
+            path.append(G.add(p, G.mul(dirv, .0045 * sc))); radii.append(r * .66)
+            path.append(G.add(p, G.mul(dirv, .0075 * sc))); radii.append(r * .4)
+            path.append(G.add(p, G.mul(dirv, .0088 * sc))); radii.append(r * .12)
+            tip = path[-4]; nail_dir = G.mul(Pn, -1); joints = path[2:-4:2]
+            if (i >= 2 and pose == 'sword') or pose in ('grip', 'fist'):
                 nail_dir = G.norm(G.cross(dirv, Sd)); nail_dir = nail_dir if G.dot(nail_dir, G.mul(Pn, -1)) > -.2 else G.mul(nail_dir, -1)
+            sp, sr, sk = spline(path, radii)
 
-            def fshade(co, tip=tip, nail_dir=nail_dir, path=path, r=r):
+            def fshade(co, tip=tip, nail_dir=nail_dir, joints=joints, r=r):
                 d = G.sub(co, tip); s = 1.0
-                if G.length(d) < .013 * sc and G.dot(d, nail_dir) > .35 * r: s = 1.12        # 指甲
-                for q in path[2:-3:2]:                                                       # 关节掌侧褶
+                if G.length(d) < .012 * sc and G.dot(d, nail_dir) > .35 * r: s = 1.1         # 指甲
+                for q in joints:                                                             # 关节掌侧褶
                     e = G.sub(co, q)
-                    if G.length(e) < .0055 and G.dot(e, Pn) > .3 * r: s = min(s, .86)
+                    if G.length(e) < .0055 and G.dot(e, Pn) > .3 * r: s = min(s, .88)
                 return s
-            B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .86, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, fshade, lambda i, u, v: A.tint_uv(.85 if i >= 6 else (.12 + .5 * (1 - math.cos(TAU * u)) / 2 if i in (0, 2, 4) else .12), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
-        tb = G.add(G.add(G.add(W, G.mul(D, .02 * sc)), G.mul(Sd, .028 * sc)), G.mul(Pn, .011 * sc))
+            nn = len(sp)
+            B.add_tube(sp, lambda t, rd=sr, n=nn: (rd[int(round(t * (n - 1)))] * sc * .86, rd[int(round(t * (n - 1)))] * sc), fsides, 'skin', wb, fshade,
+                       lambda i, u, v, sk=sk: A.tint_uv(.85 if sk[i] >= 6 else (.12 + .5 * (1 - math.cos(TAU * u)) / 2 if abs(sk[i] - round(sk[i] / 2) * 2) < .34 and sk[i] < 5 else .12), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
+        tb = G.add(G.add(G.add(W, G.mul(D, .016 * sc)), G.mul(Sd, .026 * sc)), G.mul(Pn, .010 * sc))
         if pose == 'sword': dirs = [G.norm(G.add(G.add(G.mul(D, .7), G.mul(Sd, .45)), G.mul(Pn, .55))), G.norm(G.add(G.add(G.mul(D, .55), G.mul(Sd, -.25)), G.mul(Pn, .8))), G.norm(G.add(G.mul(D, .25), G.mul(Sd, -.9)))]
+        elif pose in ('grip', 'fist'): dirs = [G.norm(G.add(G.add(G.mul(D, .72), G.mul(Sd, .4)), G.mul(Pn, .58))), G.norm(G.add(G.add(G.mul(D, .62), G.mul(Sd, -.12)), G.mul(Pn, .78))), G.norm(G.add(G.add(G.mul(D, .45), G.mul(Sd, -.8)), G.mul(Pn, .4)))]
         else: dirs = [G.norm(G.add(G.add(G.mul(D, .75), G.mul(Sd, .45)), G.mul(Pn, .35))), G.norm(G.add(G.mul(D, .85), G.mul(Pn, .5))), G.norm(G.add(G.mul(D, .7), G.mul(Pn, .7)))]
-        path, radii, p = [tb], [.015], tb
-        for k, (L, rs) in enumerate(((.042, (.0145, .0128)), (.032, (.0118, .0112)), (.026, (.0105, .0095)))):
+        # 拇指: 根部粗(并入大鱼际), 三节逐渐收细, 圆指尖
+        path, radii, p = [tb], [.0165], tb
+        for k, (L, rs) in enumerate(((.044, (.0152, .0128)), (.031, (.0118, .0112)), (.024, (.0106, .0096)))):
             path.append(G.add(p, G.mul(dirs[k], L * sc * .5))); radii.append(rs[0])
             p = G.add(p, G.mul(dirs[k], L * sc)); path.append(p); radii.append(rs[1])
-        path.append(G.add(p, G.mul(dirs[2], .005 * sc))); radii.append(.0068)
-        path.append(G.add(p, G.mul(dirs[2], .0085 * sc))); radii.append(.0032)
-        n = len(path)
-        B.add_tube(path, lambda t, rd=radii, n=n: (rd[int(round(t * (n - 1)))] * sc * .88, rd[int(round(t * (n - 1)))] * sc), 10, 'skin', wb, None, lambda i, u, v: A.tint_uv(.8 if i >= 6 else (.4 if i in (2, 4) else .15), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
+        path.append(G.add(p, G.mul(dirs[2], .0045 * sc))); radii.append(.0068)
+        path.append(G.add(p, G.mul(dirs[2], .0078 * sc))); radii.append(.0042)
+        path.append(G.add(p, G.mul(dirs[2], .0092 * sc))); radii.append(.0012)
+        sp, sr, sk = spline(path, radii); nn = len(sp)
+        B.add_tube(sp, lambda t, rd=sr, n=nn: (rd[int(round(t * (n - 1)))] * sc * .88, rd[int(round(t * (n - 1)))] * sc), fsides, 'skin', wb, None,
+                   lambda i, u, v, sk=sk: A.tint_uv(.8 if sk[i] >= 6 else (.4 if 1.66 < sk[i] < 4.34 and abs(sk[i] - round(sk[i] / 2) * 2) < .34 else .15), (1 - math.cos(TAU * u)) / 2), False, True, twist_up=Pn)
 
     # ================================================================== assemble
     def build(self):

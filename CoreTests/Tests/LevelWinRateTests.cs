@@ -16,6 +16,7 @@ namespace Qingyun.Core.Tests
     /// 测量很慢, 默认跳过: 设环境变量 QY_WINRATE=1 才跑(QY_LEVELS=逗号分隔关卡, QY_N=种子数, QY_SKILL=玩家技能)。
     ///   QY_WINRATE=1 dotnet test --filter LevelWinRateTests
     /// </summary>
+    [Collection("BloodFormationSerial")]      // 废城(TownPlan)用静态表: 与其他废城测试并行会互相踩
     public class LevelWinRateTests
     {
         readonly ITestOutputHelper _out;
@@ -260,6 +261,17 @@ namespace Qingyun.Core.Tests
             float sk = float.TryParse(Environment.GetEnvironmentVariable("QY_SKILL"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ss) ? ss : .7f;
             var lv = Environment.GetEnvironmentVariable("QY_LEVELS"); var list = string.IsNullOrEmpty(lv) ? Levels : lv.Split(',');
             var sb = new System.Text.StringBuilder();
+            var tune = Environment.GetEnvironmentVariable("QY_TUNE");      // 调参: "PalaceBossSkill=.8;CloudGuishou=false" 临时改 StoryTune 字段
+            if (!string.IsNullOrEmpty(tune))
+            {
+                foreach (var kv in tune.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var p = kv.Split('='); var f = typeof(StoryTune).GetField(p[0].Trim(), BindingFlags.Public | BindingFlags.Static);
+                    Assert.True(f != null, "StoryTune." + p[0]);
+                    f.SetValue(null, Convert.ChangeType(p[1].Trim(), f.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+                }
+                sb.AppendLine("tune " + tune); _out.WriteLine("tune " + tune);
+            }
             foreach (var L in list)
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -279,6 +291,33 @@ namespace Qingyun.Core.Tests
                 var r = RunOne(L, 1, .7f, cap: 6);
                 Assert.True(r.T > 0 || r.Win || r.Failed, L);
             }
+        }
+
+        /// <summary>
+        /// 同境界白板一致: 剧情关卡开场时, 每名修士(敌、我、友)的气血 / 法力 / 护体真气上限都等于按境界、小境界、功法重算的值(没有章节专属倍率)。
+        /// 妖禽(血羽鸦)、妖兽不是修士, 不在此列。
+        /// </summary>
+        [Theory]
+        [InlineData("puppet")] [InlineData("zhaoling")] [InlineData("cloudgroup")] [InlineData("town_blood_pit")] [InlineData("evil_ambush")] [InlineData("evil_palace")]
+        public void Story_cultivators_use_realm_baseline(string level)
+        {
+            int checkedN = 0; bool done = false;
+            RunOne(level, 3, .7f, cap: .05f, trace: s =>
+            {
+                if (done || s.Mode != GameMode.Fight) return; done = true;
+                foreach (var a in s.Actors)
+                {
+                    if (a.Dead || a.Gone || a.Kind == "blood_bird" || a.Kind == "hunt_beast" || (a.Kind != null && a.Kind.StartsWith("beast_plate"))) continue;
+                    float hp = a.MaxHp, ling = a.MaxLing, qi = a.MaxQi;
+                    s.CalcStats(a);
+                    float lingWant = a.MaxLing * (1 + Sim.TingyuLingLv * s.GongfaLv(a, "tingyu"));      // 听雨诀的法力加成在 TingyuTick 里补(功法, 不是章节倍率)
+                    Assert.True(MathF.Abs(hp - a.MaxHp) < .01f, $"{level} {a.Name} 气血上限 {hp} ≠ 白板 {a.MaxHp}");
+                    Assert.True(MathF.Abs(ling - a.MaxLing) < .01f || MathF.Abs(ling - lingWant) < .01f, $"{level} {a.Name} 法力上限 {ling} ≠ 白板 {a.MaxLing}");
+                    Assert.True(MathF.Abs(qi - a.MaxQi) < .01f, $"{level} {a.Name} 护体真气上限 {qi} ≠ 白板 {a.MaxQi}");
+                    checkedN++;
+                }
+            });
+            Assert.True(checkedN >= 2, level);
         }
     }
 }

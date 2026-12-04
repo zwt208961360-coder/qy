@@ -70,7 +70,7 @@ namespace Qingyun.Core
         {
             if (nd.Id == "lin_shuang" && !Flag("ch2_done"))
             {
-                if (!Flag("lin_invitation_ready")) return new TalkPick { Lines = new List<DialogueLine> { new DialogueLine("林霜", "这几日我还要等掌门的调令，过些时日再来问剑台寻我。") } };
+                if (!Flag("lin_invitation_ready")) return new TalkPick { Lines = new List<DialogueLine> { new DialogueLine("林霜", "掌门的调令还没下来。过几日再来问剑台找我。") } };
                 return new TalkPick { Lines = Npcs.Script("lin_shuang_call"), Trigger = true };
             }
             foreach (var t in nd.Talk)
@@ -85,13 +85,15 @@ namespace Qingyun.Core
 
         public string QuestLine()
         {
-            if (Stage == "await_deacon") return "与试剑执事交谈，报名参加选拔。";
+            if (Stage == "await_deacon") return "找试剑执事报名选拔。";
             if (!Flag("exam_done")) return "";
             if (!Flag("ch2_done")) return Flag("lin_invitation_ready") ? (Site == "duel" && Stage == "town" ? "与林霜师姐交谈。" : "去问剑台，寻林霜师姐。") : "在宗门修行，待调令送到（第" + (TimedEvents.TryGetValue("lin_invitation", out var d) ? d : Day + 1) + "日）。";
             if (!Flag("jindan_breakthrough")) return "闭关冲击结丹：第" + (TimedEvents.TryGetValue("jindan_breakthrough", out var j) ? j : Day + 30) + "日。";
-            if (!Flag("town_story_done")) return "结丹后，回山门广场与试剑执事交谈。";
-            if (!Flag("hunt_done")) return "凡人城镇一战已毕。回山门广场找试剑执事，领断云谷围猎撼山兕的差事。";
-            return "断云谷撼山兕已伏诛。回山门休整，再追查被掳百姓的下落。";
+            if (!Flag("town_story_done")) return "回山门广场找试剑执事。";
+            if (!Flag("hunt_done")) return "回山门广场找试剑执事，领断云谷的差事。";
+            if (!Flag("rescue_done")) return "皇城告急。回山门广场找试剑执事。";      // 第五章 驰援(GameApp.Rescue.cs)
+            if (!Flag("guanxing_done")) return "观星楼失陷。回山门广场找试剑执事。";      // 第六章 酣战(GameApp.Guanxing.cs)
+            return "皇城之围未解，静候宗门调遣。";
         }
         public int VisitedCount() { int n = 0; foreach (var k in Order) if (Visited.TryGetValue(k, out var v) && v) n++; return n; }
 
@@ -104,6 +106,8 @@ namespace Qingyun.Core
         public List<DialogueLine> OnCh3End() { Stage = "epilogue"; SetFlagTrue("town_story_done"); return Npcs.Script("town_epilogue"); }
         /// <summary>第四章(断云谷围猎撼山兕)结束: hunt_done。</summary>
         public void OnCh4End() { Stage = "epilogue"; SetFlagTrue("hunt_done"); }
+        /// <summary>第五章(驰援 · 锁龙涧破阵)结束: rescue_done。</summary>
+        public void OnCh5End() { Stage = "epilogue"; SetFlagTrue("rescue_done"); }
         /// <summary>林霜召唤说完: lin_called, stage=ch2</summary>
         public void OnLinCalled() { SetFlagTrue("lin_called"); Stage = "ch2"; }
         /// <summary>第二章失败时是否追加「回宗门地图」: 已过第一章且打的是云海群战</summary>

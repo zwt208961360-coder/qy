@@ -124,7 +124,7 @@ namespace Qingyun.Game
                 string state = Hs.Enraged ? (Hs.Formation ? "  · 撞阵！" : "  · 破围而逃！") : Hs.Act == BeastAct.Stagger ? (Sim.Time - Hs.WallT < HB.CHARGE_WALL_T + .5f ? "  · 撞懵了！" : "  · 失衡")
                     : Hs.Airborne ? "  · 腾空" : Hs.Act == BeastAct.Charge && Hs.Released ? "  · 冲撞！" : Hs.Formation ? "  · 困于阵中" : Hs.Phase >= 2 ? "  · 暴怒" : "";
                 Hud.Text(new Rect(bx, by - 28 * s, bw * .5f, 26 * s), "撼山兕" + state, Hud.Title, Hs.Enraged ? new Color(1f, .45f, .35f) : new Color(1f, .88f, .6f), TextAnchor.MiddleLeft);
-                Hud.Text(new Rect(bx + bw * .4f, by - 26 * s, bw * .6f, 24 * s), "本体受创 ×" + mul.ToString("0.0#") + (broken < 4 ? "（先碎玄甲，或趁其失衡）" : ""), Hud.Small, new Color(.85f, .88f, .9f), TextAnchor.MiddleRight);
+                Hud.Text(new Rect(bx + bw * .4f, by - 26 * s, bw * .6f, 24 * s), "本体受创 ×" + mul.ToString("0.0#") + (broken < 4 ? "（碎玄甲 / 趁失衡）" : ""), Hud.Small, new Color(.85f, .88f, .9f), TextAnchor.MiddleRight);
                 var bar = new Rect(bx, by, bw, 16 * s); Hud.Box(bar, new Color(0, 0, 0, .7f));
                 float k = Mathf.Clamp01(B.Hp / Mathf.Max(1, B.MaxHp));
                 Hud.Box(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * k, bar.height - 4), Hs.Enraged ? new Color(.85f, .2f, .12f) : new Color(.72f, .42f, .16f));
@@ -149,7 +149,7 @@ namespace Qingyun.Game
                 {
                     var f = Hs.Flags[i]; float ry = py + (38 + i * 34) * s;
                     string who = f.Planter != null ? f.Planter.Name : f.Assigned != null && !f.Assigned.Dead ? f.Assigned.Name : "无人执旗";
-                    string st = f.Planted ? "已插" : f.Planter != null ? "插旗中" : who == "无人执旗" ? "（你可落地站上旗座）" : "待插";
+                    string st = f.Planted ? "已插" : f.Planter != null ? "插旗中" : who == "无人执旗" ? "（站上旗座可代插）" : "待插";
                     if (P != null && !f.Planted && HDistXZ(P.Pos, f.Pos) < HB.PLANT_REACH + 2) st = "就在脚下";
                     Hud.Text(new Rect(px + 10 * s, ry, pwid - 20 * s, 18 * s), "旗" + "一二三四"[i] + "  " + who + "　" + st, Hud.Small, f.Planted ? new Color(.7f, 1f, .8f) : who == "无人执旗" ? new Color(1f, .75f, .5f) : new Color(.9f, .92f, .95f));
                     var pr = new Rect(px + 10 * s, ry + 19 * s, pwid - 20 * s, 7 * s); Hud.Box(pr, new Color(0, 0, 0, .6f));
@@ -172,16 +172,16 @@ namespace Qingyun.Game
                 // —— 预警 ——
                 if (Hs.Winding)
                 {
-                    string w = Hs.Act == BeastAct.Stomp ? "撼山兕人立而起——离开红圈，或腾空！" : Hs.Act == BeastAct.Breath ? "撼山兕张口蓄火——闪到它侧面！" : Hs.Act == BeastAct.Tail ? "兽尾横扫——别待在它身后！"
-                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "撼山兕衔石瞄准了你——横移，或以飞剑击碎！" : "撼山兕衔石掷向" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "！") : Hs.Act == BeastAct.Roar ? "撼山兕仰天长吼——" : Hs.Act == BeastAct.Ram ? "撼山兕低头撞阵！"
-                        : Hs.Act == BeastAct.Charge ? (Hs.Tgt == P ? "撼山兕低头刨地，要冲撞你——横移出红色长条！" : "撼山兕要冲撞" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "——别站在它正面！")
-                        : Hs.Act == BeastAct.Leap ? (Hs.LeapTgt == P ? "撼山兕伏身蓄力，要扑向你——飞得再高也躲不过，横移出红圈！" : "撼山兕要跃扑——离开地上的红圈！") : "";
+                    string w = Hs.Act == BeastAct.Stomp ? "人立而起！出红圈或腾空" : Hs.Act == BeastAct.Breath ? "张口蓄火！绕到侧面" : Hs.Act == BeastAct.Tail ? "甩尾！离开它身后"
+                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "衔石瞄准你！横移，或飞剑击碎" : "衔石掷向" + (Hs.Tgt != null ? Hs.Tgt.Name : "")) : Hs.Act == BeastAct.Roar ? "仰天长吼" : Hs.Act == BeastAct.Ram ? "低头撞阵！"
+                        : Hs.Act == BeastAct.Charge ? (Hs.Tgt == P ? "刨地要冲你！横移出红条" : "要冲" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "！别站正面")
+                        : Hs.Act == BeastAct.Leap ? (Hs.LeapTgt == P ? "伏身要扑你！横移出红圈，飞高没用" : "要跃扑！出红圈") : "";
                     if (w.Length > 0) Hud.Text(new Rect(0, H * .66f, W, 34 * s), w, Hud.Title, new Color(1f, .55f + .25f * Mathf.Sin(t * 14), .3f), TextAnchor.MiddleCenter);
                 }
                 if (Hs.Enraged)
                 {
                     float d = HDistXZ(Hs.Pos, BeastValley.Lair) - HB.ESCAPE_R;
-                    Hud.Text(new Rect(0, by + 72 * s, W, 30 * s), "撼山兕要逃回兽穴！距兽穴 " + Mathf.Max(0, Mathf.RoundToInt(d)) + " 米" + (Hs.Formation ? "　· 困兽阵还挡得住 " + Hs.BarrierHp + " 撞" : ""), Hud.Title, new Color(1f, .3f + .2f * Mathf.Sin(t * 8), .25f), TextAnchor.MiddleCenter);
+                    Hud.Text(new Rect(0, by + 72 * s, W, 30 * s), "撼山兕要逃回兽穴！还差 " + Mathf.Max(0, Mathf.RoundToInt(d)) + " 米" + (Hs.Formation ? "　· 阵壁还能挡 " + Hs.BarrierHp + " 撞" : ""), Hud.Title, new Color(1f, .3f + .2f * Mathf.Sin(t * 8), .25f), TextAnchor.MiddleCenter);
                 }
             }
             // —— 失败(兽逃回兽穴) ——

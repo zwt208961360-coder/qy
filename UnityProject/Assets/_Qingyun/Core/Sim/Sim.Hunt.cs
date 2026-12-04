@@ -40,8 +40,8 @@ namespace Qingyun.Core
         public Team BeastTeam = Team.Enemy, PartyTeam = Team.Player; public bool Rival;
         /// <summary>本场倍率: 兽招伤害 / 破围奔逃速度(邪道第四章没有陆沉引兽, 另行调参; 正道第四章恒为 1)。</summary>
         public float DmgK = 1f, RunK = 1f;
-        /// <summary>围猎队打兽的伤害倍率 / 破围线(≤0 = HB.ENRAGE_K)。邪道第四章用来缩短潜伏; 正道第四章恒为默认。</summary>
-        public float PartyDmgK = 1f, EnrageK = -1f;
+        /// <summary>破围线(≤0 = HB.ENRAGE_K)。邪道第四章取极小值(濒死的兽不再破围); 正道第四章恒为默认。</summary>
+        public float EnrageK = -1f;
         public float EnrageAt => EnrageK > 0 ? EnrageK : HB.ENRAGE_K;
         /// <summary>兽身/玄甲每次受伤(攻击者, 结算后的伤害)后回调; 邪道第四章用来算"动静"。</summary>
         public Action<Actor, float> OnPartHit;
@@ -171,12 +171,12 @@ namespace Qingyun.Core
             var sc = new List<ScriptedBark>(); var st = Story4?.Bark("start");
             if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .4f + i * 3.1f, Who = st[i].Who, Text = st[i].Text });
             Script = sc;
-            HuntHint("诱住撼山兕，掩护同门在谷心四角插下困兽旗；打碎玄甲，方能伤其本体", 7f);
+            HuntHint("把撼山兕引进谷心，护着同门插旗；先打碎玄甲", 7f);
             return true;
         }
 
         /// <summary>撼山兕(兽身 + 四块玄甲, 阵营 H.BeastTeam) + 谷心四角困兽旗。正道/邪道第四章共用。</summary>
-        HuntState SetupHuntBeast(HuntState H, float hpK = 1f)
+        HuntState SetupHuntBeast(HuntState H)
         {
             Hunt = H;
             H.Pos = BeastValley.BeastSpawn; H.Pos.Y = GroundY(H.Pos); H.Yaw = 0;      // 面朝南(谷心诱饵)
@@ -184,13 +184,13 @@ namespace Qingyun.Core
             var noWeapons = new Loadout { Swords = 0, Orb = 0, Pofog = 0, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false };
             var body = SpawnUnit(new ActorSpec { Kind = "hunt_beast", Name = BeastName, Team = H.BeastTeam, Realm = 2, Stage = 3, Look = "hunt_beast", HbR = BeastBodyR, Loadout = noWeapons, X = H.Pos.X, Y = H.Pos.Y + 8, Z = H.Pos.Z, Fly = true,
                 Ai = new AiState { Skill = 0, Sense = false, CanFly = false } });
-            BeastStats(body, HB.BODY_HP * hpK); H.Body = body;
+            BeastStats(body, HB.BODY_HP); H.Body = body;
             for (int i = 0; i < PlateDefs.Length; i++)
             {
                 var d = PlateDefs[i];
                 var a = SpawnUnit(new ActorSpec { Kind = "beast_plate" + i, Name = d.Name, Team = H.BeastTeam, Realm = 2, Stage = 3, Look = "hunt_beast", HbR = BeastPlateR, Loadout = noWeapons, X = H.Pos.X, Y = H.Pos.Y + 10, Z = H.Pos.Z, Fly = true,
                     Ai = new AiState { Skill = 0, Sense = false, CanFly = false } });
-                BeastStats(a, HB.PLATE_HP * hpK);
+                BeastStats(a, HB.PLATE_HP);
                 H.Plates.Add(new BeastPlate { I = i, Name = d.Name, Local = d.L, Normal = d.N.Normalized(), A = a });
             }
             // 困兽旗: 谷心四角
@@ -220,7 +220,7 @@ namespace Qingyun.Core
                 H.Party.Add(a); return a;
             }
             var full = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Mist = true, Palm = true, Pofog = 2 };
-            var lin = new ActorSpec { Kind = "lin", Name = "林霜", Realm = 2, Stage = 2, Loadout = full, Look = "lin", HbR = .5f, X = sp.X + 4, Z = sp.Z - 1,
+            var lin = new ActorSpec { Kind = "lin", Name = "林霜", Realm = 2, Stage = 1, Loadout = full, Look = "lin", HbR = .5f, X = sp.X + 4, Z = sp.Z - 1,
                 Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, PalmP = .1f, DefP = 1, Cover = true } };
             lin.Gongfa.Add(new GongfaLv("qingyun", 3)); lin.Gongfa.Add(new GongfaLv("duanti", 2)); lin.Gongfa.Add(new GongfaLv("juyun", 2));
             Add(lin, null, 0);
@@ -426,7 +426,7 @@ namespace Qingyun.Core
             if (H.Act == BeastAct.Charge) { ChargeTick(dt); return; }
             if (H.Phase == 1 && hpK <= HB.PHASE2_K)
             {   // 二阶: 吃痛暴怒, 先长吼一声(不召鹞), 之后出招更快、冲撞/跃扑更勤
-                H.Phase = 2; HuntSay("beast_phase2"); HuntHint("撼山兕吃痛暴怒——出招更快，冲撞与跃扑更勤！", 4f);
+                H.Phase = 2; HuntSay("beast_phase2"); HuntHint("撼山兕发狂了！", 4f);
                 if (H.Act == BeastAct.Idle) { float cr = H.CdRoar; BeginAct(BeastAct.Roar, HB.ROAR_WIND * .7f, HB.ROAR_WIND * .7f + .8f); H.CdRoar = MathF.Max(cr, 12f); H.QuietRoar = true; }
                 H.CdCharge = MathF.Min(H.CdCharge, 2f);
             }
@@ -647,7 +647,7 @@ namespace Qingyun.Core
                     DoShake(1f); Sfx("shatter"); H.BarrierHp--; H.BarrierFlash = 1f;
                     var hit = BeastLocal(0, 6, 16); Burst(hit, 0xffe08a, 60, 16, 1f, 1.4f);
                     var back = -BFwd; H.Pos += back * 4f; H.Pos.Y = GroundY(H.Pos);
-                    if (H.BarrierHp <= 0) { H.Formation = false; H.FormationBroken = true; foreach (var f in H.Flags) f.Planted = false; HuntSay("barrier_break"); HuntHint("困兽阵被撞碎了！撼山兕要冲回兽穴——拦住它！", 4f); }
+                    if (H.BarrierHp <= 0) { H.Formation = false; H.FormationBroken = true; foreach (var f in H.Flags) f.Planted = false; HuntSay("barrier_break"); HuntHint("困兽阵被撞碎了——拦住它！", 4f); }
                     else HuntSay("ram");
                     break;
                 }
@@ -888,7 +888,7 @@ namespace Qingyun.Core
         {
             var H = Hunt; H.Enraged = true; H.EnrageT = Time; H.Phase = 3;
             H.Act = BeastAct.Roar; H.ActT = 0; H.Wind = 1.6f; H.ActDur = 2.6f; H.Released = false; H.Speed = 0; H.ActSeq++;
-            HuntSay("breakout"); HuntHint(H.Formation ? "撼山兕要破围逃回兽穴——困兽阵还能挡住它几下，趁现在猛攻！" : "撼山兕要冲回兽穴！困兽阵未成——拼死拦住它！", 6f);
+            HuntSay("breakout"); HuntHint(H.Formation ? "它要逃回兽穴！困兽阵还能挡几下——猛攻！" : "它要逃回兽穴！拦住它！", 6f);
         }
 
         void BeastRun(float dt)
@@ -1008,7 +1008,7 @@ namespace Qingyun.Core
             if (P != null && !P.Dead && Time - _huntHintT > 20)
             {
                 bool orphan = false; foreach (var f in H.Flags) if (!f.Planted && f.Assigned == null) orphan = true;
-                if (orphan) { _huntHintT = Time; HuntHint("执旗的同门倒下了——亲自去谷心四角插下困兽旗(站定片刻)", 4f); }
+                if (orphan) { _huntHintT = Time; HuntHint("执旗的同门倒了——自己去插旗（站定片刻）", 4f); }
             }
         }
 
@@ -1044,7 +1044,7 @@ namespace Qingyun.Core
             DoShake(.6f); Sfx("cue"); HuntSay("formation");
             bool inside = HDist(H.Pos, BeastValley.Center) < HB.RING_R;
             if (inside && !H.Enraged && H.Act != BeastAct.Stagger) StartStagger(HB.FORM_STAGGER_T);
-            HuntHint(inside ? "困兽阵成！撼山兕被锁链拽住——身法迟滞、甲身受创加重" : "困兽阵成，但撼山兕已在阵外……", 5f);
+            HuntHint(inside ? "困兽阵成！" : "困兽阵成，但撼山兕已在阵外……", 5f);
         }
 
         // ================= 伤害 =================
@@ -1069,7 +1069,6 @@ namespace Qingyun.Core
                 }
             }
             float v = dmg * k; if (v <= 0) return 0;
-            if (H.Rival && src != null && src.Team == H.PartyTeam) v *= H.PartyDmgK;
             AddThreat(src, v * (IsHuntHero(src) ? HB.THREAT_PLAYER_K : 1f));
             H.OnPartHit?.Invoke(src, v);
             if (tgt == H.Body && tgt.Hp - v <= 0)

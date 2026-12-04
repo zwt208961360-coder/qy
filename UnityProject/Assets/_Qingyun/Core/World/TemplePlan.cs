@@ -15,6 +15,11 @@ namespace Qingyun.Core
         public const float StepHW = 6.5f, StepBot = 125, StepFoot = 128, StepDrop = 16;
         public static Vec3 LampPos => new Vec3(0, 1.6f, -16);                 // 大殿里的心灯
         public static Vec3 PlayerSpawn => new Vec3(0, -14, 118);              // 山脚石阶起点(往北上山)
+        /// <summary>金刚护寺阵(邪道第二章, Sim.EvilTemple.cs): 以大雄宝殿为心的金色半球(半径 WardR, 高 WardH), 由三座护法灯塔供力。</summary>
+        public static Vec3 WardC => new Vec3(0, 0, -14);
+        public const float WardR = 24, WardH = 18, WardNodeHp = 800;
+        /// <summary>护法灯塔(阵眼): 名字含"塔" → TownKit 画成石灯塔; 都在金光外约 4 米。</summary>
+        public static readonly (string Name, float X, float Z)[] WardNodes = { ("护法灯塔·南", 0, 14), ("护法灯塔·西", -28, -14), ("护法灯塔·东", 28, -14) };
 
         /// <summary>台地内平整, 南侧石阶从 z=70 降到 z=125(高 0 → -16), 125~128 为山脚平台, 其余方向是悬崖/陡坡。</summary>
         public static float Height(float x, float z)
@@ -81,6 +86,7 @@ namespace Qingyun.Core
             float[] bx = { -8, 0, 8 }; string[] bn = { "药师佛", "释迦牟尼佛", "阿弥陀佛" };
             for (int i = 0; i < 3; i++) Add(StructureKind.Statue, bn[i], bx[i], -20, S, 4.2f, 3.6f, i == 1 ? 7.2f : 6.4f, 1400, BuildingShell.Solid(bx[i], -20, S, 4.2f, 3.6f, i == 1 ? 7.2f : 6.4f));
             Add(StructureKind.Lamp, "心灯", LampPos.X, LampPos.Z, S, 1.2f, 1.2f, 1.9f, 900, BuildingShell.Solid(LampPos.X, LampPos.Z, S, 1.0f, 1.0f, 1.9f));
+            foreach (var n in WardNodes) Add(StructureKind.Shrine, n.Name, n.X, n.Z, S, 2.0f, 2.0f, 5.2f, WardNodeHp, BuildingShell.Solid(n.X, n.Z, S, 1.8f, 1.8f, 5.2f));      // 护法灯塔(护寺阵阵眼)
             // 古树
             float[,] trees = { { -14, 52 }, { 14, 52 }, { -30, -2 }, { 30, -40 }, { -14, -34 }, { 16, -34 } };
             for (int i = 0; i < trees.GetLength(0); i++) Add(StructureKind.Tree, "古柏", trees[i, 0], trees[i, 1], S, 1.2f, 1.2f, 9, 220, BuildingShell.Solid(trees[i, 0], trees[i, 1], S, 1.0f, 1.0f, 9));

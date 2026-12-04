@@ -21,14 +21,14 @@ namespace Qingyun.Game
                 {
                     float pr = Mathf.Clamp01(P.YoumingT / Sim.YoumingChargeT);
                     Ring(cx, cy, R, 1, new Color(.2f, .1f, .3f, .55f), 3 * s); Ring(cx, cy, R, pr, FyViolet, 4 * s);
-                    Text(new Rect(0, cy + R + 8 * s, W0, 24), "幽冥刺 蓄力 " + Mathf.RoundToInt(pr * 100) + "%  · 松手作废 · 蓄满耗法力 " + Mathf.CeilToInt(P.MaxLing * Sim.YoumingCostK), _small, FyViolet, TextAnchor.MiddleCenter);
+                    Text(new Rect(0, cy + R + 8 * s, W0, 24), "幽冥刺 " + Mathf.RoundToInt(pr * 100) + "%  · 松手作废", _small, FyViolet, TextAnchor.MiddleCenter);
                 }
                 else
                 {
                     float left = Mathf.Max(0, Sim.YoumingHoverT - P.YoumingT), pulse = .65f + .35f * Mathf.Sin(Time.time * 9f);
                     var c = new Color(FyViolet.r, FyViolet.g, FyViolet.b, pulse);
                     Ring(cx, cy, R, 1, c, 4 * s); Ring(cx, cy, R * .82f, left / Sim.YoumingHoverT, new Color(.9f, .75f, 1f, .8f), 2 * s);
-                    Text(new Rect(0, cy + R + 8 * s, W0, 28), "幽冥刺已成 · 再按 R 发射  " + left.ToString("0.0") + "秒" + (P.Lock != null && !P.Lock.Dead ? " · 神识锁定: 追踪" : ""), _title, new Color(.92f, .8f, 1f, .6f + .4f * pulse), TextAnchor.MiddleCenter);
+                    Text(new Rect(0, cy + R + 8 * s, W0, 28), "再按 R 发射  " + left.ToString("0.0") + "秒" + (P.Lock != null && !P.Lock.Dead ? " · 追踪锁定" : ""), _title, new Color(.92f, .8f, 1f, .6f + .4f * pulse), TextAnchor.MiddleCenter);
                 }
             }
             // —— 听雨诀: 准星下方的蓄势百分比 ——
@@ -51,7 +51,7 @@ namespace Qingyun.Game
             if (L.Yudeng)
             {
                 int n = P.Phantoms.Count;
-                string st = P.YudengOn ? "开 · 鸟妖 " + n + "/2 · -" + (P.MaxLing * Sim.YudengUpkeep * n).ToString("0.0") + " 法力/秒" : P.YudengCd > 0 ? "冷却 " + Mathf.CeilToInt(P.YudengCd) + "秒" : "关 · 按 5 幻化";
+                string st = P.YudengOn ? "开 · 鸟妖 " + n + "/2 · -" + (P.MaxLing * Sim.YudengUpkeep * n).ToString("0.0") + " 法力/秒" : P.YudengCd > 0 ? "冷却 " + Mathf.CeilToInt(P.YudengCd) + "秒" : "关";
                 Row(x, ref y, w, rh, "5 羽灯", st, P.YudengOn ? 0 : P.YudengCd / Sim.YudengBreakCd, P.YudengOn ? FyBlue : new Color(.85f, .8f, 1f));
             }
             if (ty > 0)

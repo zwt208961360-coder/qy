@@ -143,7 +143,7 @@ namespace Qingyun.Core
                 {
                     _juniorPhase = 3;
                     foreach (var m in _juniorFlock) if (m.State == MortalState.Flee && (MathF.Abs(m.Pos.X) > 128 || MathF.Abs(m.Pos.Z) > 128)) { m.State = MortalState.Rescued; _fleeRoute.Remove(m); }
-                    Bark("沈砚", "师兄，乡亲们送出城了，我这就回来助你！", true);
+                    Bark("沈砚", "师兄，人都送出去了，我回来了！", true);
                     if (J.Ai != null) { J.Ai.Leader = Player; J.Ai.LeashR = JuniorLeashR; }      // 回城后跟着师兄打(JuniorFollow)
                 }
             }
@@ -245,7 +245,7 @@ namespace Qingyun.Core
             if (crushed) { J.Hp = MathF.Max(1, J.Hp - J.MaxHp * .15f); Text(J.Chest, "压伤", "hurt"); }
             var pl = Player; if (pl != null) J.Yaw = MathUtil.LookYaw(pl.Pos.X - J.Pos.X, pl.Pos.Z - J.Pos.Z);
             Burst(J.Chest, 0xbfe6ff, 16, 4, .6f, .7f);
-            Bark("沈砚", "师兄！我躲在这儿三天了……邪修在血池边杀人，我打不过他们。", true);
+            Bark("沈砚", "师兄！我在底下躲了三天……他们在血池边杀人，我打不过。", true);
             if (Script == null) Script = new List<ScriptedBark>();
             Script.Add(new ScriptedBark { T = FightT + 4.5f, Who = "沈砚", Text = "我跟着师兄！" });
         }

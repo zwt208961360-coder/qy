@@ -15,10 +15,10 @@ namespace Qingyun.Game
                 int left = sim.PalacePursuersAlive; var gb = sim.PalaceBoss; if (gb != null && !gb.Dead && !gb.Gone) left++;      // 抢先夺宝时顾长风也在追
                 return "目标：携宝杀出洞府   离洞口 " + Mathf.Max(0, Mathf.RoundToInt(Sim.FlatDist(P.Pos, PalacePlan.BossExit) - Sim.PalaceExitR)) + " 米" + (left > 0 ? "   追兵 " + left + " 人" : "   追兵已清");
             }
-            if (sim.PalaceBossHolds && !sim.PalaceBossDown) return "目标：截杀携宝遁走的顾长风，夺回古修遗宝（别让他飞出洞口）";
-            if (sim.PalaceBossHolds) return "目标：到顾长风尸身旁取走古修遗宝";
-            if (sim.Seal != null && sim.Seal.On) return sim.PalaceBossDown ? "目标：击破正殿禁制，夺取祭台上的古修遗宝" : "目标：抢在顾长风之前破禁夺宝（禁制未破，谁也进不了正殿）";
-            return sim.PalaceBossDown ? "目标：前往太虚正殿祭台，夺取古修遗宝" : "目标：禁制已破——抢在顾长风之前夺取祭台上的古修遗宝";
+            if (sim.PalaceBossHolds && !sim.PalaceBossDown) return "目标：截住顾长风夺回遗宝（别让他飞出洞口）";
+            if (sim.PalaceBossHolds) return "目标：从顾长风尸身上取走遗宝";
+            if (sim.Seal != null && sim.Seal.On) return sim.PalaceBossDown ? "目标：破开正殿禁制，取祭台上的遗宝" : "目标：抢在顾长风之前破禁夺宝（禁制不破谁也进不去）";
+            return sim.PalaceBossDown ? "目标：去正殿祭台取遗宝" : "目标：禁制已破，抢在顾长风之前取宝";
         }
 
         /// <summary>正殿禁制耐久条(金色; 破后灰色"已破")。</summary>
@@ -48,10 +48,10 @@ namespace Qingyun.Game
             if (sim == null || P == null) return; EnsureStyles();
             float W0 = Screen.width, y = 12 * s, lh = 24 * s;
             bool ambush = sim.FightKind == "evil_ambush", palace = sim.FightKind == "evil_palace";
-            string goal = ambush ? "目标：截杀韩松、苏芷，一个也不能放走（离你 110 米或逃到终点即跑掉）"
+            string goal = ambush ? "目标：截杀韩松、苏芷（离你超过 110 米或跑到终点就算逃了）"
                 : palace ? PalaceGoal(sim, P)
-                : "目标：诛灭明灯禅师与三名青云弟子（打碎大殿心灯可破其心灯诀）";
-            var r = new Rect(W0 * .5f - 330 * s, y - 4 * s, 660 * s, lh + 6 * s + (ambush ? 2 : palace ? 2 + sim.EvilTargets.Count : 5) * lh + 8 * s);
+                : TempleGoal(sim, P);
+            var r = new Rect(W0 * .5f - 330 * s, y - 4 * s, 660 * s, lh + 6 * s + (ambush ? 2 : palace ? 2 + sim.EvilTargets.Count : 2 + sim.EvilTargets.Count) * lh + 8 * s);
             Box(r, new Color(.05f, .04f, .05f, .62f)); Frame(r, new Color(.62f, .2f, .2f, .9f), 1.2f);
             Text(new Rect(r.x, y, r.width, lh), goal, _lbl, new Color(1f, .82f, .7f), TextAnchor.MiddleCenter); y += lh + 4 * s;
             foreach (var a in sim.EvilTargets)
@@ -70,6 +70,8 @@ namespace Qingyun.Game
                     st = ph == 0 ? "轰击禁制中" : ph == 1 ? "入殿夺宝！" : "携宝遁走！";
                     c = ph == 0 ? new Color(1f, .78f, .45f) : new Color(1f, .35f, .25f);
                 }
+                else if (!ambush && !palace && a == sim.TempleElder) { st = "元婴·追杀你！"; c = new Color(1f, .3f, .22f); }
+                else if (!ambush && !palace && a.TmFallback) { st = "退守心灯"; c = new Color(1f, .86f, .5f); }
                 else { st = ambush ? "逃跑中" : "交战中"; c = ambush ? new Color(1f, .78f, .35f) : new Color(1f, .6f, .5f); }
                 string line = a.Name + "  [" + st + "]";
                 if (!a.Dead && !a.Escaped)
@@ -103,11 +105,7 @@ namespace Qingyun.Game
                 Text(new Rect(r.x, y, r.width, lh), ts, _lbl, tc, TextAnchor.MiddleCenter); y += lh;
                 DrawSealBar(sim, new Rect(r.x + 90 * s, y + 2 * s, r.width - 180 * s, lh - 4 * s), s);
             }
-            if (!ambush && !palace && sim.EvilLamp != null)
-            {
-                var L = sim.EvilLamp; bool broken = L.State == StructState.Destroyed;
-                Text(new Rect(r.x, y, r.width, lh), "心灯  " + (broken ? "[已灭]" : "[常明]  耐久 " + Mathf.RoundToInt(L.MaxHp > 0 ? L.Hp / L.MaxHp * 100 : 0) + "%"), _lbl, broken ? new Color(.6f, .6f, .6f) : new Color(1f, .9f, .5f), TextAnchor.MiddleCenter);
-            }
+            if (!ambush && !palace) DrawTempleStatus(sim, P, r, y, lh, s);      // 心灯 / 护寺阵 / 元婴倒计时(Hud.Temple.cs)
         }
     }
 }

@@ -206,7 +206,7 @@ namespace Qingyun.Game
             var bt = Prim.Empty("structures", t).transform;
             foreach (var s in plan) StructureViews[s.Id] = TownKit.Build(s, bt);
             BuildTownProps(t, plan);
-            var ridgeStone=Mats.Toon(new Color(.42f,.45f,.48f),.3f,new Color(.08f,.06f,.075f),.12f);
+            var ridgeStone=Mats.Toon(new Color(.2f,.2f,.25f),.3f,new Color(.03f,.02f,.03f),.12f);      // 夜里的远山: 压暗成剪影, 交给雾去分层
             // 外围山脉: 碰撞体与此处同源(MortalColliders)
             for (int i = 0; i < MortalMountains; i++)
             {
@@ -312,10 +312,12 @@ namespace Qingyun.Game
         }
 
         /// <summary>街灯(多半熄了)、翻倒的杂物、血迹、城外坟地补几座小坟。</summary>
+        /// <summary>亮着的街灯位置(世界坐标): EnvPolish 在这些位置放真正的点光源。</summary>
+        public static readonly List<Vector3> LampLights = new List<Vector3>();
         static void BuildTownProps(Transform t, List<Qingyun.Core.Structure> plan)
         {
             var g = new KitChunks(64); var rnd = new System.Random(9); var pr = Prim.Empty("props", t).transform;
-            TownKit.GlowBatchBegin(pr);
+            TownKit.GlowBatchBegin(pr); LampLights.Clear();
             Color post = new Color(.24f, .16f, .11f);
             foreach (var st in Qingyun.Core.TownPlan.Streets)
             {
@@ -332,7 +334,7 @@ namespace Qingyun.Game
                         Vector3 lp = p + arm + new Vector3(0, 2.85f, 0); k.Beam(lp + new Vector3(0, .3f, 0), lp + new Vector3(0, .6f, 0), .02f, .02f, post);
                         k.Prism(lp + new Vector3(0, .26f, 0), .12f, .12f, .07f, 6, new Color(.15f, .1f, .08f));
                         k.Sub = lit ? 1 : 0; k.Ellipsoid(lp, new Vector3(.24f, .3f, .24f), lit ? new Color(1f, .32f, .16f) : new Color(.3f, .07f, .06f), 8, 4); k.Sub = 0;
-                        if (lit) TownKit.Glow(pr, lp, 1.5f, new Color(1f, .35f, .15f, .55f));
+                        if (lit) { TownKit.Glow(pr, lp, 1.5f, new Color(1f, .35f, .15f, .55f)); LampLights.Add(lp); }
                     }
             }
             // 街上杂物与血迹

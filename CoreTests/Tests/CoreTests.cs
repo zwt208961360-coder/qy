@@ -88,9 +88,9 @@ namespace Qingyun.Core.Tests
             var (sim, p, _) = H.World(); var w = p.Swords[0];
             sim.HitDur(w, 150, 1); Assert.True(w.Broken); Assert.Equal(sim.T.MISC.REPAIR_T, w.RepairT);
             sim.Time = 100; sim.DurTick(w, 11.9f); Assert.True(w.Broken); sim.DurTick(w, .2f);
-            Assert.False(w.Broken); Assert.Equal(40f, w.Dur, 3);
-            sim.Time = 200; w.HitT = 195; sim.DurTick(w, 1); Assert.Equal(40 + 1.5f, w.Dur, 3);
-            w.HitT = 199.5f; sim.DurTick(w, 1); Assert.Equal(41.5f, w.Dur, 3);          // 被打后 3 秒内不回
+            Assert.False(w.Broken); Assert.Equal(75 * .4f, w.Dur, 3);          // 飞剑耐久上限 75
+            sim.Time = 200; w.HitT = 195; sim.DurTick(w, 1); Assert.Equal(75 * .4f + 75 * .015f, w.Dur, 3);
+            w.HitT = 199.5f; sim.DurTick(w, 1); Assert.Equal(75 * .4f + 75 * .015f, w.Dur, 3);          // 被打后 3 秒内不回
         }
         [Fact] public void Mana_regen_lockout_1_5s()
         {
@@ -139,25 +139,25 @@ namespace Qingyun.Core.Tests
         [Fact] public void Jade_blocks_no_perfect_no_attacker_wear()
         {
             var (sim, p, e, w) = Setup(DefKind.Jade); sim.ShieldHit(p, w);
-            Assert.Equal(100f, w.Dur); Assert.Equal(WState.Down, w.State); Assert.Equal(0, p.NPerfect);
-            Assert.True(p.Def.Jade.Dur < 100); Assert.Equal(100 - 3.6f, p.Def.Jade.Dur, 2);
+            Assert.Equal(w.MaxDur, w.Dur); Assert.Equal(WState.Down, w.State); Assert.Equal(0, p.NPerfect);
+            Assert.True(p.Def.Jade.Dur < 100); Assert.Equal(p.Def.Jade.MaxDur - 3.6f, p.Def.Jade.Dur, 2);
             Assert.Equal(100 - 12 * .5f, p.Ling, 2);
         }
         [Fact] public void Qi_shield_no_perfect()
         {
             var (sim, p, e, w) = Setup(DefKind.Qi); sim.ShieldHit(p, w);
-            Assert.Equal(0, p.NPerfect); Assert.Equal(100f, w.Dur); Assert.Equal(100 - 4.3f, p.Def.Qi.Dur, 2);
+            Assert.Equal(0, p.NPerfect); Assert.Equal(w.MaxDur, w.Dur); Assert.Equal(p.Def.Qi.MaxDur - 4.3f, p.Def.Qi.Dur, 2);
         }
         [Fact] public void Guard_sword_normal_block_wears_attacker()
         {
             var (sim, p, e, w) = Setup(DefKind.Sword); p.ShieldT = 5; sim.ShieldHit(p, w);
-            Assert.Equal(0, p.NPerfect); Assert.Equal(95f, w.Dur, 2); Assert.Equal(WState.Down, w.State);
+            Assert.Equal(0, p.NPerfect); Assert.Equal(w.MaxDur - 5f, w.Dur, 2); Assert.Equal(WState.Down, w.State);
         }
         [Fact] public void Guard_sword_perfect_qingyun_reflects_with_level_scaling()
         {
             var (sim, p, e, w) = Setup(DefKind.Sword); sim.LevelGongfa(p, "qingyun", 2); p.ShieldT = 0; sim.ShieldHit(p, w);
             Assert.Equal(1, p.NPerfect); Assert.Equal(WState.Fly, w.State); Assert.Equal(Team.Player, w.Team); Assert.True(w.Reflected);
-            Assert.Equal(22f * (1 + .06f * 2), w.Dmg, 3); Assert.Equal(89f, w.Dur, 2); Assert.True(p.Invuln >= .35f);
+            Assert.Equal(22f * (1 + .06f * 2), w.Dmg, 3); Assert.Equal(w.MaxDur - 11f, w.Dur, 2); Assert.True(p.Invuln >= .35f);
         }
         [Fact] public void Guard_sword_perfect_wudu_slows_recall()
         {
@@ -219,7 +219,7 @@ namespace Qingyun.Core.Tests
         }
         [Fact] public void Blink_costs_and_invuln()
         {
-            var (sim, p, _) = H.World(); Assert.True(sim.Blink(p, new Vec3(0, 0, 1))); Assert.Equal(88f, p.Ling, 3); Assert.Equal(.4f, p.Invuln, 3); Assert.True(p.Pos.Z > 7);
+            var (sim, p, _) = H.World(); Assert.True(sim.Blink(p, new Vec3(0, 0, 1))); Assert.Equal(100f - Sim.MergeCost, p.Ling, 3); Assert.True(p.MergeT > 0); Assert.True(p.Fly);      // 闪现已换成人剑合一: 耗法力、进入合剑飞行, 不再瞬移/无敌
         }
     }
 
@@ -285,12 +285,12 @@ namespace Qingyun.Core.Tests
             var lines = StoryLines.Parse(H.Data("story1_lines.json")).AllLines().Concat(StoryLines.Parse(H.Data("story2_lines.json")).AllLines()).Concat(NpcDatabase.Parse(H.Data("npcs.json")).AllLines()).ToList();
             Assert.True(lines.Count > 100);
             var missing = lines.Where(l => !audio.Contains(l.VoiceHash)).Select(l => l.Who + "|" + l.Text).Distinct().ToList();
-            Assert.True(missing.Count == 0, "missing audio for: " + string.Join(" ;; ", missing.Take(5)));
+            Assert.True(missing.Count == 0, "missing audio ("+missing.Count+" of "+lines.Count+"): " + string.Join(" ;; ", missing.Take(5)));
         }
         [Fact] public void Story_loaders()
         {
             var s2 = StoryLines.Parse(H.Data("story2_lines.json")); Assert.Equal(12, s2.Section("ch2_intro").Count); Assert.Equal(3, s2.Bark("start").Count);
-            var db = NpcDatabase.Parse(H.Data("npcs.json")); Assert.Equal(6, db.Locations.Count); Assert.Equal("守门弟子", db.Locations["plaza"].Npcs[0].Name);
+            var db = NpcDatabase.Parse(H.Data("npcs.json")); Assert.Equal(7, db.Locations.Count); Assert.True(db.Locations.ContainsKey("mortal_town")); Assert.Contains(db.Locations["plaza"].Npcs, n => n.Name == "守门弟子");      // 第7个场景 mortal_town = 第三章凡人城镇
         }
     }
 
@@ -311,15 +311,17 @@ namespace Qingyun.Core.Tests
         [Fact] public void Lin_shuang_triggers_ch2_until_done_and_flow()
         {
             var j = J(); var lin = j.Npcs.Locations["duel"].Npcs.First(n => n.Id == "lin_shuang");
-            Assert.True(j.PickTalk(lin).Trigger); j.OnExamEnd(); Assert.Equal("elder", j.Stage); Assert.True(j.Flag("exam_done"));
+            Assert.False(j.PickTalk(lin).Trigger); j.OnExamEnd(); Assert.Equal("elder", j.Stage); Assert.True(j.Flag("exam_done"));
+            Assert.False(j.PickTalk(lin).Trigger); Assert.Contains("待调令送到", j.QuestLine());      // 调令要隔一天才到(lin_invitation)
+            j.AdvanceDays(1); Assert.True(j.PickTalk(lin).Trigger);
             Assert.Equal("去问剑台，寻林霜师姐。", j.QuestLine()); j.OnLinCalled(); j.OnCh2End(); Assert.Equal("epilogue", j.Stage);
             Assert.False(j.PickTalk(lin).Trigger);
         }
         [Fact] public void Save_roundtrip_v3()
         {
-            var sim = new Sim(); var p = sim.CreatePlayer(); var j = J(); j.Site = "duel"; j.Visited["hall"] = true; j.SetFlag("met_gate");
+            var sim = new Sim(); var p = sim.CreatePlayer(); var j = J(); j.Site = "duel"; j.Visited["hall"] = true; j.SetFlag("met_gate"); j.SetFlag("exam_started");
             string json = j.Save(p); var d = JourneyState.ReadSave(json);
-            Assert.Equal(3, d.V); Assert.Equal("duel", d.Site); Assert.True(d.Visited["hall"]); Assert.Equal(2, d.Gongfa.Count);
+            Assert.Equal(3, d.V); Assert.Equal("duel", d.Site); Assert.True(d.Visited["hall"]); Assert.Equal(1, d.Gongfa.Count);
             Assert.Null(JourneyState.ReadSave("{\"v\":2}")); Assert.Null(JourneyState.ReadSave("garbage"));
             var j2 = new JourneyState(); var p2 = sim.CreatePlayer(); Assert.True(j2.Continue(json, p2)); Assert.True(j2.Flag("met_gate")); Assert.Equal("map", j2.Stage);
         }

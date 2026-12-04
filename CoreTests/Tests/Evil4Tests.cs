@@ -203,12 +203,29 @@ namespace Qingyun.Core.Tests
             Assert.InRange(E.HoldT, 5f - E4.HOLD_HIT_LOSS - .01f, 5f - E4.HOLD_HIT_LOSS + .01f);
         }
 
-        [Fact] public void Pacing_multipliers_apply_only_to_the_rival_hunt()
+        [Fact] public void Pacing_changes_apply_only_to_the_rival_hunt()
         {
-            var sim = Start(); Assert.Equal(E4.PARTY_DMG_K, sim.Hunt.PartyDmgK); Assert.Equal(E4.NO_BREAKOUT, sim.Hunt.EnrageAt);
+            var sim = Start(); Assert.Equal(E4.NO_BREAKOUT, sim.Hunt.EnrageAt);
             var r = new Sim(null, new ValleyEnv(), new SimEvents(), new Rng(2)); r.EnvFactory = k => k == Sim.HuntScene ? new ValleyEnv() : new WorldEnv { Kind = k };
             r.CreatePlayer(); r.StartFight(Sim.HuntKind);
-            Assert.False(r.Hunt.Rival); Assert.Equal(1f, r.Hunt.PartyDmgK); Assert.Equal(HB.ENRAGE_K, r.Hunt.EnrageAt); Assert.False(r.Evil4On);
+            Assert.False(r.Hunt.Rival); Assert.Equal(HB.ENRAGE_K, r.Hunt.EnrageAt); Assert.False(r.Evil4On);
+        }
+
+        /// <summary>同境界白板一致: 两条线的第四章是同一场围猎 —— 正道七人境界、小境界、气血 / 灵力上限一致, 开局满血; 撼山兕气血上限相同(濒死只体现在余血)。</summary>
+        [Fact] public void Rival_party_matches_the_righteous_hunt_party()
+        {
+            var sim = Start();
+            var r = new Sim(null, new ValleyEnv(), new SimEvents(), new Rng(2)); r.EnvFactory = k => k == Sim.HuntScene ? new ValleyEnv() : new WorldEnv { Kind = k };
+            r.CreatePlayer(); r.StartFight(Sim.HuntKind);
+            Assert.Equal(r.Hunt.Party.Count, sim.Hunt.Party.Count);
+            for (int i = 0; i < r.Hunt.Party.Count; i++)
+            {
+                Actor a = sim.Hunt.Party[i], b = r.Hunt.Party[i];
+                Assert.Equal(b.Kind, a.Kind); Assert.Equal(b.Realm, a.Realm); Assert.Equal(b.Stage, a.Stage);
+                Assert.Equal(b.MaxHp, a.MaxHp, 3); Assert.Equal(b.MaxLing, a.MaxLing, 3); Assert.Equal(a.MaxHp, a.Hp, 3);
+            }
+            Assert.Equal(r.Hunt.Body.MaxHp, sim.Hunt.Body.MaxHp, 3);
+            Assert.Equal(sim.Hunt.Body.MaxHp * E4.START_HP_K, sim.Hunt.Body.Hp, 1);
         }
 
         [Fact] public void Leaving_for_another_fight_turns_evil4_off()

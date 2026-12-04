@@ -14,7 +14,7 @@ namespace Qingyun.Game
     public static partial class TownKit
     {
         // ================================================================ 注册表 / 场景语境
-        class Entry { public GameObject Go; public StructState Shown; public bool Temple; }
+        class Entry { public GameObject Go; public StructState Shown; public bool Temple, Palace; }
         static readonly Dictionary<int, Entry> _views = new Dictionary<int, Entry>();
         /// <summary>Build 时的语境: true = 灵光寺(朱墙红柱、僧寮), false = 凡人废城。</summary>
         public static bool TempleContext;
@@ -108,7 +108,7 @@ namespace Qingyun.Game
         {
             var go = new GameObject((string.IsNullOrEmpty(s.Name) ? s.Kind.ToString() : s.Name) + "_" + s.Id); go.transform.SetParent(parent, false);
             go.transform.localPosition = P(s.X, 0, s.Z); go.transform.localRotation = Quaternion.Euler(0, -s.Yaw * Mathf.Rad2Deg, 0);
-            _views[s.Id] = new Entry { Go = go, Shown = s.State, Temple = TempleContext };
+            _views[s.Id] = new Entry { Go = go, Shown = s.State, Temple = TempleContext, Palace = PalaceContext };
             Fill(s, go.transform, TempleContext);
             return go;
         }
@@ -130,7 +130,7 @@ namespace Qingyun.Game
             if (s == null || go == null) return;
             Entry e; _views.TryGetValue(s.Id, out e);
             bool temple = e != null ? e.Temple : TempleContext; var prev = e != null ? e.Shown : StructState.Intact;
-            if (e == null) _views[s.Id] = e = new Entry { Go = go, Temple = temple }; e.Shown = s.State;
+            if (e == null) _views[s.Id] = e = new Entry { Go = go, Temple = temple, Palace = PalaceContext }; e.Shown = s.State;
             var t = go.transform;
             if (Application.isPlaying && s.State == StructState.Destroyed && prev != StructState.Destroyed && t.childCount > 0)
             {
@@ -139,7 +139,8 @@ namespace Qingyun.Game
                 var k = sink.AddComponent<KitSink>(); k.Depth = Mathf.Max(2f, s.H * .85f); k.Seed = s.Id;
             }
             else ClearChildren(t);
-            Fill(s, t, temple);
+            bool pc = PalaceContext; if (e != null) PalaceContext = e.Palace;      // 皇城: 宫城与外城共用一张注册表, 刷新时按建造时的语境配色
+            Fill(s, t, temple); PalaceContext = pc;
             if (s.State != prev && s.State != StructState.Intact) Collapse(s, go, s.State == StructState.Destroyed);
         }
 

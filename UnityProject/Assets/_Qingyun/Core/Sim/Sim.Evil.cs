@@ -5,7 +5,7 @@ namespace Qingyun.Core
 {
     // 邪道 · 雾都线两章的关卡流程(见 Docs/SETTINGS_邪道线·风雨楼·心灯庙.md 第 4 节)。
     // evil_ambush  第一章·山道截杀: 墨寒(筑基后期) 截杀韩松、苏芷(青云筑基前期), 两人分头逃, 跑掉一个即失败。
-    // evil_temple  第二章·夜袭灵光寺: 墨寒(结丹初期) + 血羽鸦 vs 明灯禅师(结丹中期) + 林川/秦岳/白露。
+    // evil_temple  第二章·夜袭灵光寺: 墨寒(结丹初期) + 血羽鸦 vs 明灯禅师(结丹中期) + 林川/秦岳/白露(护寺阵固守, 五分钟元婴驰援: Sim.EvilTemple.cs)。
 
     public partial class AiState
     {
@@ -73,7 +73,7 @@ namespace Qingyun.Core
         {
             if (!_evilStories) { _bkS1 = Story1; _bkS2 = Story2; _bkS3 = Story3; _evilStories = true; }
             var s = new StoryLines();
-            s.Barks["hurt"] = new List<DialogueLine> { new DialogueLine("墨寒", "……这点伤，还要不了我的命。"), new DialogueLine("墨寒", "风雨楼的人，不死在这种地方。") };
+            s.Barks["hurt"] = new List<DialogueLine> { new DialogueLine("墨寒", "啧。皮肉伤。"), new DialogueLine("墨寒", "下手倒挺黑。") };
             s.Barks["win_minion"] = new List<DialogueLine> { new DialogueLine("墨寒", "一个。"), new DialogueLine("墨寒", "下一个。"), new DialogueLine("墨寒", "楼里的规矩：不留活口。") };
             Story1 = s; Story2 = null; Story3 = null;
         }
@@ -89,6 +89,7 @@ namespace Qingyun.Core
         {
             if (kind == "evil_palace") return StartEvilPalace();      // 第三章·古修洞府(Sim.Evil3.cs)
             if (kind == Evil4Kind) return StartEvil4();      // 第四章·断云谷夺丹(Sim.Evil4.cs)
+            if (kind == Evil5Kind) return StartEvil5();      // 第五章·皇城(Sim.Evil5.cs)
             if (kind != "evil_ambush" && kind != "evil_temple") return false;
             bool ambush = kind == "evil_ambush";
             FightKind = kind; Sandbox = false; Spar = false;
@@ -100,15 +101,16 @@ namespace Qingyun.Core
             SwapEvilStories();
 
             var P = EnsureMohan();
-            if (ambush) SetupMohan(P, Tuning.R_JIDI, 3, 2); else SetupMohan(P, 2, 0, 3);
+            if (ambush) SetupMohan(P, Tuning.R_JIDI, StoryTune.AmbushHeroStage, StoryTune.AmbushHeroGongfa); else SetupMohan(P, 2, StoryTune.TempleHeroStage, StoryTune.TempleHeroGongfa);      // 山道截杀: 筑基后期(设定第 4 节)
             EnemyRealm = ambush ? Tuning.R_JIDI : 2;
 
             var sc = new List<ScriptedBark>();
             if (ambush)
             {
                 // 两人自南段走来, 墨寒埋伏在岔口西侧山坡
-                EvilHan = SpawnDisciple("hansong", "韩松", 0, .55f, -5.4f, 118, 1);
-                EvilSu = SpawnDisciple("suzhi", "苏芷", 0, .6f, -2.6f, 119.5f, 2);
+                float hz = StoryTune.AmbushStartZ, hx = SouthPathX(hz);      // 两人出现在南段山道上的位置(离岔口越近, 察觉时越难逃)
+                EvilHan = SpawnDisciple("hansong", "韩松", 0, StoryTune.AmbushHanSkill, hx - 1.4f, hz, 1);
+                EvilSu = SpawnDisciple("suzhi", "苏芷", 0, StoryTune.AmbushSuSkill, hx + 1.4f, hz + 1.5f, 2);
                 foreach (var d in new[] { EvilHan, EvilSu })
                 {
                     d.Ai.Flee = true; d.Ai.FleeStage = 0; d.Ai.FleeWp = 0; d.Ai.FleeBackT = 0; d.Ai.FleeBackCd = 0; d.Escaped = false;
@@ -118,36 +120,51 @@ namespace Qingyun.Core
                 }
                 float sx = -22, sz = 18; P.Pos = new Vec3(sx, Env.TerrainH(sx, sz), sz);
                 float yaw = MathUtil.LookYaw(EvilHan.Pos.X - sx, EvilHan.Pos.Z - sz); P.Yaw = yaw; P.Input.CamYaw = yaw + MathF.PI; P.Input.CamPitch = -.1f;
+                if (StoryTune.AmbushCrow)
+                {
+                    // 血羽鸦(结丹妖禽, 与第二 / 四章同一兵种同一数值)伏在墨寒身旁, 专盯往江口渡逃的苏芷
+                    var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
+                        X = sx + 3, Y = Env.TerrainH(sx + 3, sz - 2) + 4, Z = sz - 2,
+                        Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
+                        Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, WantFly = true, Want = 10, AtkMin = 2.2f, AtkMax = 3.8f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f, Prefer = "suzhi" } };
+                    SpawnUnit(crow);
+                }
                 sc.Add(new ScriptedBark { T = .1f, Who = "墨寒", Text = "两个筑基前期。一个也不能放走。" });
                 sc.Add(new ScriptedBark { T = 3.2f, Who = "韩松", Text = "信总算送到了。过了岔口上青云关，天亮前就能回山交差。" });
                 sc.Add(new ScriptedBark { T = 7.6f, Who = "苏芷", Text = "师兄，这山道夜里静得吓人，连声鸟叫都没有。" });
                 sc.Add(new ScriptedBark { T = 12f, Who = "韩松", Text = "雾都的人早被打回江北了，这里是青云地界，怕什么。" });
-                sc.Add(new ScriptedBark { T = 16.4f, Who = "苏芷", Text = "……但愿如此。" });
+                sc.Add(new ScriptedBark { T = 16.4f, Who = "苏芷", Text = "嗯……还是走快些吧。" });
             }
             else
             {
                 // 明灯禅师在大雄宝殿前, 三名青云弟子在中庭
-                var monk = new ActorSpec { Kind = "mingdeng", Name = "明灯禅师", Team = Team.Enemy, Realm = 2, Stage = 1, Look = "mingdeng", HbR = .5f, X = 0, Y = Env.TerrainH(0, 1), Z = 1,
-                    Loadout = Sects.LoadoutOf("xindeng"), Gongfa = Sects.GongfaOf("xindeng", 3),
-                    Ai = new AiState { Skill = .85f, Sense = true, CanFly = true, Want = 5, AtkMin = 1.5f, AtkMax = 2.6f, Aggr = 1.1f, WaveP = 0, PalmP = .5f, BeamP = 0, DefP = 1, Monk = true } };      // 近身搏杀: 金刚杵 + 拈花指 + 狮子吼
-                EvilMonk = SpawnUnit(monk); EvilMonk.XdLingK = XD.BOSS_LING_K; Sects.Apply(EvilMonk, "xindeng", 3);
-                for (int i = 0; i < EvilMonk.Gongfa.Count; i++) if (EvilMonk.Gongfa[i].Id == "xindeng") EvilMonk.Gongfa[i] = new GongfaLv("xindeng", GongfaAdvLv);      // 高级心灯录: 狮子吼覆盖 ROAR_ADV_R
+                var monk = new ActorSpec { Kind = "mingdeng", Name = "明灯禅师", Team = Team.Enemy, Realm = StoryTune.TempleMonkRealm, Stage = StoryTune.TempleMonkStage, Look = "mingdeng", HbR = .5f, X = 0, Y = Env.TerrainH(0, 1), Z = 1,
+                    Loadout = Sects.LoadoutOf("xindeng"), Gongfa = Sects.GongfaOf("xindeng", StoryTune.TempleMonkGongfa),
+                    Ai = new AiState { Skill = StoryTune.TempleMonkSkill, Sense = true, CanFly = true, Want = 5, AtkMin = 1.5f, AtkMax = 2.6f, Aggr = 1.1f, WaveP = 0, PalmP = .5f, BeamP = 0, DefP = 1, Monk = true } };      // 近身搏杀: 金刚杵 + 拈花指 + 狮子吼
+                // 同境界白板一致: 不挂任何气血 / 法力 / 真气倍率(旧 XdLingK = BOSS_LING_K、TempleMonkHpK / QiK 已删), 难度只来自境界、心法层数、法宝、AI
+                EvilMonk = SpawnUnit(monk); Sects.Apply(EvilMonk, "xindeng", StoryTune.TempleMonkGongfa);
+                if (StoryTune.TempleMonkAdv) for (int i = 0; i < EvilMonk.Gongfa.Count; i++) if (EvilMonk.Gongfa[i].Id == "xindeng") EvilMonk.Gongfa[i] = new GongfaLv("xindeng", GongfaAdvLv);      // 高级心灯录: 狮子吼覆盖 ROAR_ADV_R
+                if (!StoryTune.TempleMonkPalm) EvilMonk.Loadout.Palm = false;
+                if (!StoryTune.TempleMonkPestle) EvilMonk.Loadout.Pestle = false;
                 EnsurePools(EvilMonk); ApplyRealm(EvilMonk); ResetActor(EvilMonk); EvilMonk.Ai.Monk = true; EvilMonk.Yaw = 0;
                 EvilTargets.Add(EvilMonk);
-                SpawnDisciple("linchuan", "林川", 0, .55f, -9, 22, 0).Yaw = 0;
-                SpawnDisciple("qinyue", "秦岳", 1, .6f, 9, 24, 0).Yaw = 0;
-                SpawnDisciple("bailu", "白露", 2, .65f, 0, 9, 0).Yaw = 0;
+                // 三名在寺中做客的青云弟子(设定原样): 林川 筑基初期、秦岳 筑基中期、白露 筑基后期, 都在中庭
+                SpawnDisciple("linchuan", "林川", 0, StoryTune.TempleLinchuanSkill, -9, 22, 0).Yaw = 0;
+                SpawnDisciple("qinyue", "秦岳", 1, StoryTune.TempleQinyueSkill, 9, 24, 0).Yaw = 0;
+                SpawnDisciple("bailu", "白露", 2, StoryTune.TempleBailuSkill, 0, 9, 0).Yaw = 0;
                 var sp = new Vec3(Env.SpawnX, 0, Env.SpawnZ); P.Pos = new Vec3(sp.X, Env.TerrainH(sp.X, sp.Z), sp.Z); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.06f;
-                var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
+                var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = 2, Stage = StoryTune.TempleCrowStage, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
                     X = sp.X + 4, Y = Env.TerrainH(sp.X + 4, sp.Z - 2) + 4, Z = sp.Z - 2,
-                    Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
+                    Loadout = new Loadout { Swords = 0, Orb = StoryTune.TempleCrowOrbs, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
                     Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, WantFly = true, Want = 10, AtkMin = 2.2f, AtkMax = 3.8f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f } };
-                SpawnUnit(crow);
+                StoryScaleHp(SpawnUnit(crow), StoryTune.TempleCrowHpK);
                 EvilLamp = Env.Structures.Find(s => s.Kind == StructureKind.Lamp);
+                if (EvilLamp != null && MathF.Abs(StoryTune.TempleLampHpK - 1) > 1e-4f) { EvilLamp.MaxHp = MathF.Max(1, EvilLamp.MaxHp * StoryTune.TempleLampHpK); EvilLamp.Hp = EvilLamp.MaxHp; }
                 Events.Bark("明灯禅师", "一灯能除千年暗，一智能灭万年愚。");      // 开场诵经(钟声后开战)
-                sc.Add(new ScriptedBark { T = 2.4f, Who = "墨寒", Text = "灵光寺……今夜之后，就只剩一地瓦砾。" });
+                sc.Add(new ScriptedBark { T = 2.4f, Who = "墨寒", Text = "灵光寺。拆干净了，好回去交差。" });
                 sc.Add(new ScriptedBark { T = 6f, Who = "白露", Text = "山门有杀气——是雾都的人！" });
-                sc.Add(new ScriptedBark { T = 10f, Who = "明灯禅师", Text = "诸位小友莫慌。有老衲在，心灯不灭。" });
+                sc.Add(new ScriptedBark { T = 10f, Who = "明灯禅师", Text = "莫慌，跟在老衲身后。" });
+                SetupTemple(sc);      // 金刚护寺阵 / 固守 / 五分钟元婴驰援(Sim.EvilTemple.cs)
             }
 
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = true;
@@ -155,6 +172,15 @@ namespace Qingyun.Core
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 1.8f;
             Mode = GameMode.Fight; Ready = ambush ? .5f : 3f; FightT = 0; BarkLast = -99; Script = sc;
             return true;
+        }
+
+        /// <summary>南段山道(MountainPath.South)在 z 处的路心 x(按节点线性插值)。</summary>
+        static float SouthPathX(float z)
+        {
+            var n = MountainPath.South;
+            for (int i = 0; i + 1 < n.Length; i++)
+                if (z <= n[i].Z && z >= n[i + 1].Z) { float t = (n[i].Z - z) / MathF.Max(1e-3f, n[i].Z - n[i + 1].Z); return n[i].X + (n[i + 1].X - n[i].X) * t; }
+            return z > n[0].Z ? n[0].X : n[n.Length - 1].X;
         }
 
         Actor SpawnDisciple(string kind, string name, int stage, float skill, float x, float z, int route)
@@ -179,7 +205,7 @@ namespace Qingyun.Core
             // —— 跑掉判定 ——
             var end = EvilEnd(ai.FleeStage == 0 || ai.FleeRoute == 0 ? 1 : ai.FleeRoute);
             float pd = P != null && !P.Dead ? FlatDist(A.Pos, P.Pos) : 0;
-            if (FlatDist(A.Pos, end) < 10 || (EvilAlarm && pd > 110)) { EvilEscape(A); return true; }
+            if (FlatDist(A.Pos, end) < 10 || (EvilAlarm && pd > StoryTune.AmbushEscapeR)) { EvilEscape(A); return true; }
             // —— 察觉: 30 米内 / 看见 / 挨打 / 有来剑 ——
             if (ai.FleeStage == 0)
             {
@@ -225,7 +251,7 @@ namespace Qingyun.Core
         void EvilEscape(Actor A)
         {
             A.Escaped = true; GoneActor(A);
-            string text = A.Name + "跑掉了，青云很快就会知道。";
+            string text = A.Name + "跑了。这下青云那边瞒不住了。";
             Bark("墨寒", text, true); EvilFail(text);
         }
 
@@ -265,6 +291,13 @@ namespace Qingyun.Core
         public bool LampThreatened => FightKind == "evil_temple" && MathF.Abs(Time - _lampThreatT) < 1.5f;
 
         void LampGuardSteer(Actor A)
+        {
+            if (FightKind != "evil_temple") return;
+            if (!WardOn) LampGuardCore(A);      // 护寺金光在时心灯打不到, 不必挡灯
+            TempleHoldSteer(A);                 // 固守: 岗位拴绳 / 守灯塔 / 退回心灯调息(Sim.EvilTemple.cs)
+        }
+
+        void LampGuardCore(Actor A)
         {
             if (!EvilFight || FightKind != "evil_temple" || Mode != GameMode.Fight || Ready > 0) return;
             var L = EvilLamp; var P = Player;

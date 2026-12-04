@@ -182,6 +182,7 @@ namespace Qingyun.Core
         {
             if (A.Evil || A.Dead) return false;
             var L = HeartLamp; if (L == null || L.State == StructState.Destroyed) return false;
+            if (WardOn && !Ward.Inside(A.Chest, .5f)) return false;      // 灵光寺护寺阵在时, 灯力都聚在金光里(Sim.EvilTemple.cs)
             float dx = A.Pos.X - L.X, dz = A.Pos.Z - L.Z, r = XD.LAMP_R;
             return dx * dx + dz * dz <= r * r;
         }

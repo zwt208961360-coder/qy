@@ -68,7 +68,7 @@ namespace Qingyun.Core
                 else if (B.Kind == "zhaoling" && !B.Phase2 && B.Hp < B.MaxHp * .5f)
                 {
                     B.Phase2 = true; B.Ai.AtkMin *= .7f; B.Ai.AtkMax *= .7f; B.Ai.WaveP = MathF.Min(.5f, B.Ai.WaveP + .15f);
-                    if (!BarkKey("zhaoling_phase2", true)) Bark("赵凌", "有点意思……接下来，我可不留手了！", true);
+                    if (!BarkKey("zhaoling_phase2", true)) Bark("赵凌", "行啊你。那我也不收着了。", true);
                     DoShake(.5f);
                 }
             }
@@ -153,7 +153,7 @@ namespace Qingyun.Core
             {
                 var w = Weapons[i]; if (w.State != WState.Fly || w.Team == A.Team || w.Kind != WeaponKind.Sword) continue;
                 Vec3 md = w.Pos - A.Chest; float L = md.Length; if (L > R + 1 || L < 1e-4f || (md / L).Dot(dir) < cosH) continue;
-                Text(w.Pos, "斩落", "clash"); Sfx("clash"); Hitstop(.03f); KnockDown(w); HitDur(w, T.MISC.MELEE_CUT, A.St.Pow); Burst(w.Pos, 0xdff4ff, 10, 8, .35f, .45f);
+                Text(w.Pos, "斩落", "clash"); Sfx("clash"); if (A.IsPlayer) Hitstop(.03f); KnockDown(w); HitDur(w, T.MISC.MELEE_CUT, A.St.Pow); Burst(w.Pos, 0xdff4ff, 10, 8, .35f, .45f);
             }
             return hits;
         }

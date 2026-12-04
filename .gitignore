@@ -27,3 +27,4 @@ cmd/refresh.flag
 Ref/
 _diag/bin/
 _diag/obj/
+Build/

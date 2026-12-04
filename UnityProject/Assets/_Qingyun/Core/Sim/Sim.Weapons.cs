@@ -173,6 +173,8 @@ namespace Qingyun.Core
                 Vec3 p = Vec3.Lerp(w.A, w.B, k * .5f);
                 if (FormationWeaponHit(w, p)) return true;      // 正道法宝撞血池大阵(Sim.Formation.cs)
                 if (PalaceSealWeaponHit(w, p)) return true;     // 任一方法宝撞正殿禁制(Sim.PalaceSeal.cs)
+                if (SiegeWeaponHit(w, p)) return true;          // 皇城: 护城大阵 / 阵眼 / 器械 / 门扇(Sim.Evil5.cs)
+                if (TempleWardWeaponHit(w, p)) return true;     // 灵光寺: 邪道法宝撞护寺金光(Sim.EvilTemple.cs)
                 // 凡人被流弹殃及(躲在屋里没现身的不会被打到; 邪修回血改为"汲血秒杀凡人", 见 Sim.Town.cs)
                 foreach (var m in Mortals) if (m.State != MortalState.Hide && m.State != MortalState.Dead && m.State != MortalState.Rescued)
                 {

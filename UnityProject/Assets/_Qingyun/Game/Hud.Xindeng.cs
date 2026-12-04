@@ -22,8 +22,8 @@ namespace Qingyun.Game
             }
             // —— 玩家自身: 身法被镇 / 心灯熄灭 ——
             float cy = 172 * s;
-            if (P.RootT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "定身  " + P.RootT.ToString("0.0") + " 秒（不能走动 / 身法不可用）", _lbl, new Color(1f, .65f, .3f)); cy += 22; }
-            else if (P.MoveLockT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "卍 身法被镇  " + P.MoveLockT.ToString("0.0") + " 秒（遁 / 身法不可用）", _lbl, new Color(1f, .75f, .35f)); cy += 22; }
+            if (P.RootT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "定身  " + P.RootT.ToString("0.0") + " 秒", _lbl, new Color(1f, .65f, .3f)); cy += 22; }
+            else if (P.MoveLockT > 0) { Text(new Rect(20 * s, cy, 320 * s, 22), "卍 身法被镇  " + P.MoveLockT.ToString("0.0") + " 秒（不能遁）", _lbl, new Color(1f, .75f, .35f)); cy += 22; }
             if (P.LampBroken && Sim.GongfaLv(P, "xindeng") > 0) Text(new Rect(20 * s, cy, 320 * s, 22), "心灯已熄：心灯录加成尽失", _small, new Color(.8f, .6f, .5f));
             // —— 其他人头顶: 身法被镇倒计时 / 结印 / 金身 ——
             if (Cam == null) return;

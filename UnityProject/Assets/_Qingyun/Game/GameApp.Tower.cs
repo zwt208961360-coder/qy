@@ -33,7 +33,7 @@ namespace Qingyun.Game
             float W = Screen.width, H = Screen.height; var P = TowerProg;
             Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 试剑塔 —", Hud.Title, new Color(1f, .88f, .6f), TextAnchor.MiddleCenter);
             var ws = Hud.Sized(Hud.Small, Mathf.RoundToInt(14 * s), true);
-            Hud.Text(new Rect(x, y, bw, 24 * s), "入塔门派（各层境界固定，敌人按门派调整）", ws, new Color(.85f, .85f, .8f));
+            Hud.Text(new Rect(x, y, bw, 24 * s), "入塔门派", ws, new Color(.85f, .85f, .8f));
             y += 28 * s;
             float hw = (bw - g) * .5f;
             for (int i = 0; i < Sects.Ids.Length; i++)
@@ -44,7 +44,7 @@ namespace Qingyun.Game
                 if (on) Hud.Frame(r, new Color(1f, .85f, .4f), 2);
             }
             y += 2 * (bh + g) + g;
-            Hud.Text(new Rect(x, y, bw, 90 * s), "以" + Sects.Name(_towerSect) + "弟子「" + Sim.TowerHeroName(_towerSect) + "」入塔。\n塔中皆为幻身：死了可以重来，过一层开一层。\n最高：第 " + P.Highest + " 层", ws, new Color(.85f, .82f, .76f));
+            Hud.Text(new Rect(x, y, bw, 90 * s), "以" + Sects.Name(_towerSect) + "弟子「" + Sim.TowerHeroName(_towerSect) + "」入塔。\n塔中都是幻身，死了重来便是。过一层，开一层。\n最高：第 " + P.Highest + " 层", ws, new Color(.85f, .82f, .76f));
             y += 96 * s;
             if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
 
@@ -94,7 +94,7 @@ namespace Qingyun.Game
             PlayerPrefs.SetString(TowerProgress.SaveKey, TowerProg.Save()); PlayerPrefs.Save();
             _towerResult = "win";
             _towerSub = "用时 " + t.ToString("0.0") + " 秒" + (rec ? (old >= 0 ? "　·　新纪录（原 " + old.ToString("0.0") + " 秒）" : "　·　首次通关") : "　·　最快 " + old.ToString("0.0") + " 秒")
-                + (F.N < Sim.TowerFloorCount ? "\n第" + Sim.TowerNum(F.N + 1) + "层已开放。" : "\n十二层尽数踏破。试剑塔，你已登顶。");
+                + (F.N < Sim.TowerFloorCount ? "\n第" + Sim.TowerNum(F.N + 1) + "层已开放。" : "\n十二层全过了。再往上，没有层了。");
             Ctl.SetCursor(false);
         }
 

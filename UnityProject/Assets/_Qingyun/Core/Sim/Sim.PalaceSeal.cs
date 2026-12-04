@@ -104,14 +104,14 @@ namespace Qingyun.Core
             var B = PalaceBoss; bool bossUp = B != null && !B.Dead && !B.Gone;
             if (by != null && by.IsPlayer)
             {
-                Bark("墨寒", "禁制破了——遗宝是我的。", true);
-                if (bossUp) Bark("顾长风", "替我破了禁制？多谢！", true);
-                Events.Hint("正殿禁制已破！抢在顾长风之前夺取遗宝", 4);
+                Bark("墨寒", "开了。", true);
+                if (bossUp) Bark("顾长风", "多谢你替我开门！", true);
+                Events.Hint("禁制已破——抢在顾长风前头取宝", 4);
             }
             else
             {
-                if (bossUp) Bark("顾长风", "太虚禁制……破了！", true);
-                Events.Hint(bossUp ? "正殿禁制已破！顾长风要入殿夺宝了——拦住他" : "正殿禁制已破！", 4);
+                if (bossUp) Bark("顾长风", "开了！", true);
+                Events.Hint(bossUp ? "禁制已破——顾长风要进殿了，拦住他" : "禁制已破", 4);
             }
         }
     }

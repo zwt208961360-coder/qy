@@ -69,13 +69,14 @@ namespace Qingyun.Core
                 A.LowAltitudeWarnT = MathF.Max(0, A.LowAltitudeWarnT - dt);
                 if (A.Pos.Y < -3.2f && A.LowAltitudeWarnT <= 0 && (A.IsPlayer || A.Evil))
                 {
-                    string warning = A.Evil ? "下面有凡人，这次行动需要掩人耳目，不能暴露太多行迹" : "下面有凡人，不能把邪修引过去";
+                    string warning = A.Evil ? "底下是凡人地界，别露了行迹" : "下面有凡人，别把邪修往下引";
                     Events.Bark(A.Name, warning); if (A.IsPlayer) Events.Hint(warning, 3.5f); A.LowAltitudeWarnT = 7f;
                 }
             }
             FormationPush(A, merging);      // 血池大阵挡住正道(Sim.Formation.cs)
             PalaceSealPush(A, merging);     // 古修洞府正殿禁制挡住双方(Sim.PalaceSeal.cs)
             SiegeDomePush(A);               // 皇城护城大阵挡住邪道(Sim.Evil5.cs)
+            TempleWardPush(A);              // 灵光寺护寺金光挡住邪道(Sim.EvilTemple.cs)
             if (merging) { UpdateBoxes(A); MergeContact(A, moveFrom, A.Pos); MergeStructures(A); }
             A.Hspeed = A.Vel.Length;
         }

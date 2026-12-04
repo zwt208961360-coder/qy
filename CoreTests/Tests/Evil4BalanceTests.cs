@@ -117,6 +117,13 @@ namespace Qingyun.Core.Tests
             int n = 40; var env = Environment.GetEnvironmentVariable("EVIL4_SIM_N"); if (env != null && int.TryParse(env, out int e)) n = e;
             if (n <= 0) return;
             float skill = .7f; var es = Environment.GetEnvironmentVariable("EVIL4_SIM_SKILL"); if (es != null && float.TryParse(es, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sk)) skill = sk;
+            var set = Environment.GetEnvironmentVariable("EVIL4_SIM_SET");      // 调参: "START_HP_K=.3;RIGHT_CHAN_T=4"(只在本进程内改 E4)
+            if (!string.IsNullOrEmpty(set))
+                foreach (var kv in set.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var p = kv.Split('='); var fi = typeof(E4).GetField(p[0].Trim());
+                    if (fi != null) fi.SetValue(null, fi.FieldType == typeof(int) ? (object)int.Parse(p[1]) : float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture));
+                }
             var rs = new Result[n];
             System.Threading.Tasks.Parallel.For(0, n, i => { rs[i] = RunOne(2000 + i * 11, skill); });
             var sb = new StringBuilder(); int wins = 0; var how = new Dictionary<string, int>();

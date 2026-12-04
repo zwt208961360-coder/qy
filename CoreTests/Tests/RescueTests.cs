@@ -1,0 +1,187 @@
+using System.Linq;
+using Xunit;
+
+namespace Qingyun.Core.Tests
+{
+    /// <summary>正道第五章 驰援·锁龙涧: 开战布置 / 阵眼无护罩 / 守阵集火 / 血羽猎手 / 破五眼即胜 / 超时即败 / 飞舟过场 / 旅程收尾。挂机必败见 RescueBalanceTests。</summary>
+    [Collection("RescueSerial")]
+    public class RescueTests
+    {
+        static Sim Start(int seed = 7)
+        {
+            var sim = RescueBalanceTests.NewSim(seed);
+            sim.StartFight(Sim.RescueKind); sim.Ready = 0;
+            return sim;
+        }
+
+        [Fact] public void Start_spawns_five_eyes_keepers_and_full_party()
+        {
+            var sim = Start(); var R = sim.Rescue;
+            Assert.True(sim.RescueOn);
+            Assert.Equal(5, R.Eyes.Count);
+            Assert.Equal(Sim.RescuePartySize, R.Party.Count);
+            Assert.True(R.Party.Count >= 20);
+            Assert.All(R.Party, a => Assert.True(a.Realm <= 2, a.Name + " realm " + a.Realm));      // 元婴以下
+            Assert.All(R.Eyes, e => { Assert.True(e.Guarded); Assert.True(e.KeepersAlive >= RT.KEEPERS); Assert.NotNull(e.Lead); });
+            Assert.NotNull(R.Boss);
+            // 每队都有人
+            for (int i = 0; i < 5; i++) Assert.True(R.SquadAlive(i) >= 3, "squad " + i);
+            Assert.Equal(300f, R.Limit);
+        }
+
+        [Fact] public void Every_eye_is_held_by_a_jindan_keeper()
+        {
+            var sim = Start(); var R = sim.Rescue;
+            Assert.All(R.Eyes, e =>
+            {
+                Assert.Equal(RT.KEEPERS, e.Keepers.Count);
+                Assert.Equal(2, e.Keepers[0].Realm);      // 0 号 = 结丹执事(金眼是厉枭)
+                Assert.All(e.Keepers.Skip(1), k => Assert.Equal(1, k.Realm));
+                Assert.Equal(RT.BEASTS, e.Beasts.Count);
+            });
+            Assert.Same(R.Eyes[0].Keepers[0], R.Boss);
+            Assert.Equal("厉枭", R.Boss.Name);
+        }
+
+        [Fact] public void Eye_has_no_shield_and_is_not_an_hp_sponge()
+        {
+            var sim = Start(); var e = sim.Rescue.Eyes[1]; var P = sim.Player;
+            Assert.True(e.Guarded);
+            float hp0 = e.A.Hp; sim.HurtActor(e.A, 100, P.Chest);
+            Assert.Equal(100f, hp0 - e.A.Hp, 2);      // 守卫在旁也吃满
+            // 阵眼气血不超过三名结丹修士的气血: 难度来自守阵邪修, 不是磨血
+            Assert.True(e.A.MaxHp <= 3 * P.MaxHp, "eye hp " + e.A.MaxHp + " vs hero " + P.MaxHp);
+            Assert.True(sim.Rescue.Eyes[0].A.MaxHp <= 4 * P.MaxHp);
+        }
+
+        [Fact] public void Keepers_focus_the_hero_when_he_comes_to_their_eye()
+        {
+            var sim = Start(); var R = sim.Rescue; var e = R.Eyes[3]; var P = sim.Player;
+            P.Pos = e.Pos + new Vec3(6, 4, 0); P.Fly = true; P.OnGround = false;
+            sim.Step(1 / 30f);
+            Assert.All(e.Keepers, k => Assert.Equal("player", k.Ai.Prefer));
+            Assert.All(R.Eyes[1].Keepers, k => Assert.NotEqual("player", k.Ai.Prefer));
+        }
+
+        [Fact] public void Hunters_come_for_a_hero_who_stays_away_from_the_eyes()
+        {
+            var sim = Start(); var R = sim.Rescue;
+            for (int i = 0; i < 30 * 60 && R.Elapsed < RT.HUNT_IDLE_T - 1; i++) sim.Step(1 / 30f);      // 本关时间会被慢动作拉长, 按关内计时算
+            Assert.False(R.HuntSent);
+            for (int i = 0; i < 30 * 10 && !R.HuntSent; i++) sim.Step(1 / 30f);
+            Assert.True(R.HuntSent, "away " + R.AwayT + " t " + R.Elapsed);
+            Assert.Equal(RT.HUNTERS, R.Hunters.Count);
+            Assert.All(R.Hunters, h => { Assert.Equal(2, h.Realm); Assert.Same(sim.Player, h.Ai.Leader); Assert.Equal("player", h.Ai.Prefer); });
+        }
+
+        [Fact] public void Breaking_all_eyes_wins()
+        {
+            var sim = Start(); bool won = false; sim.OnFightWon = () => won = true;
+            foreach (var e in sim.Rescue.Eyes) { foreach (var k in e.Keepers) sim.KillActor(k); sim.KillActor(e.A); }
+            for (int i = 0; i < 30 * 8 && !won; i++) sim.Step(1 / 30f);
+            Assert.True(sim.Rescue.Won);
+            Assert.True(won);
+            Assert.Equal(0, sim.Rescue.EyesLeft);
+        }
+
+        [Fact] public void Eye_break_weakens_formation_and_backlashes_keepers()
+        {
+            var sim = Start(); var R = sim.Rescue; var e = R.Eyes[2];
+            float kh = e.Keepers[0].Hp;
+            sim.KillActor(e.A); for (int i = 0; i < 15 && !e.Broken; i++) sim.Step(1 / 30f);
+            Assert.True(e.Broken);
+            Assert.Equal(4, R.EyesLeft);
+            Assert.True(R.Power < 1f);
+            Assert.True(e.Keepers[0].Dead || e.Keepers[0].Hp < kh, "kh=" + kh + " hp=" + e.Keepers[0].Hp + " max=" + e.Keepers[0].MaxHp + " gone=" + e.Keepers[0].Gone);
+        }
+
+        [Fact] public void Squads_are_assigned_and_regroup_after_an_eye_breaks()
+        {
+            var sim = Start(); var R = sim.Rescue;
+            Assert.Equal(R.Party.Count, R.Squad.Count);      // 每名修士都有所属阵眼
+            Assert.All(R.Party, a => Assert.True(a.Ai.Leader == R.Eyes[R.Squad[a]].A, a.Name + " 拴在本队阵眼"));
+            var e = R.Eyes[2]; var squad = R.Party.Where(a => R.Squad[a] == 2 && !a.Dead).ToList();
+            Assert.NotEmpty(squad);
+            sim.KillActor(e.A); for (int i = 0; i < 15 && !e.Broken; i++) sim.Step(1 / 30f);
+            Assert.True(e.Broken);
+            Assert.True(R.Reassigns >= squad.Count, "reassigns " + R.Reassigns);
+            Assert.All(squad.Where(a => !a.Dead), a => { Assert.NotEqual(2, R.Squad[a]); Assert.False(R.Eyes[R.Squad[a]].Broken); });
+        }
+
+        [Fact] public void Player_death_loses_the_fight()
+        {
+            var sim = Start(); var P = sim.Player; P.Invuln = 0; P.Qi = 0;
+            sim.HurtActor(P, P.Hp * 100 + 1e5f, P.Chest + new Vec3(1, 0, 0));
+            Assert.True(P.Dead);
+            Assert.Equal(GameMode.Dead, sim.Mode);
+            Assert.False(sim.Rescue.Won);
+        }
+
+        [Fact] public void Timeout_fails()
+        {
+            var sim = Start(); string why = null; sim.OnRescueFailed = t => why = t;
+            sim.Rescue.Elapsed = sim.Rescue.Limit - .1f;
+            for (int i = 0; i < 10 && !sim.RescueFailed; i++) sim.Step(1 / 30f);
+            Assert.True(sim.RescueFailed);
+            Assert.False(string.IsNullOrEmpty(why));
+            Assert.Equal(GameMode.Wait, sim.Mode);
+        }
+
+        [Fact] public void Dome_keeps_everyone_inside()
+        {
+            var sim = Start(); var P = sim.Player;
+            P.Pos = new Vec3(RT.DOME_R + 30, 20, 0);
+            for (int i = 0; i < 5; i++) sim.Step(1 / 30f);
+            float r = System.MathF.Sqrt(P.Pos.X * P.Pos.X + P.Pos.Z * P.Pos.Z);
+            Assert.True(r < RT.DOME_R + .5f, "r=" + r);
+        }
+
+        [Fact] public void Voyage_pins_party_on_deck_then_fight_starts_on_ground()
+        {
+            var sim = RescueBalanceTests.NewSim(3);
+            sim.RescueBoard(); var R = sim.Rescue;
+            Assert.True(R.Voyage);
+            Assert.False(sim.RescueOn);
+            sim.Mode = GameMode.Dialogue;
+            for (int i = 0; i < 30; i++) sim.Step(1 / 30f);
+            Assert.True(R.BoatU > 0);
+            SuolongGorge.BoatPose(R.BoatU, out var bp, out _, out _, out _);
+            Assert.True(System.MathF.Abs(sim.Player.Pos.Y - (bp.Y + SuolongGorge.DeckY)) < 1f);
+            sim.RescueAmbush();
+            for (int i = 0; i < 30 * 7; i++) sim.Step(1 / 30f);
+            Assert.True(R.BoatU >= 1.99f);
+            sim.StartFight(Sim.RescueKind);
+            Assert.False(sim.Rescue.Voyage);
+            Assert.True(sim.RescueOn);
+            Assert.Equal(5, sim.Rescue.Eyes.Count);
+        }
+
+        [Fact] public void Other_fight_exits_rescue_state()
+        {
+            var sim = Start();
+            sim.StartFight("puppet");
+            Assert.Null(sim.Rescue);
+            Assert.False(sim.Actors.Any(a => sim.IsRescueEye(a)));
+        }
+
+        [Fact] public void Journey_ch5_end_sets_flag_and_quest_line()
+        {
+            var j = new JourneyState(); j.NewGame();
+            foreach (var f in new[] { "exam_started", "exam_done", "ch2_done", "jindan_breakthrough", "town_story_started", "town_story_done", "hunt_started", "hunt_done" }) j.SetFlagTrue(f);
+            j.Stage = "map";
+            string before = j.QuestLine();
+            j.OnCh5End();
+            Assert.True(j.Flag("rescue_done"));
+            Assert.NotEqual(before, j.QuestLine());
+        }
+
+        [Fact] public void Story5_has_all_sections()
+        {
+            var L = RescueBalanceTests.Story5(); Assert.NotNull(L);
+            foreach (var k in new[] { "deacon_call", "rescue_voyage", "rescue_ambush", "rescue_end_clean", "rescue_end_loss", "rescue_end_heavy", "rescue_epilogue" })
+                Assert.True(L.Section(k) != null && L.Section(k).Count > 0, k);
+            foreach (var k in new[] { "start", "eye_break", "pulse_warn", "time60", "timeout", "all_broken", "hunters" })
+                Assert.True(L.Bark(k) != null && L.Bark(k).Count > 0, k);
+        }
+    }
+}

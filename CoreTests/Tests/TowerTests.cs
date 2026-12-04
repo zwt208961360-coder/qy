@@ -79,7 +79,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Protect_floor_waves_hold_win_until_timer_and_ward_death_fails()
         {
             var (sim, won, failed) = Start(7); sim.T.God = true; var W = sim.TowerWard;
-            Assert.Equal(Team.Player, W.Team); Assert.Equal(TowerTune.WardHp, W.MaxHp);
+            Assert.Equal(Team.Player, W.Team); Assert.Equal(1, W.Realm); Assert.Equal(StatsOf(sim, W).MaxHp, W.MaxHp, 1);      // 沈砚: 筑基白板气血 + 自己的功法, 不另乘系数
             sim.Run(3f); KillFoes(sim); sim.Run(4f);
             Assert.False(won()); Assert.False(sim.TowerCleared);      // 第二拨还没来: 不能提前结算
             Assert.True(sim.TowerWavesPending);
@@ -104,7 +104,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(4, sim.TowerFoes.Count);
             var P = sim.Player; sim.Run(2.5f);
             foreach (var a in sim.TowerFoes) { a.Hp = a.MaxHp = 9999; }      // 杀不完
-            for (int i = 0; i < 60 * (Sim.TowerFloors[10].Limit + 60) && !sim.TowerFailed; i++) { P.Hp = P.MaxHp; sim.Step(1 / 60f); }      // 汲血绕过 God: 手动保命
+            for (int i = 0; i < 60 * (sim.TowerLimit(Sim.TowerFloors[10]) + 60) && !sim.TowerFailed; i++) { P.Hp = P.MaxHp; sim.Step(1 / 60f); }      // 汲血绕过 God: 手动保命
             Assert.True(sim.TowerFailed, $"mode={sim.Mode} t={sim.FightT}"); Assert.Contains("时限", failed()); Assert.False(won()); Assert.Equal(GameMode.Wait, sim.Mode);
 
             var (s2, won2, failed2) = Start(10); s2.T.God = true; s2.Run(10f); KillFoes(s2); s2.Run(3f);
@@ -125,7 +125,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal("qingyun", B.Sect);
             B.Hp = B.MaxHp * (TowerTune.BossPhase2 - .05f); sim.Run(.1f);
             Assert.Equal(2, sim.TowerBossPhase); Assert.Equal("wudu", B.Sect); Assert.Empty(B.Swords); Assert.Equal(2, B.Orbs.Count);
-            Assert.Equal(3, sim.TowerFoes.Count); Assert.Equal(TowerTune.BossHp * TowerTune.SectK(12, "qingyun"), B.MaxHp, 1);
+            Assert.Equal(3, sim.TowerFoes.Count); Assert.Equal(StatsOf(sim, B).MaxHp, B.MaxHp, 1);      // 换相后仍是本境界白板 + 本相功法
             B.Invuln = 0; B.Hp = B.MaxHp * (TowerTune.BossPhase3 - .05f); sim.Run(.1f);
             Assert.Equal(3, sim.TowerBossPhase); Assert.Equal("fengyu", B.Sect); Assert.True(B.Loadout.Youming);
             Assert.False(won());
@@ -137,7 +137,7 @@ namespace Qingyun.Core.Tests
         {
             var (sim, _, _) = Start(6); sim.T.God = true;
             var fort = sim.Mists.Where(m => m.On && m.Life > 1000).ToList();
-            Assert.Equal(3, fort.Count); Assert.All(fort, m => Assert.Equal(Team.Enemy, m.Team));
+            Assert.Equal(TowerTune.FoeN[6] + 1, fort.Count); Assert.All(fort, m => Assert.Equal(Team.Enemy, m.Team));      // 每名守城人脚下一团 + 后方一团
             sim.Run(3f); var m0 = fort[0]; Assert.True(m0.Life > 1000);
             sim.Disperse(m0.C, 2f, Team.Player); sim.Run(1.2f);
             Assert.False(m0.On);
@@ -167,7 +167,7 @@ namespace Qingyun.Core.Tests
         {
             var (sim, _, _) = Start(6); sim.Run(3f); KillFoes(sim); sim.Run(3f);
             sim.StartFight(sim.FightKind);
-            Assert.False(sim.TowerCleared); Assert.Equal(2, sim.TowerFoesAlive); Assert.Equal(GameMode.Fight, sim.Mode);
+            Assert.False(sim.TowerCleared); Assert.Equal(TowerTune.FoeN[6], sim.TowerFoesAlive); Assert.Equal(GameMode.Fight, sim.Mode);
             Assert.Equal(1, sim.Actors.Count(a => a.IsPlayer));
         }
 
@@ -186,17 +186,77 @@ namespace Qingyun.Core.Tests
             Assert.False(p.Unlocked(13)); Assert.False(p.Unlocked(0));
         }
 
-        [Fact] public void Sect_factors_scale_foes_and_hero_per_floor()
+        /// <summary>同一份功法在一个新 Sim 里按白板重算的属性(气血/法力/护体真气/威力)。</summary>
+        static Actor StatsOf(Sim sim, Actor A)
         {
-            Assert.Equal(Sim.TowerFloorCount + 1, TowerTune.SectHpK.Length); Assert.Equal(Sim.TowerFloorCount + 1, TowerTune.HeroHpK.Length);
-            Assert.All(TowerTune.SectHpK, r => { Assert.Equal(4, r.Length); Assert.All(r, v => Assert.InRange(v, .2f, 5f)); });
-            Assert.All(TowerTune.HeroHpK, r => { Assert.Equal(4, r.Length); Assert.All(r, v => Assert.InRange(v, .2f, 5f)); });
-            var (a, _, _) = Start(1, "qingyun"); var (b, _, _) = Start(1, "xindeng");
-            float ka = TowerTune.SectK(1, "qingyun"), kb = TowerTune.SectK(1, "xindeng");
-            Assert.InRange(a.TowerFoes[0].MaxHp / ka - b.TowerFoes[0].MaxHp / kb, -2f, 2f);      // 同一敌人, 只差门派系数(取整误差)
-            var (c, _, _) = Start(7, "fengyu"); var P = c.TowerHero;
-            var fresh = new Sim(null, null, new RecordingEvents(), new Rng(3)); var Q = fresh.CreatePlayer(); Q.Realm = P.Realm; Q.Stage = P.Stage; fresh.TowerApplySect(Q, "fengyu", Sim.TowerFloors[7].PGf);
-            Assert.InRange(P.MaxHp - Q.MaxHp * TowerTune.HeroK(7, "fengyu"), -1f, 1f);
+            var fresh = new Sim(null, null, new RecordingEvents(), new Rng(3)); var Q = fresh.CreatePlayer();
+            Q.Realm = A.Realm; Q.Stage = A.Stage; Q.Gongfa.Clear(); Q.Gongfa.AddRange(A.Gongfa); Q.Sect = A.Sect; fresh.CalcStats(Q); return Q;
+        }
+
+        [Fact] public void Same_realm_baseline_everywhere_no_hidden_scaling()
+        {
+            // 硬规矩: 同境界同小境界的白板属性一律由 T.REALMS / T.STAGES(+ 功法)决定, 塔里任何层、任何门派都不另乘系数。
+            for (int n = 1; n <= Sim.TowerFloorCount; n++)
+                foreach (var sect in Sects.Ids)
+                {
+                    var (sim, _, _) = Start(n, sect);
+                    var all = sim.Actors.Where(a => !a.Dead && !a.Gone && !a.Phantom && a.Realm > 0).ToList();
+                    foreach (var A in all)
+                    {
+                        var Q = StatsOf(sim, A); string who = $"F{n} {sect} {A.Name}";
+                        Assert.True(MathF.Abs(Q.MaxHp - A.MaxHp) < .6f, who + " hp " + A.MaxHp + " vs " + Q.MaxHp);
+                        Assert.True(MathF.Abs(Q.MaxLing - A.MaxLing) < .6f, who + " ling " + A.MaxLing + " vs " + Q.MaxLing);
+                        Assert.True(MathF.Abs(Q.MaxQi - A.MaxQi) < .6f, who + " qi " + A.MaxQi + " vs " + Q.MaxQi);
+                        Assert.Equal(Q.St.Pow, A.St.Pow, 3);
+                    }
+                }
+        }
+
+        [Fact] public void Original_lineups_same_for_every_sect()
+        {
+            // 编成是设计的一部分: 每层人数与在场者对四派一样(原设计 179a296), 难度只靠境界 / 功法 / AI / 时限调。按门派不同的时限必须写在层目标里。
+            int[] start = { 0, 1, 1, 1, 1, 3, 2, 2, 2, 1, 4, 3, 1 };
+            foreach (var sect in Sects.Ids)
+                for (int n = 1; n <= Sim.TowerFloorCount; n++)
+                {
+                    var (sim, _, _) = Start(n, sect);
+                    Assert.True(start[n] == sim.TowerFoes.Count, $"F{n} {sect}: {sim.TowerFoes.Count}");
+                }
+            foreach (var sect in Sects.Ids)
+            {
+                var (w7, _, _) = Start(7, sect); w7.T.God = true; var W = w7.TowerWard;
+                for (int i = 0; i < 60 * 45; i++) { W.Hp = W.MaxHp; w7.Player.Hp = w7.Player.MaxHp; w7.Step(1 / 60f); }
+                Assert.Equal(4, w7.TowerFoes.Count);      // 甲乙开场, 丙、丁陆续到
+                var (m, _, _) = Start(8, sect); Assert.Equal(new[] { 2, 2 }, m.TowerFoes.Select(a => a.Realm).ToArray());      // 两名结丹僧人
+                var (e, _, _) = Start(11, sect); Assert.All(e.TowerFoes, a => Assert.Equal(2, a.Realm)); Assert.NotNull(e.TowerAlly);
+                var (b, _, _) = Start(12, sect); Assert.Equal(3, b.TowerBoss.Realm); Assert.Equal(2, b.TowerHero.Realm); Assert.Equal(2, b.TowerHero.Stage);      // 结丹后期挑元婴
+            }
+            Assert.Contains("四名", Sim.TowerFloors[10].Goal); Assert.Contains("三名结丹", Sim.TowerFloors[11].Goal); Assert.Contains("两名结丹", Sim.TowerFloors[8].Goal);
+            var (s9, _, _) = Start(9, "qingyun"); Assert.Equal(2, s9.TowerFoes[0].Realm); Assert.Equal(2, s9.TowerFoes[0].Stage);      // 结丹后期
+            for (int si = 0; si < 4; si++)
+            {
+                string sect = Sects.Ids.First(x => TowerTune.SectIdx(x) == si);
+                var (q5, _, _) = Start(5, sect); float l5 = q5.TowerLimit(Sim.TowerFloors[5]);
+                if (MathF.Abs(l5 - Sim.TowerFloors[5].Limit) > .5f) Assert.Contains(l5.ToString("0") + " 秒", Sim.TowerFloors[5].Goal);
+                var (q10, _, _) = Start(10, sect); float l10 = q10.TowerLimit(Sim.TowerFloors[10]);
+                if (MathF.Abs(l10 - Sim.TowerFloors[10].Limit) > .5f) Assert.Contains(l10.ToString("0") + " 秒", Sim.TowerFloors[10].Goal);
+            }
+        }
+
+        /// <summary>每层主角站着不动都必须输(战死 / 沈砚倒下 / 时限到); 存活层除外——站桩撑过时限本就是该层的胜法之一, 但站桩不该稳赢。</summary>
+        [Fact] public void Idle_hero_loses()
+        {
+            for (int n = 1; n <= Sim.TowerFloorCount; n++)
+            {
+                if (Sim.TowerFloors[n].Kind == TowerGoal.Survive) continue;
+                foreach (var sect in new[] { "qingyun", "fengyu" })
+                {
+                    var (sim, won, _) = Start(n, sect); var P = sim.Player;
+                    for (int i = 0; i < 60 * 240 && !won() && !sim.TowerFailed && !P.Dead; i++) sim.Step(1 / 60f);
+                    Assert.False(won(), $"F{n} {sect}: idle hero won");
+                    Assert.True(sim.TowerFailed || P.Dead, $"F{n} {sect}: idle hero neither died nor failed by t={sim.FightT}");
+                }
+            }
         }
 
         [Fact] public void Floor_kind_parsing()

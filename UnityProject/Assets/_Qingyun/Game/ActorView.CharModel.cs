@@ -25,6 +25,8 @@ namespace Qingyun.Game
     {
         GameObject _cm; Transform[] _cmB; CharModels.Palette _cmPal; GameObject _cmFpFor; Transform _cbArmL, _cbArmR, _cbForeL, _cbForeR, _cbLegL, _cbLegR, _cbShinL, _cbShinR, _cbChest; string _cmId;
         public string CharModelId { get { return _cmId; } }
+        /// <summary>精致人物的骨骼(按名字, 如 handR); 没有精致人物时 null。供 AutoShot handcam 近拍。</summary>
+        public Transform CharBone(string n) { if (_cmB == null) return null; foreach (var t in _cmB) if (t != null && t.name == n) return t; return null; }
 
         bool CharModelSetup(Actor a, Look L)
         {
@@ -117,9 +119,8 @@ namespace Qingyun.Game
                 if (a.Evil && _pose.R != null && _cmId != "monk") _pose.R.Weight = 0f;  // 邪修: 不掐剑指
                 if (_cmId == "monk" && _pose.R != null)
                 {   // 僧: 单掌立于胸前
-                    var rt = Root.transform;
-                    _pose.R.Target = rt.TransformPoint(new Vector3(.02f, 1.28f, .26f)); _pose.R.Pole = rt.TransformPoint(new Vector3(.45f, .95f, 0f));
-                    _pose.R.WantFinger = (Vector3.up * .97f + rt.forward * .2f).normalized; _pose.R.WantPalm = -rt.right;
+                    _pose.R.Target = BodyPt(new Vector3(.02f, 1.28f, .26f)); _pose.R.Pole = BodyPt(new Vector3(.45f, .95f, 0f));
+                    _pose.R.WantFinger = BodyDir(new Vector3(0f, .97f, .2f)).normalized; _pose.R.WantPalm = BodyDir(Vector3.left);
                 }
             }
         }

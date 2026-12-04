@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Qingyun.Core;
+
+namespace Qingyun.Game
+{
+    /// <summary>
+    /// 邪道 · 雾都线 第五章「皇城」: 入口(第四章胜利后解锁)、开场对白、战斗 HUD(阶段目标: 阵眼耐久 / 门扇耐久 / 器械 / 破口守势;
+    /// 两军人数; 远空斗法倒计时; 指向目标的屏幕标记)、按结局拼接的尾声、胜负面板、AutoShot 指令。
+    /// 玩法见 Core/Sim/Sim.Evil5.cs, 场景见 CityScene.cs / CitySkirmish.cs, 攻城外观见 Evil5View.cs。
+    /// </summary>
+    public partial class GameApp
+    {
+        StoryLines _se5; string _e5Result = "", _e5Sub = ""; Evil5State _e5For; Evil5View _e5View;
+        public StoryLines SE5 { get { if (_se5 == null) { try { var j = ReadData("evil5_lines.json"); if (j != null) _se5 = StoryLines.Parse(j); } catch (Exception e) { Debug.LogWarning("[Qingyun] evil5: " + e.Message); } if (_se5 == null) _se5 = new StoryLines(); } return _se5; } }
+        public static bool EvilUnlocked5 => PlayerPrefs.GetInt(Sim.EvilUnlock5Key, 0) > 0;
+        const string Evil5Title = "第五章 · 皇城";
+
+        void EnsureEvil5View()
+        {
+            if (_e5View != null) return;
+            var g = new GameObject("QY_Evil5View"); g.transform.SetParent(transform, false); _e5View = g.AddComponent<Evil5View>();
+        }
+
+        // ------------------------------------------------------------ 入口
+        /// <summary>开第五章: 皇城 → 开场对白(外城南门内, 远望北天两团光) → 毁阵眼 / 破门 / 守破口 → 尾声 → 胜利面板。intro=false 跳过开场对白。</summary>
+        public void StartEvil5Chapter(bool intro = true)
+        {
+            if (Phase == Phase.Net) return;
+            Dev.Open = false; Ctl.InputBlocked = false; Hud.BigMessage = ""; Hud.TopText = ""; _evilResult = ""; _evilSub = ""; _e5Result = ""; _e5Sub = ""; _e5For = null;
+            FadeThen(() =>
+            {
+                foreach (var nn in _npcs) if (nn.View != null) nn.View.Destroy(); _npcs.Clear();
+                Phase = Phase.Story; Sim.Sandbox = false;
+                BeginEvil5Fight();
+                Hud.ShowBanner(Evil5Title, 1);
+                var L = intro ? SE5.Section("intro") : null;
+                if (L != null && L.Count > 0)
+                {
+                    Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
+                    _cineCenter = U.V(new Vec3(0, 14f, 150f));
+                    Hud.StartDialogue(L, () => { if (Sim.Evil5On && Sim.Mode == GameMode.Dialogue) { Sim.Mode = GameMode.Fight; Sim.Ready = 3f; } });
+                }
+                else { Ctl.SetCursor(true); Rig.Snap = true; }
+            });
+        }
+
+        void BeginEvil5Fight()
+        {
+            EnsureEvil5View();
+            Sim.StoryE5 = SE5;
+            Sim.OnFightWon = OnEvil5Won; Sim.OnEvilFailed = OnEvil5Failed; Sim.OnHuntFailed = null;
+            Sim.StartFight(Sim.Evil5Kind);
+            Rig.Snap = true;
+        }
+
+        void OnEvil5Won()
+        {
+            var E = Sim.Evil5; _e5For = E;
+            var outro = Evil5Outro();
+            _cineCenter = U.V(CityPlan.Breach + new Vec3(0, 6f, 0));
+            Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
+            Hud.StartDialogue(outro, () => { _e5For = E; _e5Result = "win"; _e5Sub = Evil5WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); });
+        }
+
+        void OnEvil5Failed(string text) { _e5For = Sim.Evil5; _e5Result = "fail"; _e5Sub = text ?? ""; Ctl.SetCursor(false); }
+
+        static bool E5Dead(Actor a) => a != null && (a.Dead || a.Gone);
+
+        string Evil5WinText()
+        {
+            var E = Sim.Evil5; if (E == null) return "正阳门已破，皇城门户洞开。";
+            int atk = E.Attackers.Count; string s = "正阳门已破，皇城门户洞开。";
+            s += "\n攻城 " + atk + " 人，折损 " + E.AtkFallen + "　· 正道殒命 " + E.DefFallen + "（援兵 " + E.ReinArrived + " 人）";
+            s += "\n守城器械拆毁 " + E.MachinesDown + "/" + E.Machines.Count + "　· 用时 " + E5Clock(Sim.FightT);
+            var lost = new List<string>(); if (E5Dead(E.Commander)) lost.Add("厉无咎"); if (E5Dead(E.Tujiu)) lost.Add("屠九");
+            if (lost.Count > 0) s += "\n折了：" + string.Join("、", lost.ToArray());
+            if (E.Boss != null) s += "\n守将秦怀素" + (E5Dead(E.Boss) ? "战死破口" : "退守承天殿");
+            return s;
+        }
+        static string E5Clock(float sec) { sec = Mathf.Max(0, sec); int m = (int)(sec / 60), ss = (int)(sec % 60); return m + ":" + ss.ToString("00"); }
+
+        /// <summary>尾声: 收尾 → 秦怀素生死 → 屠九阵亡 → 折损轻重 → 拆器械 → 结语。屠九 / 厉无咎死了, 他们的台词改由雾都弟子 / 雾都执事来说。</summary>
+        List<DialogueLine> Evil5Outro()
+        {
+            var L = SE5; var E = Sim.Evil5; var outl = new List<DialogueLine>();
+            bool tuDead = E != null && E5Dead(E.Tujiu), liDead = E != null && E5Dead(E.Commander);
+            void Add(string key)
+            {
+                var sec = L.Section(key); if (sec == null) return;
+                foreach (var l in sec)
+                {
+                    string who = l.Who;
+                    if (tuDead && who == "屠九" && key != "end_tujiu_dead") who = "雾都弟子";
+                    if (liDead && who == "厉无咎") who = "雾都执事";
+                    outl.Add(new DialogueLine(who, l.Text));
+                }
+            }
+            Add("end_base");
+            if (E != null)
+            {
+                if (E.Boss != null) Add(E5Dead(E.Boss) ? "end_boss_dead" : "end_boss_alive");
+                if (tuDead) Add("end_tujiu_dead");
+                Add(E.AtkFallen * 2 >= Mathf.Max(1, E.Attackers.Count) ? "end_heavy" : "end_light");
+                if (E.MachinesDown >= 5) Add("end_machines");
+            }
+            Add("epilogue");
+            if (outl.Count == 0) outl.Add(new DialogueLine("墨寒", "门开了。"));
+            return outl;
+        }
+
+        void Evil5Retry() { _e5Result = ""; _e5Sub = ""; _e5For = null; Hud.BigMessage = ""; Phase = Phase.Story; BeginEvil5Fight(); Ctl.SetCursor(true); }
+        void Evil5Back() { _e5Result = ""; _e5Sub = ""; _e5For = null; Sim.ExitHunt(); Sim.OnEvilFailed = null; _titleMenu = "evil"; ToTitle(); }
+
+        // ------------------------------------------------------------ HUD
+        static readonly string[] E5PhaseName = { "一 · 毁阵眼", "二 · 破正阳门", "三 · 钉住破口", "破城" };
+        static readonly string[] E5EyeShort = { "西 · 镇岳碑", "南 · 天枢碑", "东 · 镇海碑" };
+        static readonly string[] E5MachName = { "床弩", "符箭塔", "法炮" };
+
+        void Bar(Rect r, float k, Color c, string label = null)
+        {
+            Hud.Box(r, new Color(0, 0, 0, .6f));
+            Hud.Box(new Rect(r.x + 1, r.y + 1, (r.width - 2) * Mathf.Clamp01(k), r.height - 2), c);
+            if (label != null) Hud.Text(r, label, Hud.Small, Color.white, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>OnGUI 每帧: 只在邪道第五章里画。</summary>
+        void DrawEvil5Hud()
+        {
+            if (Sim == null || Phase == Phase.Title || Phase == Phase.Map || !Sim.Evil5On || Sim.Evil5 == null) return;
+            var E = Sim.Evil5; var P = Local; float W = Screen.width, H = Screen.height, s = Mathf.Clamp(H / 900f, .7f, 1.5f), t = Time.unscaledTime;
+            bool fight = (Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Dead) && !Hud.InDialogue;
+            bool result = _e5Result.Length > 0 && _e5For == E;
+            if (fight && !result)
+            {
+                // —— 顶部: 远空斗法倒计时 + 守将血条 ——
+                float left = E5.TIME_LIMIT - Sim.FightT; bool urgent = left < 60;
+                {
+                    float bw = 420 * s, bx = (W - bw) * .5f, by = 14 * s;
+                    Hud.Text(new Rect(bx, by, bw, 24 * s), "远空斗法　" + E5Clock(left), Hud.Label, urgent ? new Color(1f, .35f + .25f * Mathf.Sin(t * 8), .3f) : new Color(1f, .85f, .7f), TextAnchor.MiddleCenter);
+                    var r = new Rect(bx, by + 26 * s, bw, 6 * s); Hud.Box(r, new Color(0, 0, 0, .55f));
+                    float k = Mathf.Clamp01(left / E5.TIME_LIMIT); float half = r.width * .5f;
+                    Hud.Box(new Rect(r.x + half - half * k, r.y + 1, half * k, r.height - 2), new Color(.45f, .95f, .8f, .9f));      // 青光
+                    Hud.Box(new Rect(r.x + half, r.y + 1, half * k, r.height - 2), urgent ? new Color(.6f, .15f, .12f, .9f) : new Color(.95f, .2f, .15f, .9f));      // 血光
+                }
+                if (E.Boss != null && !E5Dead(E.Boss))
+                {
+                    var B = E.Boss; float bw = 520 * s, bx = (W - bw) * .5f, by = 58 * s;
+                    Hud.Text(new Rect(bx, by, bw, 22 * s), "守将 · " + B.Name, Hud.Label, new Color(.75f, .9f, 1f), TextAnchor.MiddleLeft);
+                    var r = new Rect(bx, by + 22 * s, bw, 12 * s); Bar(r, B.Hp / Mathf.Max(1, B.MaxHp), new Color(.4f, .7f, 1f)); Hud.Frame(r, new Color(.6f, .8f, 1f), 1.2f);
+                }
+
+                // —— 左: 阶段目标 ——
+                float lx = 18 * s, ly = H * .24f, lw = 310 * s;
+                int rows = E.Phase == 0 ? 3 : E.Phase == 1 ? 2 : 3;
+                var lp = new Rect(lx, ly, lw, (64 + rows * 30 + 74) * s); Hud.Box(lp, new Color(.06f, .03f, .04f, .74f)); Hud.Frame(lp, new Color(.78f, .25f, .25f, .8f), 1.2f);
+                Hud.Text(new Rect(lx + 10 * s, ly + 4 * s, lw - 20 * s, 24 * s), "皇城 · " + E5PhaseName[Mathf.Clamp(E.Phase, 0, 3)], Hud.Label, new Color(1f, .72f, .6f));
+                float y = ly + 32 * s;
+                string goal;
+                if (E.Phase == 0)
+                {
+                    goal = "毁掉外城三座阵眼（金色光柱），大阵自破";
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var e = E.Eyes[i]; bool dn = e == null || e.State == StructState.Destroyed; float hp = e == null ? 0 : e.Hp / Mathf.Max(1, e.MaxHp);
+                        Hud.Text(new Rect(lx + 10 * s, y, 96 * s, 18 * s), E5EyeShort[i], Hud.Small, dn ? new Color(.6f, .55f, .5f) : (P != null && P.SiegePost == i ? new Color(1f, .9f, .55f) : new Color(1f, .88f, .8f)));
+                        var r = new Rect(lx + 108 * s, y + 4 * s, lw - 128 * s, 11 * s);
+                        if (dn) Hud.Text(new Rect(r.x, y, r.width, 18 * s), "已碎", Hud.Small, new Color(1f, .5f, .4f), TextAnchor.MiddleCenter);
+                        else Bar(r, hp, Color.Lerp(new Color(.9f, .3f, .2f), new Color(1f, .78f, .3f), hp));
+                        y += 30 * s;
+                    }
+                }
+                else if (E.Phase == 1)
+                {
+                    goal = "轰开正阳门（站在护城河外出手）\n墙头器械可以先拆";
+                    var d = E.Door; float hp = d == null ? 0 : d.Hp / Mathf.Max(1, d.MaxHp);
+                    Hud.Text(new Rect(lx + 10 * s, y, 96 * s, 18 * s), "正阳门", Hud.Small, new Color(1f, .88f, .8f));
+                    Bar(new Rect(lx + 108 * s, y + 4 * s, lw - 128 * s, 11 * s), hp, new Color(.8f, .25f, .15f), Mathf.RoundToInt(hp * 100) + "%"); y += 30 * s;
+                    int alive = E.Machines.Count - E.MachinesDown;
+                    Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 18 * s), "守城器械　剩 " + alive + " / " + E.Machines.Count + "（已拆 " + E.MachinesDown + "）", Hud.Small, alive > 0 ? new Color(1f, .8f, .6f) : new Color(.7f, 1f, .75f)); y += 30 * s;
+                }
+                else
+                {
+                    goal = E.Phase >= 3 ? "皇城已破" : "站进破口光圈，守住 " + (int)E5.HOLD_T + " 秒\n（圈里我方人数不能比正道少）";
+                    float k = E.HoldT / Mathf.Max(.1f, E5.HOLD_T);
+                    var r = new Rect(lx + 10 * s, y + 2 * s, lw - 20 * s, 16 * s);
+                    Bar(r, k, E.HoldContested ? new Color(.45f, .65f, .95f) : new Color(.9f, .25f, .2f), "守住破口 " + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(.95f, .5f, .4f), 1f); y += 30 * s;
+                    Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 18 * s), "圈内　我方 " + E.HoldUs + "　:　正道 " + E.HoldThem, Hud.Small, E.HoldContested ? new Color(.7f, .85f, 1f) : new Color(1f, .85f, .75f)); y += 24 * s;
+                    if (E.HoldContested && E.Phase == 2) Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 18 * s), "正道人多，守势在退！", Hud.Small, new Color(.6f + .4f * Mathf.Abs(Mathf.Sin(t * 6)), .75f, 1f));
+                    y += 6 * s;
+                }
+                Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .72f)); y += 42 * s;
+                // 两军
+                int au = E.AttackersAlive, du = E.DefendersAlive; float tot = Mathf.Max(1, au + du);
+                var ar = new Rect(lx + 10 * s, y, lw - 20 * s, 10 * s); Hud.Box(ar, new Color(0, 0, 0, .6f));
+                Hud.Box(new Rect(ar.x + 1, ar.y + 1, (ar.width - 2) * au / tot, ar.height - 2), au < E5.ROUT_N + 6 ? new Color(1f, .35f, .2f) : new Color(.8f, .2f, .25f));
+                Hud.Box(new Rect(ar.x + 1 + (ar.width - 2) * au / tot, ar.y + 1, (ar.width - 2) * du / tot, ar.height - 2), new Color(.35f, .6f, .9f));
+                string rein = E.NextReinT > Sim.FightT && E.NextReinT - Sim.FightT < 30 ? "　· 援兵 " + Mathf.CeilToInt(E.NextReinT - Sim.FightT) + " 秒" : "";
+                Hud.Text(new Rect(lx + 10 * s, y + 12 * s, lw - 20 * s, 18 * s), "攻城 " + au + "　守城 " + du + rein + (au < E5.ROUT_N + 6 ? "　· 将溃！" : ""), Hud.Small, new Color(.9f, .88f, .86f));
+
+                // —— 右: 同伴 ——
+                {
+                    float px = W - 220 * s, py = H * .26f, pw = 200 * s;
+                    var pr = new Rect(px, py, pw, 72 * s); Hud.Box(pr, new Color(.05f, .03f, .04f, .65f));
+                    float ry = py + 8 * s;
+                    foreach (var a in new[] { E.Commander, E.Tujiu })
+                    {
+                        if (a == null) continue; bool dead = E5Dead(a);
+                        Hud.Text(new Rect(px + 8 * s, ry, 64 * s, 18 * s), a.Name, Hud.Small, dead ? new Color(.55f, .5f, .5f) : new Color(1f, .85f, .82f));
+                        var hb = new Rect(px + 74 * s, ry + 5 * s, pw - 84 * s, 8 * s);
+                        if (dead) Hud.Text(new Rect(hb.x, ry, hb.width, 18 * s), "殁", Hud.Small, new Color(1f, .4f, .35f), TextAnchor.MiddleCenter);
+                        else Bar(hb, a.Hp / Mathf.Max(1, a.MaxHp), new Color(.78f, .25f, .3f));
+                        ry += 26 * s;
+                    }
+                }
+
+                // —— 目标标记 ——
+                if (P != null && E.Phase < 3)
+                {
+                    var o = Sim.Evil5Objective(P.SiegePost);
+                    string lab = E.Phase == 0 ? "阵眼" : E.Phase == 1 ? "正阳门" : "破口";
+                    WorldMark(new Vec3(o.X, E.Phase == 1 ? CityPlan.GateDoorH + 2 : 12, o.Z), lab + " " + Mathf.RoundToInt(HDistXZ(P.Pos, o)) + "米", new Color(1f, .8f, .35f), s);
+                }
+                // —— 器械锁定预警 ——
+                if (P != null)
+                    foreach (var m in E.Machines)
+                        if (m.Alive && m.AimT > 0 && m.Tgt == P)
+                        {
+                            string w = m.Kind == 2 ? "法炮罩住你了！出红圈" : m.Kind == 0 ? "床弩锁定你！横移" : "符箭塔瞄你！闪开";
+                            Hud.Text(new Rect(0, H * .7f, W, 32 * s), w, Hud.Title, new Color(1f, .55f + .25f * Mathf.Sin(t * 14), .3f), TextAnchor.MiddleCenter);
+                            break;
+                        }
+            }
+
+            // —— 胜负 ——
+            if (result)
+            {
+                bool win = _e5Result == "win";
+                Hud.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, .45f));
+                var r = new Rect(W * .5f - 330 * s, H * .5f - 170 * s, 660 * s, 340 * s); Hud.Box(r, new Color(.05f, .04f, .05f, .95f)); Hud.Frame(r, win ? new Color(.86f, .7f, .3f) : new Color(.8f, .2f, .2f), 2);
+                Hud.Text(new Rect(r.x, r.y + 16 * s, r.width, 70 * s), win ? "皇城已破" : "攻城失败", Hud.Big, win ? new Color(1f, .85f, .45f) : new Color(.95f, .3f, .25f), TextAnchor.MiddleCenter);
+                var ws = Hud.Sized(Hud.Label, Mathf.RoundToInt(16 * s), true);
+                Hud.Text(new Rect(r.x + 30 * s, r.y + 92 * s, r.width - 60 * s, 140 * s), _e5Sub, ws, new Color(.92f, .9f, .85f), TextAnchor.MiddleCenter);
+                float by = r.yMax - 76 * s, bw = 170 * s, bh = 50 * s;
+                if (Button(new Rect(r.x + 60 * s, by, bw, bh), win ? "再来一次" : "重来")) Evil5Retry();
+                if (Button(new Rect(r.xMax - 60 * s - bw, by, bw, bh), "返回邪道线")) Evil5Back();
+            }
+            else if (Sim.Mode == GameMode.Dead)
+            {
+                float bw = 150 * s, bh = 44 * s, by = H * .4f + 140;
+                if (Button(new Rect(W * .5f - bw - 12 * s, by, bw, bh), "重来")) Evil5Retry();
+                if (Button(new Rect(W * .5f + 12 * s, by, bw, bh), "返回")) Evil5Back();
+            }
+        }
+
+        // ------------------------------------------------------------ 开发 / 截图(AutoShot)
+        /// <summary>
+        /// AutoShot 指令: evil5 [intro] 开第五章(默认跳过开场对白) / ev5info / ev5eyes [n](打碎前 n 座阵眼, 缺省全部) / ev5gate(打破门扇) /
+        /// ev5hold [秒](守势进度) / ev5win / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
+        /// ev5time 秒(把战斗时间拨到) / ev5skip / ev5menu / ev5unlock [0] / ev5perf(画面统计)。
+        /// </summary>
+        public string Evil5Shot(string[] a)
+        {
+            string c = a[0];
+            if (c == "evil5")
+            {
+                bool intro = a.Length > 1 && a[1] == "intro";
+                if (intro) { StartEvil5Chapter(true); return ""; }
+                Dev.Open = false; Hud.BigMessage = ""; _e5Result = ""; _e5For = null; Phase = Phase.Story; Sim.Sandbox = false;
+                BeginEvil5Fight(); Sim.Ready = 0; Ctl.SetCursor(true);
+                return "";
+            }
+            if (c == "ev5skip") { Hud.SkipDialogue(); return ""; }
+            if (c == "ev5menu") { _titleMenu = "evil"; ToTitle(); return ""; }
+            if (c == "ev5unlock") { PlayerPrefs.SetInt(Sim.EvilUnlock5Key, a.Length > 1 && a[1] == "0" ? 0 : 1); PlayerPrefs.Save(); return ""; }
+            var E = Sim.Evil5; if (E == null || !Sim.Evil5On) return "no evil5 | ";
+            var P = Sim.Player;
+            switch (c)
+            {
+                case "ev5info":
+                    {
+                        int mAim = 0; foreach (var m in E.Machines) if (m.Alive && m.AimT > 0) mAim++;
+                        int shots = 0; foreach (var sh in E.Shots) if (sh.On) shots++;
+                        return "ev5 ph=" + E.Phase + " dome=" + E.DomeOn + " eyes=" + E.EyesAlive + " door=" + (E.Door != null ? E.Door.Hp.ToString("0") : "-") + " mach=" + (E.Machines.Count - E.MachinesDown) + " aim=" + mAim + " shots=" + shots
+                            + " hold=" + E.HoldT.ToString("0.0") + " us/them=" + E.HoldUs + "/" + E.HoldThem + " atk=" + E.AttackersAlive + " def=" + E.DefendersAlive + " rein=" + E.ReinArrived
+                            + " actors=" + Sim.Actors.Count + " t=" + Sim.FightT.ToString("0") + " P=" + P.Pos + " hp=" + P.Hp.ToString("0") + " mode=" + Sim.Mode + " won=" + E.Won + " fail=" + E.Fail + " | ";
+                    }
+                case "ev5eyes":
+                    {
+                        int n = a.Length > 1 ? int.Parse(a[1]) : 3;
+                        for (int i = 0; i < 3 && n > 0; i++) { var e = E.Eyes[i]; if (e == null || e.State == StructState.Destroyed) continue; Sim.DamageStructure(e, e.Hp + 10, P); n--; }
+                        return "";
+                    }
+                case "ev5gate":
+                    if (E.DomeOn) foreach (var e in E.Eyes) if (e != null && e.State != StructState.Destroyed) Sim.DamageStructure(e, e.Hp + 10, P);
+                    if (E.Door != null && E.Door.State != StructState.Destroyed) { if (E.Phase < 1) return "dome still up (run again next frame) | "; Sim.DamageStructure(E.Door, E.Door.Hp + 10, P); }
+                    return "";
+                case "ev5hold":
+                    if (E.Phase != 2) return "not holding | ";
+                    E.HoldT = a.Length > 1 ? float.Parse(a[1]) : E5.HOLD_T * .5f; return "";
+                case "ev5win":
+                    if (E.Phase != 2) return "gate not open | ";
+                    { var b = CityPlan.Breach; P.Pos = new Vec3(b.X, CityPlan.Height(b.X, b.Z), b.Z); P.Fly = false; P.OnGround = true; P.Vel = Vec3.Zero; E.HoldT = MathF.Max(E.HoldT, E5.HOLD_T - .3f); Rig.Snap = true; }
+                    return "";
+                case "ev5time":
+                    Sim.FightT = a.Length > 1 ? float.Parse(a[1]) : E5.TIME_LIMIT - 61; return "";
+                case "ev5tp":
+                    {
+                        float x = float.Parse(a[1]), z = float.Parse(a[2]), h = a.Length > 3 ? float.Parse(a[3]) : 0, g = CityPlan.Height(x, z);
+                        P.Pos = new Vec3(x, g + h, z); P.Fly = h > .5f; P.OnGround = !P.Fly; P.Vel = Vec3.Zero; Rig.Snap = true; return "";
+                    }
+                case "ev5cam":
+                    {
+                        // 预设镜头: 把墨寒放到取景点(悬空), 朝向目标; 截图用
+                        string pr = a.Length > 1 ? a[1] : "overview"; Vec3 at, look;
+                        switch (pr)
+                        {
+                            case "eyes": at = new Vec3(0, 34, 150); look = new Vec3(0, 20, 0); break;
+                            case "gate": at = new Vec3(18, 12, 70); look = new Vec3(0, 12, 8); break;
+                            case "breach": at = new Vec3(-14, 10, 40); look = CityPlan.Breach + new Vec3(0, 3, 0); break;
+                            case "wall": at = new Vec3(-30, 22, 46); look = new Vec3(-34, 15, 10); break;
+                            case "duel": at = new Vec3(0, 30, 80); look = new Vec3(0, 215, -560); break;
+                            case "skirmish": at = new Vec3(-150, 9, 128); look = new Vec3(-150, 1, 100); break;
+                            case "palace": at = new Vec3(0, 40, 30); look = new Vec3(0, 6, -110); break;
+                            default: at = new Vec3(0, 90, 300); look = new Vec3(0, 0, -40); break;
+                        }
+                        P.Pos = at; P.Fly = true; P.OnGround = false; P.Vel = Vec3.Zero;
+                        var d = look - at; P.Yaw = MathUtil.LookYaw(d.X, d.Z); P.Input.CamYaw = P.Yaw + MathF.PI; P.Input.CamPitch = MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z));
+                        Rig.Snap = true; return "";
+                    }
+                case "ev5perf":
+                    {
+                        var k = _sceneRoot != null ? _sceneRoot.GetComponentInChildren<CitySkirmish>() : null; var f = _sceneRoot != null ? _sceneRoot.GetComponent<CityFires>() : null;
+                        return "ev5perf skirmish=" + (k != null ? k.Instances + " inst / drawn " + k.DrawnInstances + " in " + k.DrawnClusters + " clusters" : "off") + " fires=" + (f != null ? f.Count : 0) + " | ";
+                    }
+            }
+            return "";
+        }
+    }
+}

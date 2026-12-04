@@ -60,16 +60,15 @@ namespace Qingyun.Game
             var outro = Evil4Outro();
             var p = E4.Exit; _cineCenter = U.V(new Vec3(p.X, BeastValley.Height(p.X, p.Z) + 4f, p.Z));
             Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
-            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); PlayerPrefs.SetInt(Sim.EvilUnlock5Key, 1); PlayerPrefs.Save(); _e4Sub += "
-已解锁：第五章 · 皇城"; });
+            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); PlayerPrefs.SetInt(Sim.EvilUnlock5Key, 1); PlayerPrefs.Save(); _e4Sub += "\n已解锁：第五章 · 皇城"; });
         }
 
         void OnEvil4Failed(string text) { _e4For = Sim.Evil4; _e4Result = "fail"; _e4Sub = text ?? ""; Ctl.SetCursor(false); }
 
         string Evil4WinText()
         {
-            var E = Sim.Evil4; var Hs = Sim.Hunt; if (E == null || Hs == null) return "撼山兕的妖丹，落入风雨楼之手。";
-            string s = "撼山兕的妖丹，落入风雨楼之手。" + (E.SeenBeforeGrab ? "" : "\n正道到最后也没看清你的脸。");
+            var E = Sim.Evil4; var Hs = Sim.Hunt; if (E == null || Hs == null) return "撼山兕的妖丹，揣进了你怀里。";
+            string s = "撼山兕的妖丹，揣进了你怀里。" + (E.SeenBeforeGrab ? "" : "\n正道到最后也没看清你的脸。");
             s += "\n林霜" + (Hs.Fallen.Contains("林霜") ? "殒命谷中" : "生还") + "　· 正道殒命 " + Hs.Fallen.Count + " 人" + (E.KilledByUs.Count > 0 ? "（死于你手：" + string.Join("、", E.KilledByUs.ToArray()) + "）" : "");
             if (E.Taints > 0) s += "　· 污旗 " + E.Taints + " 面";
             if (E.AlliesLost.Count > 0) s += "\n折了：" + string.Join("、", E.AlliesLost.ToArray());
@@ -159,8 +158,8 @@ namespace Qingyun.Game
                 string goal;
                 float exD = HDistXZ(P != null ? P.Pos : E4.Exit, E4.Exit) - E4.EXIT_R;
                 if (E.DanTaken) goal = exD > 0 ? "飞往西南的西岭垭口（红光柱）· 还有 " + Mathf.RoundToInt(exD) + " 米" : "守在光圈里等雾门开（挨打会拖慢）";
-                else if (E.DanOut) goal = "落地站到妖丹旁读条取丹（挨打会打断）\n林霜也在封丹——打她可打断";
-                else goal = "伏在岚气里，等正道收割撼山兕\n妖丹一出体就扑上去（可选：污旗拖慢他们）";
+                else if (E.DanOut) goal = "落地站到妖丹旁取丹（挨打会断）\n林霜在封丹，打她能打断";
+                else goal = "伏在岚气里，等正道放倒撼山兕\n妖丹一出就扑上去（可污旗拖慢他们）";
                 Hud.Text(new Rect(lx + 10 * s, ly + 66 * s, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .7f));
                 // 同伴
                 float ay = ly + 112 * s;
@@ -225,8 +224,8 @@ namespace Qingyun.Game
                 // —— 兽的预警 ——
                 if (Hs.Winding && !Hs.Dead)
                 {
-                    string w = Hs.Act == BeastAct.Stomp ? "撼山兕人立而起——离开红圈，或腾空！" : Hs.Act == BeastAct.Breath ? "撼山兕张口蓄火——闪到它侧面！" : Hs.Act == BeastAct.Tail ? "兽尾横扫——别待在它身后！"
-                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "撼山兕衔石瞄准了你——横移！" : "") : Hs.Act == BeastAct.Roar ? "撼山兕仰天长吼——" : "";
+                    string w = Hs.Act == BeastAct.Stomp ? "人立而起！出红圈或腾空" : Hs.Act == BeastAct.Breath ? "张口蓄火！绕到侧面" : Hs.Act == BeastAct.Tail ? "甩尾！离开它身后"
+                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "衔石瞄你！横移" : "") : "";
                     if (w.Length > 0 && P != null && HDistXZ(P.Pos, Hs.Pos) < 70) Hud.Text(new Rect(0, H * .7f, W, 32 * s), w, Hud.Title, new Color(1f, .55f + .25f * Mathf.Sin(t * 14), .3f), TextAnchor.MiddleCenter);
                 }
             }

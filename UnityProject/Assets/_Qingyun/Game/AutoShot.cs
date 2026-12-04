@@ -11,6 +11,7 @@ namespace Qingyun.Game
     /// shot.json = ["arena puppet","wait 3","shot a", "town hall", "up 20", "cam 0.5 -0.2", "title", "spar zhaoling", ...]
     /// 完成后写 cmd/done.flag, 编辑器侧脚本据此退出播放。
     /// </summary>
+    [DefaultExecutionOrder(100)]      // 在 VrmPose(IK) 之后: handcam 取到本帧的手位置
     public class AutoShot : MonoBehaviour
     {
         // 工程根目录/cmd: 不绑定具体机器盘符, 换机器/换目录也能用。
@@ -57,7 +58,11 @@ namespace Qingyun.Game
                     else if (c == "flow") log += G.DebugFlow(a);      // 旅程/章节流程(GameApp.Journey.cs DebugFlow)
                     else if (c == "tower") log += G.TowerShot(a);      // 试剑塔: tower menu [门派] / tower N [门派] / tower win|god|unlock|phase K(GameApp.Tower.cs)
                     else if (c == "ch4" || c == "hunt" || c == "huntcam" || c == "beastact" || c == "huntinfo") log += G.HuntShot(a);      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
+                    else if (c == "ch5" || c == "rescue" || c.StartsWith("rs")) log += G.RescueShot(a);      // 正道第五章 驰援(GameApp.Rescue.cs)
+                    else if (c == "ch6" || c.StartsWith("gx")) log += G.GuanxingShot(a);      // 正道第六章 酣战 · 观星楼(GameApp.Guanxing.cs)
                     else if (c == "evil4" || c.StartsWith("ev4")) log += G.Evil4Shot(a);      // 邪道第四章 断云谷夺丹(GameApp.Evil4.cs)
+                    else if (c == "evil5" || c.StartsWith("ev5")) log += G.Evil5Shot(a);      // 邪道第五章 皇城(GameApp.Evil5.cs)
+                    else if (c.StartsWith("ev2")) log += G.TempleShot(a);      // 邪道第二章 灵光寺: 护寺阵 / 元婴驰援(GameApp.Temple.cs)
                     else if (c == "pinfo") log +="pos=" + G.Local.Pos + " assist=" + G.Sim.Assist + " gf=" + G.Sim.GongfaLv(G.Local, "guanwei") + " env=" + G.Sim.Env.Kind + " cols=" + G.Sim.Env.Colliders.Count + " | ";
                     else if (c == "camjr") { CamJr = float.Parse(a[1]); CamJrH = a.Length > 2 ? float.Parse(a[2]) : 4f; }      // camjr d h: 镜头跟拍沈砚(前侧方 d 米, 高 h 米); camjr 0 关闭
                     else if (c == "jinfo") { var J = G.Sim.Junior; log += "t=" + Time.timeSinceLevelLoad.ToString("0.0") + " "; if (J == null) log += "junior=null | "; else log += "junior pos=" + J.Pos + " fly=" + J.Fly + " gone=" + J.Gone + " dead=" + J.Dead + " hp=" + J.Hp + " vel=" + J.Vel + " ground=" + G.Sim.FloorAt(J.Pos.X, J.Pos.Z) + " | "; var cnt = new System.Collections.Generic.Dictionary<MortalState, int>(); float near = 0; int nn = 0; foreach (var m in G.Sim.Mortals) { cnt[m.State] = cnt.TryGetValue(m.State, out var q) ? q + 1 : 1; if (J != null && m.Pos.DistanceTo(J.Pos) < 12) { nn++; near += m.Pos.DistanceTo(J.Pos); } } foreach (var kv in cnt) log += kv.Key + "=" + kv.Value + " "; log += "near12=" + nn + " | "; }
@@ -76,10 +81,17 @@ namespace Qingyun.Game
                     else if (c == "sense") { G.Sim.Assist = true; }
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
                     else if (c == "fabao") log += "fabao " + FabaoModels.Showcase(a.Length > 1 ? a[1] : "all", a.Length > 2 ? float.Parse(a[2]) : 3f) + " | ";      // fabao <id,id|all> <距离>: 法宝精模展台
+                    else if (c == "meadow") log += MeadowScene.Command(a);      // meadow [off|time N|ground x z tx tz]: 日间草甸展台(MeadowScene.cs)
+                    else if (c == "shanmen") log += ShanmenDay.Command(a);      // shanmen grass|shadow|atmo 0|1: 山门白昼各层开关(ShanmenDay.cs)
                     else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
                     else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); } }      // camat px py pz tx ty tz: 固定机位(Unity 坐标); camat 关闭
+                    else if (c == "flylean") { ForceLean = a.Length >= 3; if (ForceLean) { ForceVf = float.Parse(a[1]); ForceVr = float.Parse(a[2]); } }      // flylean vf vr: 本机角色按此速度(前/右, m/s)算倾斜(飞行前冲/转弯姿势); flylean off
+                    else if (c == "god") G.Sim.T.God = a.Length < 2 || a[1] != "0";      // god [0]: 玩家无敌(截图时不被打死打断姿势)
+                    else if (c == "handcam") { HandCam = a.Length >= 5; if (HandCam) { HandCamR = a[1] != "L"; HandCamD = float.Parse(a[2]); HandCamYaw = float.Parse(a[3]); HandCamPitch = float.Parse(a[4]); } }      // handcam R|L 距离 方位角 俯仰: 镜头近拍本机角色的手(方位角相对角色朝向, 0=正前方); handcam off
                     else if (c == "banner") G.Hud.ShowBanner(st.Trim().Substring(7), 1);      // banner <文字>: 标题卡截图
                     else if (c == "cine") G.Sim.Mode = GameMode.Wait;
+                    else if (c == "gvec") Shader.SetGlobalVector(a[1], new Vector4(float.Parse(a[2]), float.Parse(a[3]), float.Parse(a[4]), float.Parse(a[5])));      // gvec <全局名> x y z w: 调氛围参数(QYAtmo.hlsl)不用重编译
+                    else if (c == "sun") { var sn = Scenery.Sun; if (a.Length == 2 && a[1] == "on") sn.enabled = true; if (a.Length > 3) sn.transform.rotation = Quaternion.LookRotation(-new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])).normalized); if (a.Length > 4) sn.intensity = float.Parse(a[4]); log += "sun dir=" + (-sn.transform.forward) + " sh=" + sn.shadows + " i=" + sn.intensity + " on=" + sn.isActiveAndEnabled + " en=" + sn.enabled + " self=" + sn.gameObject.activeSelf + " hier=" + sn.gameObject.activeInHierarchy + " mask=" + sn.cullingMask + " parent=" + (sn.transform.parent != null ? sn.transform.parent.name : "-") + " mlc=" + Shader.GetGlobalVector("_MainLightColor") + " mlp=" + Shader.GetGlobalVector("_MainLightPosition") + " atmo=" + Shader.GetGlobalVector("_QYAtmo") + " rsSun=" + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " | "; }      // sun dx dy dz [强度]: 主光方向(指向光源)
                     else if (c == "haze") { foreach (var rr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (rr.name == "hazeRing") rr.enabled = a[1] == "1"; }      // haze 0/1: 远景雾带开关(同场景对比帧率)      // cine: 切到过场环绕镜头(截图看取景用)
                     else if (c == "dlg") { G.Hud.StartDialogue(new System.Collections.Generic.List<DialogueLine> { new DialogueLine(a.Length > 1 ? a[1] : "林霜", "云海之下便是凡人村落。此战只许胜，不许把邪修引下去——你可听明白了？") }, null); }      // dlg <说话人>: 对白框截图
                     else if (c == "log") log +="fog " + RenderSettings.fogColor + " d=" + RenderSettings.fogDensity + " amb " + RenderSettings.ambientLight + " sun " + (Scenery.Sun != null ? Scenery.Sun.color + " i=" + Scenery.Sun.intensity : "null") + " rp=" + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline + "|";
@@ -142,10 +154,26 @@ namespace Qingyun.Game
             File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
         }
         public static float CamJr, CamJrH = 4f; public static string CamFoe; public static bool CamAt; public static Vector3 CamAtP, CamAtT;
+        public static bool ForceLean; public static float ForceVf, ForceVr;
+        public static bool HandCam, HandCamR = true; public static float HandCamD = .45f, HandCamYaw, HandCamPitch;
         void LateUpdate()
         {
             var G = GameApp.I; if (G == null || G.Sim == null) return; var cm = Camera.main; if (cm == null) return;
             if (CamAt) { cm.transform.position = CamAtP; cm.transform.LookAt(CamAtT); return; }
+            if (HandCam && G.Local != null && G.World != null)
+            {
+                ActorView v; if (G.World.Actors.TryGetValue(G.Local, out v) && v != null)
+                {
+                    var h = v.CharBone(HandCamR ? "handR" : "handL");
+                    if (h != null)
+                    {
+                        var c = h.position;
+                        var md = h.Find("mid"); if (md != null) c = Vector3.Lerp(h.position, md.position, .6f);
+                        var dir = Quaternion.Euler(-HandCamPitch, HandCamYaw, 0) * (v.Root.transform.rotation * Vector3.forward);
+                        cm.nearClipPlane = .02f; cm.transform.position = c + dir * HandCamD; cm.transform.LookAt(c); return;
+                    }
+                }
+            }
             if (G.HuntCamOn) { cm.transform.position = G.HuntCamPos; cm.transform.LookAt(G.HuntCamAt); return; }
             Actor J = G.Sim.Junior; float camD = CamJr;
             if (!string.IsNullOrEmpty(CamFoe)) { J = null; camD = 7; foreach (var A in G.Sim.Actors) if (A.Name == CamFoe && !A.Dead) { J = A; break; } }

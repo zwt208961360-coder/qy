@@ -32,7 +32,7 @@ namespace Qingyun.Core.Tests
             for (int i = 0; i < 60 * 4 && !won; i++) { P.Pos = new Vec3(ex.X, sim.Env.TerrainH(ex.X, ex.Z - 4), ex.Z - 4); P.Vel = Vec3.Zero; sim.UpdateBoxes(P); sim.Step(1 / 60f); }
         }
 
-        [Fact] public void Boss_death_brings_three_jiedan_pursuers_and_escape_wins()
+        [Fact] public void Boss_death_brings_three_zhuji_pursuers_and_escape_wins()
         {
             var ev = new RecordingEvents(); var sim = NewSim(ev); bool won = false; string failed = null;
             sim.OnFightWon = () => won = true; sim.OnEvilFailed = t => failed = t;
@@ -49,7 +49,8 @@ namespace Qingyun.Core.Tests
             Assert.Contains(sim.PalacePursuers, a => a.Sect == "xindeng"); Assert.Contains(sim.PalacePursuers, a => a.Sect == "qingyun");
             Assert.True(sim.PalacePursuers.Count(a => Sim.FlatDist(a.Pos, PalacePlan.BossExit) < 20) >= 2, "two should block the cave mouth");
             Assert.Equal(3, sim.Count(Team.Enemy));
-            Assert.Contains(ev.Hints, h => h.Contains("结丹"));
+            Assert.Equal(Tuning.R_JIDI, StoryTune.PalacePursuerRealm);
+            Assert.Contains(ev.Hints, h => h.Contains("三名正道筑基"));      // 台词境界与代码一致
             // 杀光追兵也不结算(还没夺宝); 不携宝到洞口也不结算
             foreach (var a in sim.PalacePursuers.ToList()) sim.KillActor(a);
             RunToExit(sim, ref won); sim.Run(3f);
@@ -118,15 +119,17 @@ namespace Qingyun.Core.Tests
             bool won = false; string failed = null; sim.OnFightWon = () => won = true; sim.OnEvilFailed = t => failed = t;
             sim.StartFight("evil_palace");
             Assert.Equal("gu_palace", sim.Env.Kind); Assert.True(sim.EvilFight); Assert.Equal(GameMode.Fight, sim.Mode);
-            var P = sim.Player; Assert.Equal("mohan", P.Tag); Assert.Equal(2, P.Realm); Assert.Equal(1, P.Stage); Assert.Equal(3, sim.GongfaLv(P, "tingyu"));
+            var P = sim.Player; Assert.Equal("mohan", P.Tag); Assert.Equal(2, P.Realm); Assert.Equal(1, P.Stage); Assert.Equal(StoryTune.PalaceHeroGongfa, sim.GongfaLv(P, "tingyu"));
             var B = sim.PalaceBoss; Assert.NotNull(B); Assert.Equal("guchangfeng", B.Kind); Assert.Equal(StoryTune.PalaceBossRealm, B.Realm); Assert.Equal(StoryTune.PalaceBossStage, B.Stage);
+            Assert.Equal(2, B.Realm); Assert.Equal(3, B.Stage);      // 结丹圆满(与台词"青云首座顾长风，结丹圆满"一致)
             Assert.Equal("qingyun", B.Sect); Assert.False(B.Evil);
-            Assert.Equal(3, B.Swords.Count); Assert.Equal(2, B.Waves.Count); Assert.Equal(2, B.Beams.Count); Assert.Single(B.Palms);
+            Assert.Equal(StoryTune.PalaceBossSwords, B.Swords.Count); Assert.Equal(2, B.Waves.Count); Assert.Equal(2, B.Beams.Count); Assert.Single(B.Palms);
             Assert.True(B.Loadout.Guard && B.Loadout.Jade && B.Loadout.Blink && B.Loadout.Wave && B.Loadout.Palm && B.Loadout.Mist);
             Assert.Equal(5, sim.GongfaLv(B, "qingyun")); Assert.True(sim.GongfaAdv(B, "qingyun")); Assert.Equal(4, sim.GongfaLv(B, "guanwei"));
-            foreach (var g in new[] { "duanti", "juyun" }) Assert.Equal(3, sim.GongfaLv(B, g));
-            Assert.True(B.Ai.Skill >= .95f && B.Ai.Sense && B.Ai.CanFly);
+            Assert.Equal(3, sim.GongfaLv(B, "juyun")); Assert.Equal(StoryTune.PalaceBossDuantiLv, sim.GongfaLv(B, "duanti"));
+            Assert.Equal(StoryTune.PalaceBossSkill, B.Ai.Skill); Assert.True(B.Ai.Sense && B.Ai.CanFly);
             Assert.Single(sim.EvilTargets); Assert.Equal(1, sim.Count(Team.Enemy));
+            Assert.Equal(StoryTune.PalaceCrow ? 1 : 0, sim.Actors.Count(a => a.Kind == "blood_bird" && a.Team == Team.Player));      // 血羽鸦随行
 
             sim.T.God = true;
             Assert.NotNull(sim.Seal); Assert.True(sim.Seal.On); Assert.Equal(3000f, sim.Seal.MaxHp); Assert.True(sim.PalaceSealActive);
@@ -144,7 +147,7 @@ namespace Qingyun.Core.Tests
             var tp = PalacePlan.TreasurePos; P.Pos = new Vec3(tp.X, sim.Env.TerrainH(tp.X, tp.Z + 2), tp.Z + 2); P.Vel = Vec3.Zero; sim.UpdateBoxes(P);
             for (int i = 0; i < 60 * 4 && !won; i++) { P.Pos = new Vec3(tp.X, P.Pos.Y, tp.Z + 2); sim.Step(1 / 60f); }
             Assert.True(sim.PalaceSeized); Assert.False(won); Assert.Null(failed);      // 夺宝不即胜: 还须杀出洞府
-            Assert.Contains(ev.Barks, b => b.StartsWith("墨寒|古修遗宝"));
+            Assert.Contains(ev.Barks, b => b == "墨寒|沉手。是好货。");      // 夺宝喊话
             Assert.Equal(3, sim.PalacePursuers.Count);
             RunToExit(sim, ref won);
             Assert.True(won); Assert.True(sim.PalaceEscaped); Assert.Null(failed);

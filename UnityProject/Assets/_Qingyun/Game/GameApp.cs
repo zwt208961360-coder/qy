@@ -108,6 +108,9 @@ namespace Qingyun.Game
             if (kind == "lingguang_temple") return new TempleEnv();
             if (kind == "gu_palace") return new PalaceEnv();
             if (kind == "beast_valley") return new ValleyEnv();             // 正道第四章 断云谷(GameApp.Hunt.cs)
+            if (kind == CityPlan.Scene) return new CityEnv();               // 邪道第五章 皇城(GameApp.Evil5.cs / CityScene.cs)
+            if (kind == "suolong_gorge") return new GorgeEnv();             // 正道第五章 锁龙涧(GameApp.Rescue.cs)
+            if (kind == GuanxingPlan.Scene) return new GuanxingEnv();       // 正道第六章 观星楼(GameApp.Guanxing.cs)
             if (kind == "plaza" || kind == "cloud") return ArenaEnv.Make(kind);
             var info = _town ?? TownBuilder.Info(kind); var e = ArenaEnv.MakeTown(kind, info.Radius); e.SpawnX = info.SpawnX; e.SpawnZ = info.SpawnZ; return e;
         }
@@ -123,6 +126,9 @@ namespace Qingyun.Game
             else if (kind == "lingguang_temple") { _town = EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else if (kind == "gu_palace") { _town = PalaceScene.Build(PalaceScene.Info(new TownInfo { Kind = kind })); _sceneRoot = _town.Root; }
             else if (kind == "beast_valley") { _town = HuntScene.Build(new TownInfo { Kind = kind }); _sceneRoot = _town.Root; }
+            else if (kind == CityPlan.Scene) { _town = CityScene.Build(new TownInfo { Kind = kind }); _sceneRoot = _town.Root; }      // 皇城(CityScene.cs)
+            else if (kind == "suolong_gorge") { _town = RescueScene.Build(new TownInfo { Kind = kind }); _sceneRoot = _town.Root; }      // 正道第五章 锁龙涧(RescueScene.cs)
+            else if (kind == GuanxingPlan.Scene) { _town = GuanxingScene.Build(new TownInfo { Kind = kind }); _sceneRoot = _town.Root; }      // 正道第六章 观星楼(GuanxingScene.cs)
             else { _town = TownBuilder.Build(kind); _sceneRoot = _town.Root; }
             if (Npcs != null && Npcs.Locations.TryGetValue(kind, out var residents)) foreach (var nd in residents.Npcs) SpawnNpc(nd);
             if (kind == "plaza" && !_npcs.Exists(n => n.Def != null && n.Def.Id == "exam_deacon")) SpawnExamDeaconFallback();
@@ -195,8 +201,11 @@ namespace Qingyun.Game
             DrawNpcCommandHud();
             DrawEvilHud();      // 邪道线关卡目标/胜负(GameApp.Evil.cs)
             DrawHuntHud();      // 正道第四章 围猎撼山兕(GameApp.Hunt.cs)
+            DrawRescueHud();    // 正道第五章 驰援 · 锁龙涧(GameApp.Rescue.cs)
+            DrawGuanxingHud();  // 正道第六章 酣战 · 观星楼(GameApp.Guanxing.cs)
             DrawTowerHud();     // 试剑塔(GameApp.Tower.cs)
             DrawEvil4Hud();     // 邪道第四章 断云谷夺丹(GameApp.Evil4.cs)
+            DrawEvil5Hud();     // 邪道第五章 皇城(GameApp.Evil5.cs)
         }
 
         // ------------------------------------------------------------ 开局 / 演武场

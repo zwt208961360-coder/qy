@@ -16,7 +16,7 @@ namespace Qingyun.Game
         /// <summary>元婴降临横幅(血色大字, 约 3.5 秒)。</summary>
         public void ShowYuanyingBanner(string name)
         {
-            _yyBanner = (string.IsNullOrEmpty(name) ? "邪道元婴" : name) + " 降临"; _yySub = "元婴老怪亲至 · 速破大阵或避其锋芒";
+            _yyBanner = (string.IsNullOrEmpty(name) ? "邪道元婴" : name) + " 降临"; _yySub = "快破大阵，或避开他";
             _yyUntil = Time.unscaledTime + 3.5f;
         }
 

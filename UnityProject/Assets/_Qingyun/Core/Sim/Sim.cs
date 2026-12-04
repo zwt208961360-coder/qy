@@ -171,6 +171,10 @@ namespace Qingyun.Core
                 UpdateFormation(dt);      // 血池大阵 / 元婴计时(Sim.Formation.cs)
                 UpdateHunt(dt);           // 第四章撼山兕: 兽脑 / 掷石 / 困兽旗 / 兽身碰撞(Sim.Hunt.cs)
                 UpdateTower(dt);          // 试剑塔: 计时 / 援兵 / 护法 / 塔主换相 / 胜负(Sim.Tower.cs)
+                UpdateEvil5(dt);          // 邪道第五章皇城: 阵眼 / 器械 / 援兵 / 守破口 / 胜负(Sim.Evil5.cs)
+                UpdateRescue(dt);         // 正道第五章 锁龙涧: 阵眼 / 阵震 / 分队 / 计时(Sim.Rescue.cs)
+                UpdateGuanxing(dt);       // 正道第六章 观星楼: 星锁 / 楼层唤醒 / 埋伏 / 箭矢 / 血星 / 胜负(Sim.Guanxing.cs)
+                UpdateTemple(dt);         // 邪道第二章 灵光寺: 护寺阵 / 金光震 / 五分钟元婴驰援 / 逃离(Sim.EvilTemple.cs)
                 UpdateWeapons(dt, fighting);
                 if (P != null) { if (fighting) ComputeThreats(P); else P.NThr = 0; }
                 if (Mode == GameMode.Fight && HasFoes && EAlive == 0 && P != null && !P.Dead)
@@ -207,7 +211,10 @@ namespace Qingyun.Core
                 UpdateActorCommon(A, dt);
                 bool active = Ready <= 0 && Mode == GameMode.Fight && !A.Dead;
                 if (active && JuniorEscorting(A)) StepJuniorEscort(A, dt);      // 沈砚护送凡人出城(Sim.Town.cs), 不交给 AI
+                else if (active && SiegeDrive(A, dt)) { }      // 邪道第五章皇城: 远处 AI 降频思考 + 攻守走位(Sim.Evil5.cs)
                 else if (active && HuntBeastPart(A)) { }      // 撼山兕兽身/玄甲由 UpdateHunt 驱动(Sim.Hunt.cs)
+                else if (active && GxDrive(A, dt)) { }        // 第六章黑甲军(凡人)由 GxSoldierTick 驱动(Sim.Guanxing.cs)
+                else if (active && RescueStatic(A)) { }       // 第五章阵眼: 不走 AI(Sim.Rescue.cs)
                 else if (active)
                 {
                     var f = AiBrain.Think(A, dt, this, this);
@@ -215,6 +222,8 @@ namespace Qingyun.Core
                     FormationSteer(A);     // 守阵邪修固守血池大阵(Sim.Formation.cs)
                     LampGuardSteer(A);     // 邪道第二章: 墨寒冲心灯 → 正道挡在灯前阻截(Sim.Evil.cs)
                     HuntSteer(A, dt);      // 第四章: 盟友闪避前摇 / 插困兽旗 / 占位打甲(Sim.Hunt.cs)
+                    SiegeSteer(A, dt);     // 邪道第五章皇城: 攻方赶往目标并出手 / 守方守岗(Sim.Evil5.cs)
+                    RescueSteer(A, dt);    // 第五章: 修士赶往本队阵眼 / 守卫拴在阵眼附近(Sim.Rescue.cs)
                     AiUnstick(A, dt);       // 顶墙原地踏步 → 网格寻路绕行(Sim.Unstick.cs)
                     if(FightKind=="town_blood_pit"&&Env.Destructible&&A.Evil) AttackNearbyMortal(A,dt);
                     MoveActor(A, A.Mv, A.WantDash, dt);

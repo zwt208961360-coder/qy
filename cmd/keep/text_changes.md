@@ -1,0 +1,151 @@
+# Text pass, 2026-12-04: AI-flavoured story text rewritten, fewer hints
+
+The user's request: "一些很ai味道的剧情文本改一改。提示不需要那么多。"
+
+## 1. Voiced lines affected (audio to regenerate)
+
+Audio files are named FNV-1a("说话人|台词") + ".mp3" and live in `UnityProject/Assets/StreamingAssets/Audio/` (see `Core/Data/StoryData.cs` `Voice.Hash`, `tools/gen_voice.py`). Recorded audio exists only for story1, story2, npcs.json and one fallback bark in code. story3–6, evil4/5 and the other code barks have no voice files.
+
+- **16 voiced lines are now orphaned** (columns: old mp3 / new hash to generate).
+- **3 more** lines in this table were already unvoiced before this pass.
+- **Audio test:** `DataTests.Every_line_has_audio_file_with_matching_hash` was already failing before this pass, with lines missing audio in story1 and npcs. It now reports 31 of 220 lines missing.
+
+| file | where | speaker | old | new | old mp3 | new hash |
+|---|---|---|---|---|---|---|
+| story1_lines.json | intro[2] | (旁白) | 境界愈高，气血愈厚，法力愈深，遁速愈疾。 | 境界每高一层，气血、法力、遁速都要高出一截。 | b6f78e6d.mp3 | 5f01926f |
+| story1_lines.json | intro[5] | 沈长老 | 试剑的规矩：先破傀儡，再与执事弟子一战。同境相争，不论生死，只论剑心。 | 试剑的规矩：先破傀儡，再与执事弟子过招。同境相较，点到为止。 | 0647f440.mp3 | a3ed5fe8 |
+| story1_lines.json | intro[6] | 沈长老 | 祖师留下的一段腾云咒，筑基后便可施展。你既已筑基，按 F 念咒，便能踏云而行。 | 你既已筑基，腾云咒也该会了。按 F 念咒。 | — (was already unvoiced) | 9185b735 |
+| story1_lines.json | intro[7] | 沈长老 | 老夫再传你《青云心法》。此乃我派根基，运转之间，飞剑愈锐，气血愈盛。 | 老夫再传你《青云心法》。本门的根底，练熟了，剑利，气血也厚。 | — (was already unvoiced) | 7f1e138f |
+| story1_lines.json | intro[10] | 沈长老 | 剑来了，莫只知闪躲。以法宝击落来剑，方是青云弟子本色。 | 剑来了，别光顾着躲。拿法宝把它打下来。 | 9d8df728.mp3 | 6aa1a4f4 |
+| story1_lines.json | after_puppet[3] | 赵凌 | 同境之争，比的是道心。师弟，出剑吧。 | 师弟，出剑吧。我不让你。 | a399d0df.mp3 | 5c014646 |
+| story2_lines.json | ch2_end[4] | 林霜 | 雾能藏身，亦能误己。你好自为之。 | 藏得住你，也迷得了你自己的眼。省着用。 | 4b457ffa.mp3 | e44ce6dc |
+| story2_lines.json | ch2_end[6] | (旁白) | 云海之下，更深处的黑暗，缓缓睁开了眼。 | 云海底下，有什么东西翻了个身。 | 36d7327d.mp3 | db9ceb13 |
+| story2_lines.json | barks.hurt[0] | 林霜 | 守住道心！ | 稳住！ | a28bb0cc.mp3 | f322c713 |
+| npcs.json | plaza/exam_deacon talk enroll[2] | 陆沉 | 弟子准备好了，请执事安排。 | 准备好了。 | — (was already unvoiced) | 8cd6cad2 |
+| npcs.json | plaza/stele_reader after[0] | 观碑游士 | 字是死的，不甘是活的。 | 明日再来看。 | 8dd8e813.mp3 | c91719ed |
+| npcs.json | quiet/watch_sister talk tip[0] | 值守师姐 | 遇强敌时先稳呼吸：气不乱，剑便不乱。 | 碰上打不过的，先把气喘匀了再说。 | d878bd25.mp3 | 4c9a8fe7 |
+| npcs.json | quiet/koi_servant after[0] | 养鱼杂役 | 鱼不懂规矩，人得懂。 | 还没到喂食的时辰，别往下丢东西。 | e7fcc42e.mp3 | 05971b32 |
+| npcs.json | herb/old_farmer talk first[0] | 老药农 | 年轻人，药和人一样，急不得。三年的根，才有三年的力。 | 年轻人，这垄黄精栽了三年，才挖得出指头粗的根。急不得。 | 4ccc2289.mp3 | 2b5a1ce7 |
+| npcs.json | duel/sparring talk first[1] | 切磋弟子 | 问剑台的规矩，输了不丢脸，不练才丢脸。 | 再输一场，我就去后山挑一个月的水。 | 87fdb711.mp3 | 19d64613 |
+| npcs.json | duel/old_watcher talk first[1] | 观战老修 | 后生，剑要出得干净，也要收得干净。 | 后生，你那剑鞘口磨得发亮。剑没出，手先动了。 | fcafcc37.mp3 | e3be6d23 |
+| npcs.json | dock/lamp_keeper talk first[0] | 守灯老人 | 守了四十年灯，……快得像谁的一声叹息。 | 守了四十年灯，……快得没看清是人还是剑。 | c85dcc94.mp3 | 0ed21da6 |
+| npcs.json | dock/lamp_keeper after[0] | 守灯老人 | 灯在，人就在。 | 灯油又该添了。 | 2c2d8681.mp3 | 93cb382b |
+| Core/Sim/Sim.Combat.cs:71 (fallback; plays only if the story1 bark pool is empty) | zhaoling phase2 | 赵凌 | 有点意思……接下来，我可不留手了！ | 行啊你。那我也不收着了。 | 323cd597.mp3 | 96185aca |
+
+**Data sync:**
+- All 9 JSON files in `_Qingyun/Data` are now byte-identical to `StreamingAssets/Data`.
+- Before this pass, StreamingAssets had stale `npcs.json` and `story1_lines.json`, and no `story3_lines.json` at all. A built game reads StreamingAssets first, so it was shipping the old text.
+- Syncing therefore also ships the newer story1/npcs content that was already in `_Qingyun/Data`.
+- `story3_lines.json` was added to StreamingAssets with no .meta file; Unity will generate one.
+
+## 2. Unvoiced story text changed (summary; full lists below)
+
+| file | lines changed |
+|---|---|
+| story3_lines.json | 9 |
+| story4_lines.json | 12 |
+| story5_lines.json | 9 |
+| story6_lines.json | 8 |
+| evil4_lines.json | 8 |
+| evil5_lines.json | 9 |
+| Sim.Tower.cs | 37 |
+| Sim.Evil3.cs | 35 |
+| Sim.Evil4.cs | 16 |
+| Sim.EvilTemple.cs | 14 |
+| Sim.Evil5.cs | 9 |
+| Sim.Hunt.cs | 7 |
+| Sim.Evil.cs | 6 |
+| Sim.PalaceSeal.cs | 6 |
+| Sim.Formation.cs | 6 |
+| Sim.Guanxing.cs | 4 |
+| Sim.Town.cs | 2 |
+| Sim.Movement.cs | 2 |
+| Sim.Combat.cs | 1 |
+| Journey.cs | 7 |
+| GameApp.Journey.cs | 16 |
+| GameApp.Hunt.cs | 17 |
+| GameApp.Tower.cs | 3 |
+| GameApp.Guanxing.cs | 1 |
+| GameApp.Temple.cs | 2 |
+| GameApp.Evil.cs | 4 |
+| GameApp.Evil4.cs | 7 |
+| GameApp.Evil5.cs | 7 |
+| Hud.cs | 2 |
+| Hud.Temple.cs | 5 |
+| Hud.Formation.cs | 1 |
+| Hud.Xindeng.cs | 2 |
+| Hud.Fengyu.cs | 4 |
+| Hud.Evil.cs | 7 |
+
+No changes in these files; their literals are combat words, menu labels, names and keys:
+- Sim.Xindeng, Fengyu, Flow, Player, XSkill, Weapons, Actions, Sim.cs, Stats, Clash, Tiaoxi, Ctl, Hooks, Defense, Blood
+- GameApp.Net, GameApp.cs
+- Hud.Structures, Hud.Polish
+
+### Representative before → after
+- Sim.Evil3 顾长风: 雾都的鼠辈，也敢觊觎太虚真人的遗宝？ → 雾都的耗子也钻进来了？
+- Sim.Evil3 墨寒: 遗宝我要，你的命——楼里也要。 → 晚不晚的，东西和你的脑袋，我一起带走。
+- Sim.EvilTemple 照夜尊者: 施主，回头是岸——你身后已无岸可回。 → 施主，莫跑了。山门出不去的。
+- evil4 intro[4]: 风雨楼做事，向来是别人流血，我们收账。 → 行。丹到手，楼里那份别少算。
+- evil5 end_boss_dead[1]: 守门的人，死在门口。也算尽了本分。 → 倒是块硬骨头。
+- story4 hunt_end_loss[3]: 执旗站在兽前，本就是拿命去换的位置。他们换到了。 → 别说了。先把人抬出去。
+- story5 rescue_end_loss[3]: 阿弥陀佛。五处阵眼，五队人，各守各的那一处。他们守住了。 → 阿弥陀佛。容贫僧给他们念一遍往生咒，再走。
+- story6 gx_outro[4]: 陆兄弟，好一场酣战——你带着四十个凡人弟兄，掀了整座观星楼。 → 陆兄弟，好样的！我那四十个弟兄，还剩几个喘气的？
+- Sim.Tower 11F intro: 十一层都过了？好。本座千面，一身三相——剑、雾、风雨。 → 十一层都过了？上来，让本座瞧瞧。
+- Sim.Formation 邪修: 血池精气已足……结丹，成了！ → 哈，结丹了！这血池真是好东西。
+- story3 town_end[4]: 这座城大半人家已空。远处的夜色中，一声凄厉鸟鸣掠过残垣。 → 城里十户空了七八户。夜里远远传来一声鸟叫，尖得刺耳。
+- GameApp.Journey 林霜 (fallback): 此事凶险。待你结丹之后，再来山门广场找我。 → 山下那桩事凶险，你这修为去了是送命。结了丹再来找我。
+
+## 3. Hint inventory
+
+How hints reach the screen:
+- `Hud.ShowHint` is a centre line that fades out. Most hints come from Core through `Events.Hint` and then `GameEvents.cs`.
+- `Hud.ShowBanner` is a title card.
+- `Hud.TopText` is the quest line from `Journey.QuestLine()`.
+- The other hints are HUD lines drawn every frame.
+- No "show once" flag mechanism exists, so none was added.
+
+| group | before | after | notes |
+|---|---|---|---|
+| Sim (Tower/Guanxing/Formation/Town/Movement/Player) + Journey quest lines | ~30 | 30 (26 shortened) | Tower floor tips used to appear 2–3 times (goal text, 7 s hint, hero bark); now each appears once, in the hero's bark. Goals keep only the task plus hidden info: time limits, 沈砚倒下即失败, 院外禁空. Quest lines are cut to one short line. |
+| Sim evil line / palace / temple / Evil4 / Evil5 / Hunt | 51 strings, ~40 call sites | 51 (43 shortened, about half the length) | Sim code could not be deleted, so the literals were only shortened. Kept: 取丹 is interrupted when hit, 圈里人数 rule, five-minute limit, escape distance, seal 耐久, "截住他 before he leaves the cave". |
+| Game: Journey/Hunt/Tower/Guanxing/Temple + Hud/Temple/Formation/Xindeng/Fengyu | ~46 | 45 (most shortened) | The deacon-location prompt is no longer duplicated. Dialogue continue prompt "空格 / 点击 继续 ▼" → "▼" (the Tab skip button stays). Town key strip drops WASD/空格. Beast warnings drop the "——" drama ("人立而起！出红圈或腾空"). The temple goal no longer repeats the timer (the countdown line shows it). 定身 lines are shortened. |
+| Game evil: GameApp.Evil/Evil4/Evil5 + Hud.Evil | ~38 | 37 | The 撼山兕 roar warning, which gave the player nothing to act on, is removed. Objectives are shortened; the 110 米 escape rule is kept. |
+| JSON dialogue hint lines (story4/5/6, evil4/5) | 29 | 29 (8 shortened) | Array lengths are fixed. The duplicate gx_start[1] is now just "破门。" rescue_ambush[5], which repeated the deacon, is shortened. |
+| Voiced story1 intro[6] (F key) | 1 long | 1 short | The 腾云咒 explanation is no longer repeated; "按 F 念咒" is kept, once. |
+
+**Total:** about 195 hint strings before, about 193 after. About 130 were shortened and 2 removed outright. Most of the remaining duplicates are `Events.Hint` calls in Core/Sim; removing them needs code changes, which were out of scope (see section 4).
+
+## 4. Left for a decision or follow-up
+
+**Hint calls in Sim that should be deleted (code changes; the Sim files were limited to literal edits):**
+- `Sim.Movement.cs:72`: the low-altitude line is fired as both a Bark and a Hint.
+- `Sim.Formation.cs:97-98`: the 元婴-ETA Hint duplicates the GameEvents FormationWarn banner.
+- `Sim.EvilTemple.cs` ~148/153: "正道援军还有 2/1 分钟" duplicates the HUD timer.
+- `Sim.EvilTemple.cs` ~204: the 金光蓄势 Hint duplicates "金光蓄势！" in Hud.Temple.
+- `Sim.Evil4.cs` ~288: the 蛰伏（X） prompt repeats every 8 s; it should show once.
+- `Sim.Evil5.cs` ~320: a reinforcement hint fires every wave.
+- `Sim.Evil3.cs` 177/259 and `Sim.Evil5.cs` 272: these duplicate the HUD objective lines.
+
+**Bugs found:**
+- `Sim.Tower.cs` ~474: the floor-12 phase-2 雾傀 hint fires even for a 雾都 hero, who gets no 雾傀.
+- `GameApp.Evil4.cs:161`: the objective names 林霜 as the person sealing the 妖丹, but the code uses `E.Harvester.Name`, which may be someone else.
+
+**Small story additions to confirm:**
+- story3 town_end[2]: a survivor says "a cartload of people was taken north".
+- story4 hunt_epilogue[2]: ties the town's 血羽妖禽 to the same group.
+
+**Content mismatches (lines left unchanged):**
+- evil4 intro[3] says 林霜「封得慢」, but the settings doc gives 林霜 and 墨寒 the same channel time.
+- story6 deacon_call[0]「救下了半船人」assumes chapter 5 went badly.
+
+**Realm text:**
+- npcs.json hall/scripture_elder lore[0] repeats story1's 腾云咒 narration and lists realms; left for the realm owner.
+- Journey.cs:137「五名筑基邪修」should be checked against the current line-up.
+- Tower floor 11 text says 两名结丹, but TowerTests now asserts「三名结丹」for floor 11. The balance agent owns that.
+
+**Settings docs quoting old lines:**
+- SETTINGS_邪道线·风雨楼·心灯庙.md:89 and :126 quote the old fail/win text.
+
+**Fallback deacon text:**
+- The fallback in GameApp.Journey.cs was rewritten. The real deacon text in npcs.json is unchanged except for 陆沉's reply.

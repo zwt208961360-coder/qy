@@ -1,0 +1,139 @@
+diff --git a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.cs b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.cs
+index 53cd6d5..0cc4756 100644
+--- a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.cs
++++ b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.cs
+@@ -24,6 +24,7 @@ namespace Qingyun.Core
+                 if (B.Phantom && B.Chest.DistanceSq(A.Chest) > 36) continue;      // 羽灯鸟妖: 只有扑到身边(6 米内)才会被当作目标(吸引火力)
+                 float s = B.Chest.DistanceTo(A.Chest);
+                 if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f;
++                if ((B.Ai != null || B.IsPlayer) && A.Ai.Sty != StyXindeng) s *= 1 - .6f * A.Ai.Skill * (1 - MathUtil.Clamp(B.Hp / MathF.Max(1, B.MaxHp), 0, 1));      // 收残: 距离差不多时先打残血的(技能越高越会挑), 原先只看远近, 满血的近敌和残血的稍远敌人之间总选前者; 佛门风格仍按"护队友"挑人
+                 if (A.Ai.Sty != StyNone) s *= StyleTargetK(A, B);      // 门派风格: 佛门优先打正在打队友的敌人(AiBrain.Style.cs)
+                 if (s < bs) { bs = s; best = B; }
+             }
+@@ -72,7 +73,7 @@ namespace Qingyun.Core
+                 if (rec.Plan == null && now - rec.T >= rec.React)
+                 {
+                     // 邪修血遁要付最大气血 8%: 只为躲护体真气挡不住、且比这 8% 更痛的一击而遁(原先见剑就遁, 1v1 一局自损约半管血)
+-                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.BlinkCd <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f && wp.Dmg / MathF.Max(.1f, A.St.Pow) > A.Qi + A.MaxHp * .08f : A.BlinkCd <= 0 && A.Ling > 14);
++                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.BlinkCd <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f && wp.Dmg / MathF.Max(.1f, A.St.Pow) > A.Qi + A.MaxHp * .08f : A.BlinkCd <= 0 && A.Ling > MergeSafeLing(A));      // 人剑合一: 起手 22 + 持续耗法力; 原先 >14 就合剑躲闪, 常常一合就把法力抽干(枯竭 1.5 秒不能举盾)
+                     bool heavyAttack = wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f;
+                     bool canCounter = false; if (wp.Kind == WeaponKind.Sword) foreach (var s in A.Swords) if (s.State == WState.Orbit && !s.Broken) { canCounter = true; break; }
+                     int nClose = 0; for (int j = 0; j < A.NThr; j++) if (!A.Threats[j].Blind && MathF.Abs(A.Threats[j].Eta - th.Eta) < .6f) nClose++;
+@@ -195,7 +196,7 @@ namespace Qingyun.Core
+                 if (A.CloudBroken) { ai.CloudT -= dt; if (ai.CloudT <= 0 && act.CloudCast(A)) { A.Vy = 0; A.Vel.Y = 2; fr.CloudCast = true; } }
+                 else { A.Fly = true; A.OnGround = false; }
+             }
+-            else if (ai.CanFly && !A.Fly && A.Ling > A.MaxLing * .3f && A.InMist == null)
++            else if (ai.CanFly && !A.Fly && A.Ling > A.MaxLing * .3f && A.InMist == null && !ai.LandRest && ai.NavCount == 0)      // 落地回蓝中(AiBrain.Rest.cs) / 步行绕行中(Sim.Unstick.cs)不聚云
+             {
+                 bool blocked = false; if (A.CloudBroken) { ai.CloudT -= dt; blocked = ai.CloudT > 0; }
+                 if (!blocked && act.CloudCast(A)) { A.Vel.Y = 2; fr.CloudCast = true; }
+@@ -267,6 +268,7 @@ namespace Qingyun.Core
+             }
+             AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || ai.StyWard != null, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
+             AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
++            AiLandRest(A, ai, w, (T2 != null && !T2.Dead && (T2.Pos - A.Pos).LengthSq < LandNearSq) || brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || A.YoumingSt != 0, ref mv);      // 低法力落地回蓝(AiBrain.Rest.cs): 腾空回蓝只有地面一半
+             if (mv.LengthSq > 1) mv = mv.Normalized();
+             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
+             AiTacticalBlink(A, T2, brawl, antiY || linHunt || ai.OrderT > 0, w, act, ai, dt, ref fr);      // 战术遁法(AiBrain.Blink.cs): 截击 / 扑向枯竭之敌 / 闪避蓄力重招
+@@ -404,6 +406,9 @@ namespace Qingyun.Core
+         /// <summary>AI 低法力线(占最大法力): 低于它只放单剑、不御剑, 攻击间隔 ×2.5。</summary>
+         public const float LowMana = .3f;
+ 
++        /// <summary>AI 用人剑合一(闪避/截击)后仍留有余量的法力线: 起手 + AI 合剑时长(1.3 秒)的持续消耗 + 10% 最大法力。</summary>
++        public static float MergeSafeLing(Actor A) => Sim.MergeCost + Sim.MergeDrain * 1.3f + A.MaxLing * .1f;
++
+         static float SwordSpeedOf(Actor A, Tuning T) => A.Loadout.Swords > 0 ? T.Sword.Speed : T.Orb.Speed;
+     }
+ }
+diff --git a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Rest.cs b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Rest.cs
+index fffc56f..5488d82 100644
+--- a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Rest.cs
++++ b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Rest.cs
+@@ -9,7 +9,11 @@ namespace Qingyun.Core
+         /// <summary>true = 不自动收神识回蓝(测试/特殊角色用)。</summary>
+         public bool NoSenseRest;
+         /// <summary>神识当前是否开着(有神识且未收起)。</summary>
+-        public bool SenseLive => Sense && !SenseRest;
++        public bool SenseLive => Sense && !SenseRest && !SenseSave;
++        /// <summary>交战中省神识: 法力见底(&lt; SaveLow)时先收起神识(不锁定、不耗 1.2/秒), 回到 SaveHigh 再开; 不改走位。</summary>
++        public bool SenseSave;
++        /// <summary>落地回蓝中: 法力低于 LandLow 时落到地上(地面回蓝是腾空的两倍), 回到 LandHigh 再聚云。</summary>
++        public bool LandRest;
+     }
+ 
+     public static partial class AiBrain
+@@ -18,6 +22,8 @@ namespace Qingyun.Core
+         public const float SenseUpkeep = 1.2f;
+         /// <summary>收神识: 法力低于 RestLow 且 RestSafeR 米内无敌、无来剑; 回到 RestHigh 或敌人逼近到 RestWakeR 米内 / 有来剑 → 重开。</summary>
+         public const float RestLow = .3f, RestHigh = .7f, RestSafeR = 30f, RestWakeR = 20f;
++        /// <summary>交战中省神识: 法力低于 SaveLow 收神识, 回到 SaveHigh 再开。</summary>
++        public const float SaveLow = .12f, SaveHigh = .35f;
+ 
+         /// <summary>
+         /// 神识法力维持 + 收神识回蓝(Think 中算完移动意图之后、锁定之前调用)。
+@@ -45,7 +51,10 @@ namespace Qingyun.Core
+ 
+             if (!ai.SenseRest)
+             {
+-                A.Ling -= SenseUpkeep * dt; if (A.Ling < 0) A.Ling = 0;      // 神识持续耗法力(与玩家同)
++                // 交战中法力见底: 先收神识省下维持消耗(筑基腾空回蓝 2/秒, 神识就吃掉 1.2), 回到 SaveHigh 再开(原先打到 0 法力也一直开着)
++                if (ai.SenseSave) { if (A.Ling >= A.MaxLing * SaveHigh || ai.NoSenseRest || (ai.TacticT > 0 && ai.Tactic == 1)) ai.SenseSave = false; }
++                else if (!ai.NoSenseRest && A.Ling < A.MaxLing * SaveLow && !(ai.TacticT > 0 && ai.Tactic == 1)) ai.SenseSave = true;
++                if (!ai.SenseSave) { A.Ling -= SenseUpkeep * dt; if (A.Ling < 0) A.Ling = 0; }      // 神识持续耗法力(与玩家同)
+                 return;
+             }
+             // 收神识回蓝: 不出手(攻击计时压住)、不遁(遁行不回蓝); 不强制落地, 可以继续飞
+@@ -58,5 +67,24 @@ namespace Qingyun.Core
+             }
+             else mv = Vec3.Zero;      // 已拉开距离: 原地调息
+         }
++
++        /// <summary>落地回蓝: 法力低于 LandLow 落地, 回到 LandHigh 才重新聚云(原先法力一过 30% 就聚云, 贴地 1 米悬停, 回蓝只有地面一半)。</summary>
++        public const float LandLow = .3f, LandHigh = .6f;
++        public const float LandNearSq = 20f * 20f;      // 目标 20 米内不落地(单挑/近身缠斗时保持原打法, 只在脱战时落地回蓝)
++
++        /// <summary>
++        /// 法力不足时落地回蓝(Think 算完移动之后调用): 腾空回蓝只有地面的一半(Sim.Movement), AI 原先几乎全程贴地悬停, 低法力时也不落地。
++        /// busy(缠斗/破幽冥刺/追击/点名移动/风雨楼脱身)、纯空战、脚下不能落(水面/悬空/不可走)时不落。
++        /// </summary>
++        static void AiLandRest(Actor A, AiState ai, IWorldView w, bool busy, ref Vec3 mv)
++        {
++            if (w.AirOnly || !ai.CanFly || A.Phantom || ai.Flee || A.Kind == "puppet" || A.Kind.EndsWith("_bird")) { ai.LandRest = false; return; }
++            if (ai.LandRest) { if (A.Ling >= A.MaxLing * LandHigh || busy || (ai.TacticT > 0 && ai.Tactic == 1)) ai.LandRest = false; }
++            else if (!busy && A.Fly && A.MergeT <= 0 && A.Ling < A.MaxLing * LandLow) ai.LandRest = true;
++            if (!ai.LandRest || !A.Fly) return;
++            var env = w.Env; float g = (w as Sim)?.FloorAt(A.Pos.X, A.Pos.Z) ?? env.TerrainH(A.Pos.X, A.Pos.Z);
++            if (g <= -2 || g < env.MinFlyY - .05f || !env.Walkable(A.Pos.X, A.Pos.Z)) return;      // 脚下是水/悬崖/不可走: 先飞着
++            mv.Y = -1; A.WantLand = true; A.WantDash = false;
++        }
+     }
+ }
+diff --git a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Blink.cs b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Blink.cs
+index 669ce8b..69eea19 100644
+--- a/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Blink.cs
++++ b/UnityProject/Assets/_Qingyun/Core/Ai/AiBrain.Blink.cs
+@@ -41,7 +41,7 @@ namespace Qingyun.Core
+             if (ai.TacticT > 0 && (ai.Tactic == 2 || ai.Tactic == 3)) { ai.TbReact = -1; return; }
+             float now = w.Time;
+             if (now < ai.TbNext || A.MoveLockT > 0 || A.BlinkCd > 0 || A.MergeT > 0 || A.BloodDashT > 0) return;
+-            if (A.Evil ? A.Hp <= A.MaxHp * .35f : A.Ling <= Sim.MergeCost + A.MaxLing * .15f) { ai.TbReact = -1; return; }
++            if (A.Evil ? A.Hp <= A.MaxHp * .35f : A.Ling <= MergeSafeLing(A) + A.MaxLing * .05f) { ai.TbReact = -1; return; }
+ 
+             // —— 选用途: 闪避优先(保命), 其次截击, 再次欺身 ——
+             int mode = 0; Vec3 dir = Vec3.Zero; Actor tgt = null;
+diff --git a/UnityProject/Assets/_Qingyun/Core/Sim/Sim.Unstick.cs b/UnityProject/Assets/_Qingyun/Core/Sim/Sim.Unstick.cs
+index 8db2582..e4d5607 100644
+--- a/UnityProject/Assets/_Qingyun/Core/Sim/Sim.Unstick.cs
++++ b/UnityProject/Assets/_Qingyun/Core/Sim/Sim.Unstick.cs
+@@ -40,7 +40,9 @@ namespace Qingyun.Core
+                     else
+                     {
+                         var p = ai.NavPath[ai.NavI]; float ex = p.X - A.Pos.X, ez = p.Z - A.Pos.Z, el = MathF.Sqrt(ex * ex + ez * ez);
+-                        A.Mv = new Vec3(ex / el, mv.Y, ez / el); A.WantDash = A.WantDash && !A.Fly;
++                        // 腾空绕行: 路点是按地面格子找的(门洞高 2.8 米), 落地步行才钻得过门楣; 原先保持原高度顶着宫门门楣卡几十秒(绕行期间 AiBrain 不再聚云)
++                        float my = mv.Y; if (A.Fly && !AirOnly) { my = -1; A.WantLand = true; }
++                        A.Mv = new Vec3(ex / el, my, ez / el); A.WantDash = A.WantDash && !A.Fly;
+                         A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ex, ez), 1 - MathF.Exp(-dt * 6));
+                     }
+                 }

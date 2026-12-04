@@ -1,0 +1,72 @@
+# 远程接力说明(2026-12-04)
+
+这份文档给在另一台电脑上接手的会话看。先读 `.claude/skills/qingyun-dev/SKILL.md`(项目规矩),再读这里。
+
+## 一、仓库现状
+
+- 这次提交是**进行中快照**:四个任务做到一半被中断(见第三节),代码能编译,但有测试失败。
+- 核心测试:`cd CoreTests && dotnet build --no-incremental && dotnet test`。提交时 280 个里 276 通过,4 个失败:
+  - `DataTests.Every_line_has_audio_file_with_matching_hash`:老问题,16 条台词缺配音,不用管。
+  - `TowerTests.Original_lineups_same_for_every_sect`、`TempleRaidBalanceTests.Defenders_hold_near_the_temple_core`、`GuanxingBalanceTests.Proxy_hero_win_rate_is_about_even`:都是「恢复原始编成」做到一半留下的,做完任务 A 应当消失。
+- Unity 侧(`UnityProject/Assets/_Qingyun/Game`)在提交时**没有重新验证编译**:「凡人建模与挥剑」做到一半。接手后第一件事是打开 Unity 看有没有编译错误。
+- 没进仓库、需要时从原电脑拷:`Music/`、`OpenNPC-Local/`、`Resources/Audio/Bgm/*.mp3`、`cmd/keep/` 下的对比截图(181 MB)。
+
+## 二、用户定下的规矩(都已写进 skill,这里是提要)
+
+1. 同境界修士的白板气血、伤害、法力必须一致,不许挂隐藏倍率。
+2. **不许为了凑胜率增减、挪动人。** 每关用用户最初设计的编成;调难度只用境界与小境界(文案同步)、心法层数、法宝、AI 水平、目标与时限。用原始编成进不了 40%–60% 就保留编成、报出实际胜率。
+3. 不靠血量拖时间:阵眼、建筑、Boss 不堆血、不加护罩,摸到就该很快打掉;压力来自敌人本身强而主动。
+4. 每关要有真实失败条件:玩家站着不动,敌方必须能赢,并有测试。
+5. 分工:设计活用 Opus 子代理,机械活用 Sonnet 子代理,主会话只审核。**省 token**:一次最多开 1–2 个子代理;平衡不再反复磨,每关量一次胜率报给用户,由用户决定哪关要调。
+6. 只有主会话提交;子代理不提交、不 stash、不 checkout。用户没说就不 push。
+7. 文件是 CRLF,改已有文件用精确替换,不要整文件重写。
+
+## 三、被中断的四个任务(按优先级)
+
+### A. 恢复原始编成并重调(纯 C#,不需要 Unity)
+用户原话:「你的难度调的太随便了，找找我让你自己调整之前的难度，别乱加减人。邪道第一章可以带一只筑基初期的鸟。」「邪道第三章时限减到2分钟，6分钟。」
+
+- 用 `git log` / `git show <提交>:<路径>` 找出自动调平衡之前的编成。自动调平衡的提交是 `2cecde2`、`09bd160`(试剑塔平衡表部分)以及之后的全部改动;基线看 `0bf569a` 及更早,和 `Docs/SETTINGS_*` 的历史。
+- 已知要撤销的「加减人」:试剑塔 6 层(守卫 2→1、雾垒 3→2)、7 层(分批到场、风雨只来 2 个)、8 层(了色降境界)、10 层雾都打 3 人、11 层(结丹 3→2)、12 层(召雾傀、主角境界);心灯庙青云弟子被删;皇宫给墨寒加的血羽鸦、追兵境界与台词改动;观星楼鸦七被挪到三层、霍蚀被改成永远不出手。
+- 保留:观星楼主角带的 40 名禁军(用户要的);心灯庙「守方靠心灯固守、有守阵、5 分钟后元婴增援」的设计(用户要的)。
+- 明确允许的例外:邪道第一章墨寒可带**一只筑基初期**的鸟。
+- 邪道第三章(`Sim.Evil3.cs`)时限:找出这一章的两个时限,短的改 120 秒、长的改 360 秒;如果找不出明确的两个,列出来问用户,不要猜。
+- 这个任务做到一半:`TowerTests` 里已加了 `Original_lineups_same_for_every_sect`,`Sim.Tower.cs` 等文件改到一半。先 `git diff HEAD~1` 之外再读一遍当前文件,确认哪些已恢复。
+
+### B. 驰援重做(正道第五章,纯 C#)
+用户原话:「驰援，守阵邪修太弱。阵眼别有护罩，邪修强一些。我什么都不干邪修都赢不了。阵眼血量少一点。你不要通过血量拖时间来设计。」
+
+- 文件:`Core/Sim/Sim.Rescue.cs`、`Rescue.Tune.cs`、`CoreTests/Tests/Rescue*Tests.cs`、`Docs/SETTINGS_正道第五章·驰援.md`。
+- 去掉阵眼护罩(`EYE_GUARD_K` 一类);阵眼血量大幅降低;守阵邪修靠境界、心法、法宝、AI 和主动拦截变强,不增减人数。
+- 加测试:主角站着不动,每个种子邪修都赢。
+
+### C. 凡人建模 + 随身剑挥剑动作(需要 Unity 和 Python/Blender 管线)
+用户原话:「凡人现在没有建模。」「随身剑打人要有挥剑动作。同样的挥剑动作可以配给凡人。」
+
+- 已有半成品:`Tools/Blender/chars/defs/m_*.py`(士兵、弓手、校尉、马、平民)、`w_*.py`(弓、箭、刀、枪、盾)、`qy/mortal.py`。生成命令 `python Tools/Blender/chars/build.py all --noview`。
+- 还要做:把模型接进 `Game/GuanxingView.cs`(观星楼)、`Game/CitySkirmish.cs` + `QYCrowd.shader`(皇城);先查清用户在 exe 包里为什么看不到凡人(可能是打包后实例化着色器变体被剔除)。
+- 挥剑:`MeleeHitActor`(`Sim.Combat.cs`)命中时在 `Game/Views.cs` 的 `UpdatePose` 里加预备、挥弧、收招,刀过目标的时刻对齐伤害结算;手部目标用 `BodyPt/BodyDir`(跟随前倾的身体)。凡人剑兵复用同一动作。
+- 只改画面侧,不动 Core 的玩法和时序。
+
+### D. 剧情文本去 AI 味 + 精简提示
+用户原话:「一些很ai味道的剧情文本改一改。提示不需要那么多。」
+
+- 台词在 `Assets/_Qingyun/Data/*.json`,`StreamingAssets/Data/` 下有逐字节相同的副本,两边必须一致。
+- 配音按台词文字的哈希对应,改一句废一句。只改确实需要改的,改动过的有配音台词记到 `cmd/keep/text_changes.md`。
+- 提示:每个操作提示只在第一次用得上时出现一次,每阶段留一行目标,其余删掉或缩短;时限、隐藏失败条件这类信息不能删。
+
+## 四、用户提了还没动的事
+
+- **青云山门**(`Game/ShanmenDay.cs`、`MeadowKit.cs`、`EnvPolish.cs` 的 plaza 分支):用户不满意:「山门石头地面长一堆草你觉得合适吗？旁边山上可以长。这石头地面也太难看了，你在网页迭代的画面咋了。」要改:石板平台上不长草,草长到旁边的山和浮岛上;石板地面本身要重做材质(现在有一大片没有砖缝的纯蓝平面);整体画面要达到网页调试台 `Tools/WebLab`(参考图 `Tools/WebLab/shots/d1–d3.jpg`)的水平。山门被改成了白天,用户还没表态是否保留。
+- **AI 打架智能补丁** `cmd/keep/ai_iter.patch`:沙盒里做好的五项 AI 决策改进(法力不够不合剑、饿蓝关神识、低蓝落地回蓝、绕门落地步行、优先收残血)。**没有应用**,用户还没说要不要。应用后各关胜率会变。
+- **配音**:16 条旧台词和第五、六章、邪道第五章的全部新台词没有配音。见 `Docs/HANDOFF_音频与配音.md`。
+
+## 五、已完成、在本次提交里的东西
+
+- 废城画面攻坚(阴影、灯笼点光、高度雾、云、余烬):`QYAtmo.hlsl`、`QYToon.shader`、`QYSky.shader`、`EnvPolish.cs`。
+- 网页调试台 `Tools/WebLab` 与草地展示场景(AutoShot 命令 `meadow`)。
+- 新章节:正道第五章驰援、第六章观星楼(带禁军)、邪道第五章皇城、心灯庙重做;所有修士隐藏倍率已删。
+- 人物:前飞时剑指不再戳进后脑;第三人称手换成圆润的精细手,新增握剑、握拳手型。
+- 顿帧:只有玩家自己的法宝相撞或玩家自己斩落飞剑时才顿帧,旁人对拼不卡。
+- 打包:Unity 空闲时 `touch cmd/build.flag`,输出 `Build/Qingyun/Qingyun.exe`,结果写 `cmd/build.txt`。
+- Unity 截图工具:`mkdir cmd/.lock` 占用,`bash cmd/run.sh '[...]'`,用完 `rmdir cmd/.lock`;命令表在 `Game/AutoShot.cs`。

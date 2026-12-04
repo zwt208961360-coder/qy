@@ -1,0 +1,71 @@
+namespace Qingyun.Core
+{
+    /// <summary>
+    /// 正道第五章「驰援 · 锁龙涧破阵」的数值(Sim.Rescue.cs)。只影响本关, 不动全局战斗公式。
+    /// 平衡目标: 主角交给 AI(技能 .7)代打, 胜率 40%~60%(CoreTests/Tests/RescueBalanceTests.cs)。
+    /// </summary>
+    public static class RT
+    {
+        /// <summary>限时(秒): 到时锁龙阵合拢 = 失败。</summary>
+        public static float TIME_LIMIT = 300f;
+        /// <summary>阵罩半径(米)。</summary>
+        public const float DOME_R = 135f;
+
+        // ---- 阵眼 ----
+        /// <summary>阵眼气血 / 金眼(阵枢)倍率。阵眼没有护罩: 一个结丹修士放手轰十几剑就碎, 难点在守阵邪修让不让你轰。</summary>
+        public static float EYE_HP = 520f, EYE_MAIN_K = 1.3f;
+        /// <summary>阵眼碰撞胶囊半径 / 高度。</summary>
+        public const float EYE_R = 1.8f, EYE_H = 5.6f;
+        /// <summary>碎眼反噬: 本眼残存守卫掉气血上限的比例。</summary>
+        public static float BACKLASH_K = .3f;
+
+        // ---- 阵法 ----
+        /// <summary>阵震间隔 / 前摇(秒)。</summary>
+        public static float PULSE_T = 24f, PULSE_WARN = 2.5f, PULSE_FIRST = 20f;
+        /// <summary>阵震伤害 = 最大气血 × PULSE_HP_K × 阵力(落地者减半)。</summary>
+        public static float PULSE_HP_K = .09f, PULSE_GROUND_K = .5f;
+        /// <summary>抽灵: 每秒法力 × 阵力。</summary>
+        public static float DRAIN = 1.6f;
+
+        // ---- 守阵邪修 / 妖兽 ----
+        /// <summary>每眼守阵邪修人数(含一名结丹执事; 金眼的执事即阵主厉枭) / 开场妖禽 / 妖禽上限。</summary>
+        public static int KEEPERS = 3, BEASTS = 2, BEAST_CAP = 3;
+        /// <summary>阵眼唤兽间隔(秒)。</summary>
+        public static float SPAWN_T = 40f;
+        /// <summary>AI 水平: 筑基守阵邪修 / 结丹执事 / 厉枭 / 妖禽。</summary>
+        public static float KEEPER_SKILL = .8f, ELDER_SKILL = .85f, BOSS_SKILL = .85f, BEAST_SKILL = .5f;
+        /// <summary>筑基守阵邪修的小境界(0 初期 .. 3 圆满) / 结丹执事的小境界 / 厉枭的小境界。</summary>
+        public static int KEEPER_STAGE = 2, ELDER_STAGE = 1, BOSS_STAGE = 3;
+        /// <summary>雾都心法层数: 筑基守阵 / 结丹执事 / 厉枭(另修血煞诀二层; 4 层起是雾都高级心法)。</summary>
+        public static int KEEPER_GF = 3, ELDER_GF = 3, BOSS_GF = 4;
+        /// <summary>每眼几名守阵是结丹执事(其余筑基; 人数仍是 KEEPERS)。</summary>
+        public static int KEEPER_JD = 1;
+        /// <summary>筑基守阵邪修带雾都本门的聚云与破雾掌。</summary>
+        public static bool KEEPER_KIT = true;
+        /// <summary>守卫 / 妖兽被拴在阵眼附近的半径。</summary>
+        public static float LEASH_KEEPER = 22f, LEASH_BEAST = 30f;
+        /// <summary>主角进到某眼此半径内, 守在该眼的邪修一齐改盯主角(集火来破阵的结丹; 妖禽不听号令)。</summary>
+        public static float FOCUS_R = 40f;
+
+        // ---- 追杀(厉枭点将: 用的是原本守眼的血羽执事, 不另加人) ----
+        /// <summary>点几人去追杀主角(含厉枭) / 碎了几眼厉枭就坐不住、点将追杀(≥6 = 不因碎眼出动)。</summary>
+        public static int HUNTERS = 3, HUNT_EYES = 6;
+        /// <summary>主角连续这么多秒不在任何一眼 FOCUS_R 内(躲在后面/站着不动) → 厉枭点将追杀他。</summary>
+        public static float HUNT_IDLE_T = 30f;
+        /// <summary>厉枭亲自出手(算在 HUNTERS 里)。</summary>
+        public static bool HUNT_BOSS = true;
+
+        // ---- 正道修士 ----
+        public static float ALLY_SKILL = .58f, LEAD_SKILL = .72f, LIN_SKILL = .85f;
+        /// <summary>离本队阵眼超过此距离就径直赶去; 只打阵眼此半径内的敌人。</summary>
+        public static float LEASH_ALLY = 30f, TARGET_R = 34f;
+        /// <summary>重新分队间隔(秒)。</summary>
+        public static float REBAL_T = 3f;
+        /// <summary>主角在某阵眼此半径内时算作该队战力。</summary>
+        public const float HERO_NEAR = 40f;
+
+        // ---- 开场 ----
+        /// <summary>过涧航行 / 被拽落的时长(秒)。</summary>
+        public const float VOYAGE_T = 38f, DESCENT_T = 5.5f;
+    }
+}

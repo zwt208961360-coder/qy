@@ -71,10 +71,11 @@ namespace Qingyun.Core.Tests
             foreach (var A in sim.Actors)
             {
                 if (A.IsPlayer) continue;
-                if (chaser == null && A.Kind == "linchuan") { chaser = A; continue; }
+                if (chaser == null && (A.Kind == "linchuan" || A.Kind == "bailu" || A.Kind == "mingdeng")) { chaser = A; continue; }      // 明灯禅师先生成, 总是第一个
                 A.Gone = true;      // 只留一个追击者, 结果可复现
             }
             Assert.NotNull(chaser);
+            chaser.TmFree = true;      // 本测试只测寻路: 不受第二章"固守"拴绳约束(Sim.EvilTemple.cs)
             chaser.Pos = new Vec3(ax, sim.Env.TerrainH(ax, az) + (fly ? 1.2f : 0), az); chaser.Vel = Vec3.Zero; chaser.Fly = fly; chaser.OnGround = !fly; sim.UpdateBoxes(chaser);
             chaser.Ai.CanFly = fly; chaser.Ai.Want = 4; chaser.Ai.AtkT = 999; chaser.Ai.MistUse = false; chaser.Loadout.Mist = false; chaser.Loadout.Blink = false;
             P.Hid = false;

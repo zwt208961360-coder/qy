@@ -16,13 +16,13 @@ namespace Qingyun.Core
     /// <summary>邪道第四章数值(静态字段: 离线模拟可改)。</summary>
     public static class E4
     {
-        // 平衡(2026-12-04, Evil4BalanceTests, 普通玩家机器人技能 .7, 160 种子): 胜率约 53%; 败因: 林霜封丹约 22%、携丹途中战死约 19%、夺丹时战死约 5%。
-        /// <summary>撼山兕气血倍率(这一回没有陆沉引兽) / 开局兽身余血比例(濒死: 正道约 8~13 秒收割完) / 兽招伤害倍率(血快流干了)。</summary>
-        public static float BEAST_HP_K = .62f, START_HP_K = .18f, BEAST_DMG_K = .6f;
-        /// <summary>正道打兽的伤害倍率(只作用于这一章: 苦战一上午, 出手乏力) / 开局正道的气血与灵力比例。</summary>
-        public static float PARTY_DMG_K = .35f, PARTY_HP_K = 1f;
-        /// <summary>林霜在这一章的结丹小境界(0 初期 .. 3 圆满; 正道第四章为 2): 与墨寒同为结丹圆满。</summary>
-        public static int LIN_STAGE = 3;
+        // 平衡(2026-12-04 二次, Evil4BalanceTests, 普通玩家机器人技能 .7, 160 种子): 胜率 57%(91/160); 败因: 林霜封丹 32、夺丹时战死 20、携丹途中战死 17。
+        // 同境界白板一致(2026-12-04 二次调整): 已删正道打兽伤害倍率 PARTY_DMG_K(.35) 与开局气血灵力比例 PARTY_HP_K, 林霜不再升到结丹圆满(与正道第四章同一场围猎: 结丹中期);
+        // 撼山兕(妖兽, 非修士)与正道第四章同一气血上限(旧 BEAST_HP_K .62 已删), 濒死程度改由 START_HP_K 表达。
+        /// <summary>开局兽身余血比例(濒死; 正道约 8~13 秒收割完) / 兽招伤害倍率(血快流干了; 妖兽, 非修士)。</summary>
+        public static float START_HP_K = .32f, BEAST_DMG_K = .6f;
+        /// <summary>墨寒的风雨楼功法层数(≥4 = 高级; 与第三章古修洞府相同)。</summary>
+        public static int HERO_GONGFA = 4;
         /// <summary>兽的破围线: 濒死的兽已无力破围, 只在阵中困兽犹斗(给一个到不了的极小值)。</summary>
         public const float NO_BREAKOUT = .0001f;
         /// <summary>开局时撼山兕所在(谷心偏北, 困兽阵内; 面朝南)。</summary>
@@ -122,10 +122,10 @@ namespace Qingyun.Core
             SwapEvilStories();
 
             var P = EnsureMohan();
-            SetupMohan(P, 2, 3, 3);                 // 结丹圆满(洞府夺宝之后), 功法 3 层
+            SetupMohan(P, 2, 3, E4.HERO_GONGFA);    // 结丹圆满(洞府夺宝之后), 风雨楼功法 E4.HERO_GONGFA 层
             EnemyRealm = 2;
 
-            var H = SetupHuntBeast(new HuntState { BeastTeam = Team.Wild, PartyTeam = Team.Enemy, Rival = true, DmgK = E4.BEAST_DMG_K, PartyDmgK = E4.PARTY_DMG_K, EnrageK = E4.NO_BREAKOUT }, E4.BEAST_HP_K);
+            var H = SetupHuntBeast(new HuntState { BeastTeam = Team.Wild, PartyTeam = Team.Enemy, Rival = true, DmgK = E4.BEAST_DMG_K, EnrageK = E4.NO_BREAKOUT });
             SpawnHuntParty(H);
             Evil4EndGame(H);
             H.OnPartHit = Evil4PartHit;
@@ -155,13 +155,13 @@ namespace Qingyun.Core
             var sc = new List<ScriptedBark>(); var st = StoryE4?.Bark("start");
             if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .3f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
             Script = sc;
-            Events.Hint("撼山兕只剩一口气，正道正在收割。伏在岚气里——妖丹一出体，抢在林霜之前取走它", 7f);
+            Events.Hint("伏在岚气里，等妖丹出体，抢在林霜之前取走", 7f);
             return true;
         }
 
         /// <summary>
         /// 开局即收官: 四块玄甲已碎、困兽阵已成, 兽身只剩 START_HP_K 的气血, 不再破围(EnrageK 极小), 在阵中困兽犹斗;
-        /// 正道七人(气血 / 灵力 ×PARTY_HP_K; 林霜升到 LIN_STAGE)散在兽身两侧与身后收割。只改 HuntState 字段与角色, 不动 Sim.Hunt 的逻辑。
+        /// 正道七人(与正道第四章同一名单、同一境界)散在兽身两侧与身后收割。只改 HuntState 字段与站位, 不动 Sim.Hunt 的逻辑。
         /// </summary>
         void Evil4EndGame(HuntState H)
         {
@@ -177,13 +177,11 @@ namespace Qingyun.Core
             for (int i = 0; i < n; i++)
             {
                 var a = H.Party[i];
-                if (a.Kind == "lin" && a.Stage != E4.LIN_STAGE) { a.Stage = E4.LIN_STAGE; ApplyRealm(a); ResetActor(a); }      // 这一回林霜已是结丹后期(数值见 E4.LIN_STAGE)
                 float ang = MathF.PI * .42f + i * (MathF.PI * 1.16f / Math.Max(1, n - 1));      // 兽面朝南(+z): 从东侧绕过身后到西侧
                 float r = a.Kind == "lin" ? 17f : 19f + (i % 2) * 3f;
                 float x = H.Pos.X + MathF.Sin(ang) * r, z = H.Pos.Z + MathF.Cos(ang) * r;
                 a.Pos = new Vec3(x, FloorAt(x, z), z); a.Fly = false; a.OnGround = true; a.Vel = Vec3.Zero;
                 a.Yaw = MathUtil.LookYaw(H.Pos.X - x, H.Pos.Z - z);
-                a.Hp = a.MaxHp * E4.PARTY_HP_K; a.Ling = a.MaxLing * E4.PARTY_HP_K;
                 if (a.Ai != null) a.Ai.Prefer = "hunt_beast";
                 UpdateBoxes(a);
             }
@@ -226,7 +224,7 @@ namespace Qingyun.Core
             TaintTick(dt);
             // —— 兽将死: 提醒一次(兽身气血不足开局的一半) ——
             if (!H.Dead && !E.NearSaid && H.Body.Hp < H.Body.MaxHp * E4.START_HP_K * .45f)
-            { E.NearSaid = true; E4Say("near_death"); E4Hint("撼山兕快撑不住了——靠近些，妖丹出体就扑上去", 4f); }
+            { E.NearSaid = true; E4Say("near_death"); E4Hint("兽快断气了，摸近些", 4f); }
             // —— 妖丹 ——
             if (H.Dead && !E.DanOut)
             {
@@ -234,7 +232,7 @@ namespace Qingyun.Core
                 var dp = BeastLocal(9f, 0, 4f); dp.Y = GroundY(dp) + 1.4f; E.DanPos = dp;
                 Burst(dp, 0xffd060, 50, 9, 1.4f, 1f); Sfx("cue");
                 foreach (var a in H.Party) if (!a.Dead && a.Ai != null) a.Ai.Prefer = Evil4Chaser(a) ? "player" : null;      // 兽已死: 林霜、了尘冲着抢丹的人来(未暴露前仍看不见), 筑基弟子收拢伤者
-                E4Say("dan_out"); E4Hint("妖丹出体！落地站到妖丹旁读条取丹（挨打会打断）——林霜也在抢", 6f);
+                E4Say("dan_out"); E4Hint("妖丹出体！落地站到旁边取丹，挨打会打断", 6f);
             }
             if (E.DanOut && !E.DanTaken && !E.DanLost) DanTick(P, dt);
             if (E.DanTaken && !E.Escaped) ExitTick(P, dt);
@@ -253,14 +251,14 @@ namespace Qingyun.Core
             bool at = FlatDist(P.Pos, E4.Exit) < E4.EXIT_R;
             if (at)
             {
-                if (!E.HoldSaid) { E.HoldSaid = true; E4Say("hold"); E4Hint("雾都接应在开雾门——在垭口光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒！", 4f); Sfx("cue"); }
+                if (!E.HoldSaid) { E.HoldSaid = true; E4Say("hold"); E4Hint("在光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒，等雾门开", 4f); Sfx("cue"); }
                 E.HoldT += dt;
                 if (E.HoldT >= E4.EXIT_HOLD) Evil4Escape(P);
             }
             else if (E.HoldT > 0)
             {
                 E.HoldT = MathF.Max(0, E.HoldT - dt * .5f);
-                E4Hint("离开了垭口光圈——雾门在合拢，回去！", 2.5f, 6f);
+                E4Hint("出了光圈，雾门在合拢", 2.5f, 6f);
             }
         }
 
@@ -287,7 +285,7 @@ namespace Qingyun.Core
             E.Gain = gain; E.Watcher = who;
             if (gain > 1e-3f) E.Suspicion += gain * dt; else E.Suspicion = MathF.Max(0, E.Suspicion - E4.SUS_DECAY * dt);
             if (E.Suspicion >= 1f) Evil4Expose(who != null ? who.Name + "察觉了你们" : "行迹败露", who);
-            else if (E.Suspicion > .6f && gain > .05f) E4Hint((who != null ? who.Name : "正道") + "的神识扫过来了——退进岚气，或用蛰伏（X）敛息", 2.5f, 8f);
+            else if (E.Suspicion > .6f && gain > .05f) E4Hint((who != null ? who.Name : "正道") + "的神识扫过来了——进岚气，或蛰伏（X）", 2.5f, 8f);
         }
 
         IEnumerable<Actor> EvilSide()
@@ -301,11 +299,11 @@ namespace Qingyun.Core
             var E = Evil4; if (E == null || E.Exposed) return;
             E.Exposed = true; E.ExposedT = Time; E.ExposedBy = why; E.Suspicion = 1;
             Sfx("cue"); DoShake(.25f);
-            if (!E4Say("noticed")) Bark("林霜", "有人藏在雾里——是雾都的气息！", true);
-            Script?.Add(new ScriptedBark { T = FightT + 2.6f, Who = "墨寒", Text = E.DanTaken ? "东西到手，不陪你们玩了。" : "被发现了……那就不必藏了。" });
+            if (!E4Say("noticed")) Bark("林霜", "雾里有人！雾都的！", true);
+            Script?.Add(new ScriptedBark { T = FightT + 2.6f, Who = "墨寒", Text = E.DanTaken ? "东西到手，不陪你们玩了。" : "啧，露了。那就不藏了。" });
             // 兽还活着: 林霜与了尘分身来对付墨寒, 余者仍在收割; 兽已死: 追兵(林霜 / 了尘 / 了因)全冲着墨寒来
             foreach (var a in Hunt.Party) if (!a.Dead && a.Ai != null && (Hunt.Dead ? Evil4Chaser(a) : a.Kind == "liaochen" || a.Kind == "lin")) a.Ai.Prefer = "player";
-            if (!E.DanTaken) E4Hint(why + (Hunt.Dead ? "！正道众人转而对付你们" : "！林霜与了尘转而对付你们，余者仍在收割巨兽"), 5f);
+            if (!E.DanTaken) E4Hint(why + (Hunt.Dead ? "——正道冲你们来了" : "——林霜和了尘冲你们来了"), 5f);
         }
 
         // —— 动旗 ——
@@ -326,7 +324,7 @@ namespace Qingyun.Core
                 float dn = NearestPartyDist(f.Pos);
                 if (!E.Exposed && dn < E4.TAINT_NOISE_R) E.Suspicion += E4.TAINT_NOISE;
                 if (dn < 90f) E4Say("flag_tainted"); else E4Say("taint");
-                E4Hint(fell ? "困兽旗倒了——困兽阵破！旗座再也插不上旗" : "血煞印污了旗座——这面旗再也插不上了（困兽阵不成）", 4f);
+                E4Hint(fell ? "困兽阵破了，这座旗座废了" : "旗座污了，这面旗插不上了", 4f);
             }
         }
 
@@ -355,12 +353,12 @@ namespace Qingyun.Core
             if (Hv != null && HDist(Hv.Pos, dp) < E4.DAN_REACH && MathF.Abs(Hv.Pos.Y - dp.Y) < 4f)
             {
                 E.RightChan += dt / E4.RIGHT_CHAN_T;
-                if (E.RightChan > .5f && !E.HarvestWarned) { E.HarvestWarned = true; E4Hint(Hv.Name + "快把妖丹收走了——打断她！", 4f); }
+                if (E.RightChan > .5f && !E.HarvestWarned) { E.HarvestWarned = true; E4Hint(Hv.Name + "快把妖丹封住了——打断！", 4f); }
                 if (E.RightChan >= 1)
                 {
                     E.DanLost = true; Burst(dp, 0xcfe4ff, 40, 8, 1f, .8f); Sfx("cue");
                     if (!E4Say("dan_lost")) Bark(Hv.Name, "妖丹已封。", true);
-                    EvilFail(Hv.Name + "收走了撼山兕的妖丹。风雨楼三年的血食，替青云做了嫁衣。");
+                    EvilFail(Hv.Name + "收走了撼山兕的妖丹。楼里拿血食喂了它三年，白喂了。");
                     return;
                 }
             }
@@ -378,7 +376,7 @@ namespace Qingyun.Core
                     var ds = StoryE4?.Bark("dan_stolen");
                     if (ds != null) foreach (var l in ds) if (SpeakerPresent(l.Who)) { Script?.Add(new ScriptedBark { T = FightT + 2.2f, Who = l.Who, Text = l.Text }); break; }
                     if (E.Tujiu != null && !E.Tujiu.Dead) { E.VeilUntil = Time + E4.VEIL_T; Burst(P.Chest, 0xb02a30, 70, 12, 1.6f, 1.4f); Script?.Add(new ScriptedBark { T = FightT + 1.1f, Who = "屠九", Text = "血雾——走！" }); }
-                    E4Hint("妖丹到手！飞往西南的西岭垭口（红色光柱），在光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒等雾都开雾门（挨打会拖慢）——正道全队追来了", 7f);
+                    E4Hint("妖丹到手！去西南垭口的红色光柱，在光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒（挨打会拖慢）", 7f);
                 }
             }
             else E.PlayerChan = MathF.Max(0, E.PlayerChan - dt * .25f);
@@ -389,7 +387,7 @@ namespace Qingyun.Core
             var E = Evil4; E.Escaped = true; EndT = 1.6f;
             if (Script != null) foreach (var it in Script) it.Done = true;
             foreach (var X in Actors) if (!X.IsPlayer && X.Team == Team.Enemy && !X.Dead && !X.Gone) GoneActor(X);
-            if (!E4Say("escape")) Bark("墨寒", "断云谷的雾，替我送客了。", true);
+            if (!E4Say("escape")) Bark("墨寒", "门开了。走。", true);
             Sfx("cue"); DoShake(.3f); Burst(P.Chest, 0xb02a30, 40, 9, 1f, .7f);
         }
 

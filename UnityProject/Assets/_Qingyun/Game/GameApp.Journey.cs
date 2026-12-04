@@ -48,6 +48,8 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), "继续旅程", hasSave)) { RestoreQingyunHero(); ContinueJourney(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "第三章 · 凡人城镇")) { RestoreQingyunHero(); StartChapter3Entry(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "第四章 · 围猎撼山兕")) { RestoreQingyunHero(); StartChapter4Entry(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), Chapter5Title)) { RestoreQingyunHero(); StartChapter5Entry(); } y += bh + g;      // GameApp.Rescue.cs
+                if (Button(new Rect(x, y, bw, bh), Chapter6Title)) { RestoreQingyunHero(); StartChapter6Entry(); } y += bh + g;      // GameApp.Guanxing.cs
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 木傀儡")) { RestoreQingyunHero(); StartArena("puppet"); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 赵凌")) { RestoreQingyunHero(); StartArena("zhaoling"); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "演武场 · 云海群战")) { RestoreQingyunHero(); StartArena("cloudgroup"); } y += bh + g;
@@ -62,10 +64,11 @@ namespace Qingyun.Game
                 bool unlocked3 = EvilUnlocked3;
                 if (Button(new Rect(x, y, bw, bh), unlocked3 ? "第三章 · 古修洞府" : "第三章 · 古修洞府（未解锁）", unlocked3)) StartEvilChapter(3); y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), EvilUnlocked4 ? Evil4Title : Evil4Title + "（未解锁）", EvilUnlocked4)) StartEvilChapter(4); y += bh + g;      // GameApp.Evil4.cs
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked5 ? Evil5Title : Evil5Title + "（未解锁）", EvilUnlocked5)) StartEvilChapter(5); y += bh + g;      // GameApp.Evil5.cs
                 if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
                 y += bh + g * 2;
                 var ws = Hud.Sized(Hud.Small, Mathf.RoundToInt(14 * s), true);
-                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，风雨楼杀手，隶属雾都。\n第一章胜利后解锁第二章，第二章胜利后解锁第三章，第三章胜利后解锁第四章。", ws, new Color(.85f, .78f, .76f));
+                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，雾都风雨楼的杀手。\n打赢一章，开下一章。", ws, new Color(.85f, .78f, .76f));
             }
             else
             {
@@ -118,7 +121,7 @@ namespace Qingyun.Game
             r.OnEnd2 = () =>
             {
                 var lines = Journey.OnCh2End(); var P = Sim.Player; Journey.GongfaLevels["qingyun"] = Sim.GongfaLv(P, "qingyun"); Sim.Mode = GameMode.Dialogue;
-                lines.Add(new DialogueLine("林霜", "宗门赐下《聚云诀》秘籍。你可先闭关研习，再择时精进功法。待三十日后丹成，再去山门广场找试剑执事。"));
+                lines.Add(new DialogueLine("林霜", "宗门赏了你一本《聚云诀》，闭关时自己琢磨。三十日后丹成，再去广场找试剑执事。"));
                 Hud.StartDialogue(lines, () => { SaveJourney(); GoMap(); });
             };
             r.OnEnd3 = () =>
@@ -131,7 +134,7 @@ namespace Qingyun.Game
 
         // ------------------------------------------------------------ 自愿开战 / 切磋
         string _choiceKind; Action _choiceFight, _choiceSkip; object _choice;
-        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "血池大阵中的五名筑基邪修" : k == Qingyun.Core.Sim.HuntKind ? "上古妖兽 · 撼山兕" : "云海群战"; }
+        static string FightName(string k) { return k == "puppet" ? "试炼木傀儡" : k == "zhaoling" ? "赵凌" : k == "town_blood_pit" ? "血池大阵中的五名筑基邪修" : k == Qingyun.Core.Sim.HuntKind ? "上古妖兽 · 撼山兕" : k == Qingyun.Core.Sim.RescueKind ? "锁龙阵五处阵眼 · 守阵邪修与噬灵鹫" : "云海群战"; }
         void AskFight(string kind, Action fight, Action skip)
         {
             _choiceKind = kind; _choiceFight = fight; _choiceSkip = skip; _choice = this; Ctl.SetCursor(false);
@@ -141,11 +144,11 @@ namespace Qingyun.Game
             if (_choice == null) return; float W = Screen.width, H = Screen.height, s = Mathf.Clamp(H / 900f, .7f, 1.5f);
             Hud.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, .5f));
             var r = new Rect(W * .5f - 250 * s, H * .5f - 120 * s, 500 * s, 240 * s); Hud.Box(r, new Color(.05f, .05f, .08f, .95f)); Hud.Frame(r, new Color(.86f, .7f, .3f), 2);
-            Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 36 * s), _choiceKind == "cloudgroup" ? "云海之战将启" : _choiceKind == "town_blood_pit" ? "凡人城镇 · 血池祭场" : _choiceKind == Qingyun.Core.Sim.HuntKind ? "断云谷 · 围猎撼山兕" : "对手在前", Hud.Title, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
+            Hud.Text(new Rect(r.x, r.y + 18 * s, r.width, 36 * s), _choiceKind == "cloudgroup" ? "云海之战将启" : _choiceKind == "town_blood_pit" ? "凡人城镇 · 血池祭场" : _choiceKind == Qingyun.Core.Sim.HuntKind ? "断云谷 · 围猎撼山兕" : _choiceKind == Qingyun.Core.Sim.RescueKind ? "锁龙涧 · 五分钟破阵" : "对手在前", Hud.Title, new Color(1f, .9f, .55f), TextAnchor.MiddleCenter);
             Hud.Text(new Rect(r.x, r.y + 62 * s, r.width, 30 * s), "对手：" + FightName(_choiceKind), Hud.Label, new Color(.9f, .93f, 1f), TextAnchor.MiddleCenter);
             if (Button(new Rect(r.x + 30 * s, r.y + 120 * s, 200 * s, 56 * s), "迎战")) { var f = _choiceFight; _choice = null; Ctl.SetCursor(true); f(); }
             if (Button(new Rect(r.xMax - 230 * s, r.y + 120 * s, 200 * s, 56 * s), "跳过战斗")) { var k = _choiceSkip; _choice = null; Ctl.SetCursor(false); k(); }
-            Hud.Text(new Rect(r.x, r.yMax - 34 * s, r.width, 24 * s), "跳过后视为通过，剧情继续", Hud.Small, new Color(.75f, .78f, .8f), TextAnchor.MiddleCenter);
+            Hud.Text(new Rect(r.x, r.yMax - 34 * s, r.width, 24 * s), "跳过视同取胜", Hud.Small, new Color(.75f, .78f, .8f), TextAnchor.MiddleCenter);
         }
 
         /// <summary>在当前地点就地切磋: H 木傀儡 / Y 赵凌; 切磋中再按任一键认输收场。</summary>
@@ -185,6 +188,8 @@ namespace Qingyun.Game
             else if (c == "arena") { RestoreQingyunHero(); StartArena(a[2]); }      // 同标题「演武场」按钮
             else if (c == "ch3e") { RestoreQingyunHero(); StartChapter3Entry(); }      // 同标题「第三章」按钮
             else if (c == "ch4e") { RestoreQingyunHero(); StartChapter4Entry(); }      // 同标题「第四章」按钮
+            else if (c == "ch5e") { RestoreQingyunHero(); StartChapter5Entry(); }      // 同标题「第五章」按钮(GameApp.Rescue.cs)
+            else if (c == "ch6e") { RestoreQingyunHero(); StartChapter6Entry(); }      // 同标题「第六章」按钮(GameApp.Guanxing.cs)
             else if (c == "esc") Ctl.OnEscape?.Invoke();
             else if (c == "restoreprefs")
             {   // 测试后还原存档: 旅程存档写回 a[2] 文件里的 JSON(缺省则删掉), 试剑塔进度删掉。编辑器缓存 PlayerPrefs, 直接改注册表会被覆盖, 须走 API
@@ -200,7 +205,9 @@ namespace Qingyun.Game
             else if (c == "e4back") Evil4Back();
             else if (c == "e4retry") Evil4Retry();
             else if (c == "hunt") { if (a[2] == "retry") HuntRetry(); else HuntGiveUp(); }
-            string fl = ""; if (Journey != null) foreach (var k in new[] { "exam_done", "lin_called", "ch2_done", "jindan_breakthrough", "town_story_started", "town_story_done", "hunt_started", "hunt_done" }) if (Journey.Flag(k)) fl += k + ",";
+            else if (c == "rescue") { if (a[2] == "retry") RescueRetry(); else RescueGiveUp(); }
+            else if (c == "guanxing") { if (a[2] == "retry") GuanxingRetry(); else GuanxingGiveUp(); }
+            string fl = ""; if (Journey != null) foreach (var k in new[] { "exam_done", "lin_called", "ch2_done", "jindan_breakthrough", "town_story_started", "town_story_done", "hunt_started", "hunt_done", "rescue_started", "rescue_done", "guanxing_started", "guanxing_done" }) if (Journey.Flag(k)) fl += k + ",";
             return "flow " + c + ": P=" + (Local != null ? Local.Name + "/" + Local.Sect + "/r" + Local.Realm + "/swords" + Local.Loadout.Swords : "-") + " phase=" + Phase + " mode=" + Sim.Mode + " fight=" + Sim.FightKind + " dlg=" + Hud.InDialogue + " choice=" + (_choice != null ? _choiceKind : "-") + " menu=" + _titleMenu + " env=" + Sim.Env.Kind
                 + " stage=" + (Journey != null ? Journey.Stage + " site=" + Journey.Site + " day=" + Journey.Day + " realm=" + Sim.Player.Realm + " flags=" + fl : "-") + " ev=" + _evilResult + " tw=" + _towerResult + " e4=" + _e4Result + " hf=" + _huntFail + " npcs=" + string.Join(",", _npcs.ConvertAll(x => x.Def != null ? x.Def.Name : "?").ToArray()) + " | ";
         }
@@ -217,6 +224,8 @@ namespace Qingyun.Game
             else if (!Journey.Flag("exam_done")) { Phase = Phase.Story; Runner.StartChapter1(S1); }
             else if (Journey.Flag("town_story_started") && !Journey.Flag("town_story_done")) { Phase = Phase.Story; Runner.StartChapter3(S3); }
             else if (Journey.Flag("hunt_started") && !Journey.Flag("hunt_done")) StartChapter4();      // 第四章 围猎撼山兕(GameApp.Hunt.cs)
+            else if (Journey.Flag("rescue_started") && !Journey.Flag("rescue_done")) StartChapter5();      // 第五章 驰援(GameApp.Rescue.cs)
+            else if (Journey.Flag("guanxing_started") && !Journey.Flag("guanxing_done")) StartChapter6();      // 第六章 酣战(GameApp.Guanxing.cs)
             else GoMap();
         }
 
@@ -255,11 +264,11 @@ namespace Qingyun.Game
                     }
                     top += rowH;
                 }
-                Hud.Text(new Rect(r.x + 22 * s, r.yMax - 46 * s, r.width - 44 * s, 28 * s), "秘籍需要先在闭关中领悟；切换功法会立即更新属性。", Hud.Small, new Color(.8f, .82f, .8f));
+                Hud.Text(new Rect(r.x + 22 * s, r.yMax - 46 * s, r.width - 44 * s, 28 * s), "秘籍须先在「闭关修行」里领悟。", Hud.Small, new Color(.8f, .82f, .8f));
             }
             else
             {
-                Hud.Text(new Rect(r.x + 22 * s, top, r.width - 44 * s, 24 * s), "秘籍领悟与功法精进会消耗时间；期间到期的宗门事件会触发。", Hud.Small, new Color(.8f, .88f, 1f)); top += 32 * s;
+                Hud.Text(new Rect(r.x + 22 * s, top, r.width - 44 * s, 24 * s), "领悟、精进都要耗日子；到期的宗门事件照常发生。", Hud.Small, new Color(.8f, .88f, 1f)); top += 32 * s;
                 foreach (var id in new List<string>(Journey.Manuals))
                 {
                     if (!Sim.T.GONGFA.TryGetValue(id, out var def)) continue;
@@ -277,7 +286,7 @@ namespace Qingyun.Game
                     if (Button(new Rect(rr.xMax - 132 * s, rr.y + 7 * s, 120 * s, 36 * s), lv < 3 ? "精进 · " + (5 + lv * 5) + "日" : "已圆满", lv < 3)) RefineGongfa(id);
                     top += rowH;
                 }
-                if (Journey.Manuals.Count == 0 && Journey.GongfaLevels.Count <= 1) Hud.Text(new Rect(r.x + 22 * s, top + 2 * s, r.width - 44 * s, 25 * s), "当前没有可领悟的秘籍；后续剧情会赐下新功法。", Hud.Small, new Color(.75f, .78f, .8f));
+                if (Journey.Manuals.Count == 0 && Journey.GongfaLevels.Count <= 1) Hud.Text(new Rect(r.x + 22 * s, top + 2 * s, r.width - 44 * s, 25 * s), "暂无秘籍可领悟。", Hud.Small, new Color(.75f, .78f, .8f));
                 float by = r.yMax - 52 * s;
                 Hud.Text(new Rect(r.x + 22 * s, by - 24 * s, r.width - 44 * s, 20 * s), "待触发事件：" + PendingEventsText(), Hud.Small, new Color(1f, .82f, .55f));
                 if (Button(new Rect(r.x + 22 * s, by, 180 * s, 38 * s), "静修十日")) AdvanceCultivationDays(10);
@@ -390,9 +399,9 @@ namespace Qingyun.Game
         void SpawnExamDeaconFallback()
         {
             var d = new NpcDef { Id = "exam_deacon", Name = "试剑执事", Spot = 6 };
-            d.Talk.Add(new TalkEntry { Id = "enroll", Lines = new List<DialogueLine> { new DialogueLine("试剑执事", "陆沉，今日宗门试剑选拔将启。先破试炼木傀儡，再与执事弟子赵凌切磋。"), new DialogueLine("试剑执事", "两关皆过，便有机会晋入内门。你可准备好了？"), new DialogueLine("陆沉", "弟子准备好了，请执事安排。") } });
-            d.After.Add(new DialogueLine("试剑执事", "选拔已经开始，静心应战。"));
-            d.Bark = new DialogueLine("试剑执事", "报名参加试剑选拔的弟子，到此集合。");
+            d.Talk.Add(new TalkEntry { Id = "enroll", Lines = new List<DialogueLine> { new DialogueLine("试剑执事", "陆沉……册上有你。两关：先打木傀儡，再跟赵凌过几手。"), new DialogueLine("试剑执事", "两关都过了，内门才报得上你的名字。这就开始？"), new DialogueLine("陆沉", "开始吧。") } });
+            d.After.Add(new DialogueLine("试剑执事", "已经开始了，别在这儿站着。"));
+            d.Bark = new DialogueLine("试剑执事", "试剑报名的，到这边来。");
             SpawnNpc(d);
         }
 
@@ -438,9 +447,8 @@ namespace Qingyun.Game
             {
                 P.Pos = new Vec3(0, 0, 3.2f); P.Yaw = Mathf.PI; P.Input.CamYaw = Mathf.PI; Ctl.Yaw = Mathf.PI; Rig.Snap = true; _deaconWelcomePositioned = true;
             }
-            var n = NearestNpc(P, 3.4f); if (n != null) _prompt = "按 E 交谈：" + n.Def.Name;
-            else if (deaconPending) _prompt = "试剑执事就在广场中央，靠近后按 E 交谈";
-            else if (Journey.Stage == "await_deacon") _prompt = "先找到试剑执事，报名参加选拔";
+            var n = NearestNpc(P, 3.4f); if (n != null) _prompt = "E 交谈：" + n.Def.Name;
+            else if (deaconPending) _prompt = "试剑执事在广场中央";
             float ex = P.Pos.X - _town.ExitX, ez = P.Pos.Z - _town.ExitZ;
             if (Journey.Stage != "await_deacon" && ex * ex + ez * ez < _town.ExitR * _town.ExitR && Hud.FadeTarget < .5f) { Journey.Busy = true; GoMap(); }
         }
@@ -450,7 +458,7 @@ namespace Qingyun.Game
             if (_town == null) return; float W = Screen.width, H = Screen.height;
             Hud.Text(new Rect(20, 16, 300, 30), _town.Name, Hud.Title, new Color(1f, .9f, .55f));
             if (_prompt.Length > 0 && !Hud.InDialogue) Hud.Text(new Rect(0, H * .72f, W, 30), _prompt, Hud.Title, new Color(1f, .95f, .8f), TextAnchor.MiddleCenter);
-            Hud.Text(new Rect(20, H - 30, 1000, 24), Sim.Spar ? "切磋中：H / Y 认输收场    神通同战斗键位" : "WASD 移动  空格 跳  F 腾云/落云  Shift 疾行  E 交谈  I 修行  H 切磋木傀儡  Y 切磋赵凌  走入光柱离开", Hud.Small, new Color(.85f, .88f, .9f));
+            Hud.Text(new Rect(20, H - 30, 1000, 24), Sim.Spar ? "切磋中 · H / Y 认输" : "F 腾云  Shift 疾行  E 交谈  I 修行  H 切磋木傀儡  Y 切磋赵凌  光柱为出口", Hud.Small, new Color(.85f, .88f, .9f));
         }
 
         void OnInteract()
@@ -458,11 +466,13 @@ namespace Qingyun.Game
             if (Phase != Phase.Town || Hud.InDialogue || Sim.Mode != GameMode.Town || Journey == null) return;
             var P = Sim.Player; var n = NearestNpc(P, 3.4f); if (n == null) return;
             if (TryBeginHunt(n)) return;      // 第四章 围猎撼山兕(GameApp.Hunt.cs)
+            if (TryBeginRescue(n)) return;    // 第五章 驰援(GameApp.Rescue.cs)
+            if (TryBeginGuanxing(n)) return;  // 第六章 酣战(GameApp.Guanxing.cs)
             bool beginsExam = n.Def.Id == "exam_deacon" && Journey.Stage == "await_deacon";
             bool beginsTownStory = n.Def.Id == "exam_deacon" && Journey.Flag("ch2_done") && P.Realm >= 2 && !Journey.Flag("town_story_started");
             bool townLocked = n.Def.Id == "exam_deacon" && Journey.Flag("ch2_done") && P.Realm < 2 && !Journey.Flag("town_story_done");
             var pick = Journey.PickTalk(n.Def); Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
-            var talkLines = townLocked ? new List<DialogueLine> { new DialogueLine("试剑执事", "此事凶险。待你结丹之后，再来山门广场找我。") } : beginsTownStory ? new List<DialogueLine> { new DialogueLine("试剑执事", "陆沉，你已结丹。山下凡人城镇遭邪修血祭，速去救人！") } : pick.Lines;
+            var talkLines = townLocked ? new List<DialogueLine> { new DialogueLine("试剑执事", "山下那桩事凶险，你这修为去了是送命。结了丹再来找我。") } : beginsTownStory ? new List<DialogueLine> { new DialogueLine("试剑执事", "结丹了？正好。山下城镇有邪修摆血祭，已经死了人。你这就下山。") } : pick.Lines;
             Hud.StartDialogue(talkLines, () =>
             {
                 if (beginsExam)

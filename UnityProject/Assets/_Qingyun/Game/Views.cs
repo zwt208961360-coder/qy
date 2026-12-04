@@ -79,6 +79,7 @@ namespace Qingyun.Game
 
         public static Look LookOf(Actor a)
         {
+            Look sl; if (SiegeLooks.TryLook(a, out sl)) return sl;      // 邪道第五章 皇城的有名角色(SiegeLooks.cs)
             switch (a.Tag)      // 邪道线角色(campaign): 按 ActorSpec.Look 取外观
             {
                 case "mohan": return new Look { Robe = 0x1e1014, Trim = 0xa8242c, Hair = 0x0c0a0c, Headband = 0x8a1c22, Belt = 0x5a1418, Outer = 0x180c10 };      // 墨寒: 黑红劲装
@@ -213,6 +214,7 @@ namespace Qingyun.Game
             // 倾斜回填
             Vec3 fwd = new Vec3(Mathf.Sin(a.Yaw), 0, Mathf.Cos(a.Yaw)), rg = new Vec3(Mathf.Cos(a.Yaw), 0, -Mathf.Sin(a.Yaw));
             float vf = a.Vel.Dot(fwd), vr = a.Vel.Dot(rg);
+            if (AutoShot.ForceLean && a.IsPlayer) { vf = AutoShot.ForceVf; vr = AutoShot.ForceVr; }      // 截图: 固定飞行前冲/转弯姿势
             float tx = 0, tz = 0;
             if (a.Fly && !a.Dead) { tx = Mathf.Clamp(vf * .05f, -.45f, .75f) + .1f; tz = -Mathf.Clamp(vr * .04f, -.5f, .5f); }
             else if (!a.Dead) { tx = Mathf.Clamp(vf * .02f, -.15f, .25f); tz = -Mathf.Clamp(vr * .02f, -.15f, .15f); }
@@ -261,8 +263,8 @@ namespace Qingyun.Game
                 else if (_pose != null)
                 {
                     // 拄剑: 剑尖朝下立在身体左前方, 柄端约及腰腹, 左手握柄
-                    _sword.transform.position = Root.transform.TransformPoint(new Vector3(-.27f, .90f, .34f));
-                    _sword.transform.rotation = Root.transform.rotation * Quaternion.Euler(93f, 0f, 0f);
+                    _sword.transform.position = BodyPt(new Vector3(-.27f, .90f, .34f));      // 跟着身体倾斜(飞行前冲/转弯), 否则左手够不着
+                    _sword.transform.rotation = BodyRot() * Quaternion.Euler(93f, 0f, 0f);
                     _sword.transform.localScale = Vector3.one * .62f;
                 }
                 else
@@ -370,22 +372,35 @@ namespace Qingyun.Game
             if (_pose == null) return;
             bool idle = !a.Dead && a.CastT <= 0 && !a.ShieldUp && a.SlashT <= 0 && a.CtlW == null && a.MergeT <= 0 && a.Bind <= 0 && a.Loadout.Guard;
             _poseW = Mathf.MoveTowards(_poseW, idle ? 1f : 0f, Time.deltaTime * 6f);
-            var rt = Root.transform;
             if (_pose.R != null)
             {
                 _pose.R.Weight = _poseW;
                 if (firstPerson && cam != null) { _pose.R.Target = cam.transform.TransformPoint(new Vector3(.05f, -.15f, .55f)); _pose.R.Pole = cam.transform.TransformPoint(new Vector3(.4f, -.6f, .1f)); }
-                else { _pose.R.Target = rt.TransformPoint(new Vector3(.05f, 1.30f, .21f)); _pose.R.Pole = rt.TransformPoint(new Vector3(.42f, .95f, .05f)); }
-                _pose.R.Roll = 0f; _pose.R.OrientHand = true;      // 剑指: 指尖朝上(略前倾), 掌心朝向胸口/内侧, 拇指扣向内
-                _pose.R.WantFinger = (Vector3.up * .95f + rt.forward * .25f).normalized; _pose.R.WantPalm = (-rt.right * .55f - rt.forward * .8f).normalized;
+                else { _pose.R.Target = BodyPt(new Vector3(.05f, 1.30f, .21f)); _pose.R.Pole = BodyPt(new Vector3(.42f, .95f, .05f)); }
+                // 剑指: 指尖朝上(略前倾), 掌心朝向胸口/内侧, 拇指扣向内。目标与朝向都取「倾斜后的身体」坐标系:
+                // 以前取 Root(不随身体倾斜), 飞行前冲时身体前倾约 50°, 手却留在原地 → 手臂向后穿过肩颈/头发, 剑指插进脑后。
+                _pose.R.Roll = 0f; _pose.R.OrientHand = true;
+                _pose.R.WantFinger = BodyDir(new Vector3(0f, .95f, .25f)).normalized; _pose.R.WantPalm = BodyDir(new Vector3(-.55f, 0f, -.8f)).normalized;
             }
             if (_pose.L != null)
             {
                 _pose.L.Weight = _poseW;
-                _pose.L.Target = _sword != null ? _sword.transform.TransformPoint(new Vector3(0, 0, -.10f)) : rt.TransformPoint(new Vector3(-.27f, .92f, .34f));
-                _pose.L.Pole = rt.TransformPoint(new Vector3(-.5f, .85f, -.1f));
+                _pose.L.Pole = BodyPt(new Vector3(-.5f, .85f, -.1f));
+                if (_cm != null)
+                {   // 精致人物: 左手握拳(模型做成握剑手形)环握剑柄 —— 指尖朝前偏内、掌心朝内、拇指朝上, 腕部退到柄后, 让剑柄落在四指弯里
+                    var gf = BodyDir(new Vector3(.32f, -.22f, .92f)).normalized; var gp = BodyDir(new Vector3(1f, 0f, -.3f)).normalized;
+                    var grip = _sword != null ? _sword.transform.TransformPoint(new Vector3(0, 0, -.10f)) : BodyPt(new Vector3(-.27f, .92f, .34f));
+                    _pose.L.OrientHand = true; _pose.L.WantFinger = gf; _pose.L.WantPalm = gp;
+                    _pose.L.Target = grip - gf * .072f - Vector3.ProjectOnPlane(gp, gf).normalized * .024f;
+                }
+                else _pose.L.Target = _sword != null ? _sword.transform.TransformPoint(new Vector3(0, 0, -.10f)) : BodyPt(new Vector3(-.27f, .92f, .34f));
             }
         }
+
+        /// <summary>身体(含飞行/转弯倾斜, 不含缩放)局部点 → 世界。待机姿势(剑指、拄剑)都要跟着倾斜的身体走。</summary>
+        Vector3 BodyPt(Vector3 p) { return Root.transform.TransformPoint(_body.transform.localPosition + _body.transform.localRotation * p); }
+        Vector3 BodyDir(Vector3 d) { return BodyRot() * d; }
+        Quaternion BodyRot() { return Root.transform.rotation * _body.transform.localRotation; }
 
         /// <summary>加载 VRM 并替换程序低模身体; 失败则保留低模。</summary>
         System.Collections.IEnumerator AttachVrm()
@@ -721,12 +736,14 @@ namespace Qingyun.Game
         readonly HashSet<Actor> _liveA = new HashSet<Actor>(); readonly HashSet<Weapon> _liveW = new HashSet<Weapon>(); readonly HashSet<Mortal> _liveM = new HashSet<Mortal>();
         static Material _mortalMat;      // 凡人共用一份材质(同色)
         public bool HideLocalBody;
+        /// <summary>不建 ActorView 的角色(由关卡自己的视图批量画, 如第六章黑甲军 GuanxingView)。</summary>
+        public static System.Func<Actor, bool> Skip;
         public WorldView(Transform root) { _root = root; }
 
         public void Sync(Sim sim, float dt, Camera cam, Actor observer)
         {
             // 创建
-            for (int i = 0; i < sim.Actors.Count; i++) { var a = sim.Actors[i]; if (!Actors.ContainsKey(a)) Actors[a] = new ActorView(a, _root); }
+            for (int i = 0; i < sim.Actors.Count; i++) { var a = sim.Actors[i]; if (!Actors.ContainsKey(a) && (Skip == null || !Skip(a))) Actors[a] = new ActorView(a, _root); }
             for (int i = 0; i < sim.Weapons.Count; i++) { var w = sim.Weapons[i]; if (!_weapons.ContainsKey(w)) _weapons[w] = new WeaponView(w, _root); }
             for (int i = 0; i < sim.Mortals.Count; i++) { var m = sim.Mortals[i]; if (_mortals.ContainsKey(m)) continue; if (_mortalMat == null) _mortalMat = Mats.Solid(new Color(.43f, .32f, .25f));
                 var g = Prim.Make(PrimitiveType.Capsule, _root, _mortalMat, Vector3.zero, new Vector3(m.Child ? .7f : .42f, m.Child ? .7f : .85f, .42f), "Mortal_" + m.Id); g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On; _mortals[m] = g; }      // Prim.Make 去掉碰撞体

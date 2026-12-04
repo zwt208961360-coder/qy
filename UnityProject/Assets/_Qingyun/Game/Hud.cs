@@ -148,7 +148,7 @@ namespace Qingyun.Game
             int shown = Mathf.Min(l.Text.Length, Mathf.FloorToInt(_dlgT * 28));
             var st = Sized(_lbl, Mathf.RoundToInt(20 * s), true);
             Text(new Rect(r.x + 24, r.y + 24, r.width - 48, r.height - 40), l.Text.Substring(0, shown), st, new Color(.97f, .94f, .86f));
-            Text(new Rect(r.xMax - 180, r.yMax - 28, 170, 22), shown >= l.Text.Length ? "空格 / 点击 继续 ▼" : "", _small, new Color(.8f, .8f, .7f), TextAnchor.MiddleRight);
+            Text(new Rect(r.xMax - 180, r.yMax - 28, 170, 22), shown >= l.Text.Length ? "▼" : "", _small, new Color(.8f, .8f, .7f), TextAnchor.MiddleRight);
             var sk = new Rect(r.xMax - 118 * s, r.y - 34 * s, 118 * s, 28 * s); bool hov = sk.Contains(Event.current.mousePosition);
             Box(sk, hov ? new Color(.3f, .2f, .08f, .95f) : new Color(.06f, .06f, .08f, .8f)); Frame(sk, Gold, hov ? 2.2f : 1.2f); Text(sk, "跳过剧情 [Tab]", _small, new Color(1f, .93f, .75f), TextAnchor.MiddleCenter);
             if (hov && Event.current.type == EventType.MouseDown && Event.current.button == 0) { Event.current.Use(); SkipDialogue(); }
@@ -201,7 +201,7 @@ namespace Qingyun.Game
             DrawFengyu(P, W0, H0, s);       // 风雨楼: 飘摇 / 幽冥刺蓄力环 / 羽灯 / 听雨蓄势(Hud.Fengyu.cs)
             if (Sim.Mode == GameMode.Dead || P.Dead) { Text(new Rect(0, H0 * .4f, W0, 100), "败", _big, new Color(.9f, .2f, .2f), TextAnchor.MiddleCenter); Text(new Rect(0, H0 * .4f + 90, W0, 30), "按 R 重来", _title, Color.white, TextAnchor.MiddleCenter); }
             if (Sim.Ready > 0) Text(new Rect(0, H0 * .3f, W0, 80), Mathf.CeilToInt(Sim.Ready).ToString(), _big, new Color(1f, .9f, .6f, .8f), TextAnchor.MiddleCenter);
-            if (P.CtlW != null) Text(new Rect(0, H0 - 120 * s, W0, 26), "御剑 · 速度 ×" + (P.CtlW.Ctl != null ? P.CtlW.Ctl.Wh.ToString("0.00") : "1") + "  (滚轮调速 / 右键收剑)", _lbl, new Color(.8f, .95f, 1f), TextAnchor.MiddleCenter);
+            if (P.CtlW != null) Text(new Rect(0, H0 - 120 * s, W0, 26), "御剑 · 速度 ×" + (P.CtlW.Ctl != null ? P.CtlW.Ctl.Wh.ToString("0.00") : "1") + "  滚轮调速 · 右键收剑", _lbl, new Color(.8f, .95f, 1f), TextAnchor.MiddleCenter);
         }
 
         int _mAlive, _mRescued, _mDead;

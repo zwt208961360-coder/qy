@@ -94,8 +94,8 @@ namespace Qingyun.Core
         void FormationWarnNow(int left)
         {
             Events.FormationWarn(left);
-            if (left >= 120) { Events.Bark("陆沉", "血河上空有元婴的气息在逼近……最多两盏茶的工夫！"); Events.Hint("邪道元婴将在 2 分钟后到来", 4f); }
-            else { Events.Bark("陆沉", "来不及了——那股威压已到城外！"); Events.Hint("邪道元婴将在 30 秒后到来", 4f); }
+            if (left >= 120) { Events.Bark("陆沉", "有元婴往这边来了。顶多两盏茶。"); Events.Hint("赶在元婴到来前破阵", 4f); }
+            else { Events.Bark("陆沉", "那老怪到城外了！"); Events.Hint("元婴将至", 4f); }
         }
 
         /// <summary>血阵三分钟未破: 场上所有活着的筑基邪修(town_raider)突破到结丹初期; 气血/法力按比例保留, 门派与法宝不变。</summary>
@@ -115,9 +115,9 @@ namespace Qingyun.Core
             if (n == 0) return;
             Events.EvilBreakthrough();
             DoShake(.5f); Sfx("cue");
-            Events.Bark(first.Name, "血池精气已足……结丹，成了！");
-            Events.Bark("陆沉", "糟了——他们借血池突破了结丹！");
-            Events.Hint("邪修已突破结丹初期 · 血池仍在, 速破大阵", 4f);
+            Events.Bark(first.Name, "哈，结丹了！这血池真是好东西。");
+            Events.Bark("陆沉", "糟，他们借血池结了丹！");
+            Events.Hint("邪修已突破结丹初期 · 速破大阵", 4f);
         }
 
         /// <summary>邪道元婴「血河老祖」从城外飞向血池。</summary>

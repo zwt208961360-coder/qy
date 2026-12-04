@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Qingyun.Core.Tests
 {
+    [Collection("BloodFormationSerial")]      // TownPlan 用静态表: 与其他废城测试并行会互相踩
     public class TownPlanTests
     {
         static bool Inside(Structure s) => MathF.Abs(s.X) < 127 && MathF.Abs(s.Z) < 127;

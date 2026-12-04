@@ -18,7 +18,7 @@ namespace Qingyun.Core.Tests
     ///   QY_TOWER_SECTS=wudu       只跑这些门派(默认四派)
     ///   QY_TOWER_N=24             每层每门派局数(默认 24)
     ///   QY_TOWER_SKILL=.7         替身技巧
-    ///   QY_TOWER_SET=Skill.3=.5;FoeHpK.3=.8;SectWudu=.9   临时改 TowerTune(数组用 .层号)
+    ///   QY_TOWER_SET=Skill.3=.5;FoeGf.6=1;SectSkill.3=0,0,.1,0;Floor10.Limit=120   临时改 TowerTune(数组用 .层号)或层定义(FloorN.字段)
     ///   QY_TOWER_OUT=path         结果另写到文件
     /// 例: QY_TOWER_SIM=1 dotnet test --filter TowerBalanceTests
     /// 胜 = TowerCleared(存活/护法层撑满时限也算); 败 = 主角战死 / 塔层失败 / 单局超时(Defeat 层 240 秒)。
@@ -73,11 +73,24 @@ namespace Qingyun.Core.Tests
             foreach (var kv in s.Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
                 var p = kv.Split('='); string key = p[0].Trim(); string val = p[1].Trim();
+                if (key.StartsWith("Floor", StringComparison.Ordinal))      // Floor9.PGf=4 / Floor10.Limit=120: 改层定义(主角境界/功法、时限)
+                {
+                    var kk = key.Substring(5).Split('.'); var fl = Sim.TowerFloors[int.Parse(kk[0])];
+                    var ff = typeof(TowerFloor).GetField(kk[1]) ?? throw new ArgumentException("no TowerFloor." + kk[1]);
+                    ff.SetValue(fl, Convert.ChangeType(val, ff.FieldType, CultureInfo.InvariantCulture)); continue;
+                }
                 int idx = -1; int dot = key.IndexOf('.');
                 if (dot > 0) { idx = int.Parse(key.Substring(dot + 1)); key = key.Substring(0, dot); }
                 var f = typeof(TowerTune).GetField(key) ?? throw new ArgumentException("no TowerTune." + key);
-                if (f.FieldType == typeof(float[][]))      // SectHpK.层=青云,心灯,雾都,风雨
+                if (f.FieldType == typeof(float[][]))      // SectSkill.层=青云,心灯,雾都,风雨
                     ((float[][])f.GetValue(null))[idx] = val.Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+                else if (f.FieldType == typeof(int[][]))      // SectGf.层=青云,心灯,雾都,风雨
+                    ((int[][])f.GetValue(null))[idx] = val.Split(',').Select(int.Parse).ToArray();
+                else if (idx < 0 && f.FieldType.IsArray)      // WardFoeN=3,3,3,2: 整个一维数组
+                {
+                    var arr = (Array)f.GetValue(null); var parts = val.Split(',');
+                    for (int i = 0; i < parts.Length; i++) arr.SetValue(Convert.ChangeType(parts[i], arr.GetType().GetElementType(), CultureInfo.InvariantCulture), i);
+                }
                 else if (idx >= 0)
                 {
                     var arr = (Array)f.GetValue(null);
@@ -88,32 +101,29 @@ namespace Qingyun.Core.Tests
         }
 
         /// <summary>
-        /// 自动调参(QY_TOWER_TUNE=1): 每格(层 × 门派)各自迭代, 存活/护法层调 HeroHpK, 其余层调 SectHpK, 让该格胜率逼近 50%。
-        /// 结果以 C# 数组字面量打印(贴回 TowerTune)。局数 QY_TOWER_N, 迭代数 QY_TOWER_IT(默认 8)。
+        /// 自动调参(QY_TOWER_TUNE=1): 每格(层 × 门派)各自迭代敌人 AI 技能(TowerTune.SectSkill), 让该格胜率逼近 50%。
+        /// 结果以 C# 数组字面量打印(贴回 TowerTune)。局数 QY_TOWER_N, 迭代数 QY_TOWER_IT(默认 8), 首轮步长 QY_TOWER_G0(技能/胜率差, 默认 1)。
         /// </summary>
         [Fact]
-        public void Tune_sect_factors()
+        public void Tune_sect_skill()
         {
             if (Environment.GetEnvironmentVariable("QY_TOWER_TUNE") != "1") return;
             string E(string k, string d) => Environment.GetEnvironmentVariable(k) is string v && v.Length > 0 ? v : d;
             var floors = E("QY_TOWER_FLOORS", "1,2,3,4,5,6,7,8,9,10,11,12").Split(',').Select(int.Parse).ToArray();
             var sects = new[] { "qingyun", "xindeng", "wudu", "fengyu" };
             int n = int.Parse(E("QY_TOWER_N", "100")), iters = int.Parse(E("QY_TOWER_IT", "8"));
+            float g0 = float.Parse(E("QY_TOWER_G0", "1"), CultureInfo.InvariantCulture);      // 首轮步长: 胜率差 1 → 技能 +g0
             float skill = float.Parse(E("QY_TOWER_SKILL", ".7"), CultureInfo.InvariantCulture);
             ApplyOverrides(E("QY_TOWER_SET", ""));
-            bool Hero(int f) => Sim.TowerFloors[f].Kind == TowerGoal.Survive || Sim.TowerFloors[f].Kind == TowerGoal.Protect;
             var cells = new List<(int f, int s)>(); foreach (var f in floors) for (int s = 0; s < 4; s++) cells.Add((f, s));
             var p = new float[cells.Count]; var sb = new StringBuilder();
-            // 每格一个难度 d(>1 更难): 主杠杆(敌人气血 / 存活护法层的主角气血)夹在 [.5, 2], 溢出部分转给另一条杠杆(夹在 [.6, 1.7])
-            var d = new float[cells.Count];
-            for (int c = 0; c < cells.Count; c++) { var (f, s) = cells[c]; d[c] = Hero(f) ? 1 / TowerTune.HeroHpK[f][s] : TowerTune.SectHpK[f][s]; }
-            void Put(int c)
+            // 唯一的自动杠杆是敌人 AI 技能(SectSkill 加在 Skill[层] 上, 合计夹在 [.05, 1]); 气血/伤害不许调(同境界白板一致)。
+            // 技能拉到头仍不到 50% 的格子要手改编成 / 境界 / 功法 / 时限。
+            void Put(int c, float delta)
             {
-                var (f, s) = cells[c]; float pri = MathUtil.Clamp(d[c], .5f, 2f), sec = MathUtil.Clamp(d[c] / pri, .6f, 1.7f);
-                if (Hero(f)) { TowerTune.HeroHpK[f][s] = MathF.Round(1 / pri, 2); TowerTune.SectHpK[f][s] = MathF.Round(sec, 2); }
-                else { TowerTune.SectHpK[f][s] = MathF.Round(pri, 2); TowerTune.HeroHpK[f][s] = MathF.Round(1 / sec, 2); }
+                var (f, s) = cells[c]; float v = TowerTune.SectSkill[f][s] + delta;
+                v = MathUtil.Clamp(v, .05f - TowerTune.Skill[f], 1f - TowerTune.Skill[f]); TowerTune.SectSkill[f][s] = MathF.Round(v, 2);
             }
-            for (int c = 0; c < cells.Count; c++) Put(c);
             for (int it = 0; it <= iters; it++)
             {
                 var wins = new int[cells.Count];
@@ -122,18 +132,37 @@ namespace Qingyun.Core.Tests
                     int c = k / n, i = k % n; var (f, s) = cells[c];
                     if (RunFloor(f, sects[s], 5000 + it * 104729 + i * 7919 + f * 31, skill).res == Outcome.Win) System.Threading.Interlocked.Increment(ref wins[c]);
                 });
-                float g = 2.2f * MathF.Pow(.78f, it);
+                float g = g0 * MathF.Pow(.78f, it);
                 for (int c = 0; c < cells.Count; c++)
                 {
-                    var (f, s) = cells[c]; p[c] = wins[c] / (float)n; if (it == iters) continue;
-                    d[c] = MathUtil.Clamp(d[c] * MathF.Exp(g * (p[c] - .5f)), .3f, 3.4f); Put(c);
+                    p[c] = wins[c] / (float)n; if (it == iters) continue;
+                    Put(c, g * (p[c] - .5f));
                 }
                 sb.AppendLine($"it{it}: " + string.Join(" ", floors.Select(f => f + ":" + string.Join("/", Enumerable.Range(0, 4).Select(s => (p[cells.IndexOf((f, s))] * 100).ToString("0"))))));
             }
             string Arr(float[] a) => "new[] { " + string.Join(", ", a.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture) + "f")) + " }";
-            foreach (var f in floors) sb.AppendLine($"F{f} SectHpK {Arr(TowerTune.SectHpK[f])}  HeroHpK {Arr(TowerTune.HeroHpK[f])}  win {string.Join("/", Enumerable.Range(0, 4).Select(s => (p[cells.IndexOf((f, s))] * 100).ToString("0")))}");
+            foreach (var f in floors) sb.AppendLine($"F{f} Skill {TowerTune.Skill[f].ToString(CultureInfo.InvariantCulture)} SectSkill {Arr(TowerTune.SectSkill[f])}  win {string.Join("/", Enumerable.Range(0, 4).Select(s => (p[cells.IndexOf((f, s))] * 100).ToString("0")))}");
             _out.WriteLine(sb.ToString());
             var path = E("QY_TOWER_OUT", ""); if (path.Length > 0) File.AppendAllText(path, sb.ToString() + "\n");
+        }
+
+        /// <summary>单局逐 5 秒追踪(QY_TOWER_TRACE=层,门派,种子): 主角 / 护法 / 敌人气血。</summary>
+        [Fact]
+        public void Trace_one()
+        {
+            var tr = Environment.GetEnvironmentVariable("QY_TOWER_TRACE"); if (string.IsNullOrEmpty(tr)) return;
+            var a = tr.Split(','); int floor = int.Parse(a[0]), seed = int.Parse(a[2]);
+            ApplyOverrides(Environment.GetEnvironmentVariable("QY_TOWER_SET"));
+            var sim = new Sim(null, null, new SimEvents(), new Rng(seed)); sim.CreatePlayer();
+            sim.TowerSect = a[1]; sim.StartFight(Sim.TowerPrefix + floor); sim.TowerProxyHero(.7f);
+            var H = sim.TowerHero; var sb = new StringBuilder(); float next = 0;
+            for (int i = 0; i < 60 * 240 && !sim.TowerCleared && !sim.TowerFailed && !H.Dead; i++)
+            {
+                sim.Step(1f / 60f);
+                if (sim.FightT >= next) { next += 5; sb.AppendLine($"t={sim.FightT:0} hero {H.Hp:0}/{H.MaxHp:0} q{H.Qi:0} l{H.Ling:0} ward {(sim.TowerWard != null ? sim.TowerWard.Hp.ToString("0") : "-")} foes " + string.Join(" ", sim.TowerFoes.Select(f => $"{f.Name}:{(f.Dead ? "x" : f.Hp.ToString("0"))}@{(f.Pos - H.Pos).Length:0}"))); }
+            }
+            sb.AppendLine($"end t={sim.FightT:0} cleared={sim.TowerCleared} failed={sim.TowerFailed} dead={H.Dead}");
+            File.WriteAllText(Environment.GetEnvironmentVariable("QY_TOWER_OUT") ?? "trace.txt", sb.ToString());
         }
 
         [Fact]

@@ -20,14 +20,14 @@ namespace Qingyun.Core
             if (MathF.Abs(pa - pb) <= ClashTie * MathF.Max(pa, pb))
             {
                 ClashDrop(a, b, c, destroyWeak); ClashDrop(b, a, c, destroyWeak);
-                Text(c, "相抵", "clash"); Sfx("clash"); Hitstop(.03f);
+                Text(c, "相抵", "clash"); Sfx("clash"); if ((a.Owner != null && a.Owner.IsPlayer) || (b.Owner != null && b.Owner.IsPlayer)) Hitstop(.03f);      // 只有玩家自己的法宝相撞才顿帧, 旁人对拼不卡
                 return null;
             }
             var S = pa > pb ? a : b; var W = pa > pb ? b : a; float pw = MathF.Min(pa, pb);
             ClashDrop(W, S, c, destroyWeak);
             S.Dmg = MathF.Max(0, S.Dmg - pw);
             if (S.Kind == WeaponKind.Sword && !float.IsInfinity(S.MaxDur)) HitDur(S, T.MISC.DUR_CLASH_Y, W.AtkPow);
-            Text(c, "抵消 -" + MathF.Round(pw), "clash"); Sfx("clash"); Hitstop(.03f);
+            Text(c, "抵消 -" + MathF.Round(pw), "clash"); Sfx("clash"); if ((a.Owner != null && a.Owner.IsPlayer) || (b.Owner != null && b.Owner.IsPlayer)) Hitstop(.03f);      // 只有玩家自己的法宝相撞才顿帧, 旁人对拼不卡
             return S;
         }
 

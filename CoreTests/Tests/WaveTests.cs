@@ -2,6 +2,7 @@ using Xunit;
 using Qingyun.Core;
 namespace Qingyun.Core.Tests
 {
+    [Collection("BloodFormationSerial")]      // 第三章废城用 TownPlan 静态表, 必须与其他废城测试串行
     public class WaveTests
     {
         static (Sim sim, Actor p) Ch3()
@@ -29,15 +30,16 @@ namespace Qingyun.Core.Tests
 }
 namespace Qingyun.Core.Tests
 {
+    [Collection("BloodFormationSerial")]
     public class EdgeThoughtTests
     {
         [Fact] public void Chapter3_edge_says_protect_mortals_once()
         {
             var (sim, p, ev) = H.World(); sim.StartFight("town_blood_pit"); sim.Ready = 0; ev.Clear();
-            p.Pos = new Vec3(0, 0, 95); sim.Step(1f / 60); sim.Step(1f / 60);
+            p.Pos = new Vec3(0, 0, 185); sim.Step(1f / 60); sim.Step(1f / 60);
             Assert.Single(ev.Barks.FindAll(b => b.Contains("保护城里的凡人")));
-            p.Pos = new Vec3(0, 0, 50); sim.Step(1f / 60); sim.Run(3f); ev.Clear();      // 退回场内再走到边缘: 再次触发
-            p.Pos = new Vec3(0, 0, 95); sim.Step(1f / 60); sim.Step(1f / 60);
+            p.Pos = new Vec3(0, 0, 100); sim.Step(1f / 60); sim.Run(3f); ev.Clear();      // 退回场内再走到边缘: 再次触发
+            p.Pos = new Vec3(0, 0, 185); sim.Step(1f / 60); sim.Step(1f / 60);
             Assert.Single(ev.Barks.FindAll(b => b.Contains("保护城里的凡人")));
         }
         [Fact] public void Merge_costs_mana_and_has_cooldown_and_exits()
