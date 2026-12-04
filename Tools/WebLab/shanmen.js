@@ -28,6 +28,7 @@ const U = {
   uFogScat: { value: new THREE.Color(1.0, 0.88, 0.7) },
   uFog: { value: new THREE.Vector4(0.00042, -34.0, 0.045, 0.0045) },      // 均匀密度, 地雾基准高度, 高度衰减, 地雾密度
   uFogMax: { value: 0.84 }, uFogScatPow: { value: 6.0 },
+  uCloudShade: { value: 0.5 },
   uSkyTop: { value: new THREE.Color(0.2, 0.42, 0.74) }, uSkyHor: { value: new THREE.Color(0.66, 0.78, 0.9) },
 };
 const COMMON = /* glsl */`
@@ -48,7 +49,7 @@ vec3 qyApplyFog(vec3 c, vec3 wp){ return mix(c, qyFogColor(normalize(wp - camera
 // ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
 // uKind: 0 素面石 1 广场环形铺地 2 条石砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
 const SURF = /* glsl */`
-uniform int uKind; uniform vec2 uBlk; uniform float uBump;
+uniform int uKind; uniform vec2 uBlk; uniform float uBump, uCloudShade;
 varying vec3 vWp; varying vec3 vNw; varying vec2 vUvQ;
 struct QS { vec3 alb; float rough; float metal; float h; };
 float qyH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -124,6 +125,7 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     float streak = an.y < 0.6 ? smoothstep(0.5, 0.82, qyNoise(vec3((p.x + p.z) * 2.6, p.y * 0.22, 7.0))) : 0.0;
     s.alb = base * (0.84 + 0.32 * mott) * (1.0 - 0.18 * smoothstep(0.5, 0.8, big)) * (1.0 - 0.25 * streak); s.rough = 0.78 + 0.18 * fine; s.h = mott * 0.004 + fine * 0.0012;
   }
+  s.alb *= 1.0 - uCloudShade * smoothstep(0.5, 0.74, qyFbm(vec3(p.xz * 0.0042 + uTime * 0.004, 9.0)));      // 云影
   return s;
 }`;
 
@@ -140,7 +142,7 @@ function surfMat(kind, color, o = {}) {
         #endif
         vWp = (modelMatrix * wpq).xyz; vNw = normalize(mat3(modelMatrix) * nq); vUvQ = uv;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + SURF)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n QS S = qySurf(diffuseColor.rgb, vWp, vUvQ, normalize(vNw)); diffuseColor.rgb = S.alb;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n QS S = qySurf(diffuseColor.rgb, vWp, vUvQ, normalize(vNw)); diffuseColor.rgb = S.alb;\n if (uKind == 7) { float rim = 1.0 - abs(dot(normalize(vNw), normalize(cameraPosition - vWp))); if (qyNoise(vWp * 16.0) * 0.7 + qyNoise(vWp * 37.0) * 0.45 < rim * 1.2 - 0.22) discard; }')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(S.rough, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = S.metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -246,7 +248,8 @@ function pailou(y0, z0) {
 function balustrade(ax, az, bx, bz, y) {
   const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), ry = Math.atan2(-dz, dx), mx = (ax + bx) / 2, mz = (az + bz) / 2;
   put('stone', box(.24, 1.25, .24), ax, y + .625, az, ry); put('stone', lathe([[0, 0], [.13, .02], [.15, .1], [.1, .2], [.13, .26], [.07, .36], [0, .4]], 10), ax, y + 1.25, az);
-  put('stone', box(len - .24, .16, .3), mx, y + .08, mz, ry); put('stone', box(len - .24, .5, .1), mx, y + .45, mz, ry); put('stone', box(len - .24, .1, .14), mx, y + 1.0, mz, ry);
+  put('stone', box(len - .24, .16, .3), mx, y + .08, mz, ry); put('stone', box(len - .24, .5, .08), mx, y + .45, mz, ry); put('stone', box(len - .24, .1, .14), mx, y + 1.0, mz, ry);
+  put('stone', box(len - .24, .07, .13), mx, y + .7, mz, ry); put('stone', box(len - .5, .26, .12), mx, y + .43, mz, ry);      // 栏板: 上框 + 中间浮雕心
   for (const t of [.25, .5, .75]) put('stone', cyl(.05, .07, .24, 8), lerp(ax, bx, t), y + .83, lerp(az, bz, t));
 }
 function lantern(x, z, y = 0) {
@@ -255,12 +258,18 @@ function lantern(x, z, y = 0) {
   put('stone', cyl(0, .56, .4, 4), x, y + 2.1, z, Math.PI / 4); put('stone', ball(.09, 8, 6), x, y + 2.34, z);
 }
 function pine(x, y, z, hgt) {      // 黄山松式: 弯干 + 平展的枝 + 扁平松针团(底平顶圆)
-  const lean = rnd() * 6.28, bend = .08 + rnd() * .22, segs = 6, r0 = .12 + hgt * .022, P = [];
+  const lean = rnd() * 6.28, bend = .08 + rnd() * .22, segs = 6, r0 = .12 + hgt * .022, P = [], near = Math.hypot(x, z) < 110;
   for (let i = 0; i <= segs; i++) { const t = i / segs; P.push([x + Math.cos(lean) * bend * hgt * t * t, y + hgt * t, z + Math.sin(lean) * bend * hgt * t * t]); }
   for (let i = 0; i < segs; i++) limb('bark', P[i], P[i + 1], r0 * (1 - .78 * i / segs), r0 * (1 - .78 * (i + 1) / segs), 7);
-  const pad = (cx, cy, cz, rx, ry, rz, yaw) => { const g = ball(1, 10, 7), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), f = .72 + .56 * n2(vx * 2.1 + cx, vz * 2.1 + cz + vy * 1.3); p.setXYZ(i, vx * f * rx, (vy < 0 ? vy * .3 : vy) * f * ry, vz * f * rz); }
-    g.computeVertexNormals(); put('needle', g, cx, cy, cz, yaw); };
+  const pad = (cx, cy, cz, rx, ry, rz, yaw) => {      // 一团松针 = 十来个小团簇挤在一个扁椭球里(底平), 轮廓才碎
+    if (!near) { const g = ball(1, 9, 6), p = g.attributes.position;      // 远树(离圆台中心 110 米外): 每团松针只用一个扁球, 省顶点
+      for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), f = .72 + .56 * n2(vx * 2.1 + cx, vz * 2.1 + cz + vy * 1.3); p.setXYZ(i, vx * f * rx, (vy < 0 ? vy * .3 : vy) * f * ry * .8, vz * f * rz); }
+      g.computeVertexNormals(); put('needle', g, cx, cy, cz, yaw); return; }
+    const nL = 9 + Math.floor(rnd() * 6), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw);
+    for (let q = 0; q < nL; q++) { const a = rnd() * 6.2831853, rr = Math.sqrt(rnd()) * .8, lx = Math.cos(a) * rr * rx, lz = Math.sin(a) * rr * rz, ly = (rnd() * .5) * ry * (1 - rr * rr * .7), sz = (.26 + rnd() * .24) * Math.max(rx, rz) * (1.05 - rr * .45);
+      const g = ball(1, 7, 5), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), f = .78 + .44 * n2(vx * 2.6 + cx + q, vz * 2.6 + cz + vy * 1.7); p.setXYZ(i, vx * f * sz, (vy < 0 ? vy * .22 : vy * .42) * f * sz, vz * f * sz); }
+      g.computeVertexNormals(); put('needle', g, cx + lx * cy_ + lz * sy_, cy + ly, cz - lx * sy_ + lz * cy_, rnd() * 3); } };
   const tiers = 5 + Math.floor(rnd() * 4);
   for (let k = 0; k < tiers; k++) { const t = .42 + .55 * k / (tiers - 1), i = Math.min(segs - 1, Math.floor(t * segs)), f = t * segs - i, b = [lerp(P[i][0], P[i + 1][0], f), lerp(P[i][1], P[i + 1][1], f), lerp(P[i][2], P[i + 1][2], f)];
     const a = lean + k * 2.4 + rnd() * 1.2, L = hgt * (.46 - .3 * t) * (.7 + rnd() * .6), e = [b[0] + Math.cos(a) * L, b[1] + L * (.12 + rnd() * .12), b[2] + Math.sin(a) * L];
@@ -277,7 +286,8 @@ const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace
 const plaqueMat = new THREE.MeshStandardMaterial({ map: ptex, roughness: .45, metalness: .2 });
 
 // ---------------- 地形: 山顶削平成台, 北高南低 ----------------
-const STAIR2 = { z0: -80.5, n: 170, rise: .15, run: .35 };
+const ZS = -4.6;      // 北侧建筑整体北移: 游戏里半径 44 米的圆台是平的可走区, 踏跺必须从圆台外沿(z=-44.6)起步
+const STAIR2 = { z0: -80.5 + ZS, n: 170, rise: .15, run: .35 };
 const stair2Y = (z) => 4.5 + Math.min(STAIR2.n * STAIR2.rise, Math.max(0, (STAIR2.z0 - z) / STAIR2.run * STAIR2.rise));
 function hT(x, z) {      // 山岬: 广场在断崖边, 东西南三面落入云海; 北面主峰升起, 石阶沿中轴的谷上山
   const r = Math.hypot(x, z), ax = Math.abs(x), n = fbm2(x * .01, z * .01);
@@ -289,9 +299,10 @@ function hT(x, z) {      // 山岬: 广场在断崖边, 东西南三面落入云
     + crag * (north * 58 + fall * 20) + fbm2(wx * .1 + 2, wz * .1 + 6) * 8 * (north + fall);
   { const band = 24, q = h / band, f = q - Math.floor(q); h = lerp(h, (Math.floor(q) + sstep(.38, .62, f)) * band, .72 * Math.max(north, fall * .8)); }      // 台地化: 一层层绝壁 + 可以长树的平台
   h = lerp(h, -1.0, sstep(53, 46, r));
-  if (z < -49 && z > -84) h = lerp(h, 4.2, sstep(37, 31, ax) * sstep(-49, -51, z) * sstep(-84, -81, z));
-  if (z < -80 && z > -142) h = lerp(h, stair2Y(z) - .5, sstep(12, 6, ax));
-  if (z < -138 && z > -172) h = lerp(h, 29.6, sstep(26, 19, ax) * sstep(-138, -141, z) * sstep(-172, -167, z));
+  const zz = z - ZS;
+  if (zz < -49 && zz > -84) h = lerp(h, 4.2, sstep(37, 31, ax) * sstep(-49, -51, zz) * sstep(-84, -81, zz));
+  if (zz < -80 && zz > -142) h = lerp(h, stair2Y(z) - .5, sstep(12, 6, ax));
+  if (zz < -138 && zz > -172) h = lerp(h, 29.6, sstep(26, 19, ax) * sstep(-138, -141, zz) * sstep(-172, -167, zz));
   return h;
 }
 
@@ -306,17 +317,19 @@ const R = 44;
   for (let i = 0; i < N; i++) { const a0 = i / N * 6.2831853, a1 = (i + 1) / N * 6.2831853, ax = Math.cos(a0) * rr, az = Math.sin(a0) * rr, bx = Math.cos(a1) * rr, bz = Math.sin(a1) * rr;
     if ((az > 0 && Math.abs(ax) < 7.2 && Math.abs(bx) < 7.2) || (az < 0 && Math.abs(ax) < 11.8 && Math.abs(bx) < 11.8)) continue; balustrade(ax, az, bx, bz, 0); } }
 // 北踏跺(30 级)上二台, 垂带 + 栏
-{ for (let i = 0; i < 30; i++) put('step', box(20, (i + 1) * .15, .35), 0, (i + 1) * .075, -40 - i * .35 - .175);
+{ for (let i = 0; i < 30; i++) put('step', box(20, (i + 1) * .15, .35), 0, (i + 1) * .075, -40 + ZS - i * .35 - .175);
+  put('step', box(21.6, .5, 3.4), 0, -.26, -43.2);      // 圆台外沿到第一级之间的垫石
   const ang = Math.atan2(4.5, 10.5), len = Math.hypot(4.5, 10.5);
-  for (const s of [-1, 1]) { put('stone', box(.8, .55, len + .3), s * 10.4, 2.3, -45.25, 0, ang); put('stone', box(.16, .12, len), s * 10.4, 3.45, -45.25, 0, ang);
-    for (let k = 0; k <= 5; k++) { const t = k / 5; put('stone', box(.24, 1.3, .24), s * 10.4, t * 4.5 + .85, -40 - t * 10.5); put('stone', lathe([[0, 0], [.13, .02], [.15, .1], [.1, .2], [.13, .26], [.07, .36], [0, .4]], 10), s * 10.4, t * 4.5 + 1.5, -40 - t * 10.5); } } }
+  for (const s of [-1, 1]) { put('stone', box(.8, .55, len + .3), s * 10.4, 2.3, -45.25 + ZS, 0, ang); put('stone', box(.16, .12, len), s * 10.4, 3.45, -45.25 + ZS, 0, ang);
+    for (let k = 0; k <= 5; k++) { const t = k / 5; put('stone', box(.24, 1.3, .24), s * 10.4, t * 4.5 + .85, -40 + ZS - t * 10.5); put('stone', lathe([[0, 0], [.13, .02], [.15, .1], [.1, .2], [.13, .26], [.07, .36], [0, .4]], 10), s * 10.4, t * 4.5 + 1.5, -40 + ZS - t * 10.5); } } }
 // 二台(44×30) + 牌楼
-put('terrace', box(64, 5.5, 30), 0, 1.75, -65.5); put('stone', box(64.4, .22, 30.4), 0, 4.42, -65.5);
-for (const s of [-1, 1]) { for (let k = 0; k < 8; k++) balustrade(s * (11.2 + k * 2.6), -50.9, s * (11.2 + (k + 1) * 2.6), -50.9, 4.5); for (let k = 0; k < 12; k++) balustrade(s * 32, -50.9 - k * 2.45, s * 32, -50.9 - (k + 1) * 2.45, 4.5); }
-scaled(1.6, 0, 4.5, -59, () => pailou(0, 0));
+put('terrace', box(64, 5.5, 30), 0, 1.75, -65.5 + ZS); put('stone', box(64.5, .24, 30.5), 0, 4.4, -65.5 + ZS); put('stone', box(64.24, .16, 30.24), 0, 4.2, -65.5 + ZS); put('stone', box(64.5, .5, 30.5), 0, -.6, -65.5 + ZS);      // 须弥座: 上枭/上枋/圭角
+for (const s of [-1, 1]) { const zb = -50.9 + ZS; for (let k = 0; k < 8; k++) balustrade(s * (11.2 + k * 2.6), zb, s * (11.2 + (k + 1) * 2.6), zb, 4.5); for (let k = 0; k < 12; k++) balustrade(s * 32, zb - k * 2.45, s * 32, zb - (k + 1) * 2.45, 4.5);
+  balustrade(s * 11.75, -41.9, s * 10.4, -44.5, 0); }      // 圆台栏杆接到垂带
+scaled(1.6, 0, 4.5, -59 + ZS, () => pailou(0, 0));
 // 上山长阶 + 远处大殿
 for (let i = 0; i < STAIR2.n; i++) put('step', box(10, .34, .36), 0, 4.5 + (i + 1) * .15 - .17, STAIR2.z0 - i * .35 - .175);
-{ const y = 30, z = -154; put('terrace', box(34, 2.2, 20), 0, y - .1, z); put('wallRed', box(26, 6.2, 11), 0, y + 4.1, z - .5);
+{ const y = 30, z = -154 + ZS; put('terrace', box(34, 2.2, 20), 0, y - .1, z); put('wallRed', box(26, 6.2, 11), 0, y + 4.1, z - .5);
   for (let i = 0; i < 8; i++) for (const f of [1, -1]) put('wood', cyl(.36, .4, 6.4, 16), -12.6 + i * 3.6, y + 4.2, z + f * 7.2);
   put('paintG', box(27.5, .8, .5), 0, y + 7.0, z + 7.2); put('paintG', box(27.5, .8, .5), 0, y + 7.0, z - 7.2); roofAt(0, y + 7.5, z, 33, 20, 5.6, 19, 1.3); }
 // 石灯、天心石旁香炉、南口华表、下山踏跺
@@ -325,25 +338,34 @@ for (const z of [-32, -22, -12, 12, 22, 32]) for (const s of [-1, 1]) lantern(s 
   put('bronze', lathe([[0, .55], [.55, .6], [.95, .95], [1.05, 1.4], [.98, 1.8], [.86, 1.95], [.98, 2.02], [1.02, 2.12], [.9, 2.14], [.86, 2.02]], 32), 0, .55, z);
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; put('bronze', cyl(.16, .1, .75, 10), Math.cos(a) * .7, 1.1, z + Math.sin(a) * .7); }
   for (const s of [-1, 1]) put('bronze', box(.12, .5, .34), s * 1.0, 2.85, z); }
-for (const s of [-1, 1]) { const x = s * 7.6, z = 40.5; put('stone', box(1.5, .5, 1.5), x, .25, z); put('stone', cyl(.5, .6, .5, 8), x, .75, z); put('stone', cyl(.38, .44, 7.2, 16), x, 4.6, z);
-  put('stone', box(2.3, .42, .2), x, 7.3, z); put('stone', cyl(.62, .4, .3, 16), x, 8.35, z); put('stone', lathe([[0, 0], [.3, .05], [.36, .3], [.2, .55], [0, .7]], 12), x, 8.5, z); }
+function huabiao(x, z) {      // 华表式石柱: 须弥座 + 八角柱础 + 收分柱身 + 云板 + 承露盘 + 柱顶; 总高约 9 米, 底座半径不超过 1.1 米(游戏里的碰撞)
+  put('stone', box(1.9, .45, 1.9), x, .225, z); put('stone', box(1.6, .3, 1.6), x, .6, z); put('stone', cyl(.62, .78, .5, 8), x, 1.0, z); put('stone', cyl(.44, .54, 6.4, 16), x, 4.45, z);
+  put('stone', box(2.4, .44, .2), x, 6.9, z, Math.atan2(x, z + 8)); put('stone', cyl(.7, .46, .32, 16), x, 7.8, z); put('stone', lathe([[0, 0], [.34, .05], [.4, .34], [.22, .62], [.1, .86], [0, 1.0]], 12), x, 7.96, z);
+}
+for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .2; huabiao(Math.cos(a) * 30, Math.sin(a) * 30 - 8); }      // 位置同 ArenaEnv.Make("plaza") 的八根柱
 for (let i = 0; i < 60; i++) put('step', box(13, .34, .36), 0, -(i + 1) * .15 + .01, 43.9 + i * .35);
 // 山体
 { const S = 780, seg = 380, g = new THREE.PlaneGeometry(S, S, seg, seg); g.rotateX(-Math.PI / 2); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, hT(p.getX(i), p.getZ(i) - 110)); g.translate(0, 0, -110); g.computeVertexNormals(); put('rock', g); }
-// 远峰: 一圈石峰(石林式), 立在云海里
+// 远峰: 一圈石峰(石林式), 每座 = 主峰 + 两三根贴着的副峰, 立在云海里
 for (let i = 0; i < 18; i++) {
-  const a = i / 18 * 6.2831853 + rnd() * .25, d = 420 + rnd() * 520, hgt = 240 + rnd() * 280, rb = 110 + rnd() * 110, g = new THREE.CylinderGeometry(1, 1, 1, 36, 26, true), p = g.attributes.position;
-  const lx = (rnd() - .5) * .5, lz = (rnd() - .5) * .5;
-  for (let k = 0; k < p.count; k++) { const an = Math.atan2(p.getZ(k), p.getX(k)), t = p.getY(k) + .5, ca = Math.cos(an), sa = Math.sin(an);
-    const rad = rb * (.1 + .9 * (1 - t) ** 1.5) * (.55 + .9 * fbm2(ca * 1.7 + i * 7.3, sa * 1.7 + t * 2.6)) * (1 + .1 * Math.sin(an * 7 + i));
-    p.setXYZ(k, ca * rad + lx * t * rb, (t - .5) * hgt, sa * rad + lz * t * rb); }
-  g.computeVertexNormals(); put('rock', g, Math.cos(a) * d, hgt / 2 - 130, Math.sin(a) * d - 60);
+  const a = i / 18 * 6.2831853 + rnd() * .25, d = 420 + rnd() * 520, H0 = 240 + rnd() * 280, R0 = 110 + rnd() * 110, cx = Math.cos(a) * d, cz = Math.sin(a) * d - 60, nSub = 2 + Math.floor(rnd() * 3);
+  for (let j = 0; j <= nSub; j++) {
+    const sc = j == 0 ? 1 : .35 + rnd() * .4, hgt = H0 * (j == 0 ? 1 : .55 + rnd() * .35), rb = R0 * sc, oa = rnd() * 6.28, od = j == 0 ? 0 : R0 * (.45 + rnd() * .3);
+    const g = new THREE.CylinderGeometry(1, 1, 1, 40, 30, true), p = g.attributes.position, lx = (rnd() - .5) * .5, lz = (rnd() - .5) * .5, sd = i * 7.3 + j * 3.1;
+    for (let k = 0; k < p.count; k++) { const an = Math.atan2(p.getZ(k), p.getX(k)), t0 = p.getY(k) + .5, ca = Math.cos(an), sa = Math.sin(an);
+      const t = Math.min(1, t0 * (.82 + .36 * fbm2(ca * 1.3 + sd, sa * 1.3))), st = lerp(t, (Math.floor(t * 5) + sstep(.3, .7, t * 5 - Math.floor(t * 5))) / 5, .5);      // 峰顶高低不齐 + 台阶状的崖
+      const rad = rb * (.07 + .93 * (1 - st) ** 1.25) * (.5 + .95 * fbm2(ca * 2.2 + sd, sa * 2.2 + t * 3.4)) * (1 + .16 * Math.sin(an * 5 + sd) + .08 * Math.sin(an * 13 + t * 9));
+      p.setXYZ(k, ca * rad + lx * t * rb, (t - .5) * hgt, sa * rad + lz * t * rb); }
+    g.computeVertexNormals(); put('rock', g, cx + Math.cos(oa) * od, hgt / 2 - 130, cz + Math.sin(oa) * od);
+  }
 }
 // 松: 只长在山坡和崖边, 不长在石台上
 { let n = 0; for (let k = 0; k < 20000 && n < 280; k++) { const x = (rnd() - .5) * 360, z = -260 + rnd() * 330, r = Math.hypot(x, z), ax = Math.abs(x);
-    if (r < 49 || (ax < 35 && z < -40 && z > -86) || (ax < 13 && z < -80 && z > -144) || (ax < 28 && z < -136 && z > -176)) continue;
+    const zz = z - ZS; if (r < 49 || (ax < 35 && zz < -40 && zz > -86) || (ax < 13 && zz < -80 && zz > -144) || (ax < 28 && zz < -136 && zz > -176)) continue;
     const y = hT(x, z), sl = Math.hypot(hT(x + 1, z) - hT(x - 1, z), hT(x, z + 1) - hT(x, z - 1)); if (y < -30 || sl > 1.3) continue; pine(x, Math.min(y, hT(x + 1.5, z), hT(x - 1.5, z), hT(x, z + 1.5), hT(x, z - 1.5)) - .4, z, 5 + rnd() * rnd() * 14); n++; } }
+
+for (const [x, z, hg] of [[-50.5, 10, 15], [51, -12, 13], [-49, -27, 11], [47.5, 22, 12]]) pine(x, Math.min(hT(x, z), -1) - .5, z, hg);      // 崖边的迎客松
 
 // 材质表
 const M = {
@@ -408,7 +430,7 @@ let auto = true, tFixed = null;
 function frame(t) { U.uTime.value = t; sky.position.copy(camera.position); sun.position.copy(sun.target.position).addScaledVector(U.uSunDir.value, 260); composer.render(); }
 function loop(ms) { if (auto) frame(tFixed ?? ms / 1000); requestAnimationFrame(loop); }
 function cam(px, py, pz, tx, ty, tz, fov) { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); if (fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }
-const VIEWS = { a: [0, 1.7, 20, 0, 12, -59, 46], b: [-12, 1.0, 4, 3, 10, -59, 38], c: [-95, 60, 95, 0, 4, -50, 42], d: [-17, 6.2, -34, 2, 16, -59, 45], e: [5, 1.6, -2, -3, 0.4, -16, 45], f: [40, 9, 14, -8, 13, -75, 36], g: [120, 26, 60, -20, 20, -110, 40] };
+const VIEWS = { a: [0, 1.7, 20, 0, 12, -63.6, 46], b: [-12, 1.0, 4, 3, 10, -63.6, 38], c: [-95, 60, 95, 0, 4, -50, 42], d: [-17, 6.2, -39, 2, 16, -63.6, 45], e: [5, 1.6, -2, -3, 0.4, -16, 45], f: [40, 9, 14, -8, 13, -75, 36], g: [120, 26, 60, -20, 20, -110, 40] };
 cam(...VIEWS.a); requestAnimationFrame(loop);
 window.LAB = {
   U, THREE, scene, camera, renderer, bloom, gtao, grade, sun, hemi, M, meshes, man, cam, VIEWS, hT,
