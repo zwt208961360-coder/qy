@@ -144,7 +144,7 @@ namespace Qingyun.Core
                 var e = new RescueEye { I = i, Name = SuolongGorge.EyeNames[i], Elem = SuolongGorge.EyeElems[i], Color = SuolongGorge.EyeColors[i], Pos = p, SpawnT = RT.SPAWN_T * (.6f + .1f * i) };
                 var a = SpawnUnit(new ActorSpec { Kind = "rescue_eye" + i, Name = e.Name, Team = Team.Enemy, Realm = 2, Stage = 0, Look = "rescue_eye", HbR = RT.EYE_R, Loadout = none, X = p.X, Y = p.Y, Z = p.Z, Fly = true,
                     Ai = new AiState { Skill = 0, Sense = false, CanFly = false } });
-                float hp = RT.EYE_HP * (i == 0 ? RT.EYE_MAIN_K : 1f);
+                float hp = RT.EYE_HP;      // 五眼一样(金眼也不加血): 摸到就很快打掉
                 a.MaxHp = hp; a.Hp = hp; a.MaxQi = 0; a.Qi = 0; a.Sect = ""; e.A = a;
                 R.Eyes.Add(e);
                 // 守卫: 每眼一名血羽会结丹执事坐镇(金眼是阵主厉枭本人) + 筑基守阵邪修。全是雾都功法, 数值只由境界/小境界/心法决定。
@@ -159,6 +159,7 @@ namespace Qingyun.Core
                         Look = elder ? "yanwu" : "xueying", HbR = .46f, X = q.X, Y = q.Y, Z = q.Z, Loadout = L,
                         Ai = new AiState { Skill = boss ? RT.BOSS_SKILL : elder ? RT.ELDER_SKILL : RT.KEEPER_SKILL, Sense = true, CanFly = true, WantFly = true, Want = elder ? 11 : 9, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .85f, PalmP = elder ? .3f : RT.KEEPER_KIT ? .2f : 0, DefP = .75f, MistUse = elder || RT.KEEPER_KIT, YudengP = 0 } };
                     s.Gongfa.Add(new GongfaLv("wudu", boss ? RT.BOSS_GF : elder ? RT.ELDER_GF : RT.KEEPER_GF)); if (boss) s.Gongfa.Add(new GongfaLv("xuesha", 2));
+                    if (!elder && RT.KEEPER_JY > 0) s.Gongfa.Add(new GongfaLv("jiuyou", RT.KEEPER_JY));      // 筑基守阵兼修九幽雾诀(气血、聚云)
                     var ka = SpawnUnit(s); ka.Sect = "wudu"; ka.Evil = true; ka.Yaw = ang + MathF.PI; ka.Ai.Leader = a; ka.Ai.LeashR = RT.LEASH_KEEPER + 8;
                     e.Keepers.Add(ka); _rsGuard[ka] = i; if (boss) R.Boss = ka;
                 }
@@ -258,7 +259,7 @@ namespace Qingyun.Core
             if (!_rsStories) { _rsS1 = Story1; _rsS2 = Story2; _rsS3 = Story3; _rsStories = true; }
             Story1 = null; Story2 = null; Story3 = Story5;
         }
-        void ExitRescueState() { Rescue = null; RescueHero = null; _rsDeadSeen.Clear(); _rsGuard.Clear(); }
+        void ExitRescueState() { Rescue = null; RescueHero = null; _rsDeadSeen.Clear(); _rsGuard.Clear(); _rsSortie.Clear(); }
         /// <summary>离开第五章(开别的仗/回山门): 恢复台词库、清掉状态。</summary>
         public void ExitRescue()
         {
@@ -423,10 +424,17 @@ namespace Qingyun.Core
                 }
                 _rsPref[i] = pref;
             }
+            _rsSortie.Clear();
             foreach (var kv in _rsGuard)
             {
                 var k = kv.Key; if (k.Dead || k.Gone || k.Ai == null) continue;
-                k.Ai.Prefer = k.Kind != "blood_bird" && kv.Value >= 0 && kv.Value < R.Eyes.Count ? _rsPref[kv.Value] : null;      // 妖禽不听号令, 谁近啄谁
+                bool bird = k.Kind == "blood_bird"; int post = kv.Value;
+                k.Ai.Prefer = !bird && post >= 0 && post < R.Eyes.Count ? _rsPref[post] : null;      // 妖禽不听号令, 谁近啄谁
+                if (bird || k.Realm >= 2 || RescueHunting(k) || post < 0 || post >= R.Eyes.Count) continue;
+                var pe = R.Eyes[post]; if (pe.Broken) continue;
+                // 出阵截击: 主角飞进本眼 INTERCEPT_R 内, 筑基守阵邪修迎上去截他(半路就缠上, 不等他摸到阵眼); 结丹执事/厉枭坐镇不动
+                if (heroUp && HDist(me.Pos, pe.Pos) < RT.INTERCEPT_R) { _rsSortie.Add(k); k.Ai.Leader = me; k.Ai.LeashR = 16f; k.Ai.Prefer = me.Kind; }
+                else if (k.Ai.Leader == me) { k.Ai.Leader = pe.A; k.Ai.LeashR = RT.LEASH_KEEPER + 8; }
             }
             foreach (var h in R.Hunters)
             {
@@ -436,6 +444,8 @@ namespace Qingyun.Core
             }
         }
         readonly string[] _rsPref = new string[5];
+        /// <summary>正在出阵截击主角的筑基守阵邪修(每帧由 RescueFocus 重算)。</summary>
+        readonly HashSet<Actor> _rsSortie = new HashSet<Actor>();
 
         /// <summary>有没有正道修士(含主角)在攻这一眼。</summary>
         bool RescueContested(RescueState R, RescueEye e)
@@ -514,7 +524,7 @@ namespace Qingyun.Core
                 {
                     foreach (var k in e.Keepers) if (!k.Dead && !k.Gone) f += Might(k);
                     foreach (var b in e.Beasts) if (!b.Dead && !b.Gone) f += .6f;
-                    f += e.HpK * 2f * (e.I == 0 ? RT.EYE_MAIN_K : 1f);
+                    f += e.HpK * 2f;
                 }
                 foe[i] = f; ally[i] = 0;
             }
@@ -637,10 +647,11 @@ namespace Qingyun.Core
             }
             else
             {
-                if (RescueHunting(A))
-                {   // 追杀主角的执事: 离主角远了就径直追过去(遁光), 近了交给常规 AI
+                bool sortie = _rsSortie.Contains(A);
+                if (sortie || RescueHunting(A))
+                {   // 追杀主角的执事 / 出阵截击的守阵邪修: 离主角远了就径直追过去(遁光), 近了交给常规 AI
                     var me = RescueMe; if (me == null || me.Dead || me.Gone) return;
-                    Vec3 dh = me.Pos - A.Pos; dh.Y = 0; float dd = dh.Length; if (dd <= 18f) return;
+                    Vec3 dh = me.Pos - A.Pos; dh.Y = 0; float dd = dh.Length; if (dd <= (sortie ? 12f : 18f)) return;
                     Vec3 mh = dh / dd;
                     if (A.Fly) { float gy = FloorAt(A.Pos.X, A.Pos.Z); float wantY = MathF.Max(me.Pos.Y + 4f, gy + 4f); mh.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .3f, -1, 1); }
                     A.Mv = mh.LengthSq > 1 ? mh.Normalized() : mh; A.WantDash = dd > 40f && A.Ling > A.MaxLing * .35f;

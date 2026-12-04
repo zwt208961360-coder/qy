@@ -51,7 +51,45 @@ namespace Qingyun.Core.Tests
             Assert.Equal(100f, hp0 - e.A.Hp, 2);      // 守卫在旁也吃满
             // 阵眼气血不超过三名结丹修士的气血: 难度来自守阵邪修, 不是磨血
             Assert.True(e.A.MaxHp <= 3 * P.MaxHp, "eye hp " + e.A.MaxHp + " vs hero " + P.MaxHp);
-            Assert.True(sim.Rescue.Eyes[0].A.MaxHp <= 4 * P.MaxHp);
+            Assert.All(sim.Rescue.Eyes, x => Assert.Equal(e.A.MaxHp, x.A.MaxHp));      // 金眼也不靠血量倍率拖时间
+        }
+
+        [Fact] public void Keepers_sortie_to_intercept_the_hero_but_the_elder_holds_the_eye()
+        {
+            var sim = Start(); var R = sim.Rescue; var e = R.Eyes[4]; var P = sim.Player;
+            var dir = (new Vec3(0, 0, 12) - e.Pos); dir.Y = 0; dir = dir.Normalized();
+            P.Pos = e.Pos + dir * ((RT.FOCUS_R + RT.INTERCEPT_R) / 2) + new Vec3(0, 6, 0); P.Fly = true; P.OnGround = false;
+            sim.Step(1 / 30f);
+            Assert.All(e.Keepers.Skip(1), k => { Assert.Same(P, k.Ai.Leader); Assert.Equal("player", k.Ai.Prefer); });
+            Assert.Same(e.A, e.Keepers[0].Ai.Leader);      // 结丹执事坐镇
+            Assert.All(R.Eyes[1].Keepers, k => Assert.NotSame(P, k.Ai.Leader));
+            // 主角走远 → 截击的人回眼
+            P.Pos = e.Pos + dir * (RT.INTERCEPT_R + 40) + new Vec3(0, 6, 0); sim.Step(1 / 30f);
+            Assert.All(e.Keepers, k => Assert.Same(e.A, k.Ai.Leader));
+        }
+
+        /// <summary>
+        /// 摸到就很快打掉: 守卫清空、同门不在场, 主角(AI 代打, 技能 .7)单独集火一眼(含金眼), 十来秒内必碎。
+        /// 秒数写到 obj/tmp/rescue_eye_ttk.txt(临时目录)。
+        /// </summary>
+        [Fact] public void A_lone_jindan_breaks_an_unguarded_eye_in_seconds()
+        {
+            var lines = new System.Text.StringBuilder(); float worst = 0;
+            foreach (int ei in new[] { 0, 1, 3 })
+            {
+                var sim = Start(11 + ei); var R = sim.Rescue; var e = R.Eyes[ei];
+                foreach (var a in R.Party) a.Gone = true;
+                foreach (var x in R.Eyes) { foreach (var k in x.Keepers) sim.KillActor(k); foreach (var b in x.Beasts) sim.KillActor(b); x.SpawnT = 1e9f; }
+                sim.RescueProxyHero(); var P = sim.RescueHero; R.HeroEye = ei; P.Ai.Leader = e.A; P.Ai.Prefer = e.A.Kind; P.Ai.LeashR = RT.TARGET_R;
+                P.Pos = e.Pos + new Vec3(0, 1, 14); sim.Step(1 / 30f);
+                float t0 = R.Elapsed, hit = -1;
+                for (int i = 0; i < 30 * 40 && !e.Broken; i++) { R.HeroEye = ei; sim.Step(1 / 30f); if (hit < 0 && e.A.Hp < e.A.MaxHp) hit = R.Elapsed; }
+                Assert.True(e.Broken, e.Name + " not broken, hp " + e.A.Hp + "/" + e.A.MaxHp);
+                float ttk = R.Elapsed - (hit < 0 ? t0 : hit); worst = System.MathF.Max(worst, ttk);
+                lines.AppendLine($"{e.Name}: hp {e.A.MaxHp:0} first hit {hit - t0:0.0}s, broken {ttk:0.0}s after first hit (hero {P.MaxHp:0} hp)");
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rescue_eye_ttk.txt"), lines.ToString());
+            Assert.True(worst <= 12f, lines.ToString());
         }
 
         [Fact] public void Keepers_focus_the_hero_when_he_comes_to_their_eye()
