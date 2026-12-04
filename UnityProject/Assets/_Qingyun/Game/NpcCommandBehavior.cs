@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using UnityEngine.Windows.Speech;
 #endif
@@ -11,8 +12,71 @@ namespace Qingyun.Game
     public partial class GameApp
     {
         string _npcOrderText = "";
-        string _npcOrderStatus = "靠近林霜后可输入或语音下令：前进、后退、左移、右移、跟随、原地";
+        string _npcOrderStatus = "按 Enter 下令：前进、后退、左移、右移、跟随、原地";
         float _npcOrderStatusUntil;
+
+        // ---- 快捷键 Enter: 战斗中没有鼠标, 按 Enter 解锁鼠标并聚焦输入框; Enter 发送并关闭, Esc 取消 ----
+        bool _npcTyping, _npcTypeCloseReq, _npcFocusPending, _npcTypePrevLocked; float _npcTypeOpenT = -9; int _npcTypeCloseFrame = -9;
+
+        /// <summary>Update 里在 Ctl.Poll 之前调用: 可下令时按 Enter 进入输入状态; 战斗结束等情况强制收起。</summary>
+        void NpcCommandKeyUpdate()
+        {
+            bool avail = Sim.Mode == GameMode.Fight && Sim.Group && Phase != Phase.Title && Phase != Phase.Map && Local != null && !Local.Dead;
+            if (_npcTyping) { if (!avail) { _npcTyping = false; _npcTypeCloseReq = false; Ctl.Typing = false; } return; }
+            var kb = Keyboard.current;
+            if (!avail || kb == null || !Ctl.Enabled || Ctl.InputBlocked || Dev.Open || _npcTypeCloseReq) return;
+            if (kb[Key.Enter].wasPressedThisFrame || kb[Key.NumpadEnter].wasPressedThisFrame) OpenNpcTyping(Ctl.CursorLocked);
+        }
+
+        /// <summary>Update 里在 Ctl.Poll 之后调用: 关闭请求延后一帧生效, 让同一帧的 Esc/Enter 不会漏给 Poll。</summary>
+        void NpcCommandKeyFlush()
+        {
+            if (_npcTypeCloseReq) { _npcTypeCloseReq = false; _npcTyping = false; Ctl.Typing = false; }
+        }
+
+        /// <summary>AutoShot "npccmd open" 打开输入框 / "npccmd say 文字" 填入并走发送路径 / "npccmd esc" 取消 / "npccmd info"。</summary>
+        public string NpcCmdShot(string[] a)
+        {
+            string c = a.Length > 1 ? a[1] : "info";
+            if (c == "open") { if (!_npcTyping) OpenNpcTyping(true); }
+            else if (c == "say") { _npcTypeOpenT = -9; string t = a.Length > 2 ? string.Join(" ", a, 2, a.Length - 2) : ""; _npcOrderText = t; SubmitNpcOrder(t, 1f); _npcOrderText = ""; if (_npcTyping) CloseNpcTyping(); }
+            else if (c == "esc") { if (_npcTyping) CloseNpcTyping(); }
+            return "npccmd " + c + ": typing=" + _npcTyping + " ctlTyping=" + Ctl.Typing + " locked=" + Ctl.CursorLocked + " group=" + Sim.Group + " mode=" + Sim.Mode + " status=" + _npcOrderStatus + " | ";
+        }
+
+        void OpenNpcTyping(bool wasLocked)
+        {
+            _npcTyping = true; Ctl.Typing = true; _npcTypePrevLocked = wasLocked; _npcFocusPending = true; _npcTypeOpenT = Time.unscaledTime;
+            Ctl.LoseFocus();      // 释放正按着的技能键/蓄力, 避免打字时角色还在动作
+            Ctl.SetCursor(false);
+            try { Input.imeCompositionMode = IMECompositionMode.On; } catch (Exception) { }
+            SetNpcOrderStatus("Enter 发送 · Esc 取消", 60);
+        }
+
+        void CloseNpcTyping()
+        {
+            if (_npcTypeCloseReq) return;
+            _npcTypeCloseReq = true; _npcFocusPending = false; _npcTypeCloseFrame = Time.frameCount;
+            Ctl.SetCursor(_npcTypePrevLocked);
+            GUI.FocusControl("");      // 放掉键盘焦点, 之后 WASD 不会打进输入框
+            try { Input.imeCompositionMode = IMECompositionMode.Auto; } catch (Exception) { }
+            if (_npcOrderStatus == "Enter 发送 · Esc 取消") SetNpcOrderStatus("按 Enter 下令：前进、后退、左移、右移、跟随、原地", 0);
+        }
+
+        /// <summary>输入中的 Enter/Esc。须在 TextField 之前处理并 Use(), 否则被输入框吃掉。输入法组字时 Enter 是上屏, 不发送。</summary>
+        void HandleNpcTypingEvent()
+        {
+            var e = Event.current;
+            if (!_npcTyping || _npcTypeCloseReq || e.type != EventType.KeyDown) return;
+            if (e.keyCode == KeyCode.Escape) { e.Use(); CloseNpcTyping(); return; }
+            if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+            if (Time.unscaledTime - _npcTypeOpenT < .15f) return;      // 打开用的那一下 Enter 不算发送
+            if (!string.IsNullOrEmpty(Input.compositionString)) return;      // 组字中: 让输入法自己上屏
+            e.Use();
+            string t = _npcOrderText;
+            if (!string.IsNullOrWhiteSpace(t)) { _npcOrderText = ""; SubmitNpcOrder(t, 1f); }
+            CloseNpcTyping();
+        }
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         DictationRecognizer _npcDictation;
 #endif
@@ -41,6 +105,7 @@ namespace Qingyun.Game
 
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, _npcCmdBoxStyle);
             GUI.Label(new Rect(x + pad, y + pad, innerW, titleH), _npcCmdTitle, _npcCmdTitleStyle);
+            GUI.Label(new Rect(x + pad, y + pad, innerW, titleH), _npcTyping ? "输入中" : "Enter 下令", _npcCmdHintStyle);      // 快捷键提示(右对齐)
             float ry = y + pad + titleH + gap;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             string voiceLabel = _npcDictation == null ? "语音" : "停止听写";
@@ -53,10 +118,17 @@ namespace Qingyun.Game
             float b2 = Mathf.Ceil(_npcCmdLabelStyle.CalcSize(_npcCmdTmp).x + 4 * s);
 #endif
             float fieldW = Mathf.Max(60, innerW - b1 - b2 - 2 * gap);
+            HandleNpcTypingEvent();
+            var fieldRect = new Rect(x + pad, ry, fieldW, rowH);
+            var ev = Event.current;
+            if (!_npcTyping && ev.type == EventType.MouseDown && fieldRect.Contains(ev.mousePosition)) OpenNpcTyping(Ctl.CursorLocked);      // 鼠标点进输入框也算输入中
             GUI.SetNextControlName("NpcOrderInput");
-            _npcOrderText = GUI.TextField(new Rect(x + pad, ry, fieldW, rowH), _npcOrderText, 100, _npcCmdFieldStyle);
+            _npcOrderText = GUI.TextField(fieldRect, _npcOrderText, 100, _npcCmdFieldStyle);
+            bool fieldFocused = GUI.GetNameOfFocusedControl() == "NpcOrderInput";
+            if (_npcTyping && !_npcTypeCloseReq && _npcFocusPending) { GUI.FocusControl("NpcOrderInput"); if (fieldFocused && ev.type == EventType.Repaint) _npcFocusPending = false; }
+            else if ((!_npcTyping || _npcTypeCloseReq) && fieldFocused) GUI.FocusControl("");      // 不在输入中就不留键盘焦点
             float bx = x + pad + fieldW + gap;
-            if (GUI.Button(new Rect(bx, ry, b1, rowH), _npcCmdBtnSubmit, _npcCmdButtonStyle)) SubmitNpcOrder(_npcOrderText, 1f);
+            if (GUI.Button(new Rect(bx, ry, b1, rowH), _npcCmdBtnSubmit, _npcCmdButtonStyle)) { SubmitNpcOrder(_npcOrderText, 1f); if (_npcTyping) CloseNpcTyping(); }
             bx += b1 + gap;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             if (GUI.Button(new Rect(bx, ry, b2, rowH), voiceLabel, _npcCmdButtonStyle)) ToggleNpcDictation();
@@ -66,7 +138,7 @@ namespace Qingyun.Game
             GUI.Label(new Rect(x + pad, ry + rowH + gap, innerW, statusH), _npcOrderStatus, _npcCmdLabelStyle);
         }
 
-        GUIStyle _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle;
+        GUIStyle _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle, _npcCmdHintStyle;
         Font _npcCmdFont; int _npcCmdFontSize = -1;
         int _npcCmdTitleTrust = int.MinValue; string _npcCmdTitle = "";
         readonly GUIContent _npcCmdTmp = new GUIContent();
@@ -85,13 +157,15 @@ namespace Qingyun.Game
                 _npcCmdFieldStyle = new GUIStyle(skin.textField) { alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
                 _npcCmdButtonStyle = new GUIStyle(skin.button) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
                 _npcCmdLabelStyle = new GUIStyle(skin.label) { alignment = TextAnchor.UpperLeft, wordWrap = true };
-                foreach (var st in new[] { _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle }) st.font = font;
+                _npcCmdHintStyle = new GUIStyle(skin.label) { alignment = TextAnchor.MiddleRight, wordWrap = false, clipping = TextClipping.Clip };
+                _npcCmdHintStyle.normal.textColor = new Color(.7f, .9f, 1f);
+                foreach (var st in new[] { _npcCmdBoxStyle, _npcCmdTitleStyle, _npcCmdFieldStyle, _npcCmdButtonStyle, _npcCmdLabelStyle, _npcCmdHintStyle }) st.font = font;
             }
             int fs = Mathf.Clamp(Mathf.RoundToInt(13f * s), 11, 22);
             if (fs != _npcCmdFontSize)
             {
                 _npcCmdFontSize = fs;
-                _npcCmdTitleStyle.fontSize = fs + 1; _npcCmdFieldStyle.fontSize = fs; _npcCmdButtonStyle.fontSize = fs; _npcCmdLabelStyle.fontSize = fs;
+                _npcCmdTitleStyle.fontSize = fs + 1; _npcCmdFieldStyle.fontSize = fs; _npcCmdButtonStyle.fontSize = fs; _npcCmdLabelStyle.fontSize = fs; _npcCmdHintStyle.fontSize = fs;
                 int p = Mathf.RoundToInt(4 * s);
                 _npcCmdFieldStyle.padding = new RectOffset(p + 2, p + 2, p, p);
                 _npcCmdButtonStyle.padding = new RectOffset(p + 2, p + 2, p, p);

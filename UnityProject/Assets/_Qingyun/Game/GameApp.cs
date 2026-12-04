@@ -157,7 +157,9 @@ namespace Qingyun.Game
             bool town = Sim.Mode == GameMode.Town && Phase == Phase.Town;
             Ctl.Enabled = !Hud.InDialogue && _choice == null && !_cultivationOpen && Phase != Phase.Title && Phase != Phase.Map;
             Ctl.Sim = Sim;
+            NpcCommandKeyUpdate();      // Enter 打开战斗指令框(NpcCommandBehavior.cs), 打字期间 Ctl.Typing 屏蔽游戏键
             if (Phase != Phase.Title && Phase != Phase.Map) Ctl.Poll(dt, fighting, town);
+            NpcCommandKeyFlush();
             Hud.Sim = Sim; Hud.Tick(dt);
             if (Sim.Mode != _lastMode) { OnModeChanged(_lastMode, Sim.Mode); _lastMode = Sim.Mode; }
             if (Sim.Mode == GameMode.Dead && Phase != Phase.Net && Keyboard.current != null && Keyboard.current[Key.R].wasPressedThisFrame) Retry();

@@ -33,7 +33,7 @@ namespace Qingyun.Game
             else Hud.TopText = "";
             // 阵亡观战: Tab/→/D 下一个, ←/A 上一个, 左键下一个
             var P = Local; var kb = UnityEngine.InputSystem.Keyboard.current; var ms = UnityEngine.InputSystem.Mouse.current;
-            if (P != null && P.Dead && kb != null && !_netMenu)
+            if (P != null && P.Dead && kb != null && !_netMenu && !Ctl.Typing)
             {
                 var rt = NetBootstrap.Runtime; var dir = rt != null ? rt.Director : null;
                 if (dir != null)

@@ -16,6 +16,7 @@ namespace Qingyun.Game
         public bool CursorLocked;
         public bool Enabled = true;                 // 对白/菜单时关闭
         public bool InputBlocked;                   // IMGUI 面板占用(F2)
+        public bool Typing;                         // 正在战斗指令框里打字(NpcCommandBehavior.cs): 屏蔽全部游戏按键, Esc/Enter 也不进暂停/开发面板
         public Action OnToggleGongfa, OnToggleCultivation, OnToggleDev, OnEscape, OnInteract; public Action<string> OnSpar;
         public Func<Actor> LocalActor;
         public Sim Sim;
@@ -41,6 +42,11 @@ namespace Qingyun.Game
         {
             var kb = Keyboard.current; var mouse = Mouse.current; var P = LocalActor != null ? LocalActor() : null;
             if (kb == null || mouse == null) return;
+            if (Typing)
+            {   // 打字中: 不读任何游戏键(WASD/技能/数字/Esc/F2 ...), 只把移动输入清零, 视角保持
+                if (P != null) { var TI = P.Input; TI.Forward = TI.Back = TI.Left = TI.Right = TI.Up = TI.Down = TI.Dash = TI.QiChannel = false; TI.ArrowLeft = TI.ArrowRight = TI.ArrowUp = TI.ArrowDown = false; TI.CamYaw = Yaw; TI.CamPitch = Pitch; }
+                return;
+            }
             if (Pressed(Key.F2) && OnToggleDev != null) OnToggleDev();
             if (Pressed(Key.Escape)) { if (CursorLocked && !EscapeOpensMenu) SetCursor(false); else if (OnEscape != null) OnEscape(); }
             if (Pressed(Key.B) && OnToggleGongfa != null && !InputBlocked) OnToggleGongfa();
