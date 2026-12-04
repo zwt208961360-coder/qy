@@ -63,7 +63,7 @@ namespace Qingyun.Core
                     Vec3 ad = at / dist; Vec3 tv = new Vec3(T2.Vel.X, 0, T2.Vel.Z); float sp = tv.Length;
                     bool away = sp > TbFastSpd && tv.Dot(ad) > sp * .5f;
                     bool fleeing = (T2.Ai != null && T2.Ai.Flee) || T2.BloodDashT > 0 || (T2.IsPlayer && w is Sim s && s.PalaceSeized);
-                    if ((away || fleeing) && dist >= TbNear && dist <= TbFar) { mode = 1; tgt = T2; }
+                    if ((away || fleeing) && dist >= TbNear && dist <= TbFar && ai.Sty != StyWudu) { mode = 1; tgt = T2; }      // 雾都(阵地战风格, AiBrain.Style.cs)不遁出去截击
                     else if (brawl && dist > TbDryDist && (T2.Dry || T2.Ling < T2.MaxLing * .08f) && A.Hp > A.MaxHp * .2f) { mode = 2; tgt = T2; }
                     if (mode != 0)
                     {

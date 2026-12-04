@@ -22,6 +22,12 @@ namespace Qingyun.Core
                     if (B != A && B.Chest.DistanceSq(A.Chest) > r2 * .8f) continue;      // 罩子跟着我走: 友军要贴得够近才护得住
                     for (int j = 0; j < B.NThr; j++) if (B.Threats[j].Eta < 1.2f && !B.Threats[j].Blind) { go = true; break; }
                 }
+                if (!go && ai.Sty == StyXindeng)      // 门派风格(佛门辅助): 罩子范围内的队友残血(<50%)且有敌人逼近 → 也撑罩
+                    for (int i = 0; i < w.Actors.Count && !go; i++)
+                    {
+                        var B = w.Actors[i]; if (B == A || B.Dead || B.Gone || B.Team != A.Team || B.Phantom || B.Hp >= B.MaxHp * .5f || B.Chest.DistanceSq(A.Chest) > r2 * .8f) continue;
+                        for (int j = 0; j < w.Actors.Count; j++) { var E = w.Actors[j]; if (!E.Dead && !E.Gone && E.Team != A.Team && !E.Phantom && E.Chest.DistanceSq(B.Chest) < 18f * 18f) { go = true; break; } }
+                    }
                 if (!go && A.Hp < A.MaxHp * .6f)
                     for (int i = 0; i < w.Actors.Count; i++) { var B = w.Actors[i]; if (!B.Dead && !B.Gone && B.Team != A.Team && !B.Phantom && B.Chest.DistanceSq(A.Chest) < 18f * 18f) { go = true; break; } }
                 if (go && act.CastMist(A, null)) fr.Mist = true;
@@ -33,7 +39,7 @@ namespace Qingyun.Core
                 for (int i = 0; i < w.Actors.Count; i++) { var B = w.Actors[i]; if (B.Lock == A && !B.Dead && B.Team != A.Team && B.Realm <= A.Realm + 1) { locked = true; break; } }      // 只有甩得掉的锁定才值得蛰伏
                 float d = T2 != null && !T2.Dead ? A.Chest.DistanceTo(T2.Chest) : 999;
                 bool approach = d >= 20 && d <= 60 && ai.Tactic != 2 && ai.Tactic != 3;
-                bool flee = (ai.Flee || ai.Tactic == 2 || ai.Tactic == 3 || A.Hp < A.MaxHp * .3f) && d < 40;
+                bool flee = (ai.Flee || ai.Tactic == 2 || ai.Tactic == 3 || A.Hp < A.MaxHp * .3f || ai.StyRunT > 0) && d < 40;      // StyRunT: 门派风格, 幽冥刺出手后脱身(AiBrain.Style.cs)
                 if ((locked || approach || flee) && act.CastMist(A, null)) fr.Mist = true;
             }
         }
