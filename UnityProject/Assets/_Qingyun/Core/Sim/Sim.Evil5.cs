@@ -159,8 +159,7 @@ namespace Qingyun.Core
             Mode = GameMode.Fight; Ready = 3f; FightT = 0; BarkLast = -99;
             var sc = new List<ScriptedBark>(); var st = StoryE5?.Bark("start");
             if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .3f + i * 2.8f, Who = st[i].Who, Text = st[i].Text });
-            Script = sc;
-            Events.Hint("先毁掉外城三座阵眼（金色光柱）", 7f);
+            Script = sc;      // 开场目标只在 HUD 目标栏显示一行, 不再另弹提示
             return true;
         }
 
@@ -239,7 +238,7 @@ namespace Qingyun.Core
             // —— 失败线 ——
             if (E.AttackersAlive < E5.ROUT_N) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的人折了大半，剩下的四散出城。皇城没破。"); return; }
             if (FightT > E5.TIME_LIMIT) { E.Fail = "time"; E5Say("yuanying_return"); EvilFail("远空一声长啸，正道元婴斩了对手，掉头回来了。这城攻不下了。"); return; }
-            if (FightT > E5.TIME_LIMIT - 60 && FightT - dt <= E5.TIME_LIMIT - 60) { E5Say("time_low"); E5Hint("远空的斗法快分出胜负了——还剩一分钟", 5f); }
+            if (FightT > E5.TIME_LIMIT - 60 && FightT - dt <= E5.TIME_LIMIT - 60) { E5Say("time_low"); E5Hint("还剩一分钟", 5f); }
         }
 
         int NearestEye(Vec3 from, int not)
@@ -255,7 +254,7 @@ namespace Qingyun.Core
             Events.SealBroken(CityPlan.DomeC); Burst(CityPlan.DomeC + new Vec3(0, 40, 0), 0xffe08a, 120, 30, 2f, 3f); DoShake(.8f); Sfx("shatter");
             foreach (var d in E.Defenders) if (!d.Dead && d.SiegeRole == 2) d.SiegeRole = 4;
             E5Say("dome_down");
-            E5Hint("大阵破了——轰开正阳门", 6f);
+            E5Hint("大阵破了", 4f);
         }
 
         void GateBreak()
@@ -269,7 +268,7 @@ namespace Qingyun.Core
             E.Boss.SiegeRole = 5; E.Boss.Gongfa = Sects.GongfaOf("qingyun", 3); ApplyRealm(E.Boss); ResetActor(E.Boss); E.Boss.Ai.WaveP = .22f; E.Boss.Ai.Want = 9;
             for (int i = 0; i < E5.BOSS_GUARDS; i++) { var g = SpawnSiege(false, "siege_right_jd", "守将亲卫", "qingyun", 2, 1, .7f, pl.X - 6 + i * 6, pl.Z + 14, "qinyue"); g.SiegeRole = 4; }
             Script?.Add(new ScriptedBark { T = FightT + 3f, Who = "秦怀素", Text = "门破了？那就进来。" });
-            E5Hint("门破了！进破口光圈撑住 " + (int)E5.HOLD_T + " 秒，圈里我方人数不能少于正道", 7f);
+            E5Hint("门破了", 4f);      // 守圈秒数与人数规则在 HUD 目标栏里, 这里不重复
         }
 
         void HoldTick(Actor P, float dt)
@@ -317,7 +316,7 @@ namespace Qingyun.Core
                 a.SiegeRole = 4; a.SiegePost = Rng.Int(3); E.ReinArrived++;
             }
             if (!E5Say("rein")) Bark("天衍阁长老", "天衍阁驰援——守住皇城！", true);
-            E5Hint("北面来了援兵（" + n + " 人）", 3.5f);
+            if (E.ReinWaves == 1) E5Hint("北面来了援兵", 3.5f);      // 只在第一波提示, 之后每波只有喊话
         }
 
         // ================= 守城器械 =================

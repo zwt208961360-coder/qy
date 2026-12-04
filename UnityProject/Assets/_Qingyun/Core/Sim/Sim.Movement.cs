@@ -70,7 +70,7 @@ namespace Qingyun.Core
                 if (A.Pos.Y < -3.2f && A.LowAltitudeWarnT <= 0 && (A.IsPlayer || A.Evil))
                 {
                     string warning = A.Evil ? "底下是凡人地界，别露了行迹" : "下面有凡人，别把邪修往下引";
-                    Events.Bark(A.Name, warning); if (A.IsPlayer) Events.Hint(warning, 3.5f); A.LowAltitudeWarnT = 7f;
+                    Events.Bark(A.Name, warning); A.LowAltitudeWarnT = 7f;      // 只喊一声, 不再同时弹同一句提示
                 }
             }
             FormationPush(A, merging);      // 血池大阵挡住正道(Sim.Formation.cs)

@@ -158,7 +158,7 @@ namespace Qingyun.Game
                 string goal;
                 float exD = HDistXZ(P != null ? P.Pos : E4.Exit, E4.Exit) - E4.EXIT_R;
                 if (E.DanTaken) goal = exD > 0 ? "飞往西南的西岭垭口（红光柱）· 还有 " + Mathf.RoundToInt(exD) + " 米" : "守在光圈里等雾门开（挨打会拖慢）";
-                else if (E.DanOut) goal = "落地站到妖丹旁取丹（挨打会断）\n林霜在封丹，打她能打断";
+                else if (E.DanOut) goal = "落地站到妖丹旁取丹（挨打会断）\n" + (E.Harvester != null && !E.Harvester.Dead ? E.Harvester.Name : "正道") + "在封丹，打断他";
                 else goal = "伏在岚气里，等正道放倒撼山兕\n妖丹一出就扑上去（可污旗拖慢他们）";
                 Hud.Text(new Rect(lx + 10 * s, ly + 66 * s, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .7f));
                 // 同伴

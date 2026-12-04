@@ -1,5 +1,20 @@
 # 远程接力说明(2026-12-04)
 
+## 〇、第二台电脑(Windows 10,`E:\wentao\qy`)的进度记录
+
+断了就从这里接着做。每做完一项在这里改一行。
+
+- **环境**:没有系统级 .NET。借用 Unity 自带的 .NET 8 SDK:在 `CoreTests` 目录里 `bash qydotnet.sh build --no-incremental`、`bash qydotnet.sh test --no-build`(脚本顺带把临时目录指到 `obj/tmp`,否则平衡测试写 `%TEMP%` 会被拒)。
+- **`CoreTests.csproj` 不在仓库里**(`.gitignore` 排除了 `*.csproj`)。本机已重建:net8.0、LangVersion 9、xunit 2.6.6、Newtonsoft.Json 13.0.3,编译 `..\UnityProject\Assets\_Qingyun\Core\**\*.cs` 和 `Tests\**\*.cs`。换电脑要再建一次。
+- Python 3.14 + numpy 可用;没有 Blender(`build.py` 的纯 Python 路径可用,`--fbx` 不可用)。Unity 6000.6.11f1 已装。
+- 这台电脑上另有一份旧拷贝 `E:\wentao\青云电脑\qy-main`(用户自己开着 Unity),不要动它。
+- 基线(`c2662a2`):280 个测试,失败 4 个,和第一节列的一致。
+- **任务 D 现状**:台词改写和提示缩短上一轮已经做完(明细在 `cmd/keep/text_changes.md`)。本机只做了它第 4 节列的收尾:删重复提示、操作提示只出现一次。
+- **时限 2 分钟 / 6 分钟:用户已说明是改「正道第三章」,不是邪三**(第三节 A 里写的 `Sim.Evil3.cs` 是错的)。还没改:去正道第三章(废城/血池大阵,`Sim.Town.cs`、`Sim.Formation.cs`)找两个时限,短的改 120 秒、长的改 360 秒,文案和测试同步。
+- **中断点(用量用完)**:任务 A(恢复编成)和 B(驰援重做)各派了一个子代理,中断时还在改,**工作区里有它们没提交、没审核的半成品**(Tower/Evil/Guanxing/Temple/Rescue 等及对应测试)。接手后先 `git status` / `git diff`,在 `CoreTests` 里 build + 全量 test,审过再提交;不行就按第三节重做。`_tb/` 是 B 用的临时构建目录,不要提交,用完删。
+- 已提交的只有 D 的一部分收尾(邪四、邪五、低空提示;提交时没来得及重新编译验证)。D 还剩:`Sim.Formation.cs:97-98`、`Sim.EvilTemple.cs` 152/157/210、`Sim.Evil3.cs` 177/259 的重复提示,`Sim.Tower.cs` 约 467 行雾都主角也弹雾傀提示的问题。
+- 任务 C 和山门没开始。Unity 无界面导入跑过一次,日志在 `cmd/out/import.log`(没来得及看结果)。
+
 这份文档给在另一台电脑上接手的会话看。先读 `.claude/skills/qingyun-dev/SKILL.md`(项目规矩),再读这里。
 
 ## 一、仓库现状

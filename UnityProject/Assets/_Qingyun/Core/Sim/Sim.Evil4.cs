@@ -81,7 +81,7 @@ namespace Qingyun.Core
         /// <summary>死在墨寒一行手里的正道 / 阵亡的同伴(名字)。</summary>
         public readonly List<string> KilledByUs = new List<string>(), AlliesLost = new List<string>();
         public bool SeenBeforeGrab => Exposed && (!DanTaken || ExposedT < DanTakenT - .01f);
-        public bool HarvestWarned, AlliesOut, HoldSaid, NearSaid;
+        public bool HarvestWarned, AlliesOut, HoldSaid, NearSaid, SenseTipSaid;
         /// <summary>夺丹时屠九的血雾遮眼持续到(Sim.Time)。</summary>
         public float VeilUntil = -99;
         /// <summary>在垭口等接应开雾门的进度(秒, 满 E4.EXIT_HOLD 即脱身)。</summary>
@@ -154,8 +154,7 @@ namespace Qingyun.Core
             // 开场: 正道收割的喊杀 + 墨寒一行两句(短), 之后各凭本事
             var sc = new List<ScriptedBark>(); var st = StoryE4?.Bark("start");
             if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .3f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
-            Script = sc;
-            Events.Hint("伏在岚气里，等妖丹出体，抢在林霜之前取走", 7f);
+            Script = sc;      // 开场目标只在 HUD 目标栏显示一行, 不再另弹提示
             return true;
         }
 
@@ -285,7 +284,7 @@ namespace Qingyun.Core
             E.Gain = gain; E.Watcher = who;
             if (gain > 1e-3f) E.Suspicion += gain * dt; else E.Suspicion = MathF.Max(0, E.Suspicion - E4.SUS_DECAY * dt);
             if (E.Suspicion >= 1f) Evil4Expose(who != null ? who.Name + "察觉了你们" : "行迹败露", who);
-            else if (E.Suspicion > .6f && gain > .05f) E4Hint((who != null ? who.Name : "正道") + "的神识扫过来了——进岚气，或蛰伏（X）", 2.5f, 8f);
+            else if (E.Suspicion > .6f && gain > .05f && !E.SenseTipSaid) { E.SenseTipSaid = true; E4Hint((who != null ? who.Name : "正道") + "的神识扫过来了：进岚气，或蛰伏（X）", 3.5f); }      // 操作提示只在第一次用得上时出现一次
         }
 
         IEnumerable<Actor> EvilSide()
