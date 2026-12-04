@@ -2,7 +2,7 @@ Shader "Qingyun/Surf"
 {
     // Tools/WebLab/shanmen.js 的 qySurf(程序化表面) + 光照的移植。花纹只依赖 web 空间世界坐标(Unity z 取反, 见 QYAtmo.hlsl qyW) / 米制 uv。
     // _Kind: 0 素面石 1 广场环形铺地 2 条石砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
-    //        9 贴图(匾额)  10 自发光(灯窗, JS 的 glow = MeshBasicMaterial)
+    //        9 贴图(匾额)  10 自发光(灯窗, JS 的 glow = MeshBasicMaterial)  11 青绿彩画枋(沿世界 x 分段 + 金线 + 菱花)
     // 光照: 主光(_QYSunCol, 方向 _QYMoonDir, URP 主光阴影) + 天/地半球环境光(_QYAmbSky/_QYAmbGnd) + 天空反射近似 + GGX 高光 + 高度 S.h 的屏幕导数凹凸 + QYAtmo 高度雾。
     Properties
     {
@@ -31,6 +31,14 @@ Shader "Qingyun/Surf"
     float qyH2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
     float qyJoint(float d, float w) { return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
     struct QS { float3 alb; float rough; float metal; float h; };
+    // 大气透视(JS qyAerial): 蓝光先被散掉(远山发蓝), 散进来的光取该视线方向的天空色 → 远景融进天空。只用于本着色器, 公共雾函数不动
+    float3 qyAerial(float3 c, float3 wp)
+    {
+        float3 cam = GetCameraPositionWS(); float3 d = normalize(wp - cam); float a = qyFogAmt(cam, wp);
+        float3 T = pow(float3(1.0 - a, 1.0 - a, 1.0 - a), float3(0.88, 1.0, 1.2));
+        float3 sky = lerp(lerp(_QYSkyHor.rgb, _QYFogCol.rgb, 0.7), _QYFogScat.rgb, pow(saturate(dot(d, _QYMoonDir.xyz)), max(_QYFogScat.a, 1.0)));
+        return c * T + sky * (1.0 - T);
+    }
 
     // ---- JS qySurf(base, p, uv, n) 逐行 ----
     QS qySurf(int kind, float3 base, float3 p, float2 uv, float3 n, float3 cam)
@@ -97,6 +105,18 @@ Shader "Qingyun/Surf"
             float grain = qyNoise(float3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
             s.alb = base * (0.86 + 0.24 * grain); s.alb = lerp(s.alb, s.alb * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.55);
             s.rough = 0.42 + 0.38 * weather; s.h = grain * 0.0015;
+        }
+        else if (kind == 11)
+        {      // 彩画: 沿枋身(世界 x)一段青一段绿, 段间金线, 段心一枚菱花
+            float u = p.x / 2.4, f = frac(u), seg = floor(u), e = min(f, 1.0 - f) * 2.4;
+            float3 alt = base.g > base.b ? float3(0.118, 0.2, 0.34) : float3(0.133, 0.283, 0.243);
+            float3 col = qyMod(seg, 2.0) < 0.5 ? base : alt;
+            float dia = abs(f - 0.5) * 2.4 / 0.34 + abs(frac(p.y * 1.1 + 0.25) - 0.5) / 0.2;
+            col = lerp(col, col * 1.3, smoothstep(1.0, 0.86, dia) * 0.5);
+            float gold = max(1.0 - smoothstep(0.035, 0.05, e), (1.0 - smoothstep(0.012, 0.02, abs(e - 0.11))) * 0.9); gold = max(gold, (1.0 - smoothstep(0.03, 0.06, abs(dia - 1.0))) * 0.7);
+            float grain = qyNoise(float3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
+            col *= 0.86 + 0.24 * grain; col = lerp(col, col * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.5);
+            s.alb = lerp(col, float3(0.78, 0.58, 0.2), gold * (1.0 - weather * 0.5)); s.rough = lerp(0.45 + 0.35 * weather, 0.34, gold); s.metal = gold * 0.85; s.h = grain * 0.0015 + gold * 0.002;
         }
         else if (kind == 5)
         {
@@ -197,8 +217,8 @@ Shader "Qingyun/Surf"
                 float3 Fe = F0 + (max(float3(1.0 - rough, 1.0 - rough, 1.0 - rough), F0) - F0) * pow(1.0 - NoV, 5.0);
                 col += env * Fe * (1.0 - 0.5 * rough) * 0.55;      // JS environmentIntensity = 0.55
                 // 网页版是 ACES + 调色(对比 1.14), 比 URP 的 Neutral 色调映射硬: 雾之后补中间调对比 + 暗部压缩(同网页"先雾后色调映射"的顺序)
-                col = qyApplyFog(col, i.wp);
-                col = 0.35 * pow(max(col, 0.0) / 0.35, 1.12); col *= float3(1.08, 1.1, 1.16) * col / (col + 0.02);      // 系数: 对齐参考图的平均亮度与冷暖(实测)
+                col = qyAerial(col, i.wp);
+                col = 0.35 * pow(max(col, 0.0) / 0.35, 1.12); col *= float3(1.02, 1.08, 1.2) * col / (col + 0.02);      // 系数: 对齐参考图的平均亮度与冷暖(实测)
                 return half4(col, 1);
             }
             ENDHLSL

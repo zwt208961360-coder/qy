@@ -132,7 +132,7 @@ namespace Qingyun.Game
                 {
                     // 青云山门白昼(ShanmenDay.cs): 日间天空流云 + 高度雾 + 云影 + 落花; 山体/云海/山岚都在 ShanmenModel 里(shanmen.js 移植), 不再加远景雾带
                     ShanmenDay.Apply(root);
-                    Grade(new Color(.46f, .5f, .58f), new Color(.6f, .57f, .52f), 0f, new Color(.97f, 1f, 1.04f), 4f);      // 同 shanmen.js 调色: 暗部偏冷、亮部微暖
+                    Grade(new Color(.46f, .5f, .58f), new Color(.6f, .57f, .52f), 0f, new Color(.97f, 1f, 1.04f), 14f);      // (JS 饱和 1.04→1.16) 同 shanmen.js 调色: 暗部偏冷、亮部微暖
                     break;
                 }
                 case "duel":

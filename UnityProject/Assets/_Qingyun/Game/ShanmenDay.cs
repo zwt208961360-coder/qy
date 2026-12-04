@@ -19,10 +19,10 @@ namespace Qingyun.Game
             {
                 Sun = new Vector3(-0.78f, 0.42f, -0.3f),
                 SunCol = new Color(1.6f, 1.36f, 1.04f), CloudShade = 0.5f,
-                AmbSky = new Color(0.32f, 0.45f, 0.68f), AmbGnd = new Color(0.28f, 0.33f, 0.42f),
-                Fog = new Color(0.5f, 0.6f, 0.73f), Density = 0.00042f, Scatter = new Color(1.0f, 0.88f, 0.7f), ScatterPow = 6f,
+                AmbSky = new Color(0.38f, 0.53f, 0.8f), AmbGnd = new Color(0.47f, 0.47f, 0.5f),      // 半球光 天(0.5,.66,1)×0.72 / 地(0.52,.42,.3)×0.72 比旧值(×0.6, 地 .3,.27,.22)多出的部分, 叠到旧折算值上
+                Fog = new Color(0.52f, 0.63f, 0.78f), Density = 0.00042f, Scatter = new Color(1.0f, 0.88f, 0.7f), ScatterPow = 6f,
                 FogBase = -34f, FogFalloff = 0.045f, GroundFog = 0.0045f, FogMax = 0.84f,
-                SkyTop = new Color(0.2f, 0.42f, 0.74f), SkyHor = new Color(0.66f, 0.78f, 0.9f),
+                SkyTop = new Color(0.13f, 0.34f, 0.74f), SkyHor = new Color(0.62f, 0.78f, 0.95f),
                 Cloud = 0.56f, CloudSpeed = 0.012f, CloudScale = 1.0f, Horizon = 7f,
                 CloudCol = new Color(0.55f, 0.6f, 0.7f), CloudLit = new Color(1.0f, 0.97f, 0.92f),
                 WindDir = new Vector2(0.8f, 0.6f), Wind = 0.9f, Gust = 0.35f,

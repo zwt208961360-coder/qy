@@ -257,7 +257,7 @@ namespace Qingyun.Game
             float a = Wd / 2, b = D / 2;
             for (double px = -a + .25; px <= a - .25; px += .34) foreach (int s in new[] { -1, 1 }) Put("wood", Box(.1f, .1f, 1.0f), x + (float)px, y - .07f, z + s * (b - .55f));
             for (double pz = -b + .25; pz <= b - .25; pz += .34) foreach (int s in new[] { -1, 1 }) Put("wood", Box(1.0f, .1f, .1f), x + s * (a - .55f), y - .07f, z + (float)pz);
-            Put("paintG", Box(Wd - 1.1f, .1f, D - 1.1f), x, y - .16f, z);
+            Put("ridge", Box(Wd - 1.1f, .1f, D - 1.1f), x, y - .16f, z);      // 望板: 素色, 不画彩画
         }
         /// <summary>JS dougong(): 一排斗拱(沿 x)。</summary>
         static void Dougong(float x0, float x1, float y, float z)
@@ -499,7 +499,7 @@ namespace Qingyun.Game
             ["paving"] = new MatDef(1, 0x8c867d), ["wallUv"] = new MatDef(8, 0x736f68, 1.3f, .5f, 2), ["terrace"] = new MatDef(2, 0x76726b, 1.2f, .55f, 2),
             ["step"] = new MatDef(2, 0x7f7b74, 1.8f, 100), ["stone"] = new MatDef(0, 0x7e7a72), ["iron"] = new MatDef(6, 0x2a2622),
             ["tile"] = new MatDef(3, 0x1b4040, bump: 1.2f, two: true), ["ridge"] = new MatDef(4, 0x1a3b3b), ["wood"] = new MatDef(4, 0x5c1710), ["wallRed"] = new MatDef(4, 0x7a251a),
-            ["paintG"] = new MatDef(4, 0x22483e), ["paintB"] = new MatDef(4, 0x1e3357), ["gold"] = new MatDef(6, 0xc79a3a), ["bronze"] = new MatDef(6, 0x4a3a22),
+            ["paintG"] = new MatDef(11, 0x22483e), ["paintB"] = new MatDef(11, 0x1e3357), ["gold"] = new MatDef(6, 0xc79a3a), ["bronze"] = new MatDef(6, 0x4a3a22),
             ["rock"] = new MatDef(5, 0x625c53, bump: 1.3f), ["bark"] = new MatDef(0, 0x3a2a1e), ["needle"] = new MatDef(7, 0x24471c, bump: 1),
             ["plaque"] = new MatDef(9, 0xffffff), ["glow"] = new MatDef(10, 0xffffff),
         };
