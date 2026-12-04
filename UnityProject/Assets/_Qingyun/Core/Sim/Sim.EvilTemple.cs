@@ -319,6 +319,12 @@ namespace Qingyun.Core
                 A.Target = P;
             }
             else { anchor = TemplePost(A); leash = WardOn ? TempleTune.PostLeash : TempleTune.PostLeashOpen; }
+            // 固守不远追: 战术遁法(截击/欺身的人剑合一、血遁)一出拴绳就收住。原先遁到六十米外的人身边再慢慢飞回来, 离岗几十米(射程翻倍后更容易被测到)
+            if (!A.TmFallback && (A.Ai.TbMode == 1 || A.Ai.TbMode == 2) && (A.MergeT > 0 || A.BloodDashT > 0) && FlatDist(A.Pos, anchor) > leash + 2)
+            {
+                if (A.MergeT > 0) { A.MergeT = 0; A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd); }
+                A.BloodDashT = 0; A.Ai.TbMode = 0; A.Ai.TbTgt = null;
+            }
             TempleLeash(A, anchor, leash, A.TmFallback ? .2f : 1.5f);      // 退守时贴地飞: 殿门只有 2.8 米高
         }
 

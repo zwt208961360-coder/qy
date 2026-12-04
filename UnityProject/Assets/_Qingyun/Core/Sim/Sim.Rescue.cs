@@ -160,7 +160,7 @@ namespace Qingyun.Core
                         Ai = new AiState { Skill = boss ? RT.BOSS_SKILL : elder ? RT.ELDER_SKILL : RT.KEEPER_SKILL, Sense = true, CanFly = true, WantFly = true, Want = elder ? 11 : 9, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .85f, PalmP = elder ? .3f : RT.KEEPER_KIT ? .2f : 0, DefP = .75f, MistUse = elder || RT.KEEPER_KIT, YudengP = 0 } };
                     s.Gongfa.Add(new GongfaLv("wudu", boss ? RT.BOSS_GF : elder ? RT.ELDER_GF : RT.KEEPER_GF)); if (boss) s.Gongfa.Add(new GongfaLv("xuesha", 2));
                     if (!elder && RT.KEEPER_JY > 0) s.Gongfa.Add(new GongfaLv("jiuyou", RT.KEEPER_JY));      // 筑基守阵兼修九幽雾诀(气血、聚云)
-                    var ka = SpawnUnit(s); ka.Sect = "wudu"; ka.Evil = true; ka.Yaw = ang + MathF.PI; ka.Ai.Leader = a; ka.Ai.LeashR = RT.LEASH_KEEPER + 8;
+                    var ka = SpawnUnit(s); ka.Sect = "wudu"; ka.Evil = true; ka.Yaw = ang + MathF.PI; ka.Ai.Leader = a; ka.Ai.LeashR = RT.KEEPER_WATCH;
                     e.Keepers.Add(ka); _rsGuard[ka] = i; if (boss) R.Boss = ka;
                 }
                 for (int b = 0; b < RT.BEASTS; b++) SpawnRescueBeast(e, b);
@@ -434,13 +434,13 @@ namespace Qingyun.Core
                 var pe = R.Eyes[post]; if (pe.Broken) continue;
                 // 出阵截击: 主角飞进本眼 INTERCEPT_R 内, 筑基守阵邪修迎上去截他(半路就缠上, 不等他摸到阵眼); 结丹执事/厉枭坐镇不动
                 if (heroUp && HDist(me.Pos, pe.Pos) < RT.INTERCEPT_R) { _rsSortie.Add(k); k.Ai.Leader = me; k.Ai.LeashR = 16f; k.Ai.Prefer = me.Kind; }
-                else if (k.Ai.Leader == me) { k.Ai.Leader = pe.A; k.Ai.LeashR = RT.LEASH_KEEPER + 8; }
+                else if (k.Ai.Leader == me) { k.Ai.Leader = pe.A; k.Ai.LeashR = RT.KEEPER_WATCH; }
             }
             foreach (var h in R.Hunters)
             {
                 if (h.Dead || h.Gone || h.Ai == null) continue;
                 if (heroUp) { h.Ai.Leader = me; h.Ai.LeashR = 16f; h.Ai.Prefer = me.Kind; }      // 只打主角身边的人(或正在打自己的人)
-                else if (_rsGuard.TryGetValue(h, out int hp)) { h.Ai.Leader = R.Eyes[hp].Broken ? null : R.Eyes[hp].A; h.Ai.LeashR = RT.LEASH_KEEPER + 8; }      // 主角倒下 / 不在场: 回本眼
+                else if (_rsGuard.TryGetValue(h, out int hp)) { h.Ai.Leader = R.Eyes[hp].Broken ? null : R.Eyes[hp].A; h.Ai.LeashR = RT.KEEPER_WATCH; }      // 主角倒下 / 不在场: 回本眼
             }
         }
         readonly string[] _rsPref = new string[5];

@@ -40,8 +40,9 @@ namespace Qingyun.Core.Tests
         {
             Assert.True(Shoot(3, false, 1.5f, 15) <= 0, "normal pofog should miss at lateral 1.5m");
             Assert.True(Shoot(4, false, 1.5f, 15) > 0, "advanced pofog should hit at lateral 1.5m");
-            Assert.True(Shoot(3, false, 0, 38) <= 0, "normal pofog should run out of range at 38m");
-            Assert.True(Shoot(4, false, 0, 38) > 0, "advanced pofog should reach 38m");
+            float far = Tuning.Default().MISC.SWORD_RANGE * 1.25f;      // 普通破雾飞 SWORD_RANGE(60 米), 高级 ×AdvRange(1.5 → 90 米): 75 米处一个够不着一个够得着
+            Assert.True(Shoot(3, false, 0, far) <= 0, $"normal pofog should run out of range at {far}m");
+            Assert.True(Shoot(4, false, 0, far) > 0, $"advanced pofog should reach {far}m");
             float n = Shoot(3, false, 0, 15), a = Shoot(4, false, 0, 15);
             Assert.True(n > 0 && a >= n * 1.7f, $"pofog dmg normal {n} adv {a}");
         }

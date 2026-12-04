@@ -45,8 +45,12 @@ namespace Qingyun.Core
         public static int KEEPER_JD = 1;
         /// <summary>筑基守阵邪修带雾都本门的聚云与破雾掌。</summary>
         public static bool KEEPER_KIT = true;
-        /// <summary>守卫 / 妖兽被拴在阵眼附近的半径。</summary>
-        public static float LEASH_KEEPER = 22f, LEASH_BEAST = 30f;
+        /// <summary>守卫 / 妖兽被拴在阵眼附近的半径。
+        /// 射程翻倍(2026-12-05)后守阵拴绳 22 → 34: 同门停在离阵眼约 30 米(LEASH_ALLY)处, 剑气/破雾掌能飞 80 米, 从守阵够不着的地方就能把掌风砸进阵眼(多是朝聚云打的破雾掌连带打中雾里的阵眼);
+        /// 守阵要能迎到 LEASH_ALLY 外沿。实测(主角不在场, 24 个种子): 22 米 → 同门自己破阵 6/24; 34 米 + 盯防 50 米 → 0/24。</summary>
+        public static float LEASH_KEEPER = 34f, LEASH_BEAST = 30f;
+        /// <summary>守阵邪修的盯防半径(离阵眼, 米): 此半径内的正道修士都会被当作目标(更远的只在他打自己时还手)。原为 LEASH_KEEPER + 8 = 30, 随射程翻倍放到 50。</summary>
+        public static float KEEPER_WATCH = 50f;
         /// <summary>主角进到某眼此半径内, 守在该眼的邪修一齐改盯主角(集火来破阵的结丹; 妖禽不听号令)。</summary>
         public static float FOCUS_R = 40f;
         /// <summary>出阵截击: 主角飞进某眼此半径内, 该眼的筑基守阵邪修就离眼迎上去截他(结丹执事/厉枭坐镇不动)。0 = 不截击。</summary>

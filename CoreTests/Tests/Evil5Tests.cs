@@ -179,7 +179,8 @@ namespace Qingyun.Core.Tests
         {
             var sim = Start(23); var E = sim.Evil5; bool won = false; string fail = null;
             sim.OnFightWon = () => won = true; sim.OnEvilFailed = t => fail = t;
-            for (int i = 0; i < 30 * (int)(E5.TIME_LIMIT + 10) && !won && fail == null && !sim.Player.Dead; i++) sim.Step(1 / 30f);
+            // 按战斗时钟跑到时限之后(顿帧/慢动作时 FightT 比步数慢: 600 秒时限约要 611 秒的步数; 原先按步数只跑 610 秒, 射程翻倍后正好差一秒没到时限)
+            for (int i = 0; i < 30 * (int)(E5.TIME_LIMIT + 120) && sim.FightT < E5.TIME_LIMIT + 5 && !won && fail == null && !sim.Player.Dead; i++) sim.Step(1 / 30f);
             Assert.False(won, "idle hero won");
             Assert.True(fail != null || sim.Player.Dead, "idle hero neither died nor failed: phase " + E.Phase);
         }

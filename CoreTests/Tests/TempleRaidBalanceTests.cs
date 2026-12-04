@@ -315,7 +315,8 @@ namespace Qingyun.Core.Tests
         [Fact]
         public void Temple_raid_win_rate()
         {
-            if (Environment.GetEnvironmentVariable("QY_TEMPLE") != "1") return;      // 测量用, 普通测试跳过
+            if (Environment.GetEnvironmentVariable("QY_TEMPLE") != "1") return;      // 测量用, 普通测试跳过(不设断言)
+            // 实测 3%(N=40), 射程翻倍后(含守敌遁法不出拴绳), 待用户决定; 此前记录约 8~11%(N=80)
             int n = int.TryParse(Environment.GetEnvironmentVariable("QY_N"), out var nn) ? nn : 40;
             float sk = float.TryParse(Environment.GetEnvironmentVariable("QY_SKILL"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ss) ? ss : .7f;
             // 调参: QY_TT="PulseHpK=0;StoryTune.TempleMonkSkill=.6" 临时覆盖 TempleTune / StoryTune 的静态字段(只在本进程内)
