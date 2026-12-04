@@ -59,7 +59,7 @@ namespace Qingyun.Game
             else
             {
                 if (PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);
-                _evilSub = (Sim.PalaceBossDown ? "顾长风败亡，三名正道筑基也没能拦住你。" : "顾长风与三名正道筑基一路追杀，也没能拦住你。") + "\n太虚真人的遗宝，让你带出了洞府。";
+                _evilSub = (Sim.PalaceBossDown ? "顾长风败亡，三名正道结丹也没能拦住你。" : "顾长风与三名正道结丹一路追杀，也没能拦住你。") + "\n太虚真人的遗宝，让你带出了洞府。";
                 PlayerPrefs.SetInt(Sim.EvilUnlock4Key, 1); PlayerPrefs.Save(); _evilSub += "\n已解锁：第四章 · 断云谷夺丹";
             }
         }

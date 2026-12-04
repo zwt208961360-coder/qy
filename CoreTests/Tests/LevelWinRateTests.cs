@@ -319,5 +319,41 @@ namespace Qingyun.Core.Tests
             });
             Assert.True(checkedN >= 2, level);
         }
+
+        /// <summary>
+        /// 原始编成(用户设计, 不拿人数调难度): 邪一 韩松 + 苏芷(筑基初期), 墨寒筑基后期, 唯一特许的加员是一只筑基初期的血羽鸦;
+        /// 邪二 明灯禅师 + 林川 / 秦岳 / 白露都在场, 墨寒 + 结丹血羽鸦; 邪三 墨寒独闯(无血羽鸦), 顾长风一人。
+        /// </summary>
+        [Fact]
+        public void Evil_story_original_lineups()
+        {
+            foreach (var L in new[] { "evil_ambush", "evil_temple", "evil_palace" })
+            {
+                bool done = false;
+                RunOne(L, 1, .7f, cap: .05f, trace: s =>
+                {
+                    if (done || s.Mode != GameMode.Fight) return; done = true;
+                    var foes = s.Actors.Where(a => a.Team == Team.Enemy && !a.Dead && !a.Gone).Select(a => a.Name).OrderBy(x => x).ToArray();
+                    var birds = s.Actors.Where(a => a.Kind == "blood_bird" && a.Team == Team.Player && !a.Gone).ToList();
+                    if (L == "evil_ambush")
+                    {
+                        Assert.Equal(new[] { "苏芷", "韩松" }.OrderBy(x => x), foes);
+                        Assert.All(s.Actors.Where(a => a.Team == Team.Enemy), a => { Assert.Equal(1, a.Realm); Assert.Equal(0, a.Stage); });
+                        Assert.Equal(1, s.Player.Realm); Assert.Equal(2, s.Player.Stage);
+                        Assert.Single(birds); Assert.Equal(1, birds[0].Realm); Assert.Equal(0, birds[0].Stage);      // 一只筑基初期的鸟
+                    }
+                    else if (L == "evil_temple")
+                    {
+                        Assert.Equal(new[] { "明灯禅师", "林川", "秦岳", "白露" }.OrderBy(x => x), foes);
+                        Assert.Single(birds); Assert.Equal(2, birds[0].Realm);
+                    }
+                    else
+                    {
+                        Assert.Equal(new[] { "顾长风" }, foes); Assert.Empty(birds);
+                    }
+                });
+                Assert.True(done, L);
+            }
+        }
     }
 }

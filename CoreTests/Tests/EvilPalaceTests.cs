@@ -49,8 +49,8 @@ namespace Qingyun.Core.Tests
             Assert.Contains(sim.PalacePursuers, a => a.Sect == "xindeng"); Assert.Contains(sim.PalacePursuers, a => a.Sect == "qingyun");
             Assert.True(sim.PalacePursuers.Count(a => Sim.FlatDist(a.Pos, PalacePlan.BossExit) < 20) >= 2, "two should block the cave mouth");
             Assert.Equal(3, sim.Count(Team.Enemy));
-            Assert.Equal(Tuning.R_JIDI, StoryTune.PalacePursuerRealm);
-            Assert.Contains(ev.Hints, h => h.Contains("三名正道筑基"));      // 台词境界与代码一致
+            Assert.Equal(2, StoryTune.PalacePursuerRealm);      // 三名正道结丹(原设计 179a296)
+            Assert.Contains(ev.Hints, h => h.Contains("三名正道结丹"));      // 台词境界与代码一致
             // 杀光追兵也不结算(还没夺宝); 不携宝到洞口也不结算
             foreach (var a in sim.PalacePursuers.ToList()) sim.KillActor(a);
             RunToExit(sim, ref won); sim.Run(3f);
@@ -129,7 +129,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(3, sim.GongfaLv(B, "juyun")); Assert.Equal(StoryTune.PalaceBossDuantiLv, sim.GongfaLv(B, "duanti"));
             Assert.Equal(StoryTune.PalaceBossSkill, B.Ai.Skill); Assert.True(B.Ai.Sense && B.Ai.CanFly);
             Assert.Single(sim.EvilTargets); Assert.Equal(1, sim.Count(Team.Enemy));
-            Assert.Equal(StoryTune.PalaceCrow ? 1 : 0, sim.Actors.Count(a => a.Kind == "blood_bird" && a.Team == Team.Player));      // 血羽鸦随行
+            Assert.Equal(0, sim.Actors.Count(a => a.Kind == "blood_bird" && a.Team == Team.Player));      // 墨寒独闯洞府(原设计), 不带血羽鸦
 
             sim.T.God = true;
             Assert.NotNull(sim.Seal); Assert.True(sim.Seal.On); Assert.Equal(3000f, sim.Seal.MaxHp); Assert.True(sim.PalaceSealActive);

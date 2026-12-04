@@ -149,12 +149,11 @@ namespace Qingyun.Core
             if (left >= 120)
             {
                 Bark("墨寒", "已经耗了三分钟……寺里这么大动静，瞒不了多久。", true);
-                Events.Hint("正道援军还有 2 分钟赶到", 3.5f);
+                // 剩余时间 HUD 顶栏一直在显示, 这里只留喊话
             }
             else if (left >= 60)
             {
                 var D = TempleDefenderAlive(); if (D != null) Bark(D.Name, D == EvilMonk ? "本院已传灯相召——再撑一时半刻，援手便到。" : "撑住！心灯庙本院的援手就快到了！", true);
-                Events.Hint("正道援军还有 1 分钟赶到", 3.5f);
             }
             else
             {
@@ -207,7 +206,7 @@ namespace Qingyun.Core
             if (!W.PulseWarn && W.PulseIn <= TempleTune.PulseWarn)
             {
                 W.PulseWarn = true;
-                if (W.Pulses == 0) Events.Hint("护寺金光蓄势——退出金光外圈！", 2.2f);
+                if (W.Pulses == 0) Events.Hint("退出金光外圈", 2.2f);      // "金光蓄势"在 HUD 上已有, 这里只在第一次说怎么躲
             }
             if (W.PulseIn > 0) return;
             W.PulseIn = TempleTune.PulseT; W.PulseWarn = false; W.Pulses++; W.LastPulseT = Time;

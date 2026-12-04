@@ -33,7 +33,7 @@ namespace Qingyun.Core
         public virtual void FormationBroken(Vec3 c) { }
         public virtual void YuanyingArrive(Actor a) { }
         public virtual void FormationWarn(int secondsLeft) { }
-        /// <summary>血阵三分钟未破: 阵中筑基邪修齐齐突破结丹初期(Sim.EvilBreakthrough)。</summary>
+        /// <summary>血阵两分钟未破: 阵中筑基邪修齐齐突破结丹初期(Sim.EvilBreakthrough)。</summary>
         public virtual void EvilBreakthrough() { }
         /// <summary>古修洞府正殿禁制(邪道第三章, Sim.PalaceSeal.cs): 受击 / 破禁</summary>
         public virtual void SealHit(Vec3 at, float dmg) { }

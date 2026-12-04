@@ -122,8 +122,8 @@ namespace Qingyun.Core
                 float yaw = MathUtil.LookYaw(EvilHan.Pos.X - sx, EvilHan.Pos.Z - sz); P.Yaw = yaw; P.Input.CamYaw = yaw + MathF.PI; P.Input.CamPitch = -.1f;
                 if (StoryTune.AmbushCrow)
                 {
-                    // 血羽鸦(结丹妖禽, 与第二 / 四章同一兵种同一数值)伏在墨寒身旁, 专盯往江口渡逃的苏芷
-                    var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
+                    // 一只筑基初期的血羽鸦(用户特许; 数值同兵种, 只是境界低一阶)伏在墨寒身旁, 专盯往江口渡逃的苏芷
+                    var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = Tuning.R_JIDI, Stage = 0, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
                         X = sx + 3, Y = Env.TerrainH(sx + 3, sz - 2) + 4, Z = sz - 2,
                         Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
                         Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, WantFly = true, Want = 10, AtkMin = 2.2f, AtkMax = 3.8f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f, Prefer = "suzhi" } };

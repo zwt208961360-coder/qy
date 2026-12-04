@@ -70,7 +70,7 @@ namespace Qingyun.Core
         /// <summary>护法层沈砚的小境界 / 功法层数(青云心法 + 锻体诀)。</summary>
         public static int WardStage = 3, WardGf = 4;
         /// <summary>护法层: 劫道人甲、乙开场, 丙、丁到场的时刻(秒)。</summary>
-        public static float[] WardWaveT = { 25, 45 };
+        public static float[] WardWaveT = { 20, 40 };      // 原设计(abbc6d6): 第 20 秒、第 40 秒
         /// <summary>雾城半径(米; 被破雾掌驱散前一直在)。</summary>
         public static float FortMistR = 10;
     }
@@ -107,8 +107,8 @@ namespace Qingyun.Core
                 Goal = "120 秒内击败全部四名筑基邪修（雾都 240 秒）", Intro = "废城里还藏着几个邪修。得快。" },
             new TowerFloor { N = 11, Name = "联手", Scene = "cloud", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 2, PGf = 4, Who = "林霜",
                 Goal = "与同伴联手，击败三名结丹邪修", Intro = "这层我跟你上。三个结丹，一人一个半。" },
-            new TowerFloor { N = 12, Name = "塔主", Scene = "gu_palace", Kind = TowerGoal.Boss, PRealm = 2, PStage = 3, PGf = 4, Who = "千面塔主",
-                Goal = "以结丹圆满之身击败元婴塔主（三相：剑、雾、风雨）", Intro = "十一层都过了？上来，让本座瞧瞧。" },
+            new TowerFloor { N = 12, Name = "塔主", Scene = "gu_palace", Kind = TowerGoal.Boss, PRealm = 2, PStage = 2, PGf = 4, Who = "千面塔主",
+                Goal = "以结丹后期之身击败元婴塔主（三相：剑、雾、风雨）", Intro = "十一层都过了？上来，让本座瞧瞧。" },
         };
 
         public static TowerFloor TowerFloorOf(string kind)

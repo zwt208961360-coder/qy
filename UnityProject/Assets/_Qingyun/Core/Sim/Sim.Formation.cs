@@ -19,7 +19,7 @@ namespace Qingyun.Core
     }
 
     /// <summary>
-    /// 血池大阵: 阵罩推人 / 挡剑掉耐久 / 阵内邪修高额回血 / 邪修固守阵中 / 阵破 / 三分钟未破则邪修突破结丹 / 十分钟后邪道元婴驾临。
+    /// 血池大阵: 阵罩推人 / 挡剑掉耐久 / 阵内邪修高额回血 / 邪修固守阵中 / 阵破 / 两分钟未破则邪修突破结丹 / 六分钟后邪道元婴驾临。
     /// 钩子: Step(UpdateFormation)、UpdateEnemies(FormationSteer)、MoveActor(FormationPush)、HitsCollider(FormationWeaponHit)、SetupTownFight(SetupFormation)。
     /// </summary>
     public partial class Sim
@@ -28,7 +28,7 @@ namespace Qingyun.Core
         /// <summary>邪道元婴到来前剩余秒数(只计正式开打后的战斗时间); ≤0 表示已到或无。</summary>
         public float YuanyingETA;
         public bool YuanyingCome;
-        public const float YuanyingDelay = 600f;
+        public const float YuanyingDelay = 360f;      // 用户定: 6 分钟(旧 600)
         public const float FormationR = 22f, FormationMaxHp = 5000f;      // 邪修炼功用的阵, 防御不强
         /// <summary>阵内邪修每秒回复: 气血 6% / 法力 5%。</summary>
         public const float FormationHealK = .06f, FormationLingK = .05f;
@@ -36,7 +36,7 @@ namespace Qingyun.Core
         /// <summary>阵中筑基邪修齐齐突破结丹前剩余秒数(同元婴计时: 只计正式开打后的战斗时间); ≤0 表示已突破、阵已破或无。</summary>
         public float BreakthroughETA;
         public bool BrokeThrough;
-        public const float BreakthroughDelay = 180f;
+        public const float BreakthroughDelay = 120f;      // 用户定: 2 分钟(旧 180)
 
         readonly HashSet<Actor> _formationHolders = new HashSet<Actor>();
         bool _warn120, _warn30; float _formationMergeT = -99;
@@ -60,7 +60,7 @@ namespace Qingyun.Core
 
         static float HorizDist(Vec3 a, Vec3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return MathF.Sqrt(dx * dx + dz * dz); }
 
-        /// <summary>Step 每帧(UpdateEnemies 之后): 阵内回血、受击闪光衰减、十分钟计时与元婴驾临。</summary>
+        /// <summary>Step 每帧(UpdateEnemies 之后): 阵内回血、受击闪光衰减、六分钟计时与元婴驾临。</summary>
         void UpdateFormation(float dt)
         {
             if (!TownFightOn) { if (Formation != null || YuanyingETA > 0 || BreakthroughETA > 0) { Formation = null; YuanyingETA = 0; BreakthroughETA = 0; _formationHolders.Clear(); } return; }
@@ -78,7 +78,7 @@ namespace Qingyun.Core
             }
             if (Mode != GameMode.Fight || Ready > 0) return;
             var P = Player; if (P == null || P.Dead || (HasFoes && EAlive == 0)) return;      // 已胜/已败不再计时
-            // 三分钟内未破阵: 阵中筑基邪修齐齐突破结丹初期
+            // 两分钟内未破阵: 阵中筑基邪修齐齐突破结丹初期
             if (BreakthroughETA > 0)
             {
                 if (F == null || !F.On) BreakthroughETA = 0;
@@ -94,11 +94,12 @@ namespace Qingyun.Core
         void FormationWarnNow(int left)
         {
             Events.FormationWarn(left);
-            if (left >= 120) { Events.Bark("陆沉", "有元婴往这边来了。顶多两盏茶。"); Events.Hint("赶在元婴到来前破阵", 4f); }
-            else { Events.Bark("陆沉", "那老怪到城外了！"); Events.Hint("元婴将至", 4f); }
+            // 倒计时横幅(FormationWarn)和陆沉这句话已经够了, 不再另弹提示
+            if (left >= 120) Events.Bark("陆沉", "有元婴往这边来了。顶多两盏茶。");
+            else Events.Bark("陆沉", "那老怪到城外了！");
         }
 
-        /// <summary>血阵三分钟未破: 场上所有活着的筑基邪修(town_raider)突破到结丹初期; 气血/法力按比例保留, 门派与法宝不变。</summary>
+        /// <summary>血阵两分钟未破: 场上所有活着的筑基邪修(town_raider)突破到结丹初期; 气血/法力按比例保留, 门派与法宝不变。</summary>
         public void EvilBreakthrough()
         {
             BreakthroughETA = 0; if (BrokeThrough) return;

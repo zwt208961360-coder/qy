@@ -158,7 +158,7 @@ namespace Qingyun.Core
         /// <summary>出生圈: 血池池沿(半径约 13)之外、阵罩(R=22)内缩 4 米之内。</summary>
         public const float TownSpawnRMin = 14f, TownSpawnRMax = FormationR - 4f;
 
-        /// <summary>第三章: 五名筑基邪修(三名羽灯 + 两名控水珠), 全部生在血池大阵内; 三分钟内不破阵则齐齐突破结丹(Sim.Formation.cs)。</summary>
+        /// <summary>第三章: 五名筑基邪修(三名羽灯 + 两名控水珠), 全部生在血池大阵内; 两分钟内不破阵则齐齐突破结丹(Sim.Formation.cs)。</summary>
         public List<ActorSpec> TownBloodRoster()
         {
             var list = new List<ActorSpec>();
@@ -287,14 +287,14 @@ namespace Qingyun.Core
         /// <summary>邪修小境界上限(名单为 圆满/后期/中期/圆满/后期; 台词只说"五名筑基邪修", 现全为筑基初期) / 雾都功法层数(旧 2)。</summary>
         public static int TownRaiderStageMax = 0, TownRaiderGongfa = 1;
         // ---- 邪道第一章 · 山道截杀(韩松 / 苏芷) ----
-        public static float AmbushHanSkill = .4f, AmbushSuSkill = .4f;      // 旧 skill .55/.6(玩家胜 18%, 多为有人跑掉)
+        public static float AmbushHanSkill = .25f, AmbushSuSkill = .25f;      // 原设计 .55/.6; 鸦改为筑基初期后 .4 实测 25%(N=40), .25 实测 38%(N=80)
         /// <summary>目标与墨寒水平相距超过此值(已察觉后)即算跑掉。</summary>
         public static float AmbushEscapeR = 110f;
         /// <summary>本章墨寒: 筑基后期(2, 设定与开场独白一致) / 风雨楼功法层数。</summary>
         public static int AmbushHeroStage = 2, AmbushHeroGongfa = 2;
         /// <summary>韩松 / 苏芷开场出现在南段山道上的 z(岔口 z = 0, 墨寒伏在 z ≈ 18 的西坡; 旧 118)。</summary>
         public static float AmbushStartZ = 118f;
-        /// <summary>血羽鸦(结丹妖禽同伴, 与第二 / 三 / 四章同一数值)随墨寒设伏, 专盯苏芷。无它时一人缠斗、另一人必跑掉(去掉 AmbushHpK 后约 23%)。</summary>
+        /// <summary>一只筑基初期的血羽鸦(用户特许的唯一加员; 本章墨寒还是筑基, 带不动结丹妖禽)随墨寒设伏, 专盯苏芷。</summary>
         public static bool AmbushCrow = true;
         // ---- 邪道第二章 · 夜袭灵光寺(明灯禅师 + 林川/秦岳/白露; 墨寒 + 血羽鸦) ----
         // 同境界白板一致: 本章不再有修士的气血 / 法力 / 真气倍率(已删 TempleMonkHpK / TempleDiscipleHpK / TempleMonkQiK / TempleHeroHpK, 以及明灯禅师的 BOSS_LING_K)。
@@ -312,16 +312,15 @@ namespace Qingyun.Core
         // ---- 邪道第三章 · 古修洞府(顾长风; 三名追兵) ----
         public static float PalaceBossSkill = .6f, PalacePursuerSkill = .8f;      // 旧 .95
         /// <summary>
-        /// 顾长风: 结丹圆满(与台词一致); 三名追兵: 筑基(台词已改为"三名正道筑基")。
-        /// 追兵若为结丹, 墨寒(听雨诀气血减半)在结丹同境界伤害 ×2.5 下几无胜算(实测 3%), 故追兵用筑基。
+        /// 顾长风: 结丹圆满(与台词一致); 三名追兵: 结丹(原设计 179a296, 台词"三名正道结丹")。
         /// </summary>
-        public static int PalaceBossRealm = 2, PalaceBossStage = 3, PalacePursuerRealm = 1;
+        public static int PalaceBossRealm = 2, PalaceBossStage = 3, PalacePursuerRealm = 2;
         /// <summary>顾长风的飞剑数(旧 3) / 是否带剑气、破雾掌 / 青云心法层数(≥4 = 高级: 合剑齐射)。</summary>
         public static int PalaceBossSwords = 2, PalaceBossQingyunLv = 5;
         /// <summary>三名追兵的门派功法层数。</summary>
         public static int PalacePursuerGongfa = 2;
-        /// <summary>顾长风的青云锻体诀层数(气血; 旧 3, 他主修剑法不修体术); 血羽鸦(结丹妖禽, 墨寒的同伴)随墨寒入洞府。</summary>
-        public static int PalaceBossDuantiLv = 0; public static bool PalaceCrow = true;
+        /// <summary>顾长风的青云锻体诀层数(气血; 旧 3, 他主修剑法不修体术)。墨寒独闯洞府(原设计), 不带血羽鸦。</summary>
+        public static int PalaceBossDuantiLv = 0;
         /// <summary>本章墨寒的小境界(结丹中期) / 风雨楼功法层数(4 = 高级, 与灵光寺、断云谷一致; 旧 3)。</summary>
         public static int PalaceHeroStage = 1, PalaceHeroGongfa = 4;
         /// <summary>太虚禁制耐久倍率(基数 PalacePlan.SealMaxHp)。</summary>

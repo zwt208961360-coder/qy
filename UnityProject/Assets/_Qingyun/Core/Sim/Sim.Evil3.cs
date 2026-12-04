@@ -4,12 +4,12 @@ using System.Collections.Generic;
 namespace Qingyun.Core
 {
     // 邪道 · 雾都线第三章 evil_palace「古修洞府夺宝」(场景 gu_palace, 布局见 World/PalacePlan.cs):
-    // 墨寒(结丹中期, 风雨楼功法 4 层, 携血羽鸦) 独闯上古洞府, 对上先一步到达的青云内门首座顾长风(结丹圆满, 青云战斗技能全开)。
+    // 墨寒(结丹中期, 风雨楼功法 4 层) 独闯上古洞府, 对上先一步到达的青云内门首座顾长风(结丹圆满, 青云战斗技能全开)。
     // 胜利条件: 击败顾长风 → 走到正殿祭台(PalaceGrabR 米内)夺取古修遗宝 → OnFightWon。
     // 太虚正殿外罩着一道太虚禁制(耐久 3000, Sim.PalaceSeal.cs): 禁制未破谁都进不了殿; 顾长风的首要目标是破禁 → 入殿夺宝 → 携宝飞出洞口。
     // 他只在墨寒逼近(PalaceEngageR)或打中他时回身迎战, 否则一心追自己的目标。
     // 夺宝: 击败顾长风后(或抢在他之前)到祭台 / 他尸身旁夺得遗宝 → 携宝(PalaceSeized), 但不立即结算。
-    // 追兵: 顾长风伏诛或遗宝被夺(先到者, 只一次)时, 三名正道筑基(PalacePursuers)从洞口 / 侧面赶到堵截墨寒。
+    // 追兵: 顾长风伏诛或遗宝被夺(先到者, 只一次)时, 三名正道结丹(PalacePursuers)从洞口 / 侧面赶到堵截墨寒。
     // 胜利: 携宝杀出洞府 —— 走 / 飞到洞口(PalacePlan.BossExit)PalaceExitR 米内 → OnFightWon(追兵不必杀光)。
     // 失败: 墨寒战死; 或顾长风携宝遁出洞口(PalacePlan.BossExit)/ 携宝 PalaceEscapeT 秒未被截住 → OnEvilFailed("顾长风夺走了古修遗宝")。
 
@@ -34,7 +34,7 @@ namespace Qingyun.Core
         public bool PalaceSeized;
         /// <summary>墨寒已携宝冲出洞口(结算中)。</summary>
         public bool PalaceEscaped;
-        /// <summary>赶来堵截的三名正道筑基(顾长风伏诛 / 遗宝被夺时出现)。</summary>
+        /// <summary>赶来堵截的三名正道结丹(顾长风伏诛 / 遗宝被夺时出现)。</summary>
         public readonly List<Actor> PalacePursuers = new List<Actor>();
         /// <summary>还活着(未死未走)的追兵人数。</summary>
         public int PalacePursuersAlive { get { int n = 0; foreach (var a in PalacePursuers) if (a != null && !a.Dead && !a.Gone) n++; return n; } }
@@ -82,15 +82,6 @@ namespace Qingyun.Core
             PalaceBoss = B; EvilTargets.Add(B); _palLastHp = B.Hp;
 
             var sp = PalacePlan.PlayerSpawn; P.Pos = new Vec3(sp.X, Env.TerrainH(sp.X, sp.Z), sp.Z); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.06f;
-            if (StoryTune.PalaceCrow)
-            {
-                // 血羽鸦(结丹妖禽, 墨寒在灵光寺 / 断云谷的同伴; 与第二章同一兵种同一数值)随墨寒入洞府
-                var crow = new ActorSpec { Kind = "blood_bird", Name = "血羽鸦", Team = Team.Player, Realm = 2, Stage = 0, Evil = true, Fly = true, Look = "blood_crow", HbR = .72f,
-                    X = sp.X + 4, Y = Env.TerrainH(sp.X + 4, sp.Z - 2) + 4, Z = sp.Z - 2,
-                    Loadout = new Loadout { Swords = 0, Orb = 4, Guard = false, Jade = false, Qi = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
-                    Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, WantFly = true, Want = 10, AtkMin = 2.2f, AtkMax = 3.8f, Aggr = 1f, WaveP = 0, BeamP = 0, PalmP = 0, DefP = .35f } };
-                SpawnUnit(crow);
-            }
 
             Events.Bark("顾长风", "外禁开了。就剩正殿这一道。");
             var sc = new List<ScriptedBark>
@@ -139,7 +130,7 @@ namespace Qingyun.Core
                     Script?.Add(new ScriptedBark { T = FightT + 2.4f, Who = "墨寒", Text = "该收货了。" });
                     next = "去正殿祭台取宝";
                 }
-                PalaceCallPursuers("三名正道筑基赶到——" + next);
+                PalaceCallPursuers("三名正道结丹赶到——" + next);
             }
             if (A.Dead || PalaceEscaped) return;
             if (PalaceSeized)
@@ -160,7 +151,7 @@ namespace Qingyun.Core
             if (Script != null) foreach (var it in Script) it.Done = true;
             if (B != null && !B.Dead && !B.Gone)
             {
-                // 抢在顾长风之前夺得遗宝: 首座不走, 回身与赶到的三名正道筑基一同追杀墨寒(PalaceThink 此后交回常规战斗 AI, 只盯墨寒)
+                // 抢在顾长风之前夺得遗宝: 首座不走, 回身与赶到的三名正道结丹一同追杀墨寒(PalaceThink 此后交回常规战斗 AI, 只盯墨寒)
                 Bark("顾长风", "放下！东西放下，留你全尸！", true);
                 Burst(B.Chest, 0xcfe4ff, 30, 8, .8f, .6f);
                 _palEngaged = true; _palAggroT = 0;
@@ -170,15 +161,15 @@ namespace Qingyun.Core
             Bark("墨寒", "沉手。是好货。", true);
             Sfx("cue"); DoShake(.3f); Burst(new Vec3(tp.X, ty + 1.6f, tp.Z), 0xffd870, 50, 8, 1.2f, .8f); Text(new Vec3(tp.X, ty + 2.2f, tp.Z), "古修遗宝", "loot");
             bool bossChase = B != null && !B.Dead && !B.Gone;
-            if (PalacePursuers.Count == 0) PalaceCallPursuers(bossChase ? "遗宝到手！顾长风和三名正道筑基追来了——杀到洞口" : "遗宝到手！三名正道筑基赶来堵截——杀到洞口");
+            if (PalacePursuers.Count == 0) PalaceCallPursuers(bossChase ? "遗宝到手！顾长风和三名正道结丹追来了——杀到洞口" : "遗宝到手！三名正道结丹赶来堵截——杀到洞口");
             else
             {
                 Script?.Add(new ScriptedBark { T = FightT + 2f, Who = "墨寒", Text = "走。" });
-                Events.Hint("遗宝到手——杀到洞口", 6);
+                Events.Hint("遗宝到手", 4);      // 去哪儿在 HUD 目标栏里
             }
         }
 
-        /// <summary>三名正道筑基赶到堵截(只一次): 两人自洞口飞入封住去路, 一人自西侧洞窟包抄; 常规战斗 AI, 盯住墨寒。</summary>
+        /// <summary>三名正道结丹赶到堵截(只一次): 两人自洞口飞入封住去路, 一人自西侧洞窟包抄; 常规战斗 AI, 盯住墨寒。</summary>
         void PalaceCallPursuers(string hint)
         {
             if (PalacePursuers.Count > 0) return;
@@ -193,7 +184,7 @@ namespace Qingyun.Core
             var t0 = FightT;
             Script?.Add(new ScriptedBark { T = t0 + 3.2f, Who = "沈清霜", Text = "黑红衣裳……是风雨楼的人。省得我们去江北找了。" });
             Script?.Add(new ScriptedBark { T = t0 + 6.4f, Who = "慧明", Text = "阿弥陀佛。施主，东西放下，人可以走。" });
-            Script?.Add(new ScriptedBark { T = t0 + 9.6f, Who = "墨寒", Text = "和尚说话好听。三个筑基，就想留我？" });
+            Script?.Add(new ScriptedBark { T = t0 + 9.6f, Who = "墨寒", Text = "和尚说话好听。三个结丹，就想留我？" });
             Events.Hint(hint, 7);
         }
 
@@ -256,7 +247,7 @@ namespace Qingyun.Core
                     PalaceBossHolds = true; _palCarryT = 0;
                     Bark("顾长风", "到手了！", true); Sfx("cue");
                     Burst(new Vec3(tp.X, tp.Y + 1.6f, tp.Z), 0xffd870, 40, 10, 1, .8f); Text(A.Chest, "古修遗宝", "loot");
-                    Events.Hint("遗宝被顾长风拿走了——在他出洞前截住他", 5);
+                    Events.Hint("遗宝被顾长风拿走了", 4);      // 怎么办在 HUD 目标栏里
                     return true;
                 }
                 Vec3 goal = tp;

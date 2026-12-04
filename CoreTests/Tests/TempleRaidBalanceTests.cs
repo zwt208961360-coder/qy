@@ -89,9 +89,13 @@ namespace Qingyun.Core.Tests
             Assert.NotNull(text); Assert.False(sim.TempleEscaped); Assert.Contains("被擒", text);
         }
 
+        /// <summary>固守半径: 最远的岗位(西 / 东塔旁, 离阵心约 27.5 米) + 拴绳 + 4 米余量。</summary>
+        static float HoldR => 27.5f + TempleTune.PostLeash + 4;
+
         [Fact]
         public void Defenders_hold_near_the_temple_core()
         {
+            // 阵在时青云弟子的岗位在西 / 东塔旁(离阵心约 27.5 米, TemplePost), 拴绳 PostLeash, 再给 4 米回拉余量
             // 玩家远远站在山门外: 守敌不追出去(固守), 仍在大殿附近
             var sim = NewSim(9); sim.StartFight("evil_temple"); sim.T.God = true;
             var P = sim.Player; sim.Run(3.2f);
@@ -101,7 +105,7 @@ namespace Qingyun.Core.Tests
                 if (a == null || a.Dead || a == sim.TempleElder) continue;
                 float d = Sim.FlatDist(a.Pos, TemplePlan.WardC);
                 _out.WriteLine(a.Name + " d=" + d.ToString("0.0"));
-                Assert.True(d < TemplePlan.WardR + 12, a.Name + " strayed " + d);
+                Assert.True(d < HoldR, a.Name + " strayed " + d);
             }
         }
 
@@ -119,7 +123,7 @@ namespace Qingyun.Core.Tests
                 foreach (var a in sim.EvilTargets) if (a != null && !a.Dead) far = MathF.Max(far, Sim.FlatDist(a.Pos, TemplePlan.WardC));
             }
             _out.WriteLine("max d=" + far.ToString("0.0"));
-            Assert.True(far > TemplePlan.WardR + 12, "unleashed defenders never left: " + far);
+            Assert.True(far > HoldR, "unleashed defenders never left: " + far);
         }
 
         [Fact]

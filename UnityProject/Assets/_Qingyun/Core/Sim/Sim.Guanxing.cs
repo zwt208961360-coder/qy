@@ -32,7 +32,7 @@ namespace Qingyun.Core
         public static float SummitHoldT = 75f;
         /// <summary>
         /// 霍蚀转仪: 主角进入此距离(米)或他气血跌破此比例, 才撒手迎战(一旦迎战不再回去转仪)。
-        /// 现值 0/0 = 血星引一旦起了就停不得, 霍蚀到死都守着浑天仪(不出手、不躲), 只能由陆沉或禁军把他砍倒——"先杀霍蚀, 可止血星"。
+        /// 现值 12 米 / 60%: 陆沉近身或把他打到六成血, 霍蚀就撒手迎战("先杀霍蚀, 可止血星"仍成立)。曾为凑胜率改成 0/0(到死不出手), 已撤销。
         /// </summary>
         public static float ChannelR = 12f, ChannelHpK = .6f;
         /// <summary>凡人伤害: 箭 / 短剑 / 剑盾 / 枪 / 骑兵冲撞 / 床弩; 血星。</summary>

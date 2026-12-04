@@ -34,6 +34,7 @@ namespace Qingyun.Core.Tests
         {
             var sim = Start(out _);
             Assert.NotNull(sim.Formation); Assert.True(sim.Formation.On); Assert.Equal(Sim.YuanyingDelay, sim.YuanyingETA);
+            Assert.Equal(120f, Sim.BreakthroughDelay); Assert.Equal(360f, Sim.YuanyingDelay);      // 用户定: 两分钟突破结丹、六分钟元婴驾临
             Assert.True(sim.Formation.R >= 18 && sim.Formation.R <= 24);
             sim.Env.Destructible = false; sim.StartFight("town_blood_pit");
             Assert.Null(sim.Formation); Assert.Equal(0, sim.YuanyingETA);
