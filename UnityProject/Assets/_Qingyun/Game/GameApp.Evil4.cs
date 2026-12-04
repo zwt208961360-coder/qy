@@ -60,7 +60,8 @@ namespace Qingyun.Game
             var outro = Evil4Outro();
             var p = E4.Exit; _cineCenter = U.V(new Vec3(p.X, BeastValley.Height(p.X, p.Z) + 4f, p.Z));
             Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
-            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); });
+            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); PlayerPrefs.SetInt(Sim.EvilUnlock5Key, 1); PlayerPrefs.Save(); _e4Sub += "
+已解锁：第五章 · 皇城"; });
         }
 
         void OnEvil4Failed(string text) { _e4For = Sim.Evil4; _e4Result = "fail"; _e4Sub = text ?? ""; Ctl.SetCursor(false); }
@@ -143,7 +144,7 @@ namespace Qingyun.Game
                 // —— 左: 行迹 + 目标 + 同伴 ——
                 float lx = 18 * s, ly = H * .26f, lw = 300 * s;
                 var lp = new Rect(lx, ly, lw, 176 * s); Hud.Box(lp, new Color(.06f, .03f, .04f, .72f)); Hud.Frame(lp, new Color(.75f, .25f, .25f, .8f), 1.2f);
-                string stage = E.DanTaken ? "脱身" : E.DanOut ? "夺丹" : Hs.Enraged ? "截杀" : "潜伏";
+                string stage = E.DanTaken ? (E.HoldT > 0 ? "等接应" : "脱身") : E.DanOut ? "夺丹" : "伏击";
                 Hud.Text(new Rect(lx + 10 * s, ly + 4 * s, lw - 20 * s, 24 * s), "断云谷 · " + stage, Hud.Label, new Color(1f, .7f, .6f));
                 // 行迹(察觉度)
                 var sr = new Rect(lx + 10 * s, ly + 32 * s, lw - 20 * s, 12 * s); Hud.Box(sr, new Color(0, 0, 0, .6f));
@@ -156,10 +157,10 @@ namespace Qingyun.Game
                 Hud.Text(new Rect(sr.x, sr.yMax + 1, sr.width, 18 * s), sl, Hud.Small, E.Exposed ? new Color(1f, .45f, .4f) : new Color(.85f, .9f, .88f));
                 // 目标
                 string goal;
-                if (E.DanTaken) goal = "飞往西岭垭口（雾都接应）· 还有 " + Mathf.Max(0, Mathf.RoundToInt(HDistXZ(P != null ? P.Pos : E4.Exit, E4.Exit) - E4.EXIT_R)) + " 米";
-                else if (E.DanOut) goal = "落地站到妖丹旁读条取丹（挨打会打断）";
-                else if (Hs.Enraged) goal = "赶在它逃回兽穴前击杀 · 距兽穴 " + Mathf.Max(0, Mathf.RoundToInt(HDistXZ(Hs.Pos, BeastValley.Lair) - HB.ESCAPE_R)) + " 米";
-                else goal = "藏在岚气里，等撼山兕重伤破围\n可选：潜到旗座旁读条，以血煞印污旗";
+                float exD = HDistXZ(P != null ? P.Pos : E4.Exit, E4.Exit) - E4.EXIT_R;
+                if (E.DanTaken) goal = exD > 0 ? "飞往西南的西岭垭口（红光柱）· 还有 " + Mathf.RoundToInt(exD) + " 米" : "守在光圈里等雾门开（挨打会拖慢）";
+                else if (E.DanOut) goal = "落地站到妖丹旁读条取丹（挨打会打断）\n林霜也在封丹——打她可打断";
+                else goal = "伏在岚气里，等正道收割撼山兕\n妖丹一出体就扑上去（可选：污旗拖慢他们）";
                 Hud.Text(new Rect(lx + 10 * s, ly + 66 * s, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .7f));
                 // 同伴
                 float ay = ly + 112 * s;
@@ -182,6 +183,13 @@ namespace Qingyun.Game
                     var r2 = new Rect(cx, cy + 22 * s, cw, 16 * s); Hud.Box(r2, new Color(0, 0, 0, .7f)); Hud.Box(new Rect(r2.x + 2, r2.y + 2, (r2.width - 4) * E.RightChan, r2.height - 4), new Color(.55f, .8f, 1f)); Hud.Frame(r2, new Color(.5f, .7f, .9f), 1.2f);
                     Hud.Text(r2, (E.Harvester != null ? E.Harvester.Name : "正道") + " 封丹 " + Mathf.RoundToInt(E.RightChan * 100) + "%", Hud.Small, Color.white, TextAnchor.MiddleCenter);
                     if (P != null && HDistXZ(P.Pos, E.DanPos) > E4.DAN_REACH) WorldMark(E.DanPos + new Vec3(0, 1.5f, 0), "妖丹 " + Mathf.RoundToInt(HDistXZ(P.Pos, E.DanPos)) + "米", new Color(1f, .82f, .35f), s);
+                }
+                // —— 雾门进度(到了垭口光圈里才走) ——
+                if (E.DanTaken && (E.HoldT > 0 || exD <= 0))
+                {
+                    float cw = 420 * s, cx = (W - cw) * .5f, cy = H * .62f; float k = Mathf.Clamp01(E.HoldT / Mathf.Max(.1f, E4.EXIT_HOLD));
+                    var r1 = new Rect(cx, cy, cw, 18 * s); Hud.Box(r1, new Color(0, 0, 0, .7f)); Hud.Box(new Rect(r1.x + 2, r1.y + 2, (r1.width - 4) * k, r1.height - 4), new Color(.85f, .2f, .22f)); Hud.Frame(r1, new Color(.95f, .45f, .4f), 1.2f);
+                    Hud.Text(r1, "雾门开启 " + Mathf.RoundToInt(k * 100) + "%" + (exD > 0 ? "  · 回到光圈里！" : ""), Hud.Small, Color.white, TextAnchor.MiddleCenter);
                 }
                 if (E.DanTaken && P != null) WorldMark(new Vec3(E4.Exit.X, BeastValley.Height(E4.Exit.X, E4.Exit.Z) + 8, E4.Exit.Z), "西岭垭口 " + Mathf.RoundToInt(HDistXZ(P.Pos, E4.Exit)) + "米", new Color(1f, .4f, .35f), s);
 
@@ -210,7 +218,7 @@ namespace Qingyun.Game
                     var hb = new Rect(px + 74 * s, ny + 5 * s, 110 * s, 8 * s); Hud.Box(hb, new Color(0, 0, 0, .6f));
                     if (a.Dead || a.Gone) Hud.Text(new Rect(hb.x, ny, hb.width, 18 * s), a.Dead ? "殒" : "退", Hud.Small, new Color(1f, .4f, .35f), TextAnchor.MiddleCenter);
                     else Hud.Box(new Rect(hb.x + 1, hb.y + 1, (hb.width - 2) * Mathf.Clamp01(a.Hp / Mathf.Max(1, a.MaxHp)), hb.height - 2), a.Hp < a.MaxHp * .3f ? new Color(.9f, .35f, .25f) : new Color(.4f, .8f, .5f));
-                    if (!a.Dead && !a.Gone) Hud.Text(new Rect(hb.xMax + 4 * s, ny, 60 * s, 18 * s), a == E.Harvester && E.DanOut && !E.DanTaken && !E.DanLost ? "封丹" : !hunting ? "追你" : Hs.Dead ? "守尸" : "围兽", Hud.Small, hunting ? new Color(.75f, .8f, .85f) : new Color(1f, .5f, .4f));
+                    if (!a.Dead && !a.Gone) Hud.Text(new Rect(hb.xMax + 4 * s, ny, 60 * s, 18 * s), a == E.Harvester && E.DanOut && !E.DanTaken && !E.DanLost ? "封丹" : !hunting ? "追你" : Hs.Dead ? "守尸" : "收割", Hud.Small, hunting ? new Color(.75f, .8f, .85f) : new Color(1f, .5f, .4f));
                     ny += 20 * s;
                 }
 
@@ -311,7 +319,11 @@ namespace Qingyun.Game
                     P.Pos = new Vec3(E.DanPos.X + 1f, BeastValley.Height(E.DanPos.X + 1f, E.DanPos.Z), E.DanPos.Z); P.Fly = false; P.OnGround = true; E.PlayerChan = .99f; return "";
                 case "ev4win":
                     if (!E.DanTaken) return "dan not taken | ";
-                    { var x = E4.Exit; P.Pos = new Vec3(x.X, BeastValley.Height(x.X, x.Z) + 3, x.Z); P.Fly = true; P.OnGround = false; }
+                    { var x = E4.Exit; P.Pos = new Vec3(x.X, BeastValley.Height(x.X, x.Z) + 3, x.Z); P.Fly = true; P.OnGround = false; E.HoldT = MathF.Max(E.HoldT, E4.EXIT_HOLD - .3f); }
+                    return "";
+                case "ev4hold":      // 到垭口, 雾门进度设为 a[1] 秒(缺省 3), 看等接应的 HUD
+                    if (!E.DanTaken) return "dan not taken | ";
+                    { var x = E4.Exit; P.Pos = new Vec3(x.X, BeastValley.Height(x.X, x.Z) + 2, x.Z); P.Fly = true; P.OnGround = false; E.HoldT = a.Length > 1 ? float.Parse(a[1]) : 3f; Rig.Snap = true; }
                     return "";
                 case "ev4fail": Sim.Evil4.RightChan = .99f; return "";
             }

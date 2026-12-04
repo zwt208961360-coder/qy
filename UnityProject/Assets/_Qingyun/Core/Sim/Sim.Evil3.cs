@@ -62,22 +62,22 @@ namespace Qingyun.Core
             SwapEvilStories();
 
             var P = EnsureMohan();
-            SetupMohan(P, 2, 1, 3);                 // 结丹中期, 功法 3 层
+            SetupMohan(P, 2, StoryTune.PalaceHeroStage, StoryTune.PalaceHeroGongfa);                 // 结丹中期, 功法 3 层(StoryTune)
             EnemyRealm = 2;
 
             // —— 顾长风: 青云内门首座, 结丹圆满, 青云能用的战斗法宝/神通全开, 青云心法 5 层(高级: 合剑齐射), 观微 4 层, 其余 3 层 ——
             var bp = PalacePlan.BossSpawn;
-            var L = new Loadout { Swords = 3, Guard = true, Jade = true, Qi = false, Blink = true, Wave = true, Mist = true, Palm = true, Pofog = 2 };      // 防御位 2(随身剑+玉盾), 神通位 4(剑气/聚云/破雾/破雾掌)
-            var gf = new List<GongfaLv> { new GongfaLv("qingyun", 5), new GongfaLv("duanti", 3), new GongfaLv("guanwei", 4), new GongfaLv("juyun", 3) };
+            var L = new Loadout { Swords = StoryTune.PalaceBossSwords, Guard = true, Jade = true, Qi = false, Blink = true, Wave = StoryTune.PalaceBossWave, Mist = true, Palm = StoryTune.PalaceBossPalm, Pofog = 2 };      // 防御位 2(随身剑+玉盾), 神通位 4(剑气/聚云/破雾/破雾掌)
+            var gf = new List<GongfaLv> { new GongfaLv("qingyun", StoryTune.PalaceBossQingyunLv), new GongfaLv("duanti", 3), new GongfaLv("guanwei", 4), new GongfaLv("juyun", 3) };
             var spec = new ActorSpec
             {
-                Kind = "guchangfeng", Name = "顾长风", Team = Team.Enemy, Realm = 2, Stage = 3, Look = "linchuan", HbR = .5f,
+                Kind = "guchangfeng", Name = "顾长风", Team = Team.Enemy, Realm = StoryTune.PalaceBossRealm, Stage = StoryTune.PalaceBossStage, Look = "linchuan", HbR = .5f,
                 X = bp.X, Y = Env.TerrainH(bp.X, bp.Z), Z = bp.Z, Loadout = L, Gongfa = gf,
-                Ai = new AiState { Skill = .95f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .25f, PalmP = .35f, BeamP = .2f, DefP = 1, MistUse = true, Prefer = "player" },
+                Ai = new AiState { Skill = StoryTune.PalaceBossSkill, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .25f, PalmP = .35f, BeamP = .2f, DefP = 1, MistUse = true, Prefer = "player" },
             };
             var B = SpawnUnit(spec);
             Sects.Apply(B, "qingyun", 3); B.Loadout = L.Clone(); B.Gongfa = new List<GongfaLv>(gf);
-            EnsurePools(B); ApplyRealm(B); ResetActor(B);
+            EnsurePools(B); ApplyRealm(B); ResetActor(B); StoryScaleHp(B, StoryTune.PalaceBossHpK);
             B.Fly = false; B.OnGround = true; B.Pos = new Vec3(bp.X, Env.TerrainH(bp.X, bp.Z), bp.Z); B.Yaw = 0; UpdateBoxes(B);      // 面朝宫门(+z)
             PalaceBoss = B; EvilTargets.Add(B); _palLastHp = B.Hp;
 
@@ -95,6 +95,7 @@ namespace Qingyun.Core
             Events.Hint("顾长风正在轰击正殿禁制——抢在他之前破禁夺宝！", 6);
 
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = true;
+            StoryScaleHp(P, StoryTune.PalaceHeroHpK);
             P.Fly = false; P.OnGround = true; UpdateBoxes(P);
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;      // 打败顾长风后不立即结算: 携宝杀出洞口后才放行(EvilPalaceTick)
             Mode = GameMode.Fight; Ready = 3f; FightT = 0; BarkLast = -99; Script = sc;
@@ -151,13 +152,17 @@ namespace Qingyun.Core
             if (Script != null) foreach (var it in Script) it.Done = true;
             if (B != null && !B.Dead && !B.Gone)
             {
-                // 抢在顾长风之前夺得遗宝: 首座眼见遗宝易主, 含恨遁走(去搬救兵)
-                Bark("顾长风", "遗宝竟被你抢先一步……风雨楼，此仇必报！", true);
-                Burst(B.Chest, 0xcfe4ff, 30, 8, .8f, .6f); GoneActor(B);
+                // 抢在顾长风之前夺得遗宝: 首座不走, 回身与赶到的三名正道结丹一同追杀墨寒(PalaceThink 此后交回常规战斗 AI, 只盯墨寒)
+                Bark("顾长风", "遗宝竟被你抢先一步……留下它，再留下你的命！", true);
+                Burst(B.Chest, 0xcfe4ff, 30, 8, .8f, .6f);
+                _palEngaged = true; _palAggroT = 0;
+                if (B.Ai != null) { B.Ai.Prefer = "player"; B.Ai.Aggr = MathF.Max(B.Ai.Aggr, 1.2f); }
+                if (Player != null) B.Target = Player;
             }
             Bark("墨寒", "古修遗宝，归风雨楼了。", true);
             Sfx("cue"); DoShake(.3f); Burst(new Vec3(tp.X, ty + 1.6f, tp.Z), 0xffd870, 50, 8, 1.2f, .8f); Text(new Vec3(tp.X, ty + 2.2f, tp.Z), "古修遗宝", "loot");
-            if (PalacePursuers.Count == 0) PalaceCallPursuers("古修遗宝到手！三名正道结丹赶到堵截——携宝杀出洞府（洞口即生路）");
+            bool bossChase = B != null && !B.Dead && !B.Gone;
+            if (PalacePursuers.Count == 0) PalaceCallPursuers(bossChase ? "古修遗宝到手！顾长风与三名正道结丹一同追杀——携宝杀出洞府（洞口即生路）" : "古修遗宝到手！三名正道结丹赶到堵截——携宝杀出洞府（洞口即生路）");
             else
             {
                 Script?.Add(new ScriptedBark { T = FightT + 2f, Who = "墨寒", Text = "东西到手了……该走了。" });
@@ -175,7 +180,8 @@ namespace Qingyun.Core
             PalacePursuers.Add(SpawnPalacePursuer("huiming", "慧明", "xindeng", "mingdeng", 1, -88, 10));
             EAlive = Count(Team.Enemy);
             Sfx("cue"); DoShake(.25f);
-            Bark("叶崇", "首座的魂灯灭了！封住洞口——别放走这魔头！", true);
+            bool bossUp = PalaceBoss != null && !PalaceBoss.Dead && !PalaceBoss.Gone;
+            Bark("叶崇", bossUp ? "首座！我们来了——封住洞口，别放走这魔头！" : "首座的魂灯灭了！封住洞口——别放走这魔头！", true);
             var t0 = FightT;
             Script?.Add(new ScriptedBark { T = t0 + 3.2f, Who = "沈清霜", Text = "雾都的杀手……今日就葬在这洞府里吧。" });
             Script?.Add(new ScriptedBark { T = t0 + 6.4f, Who = "慧明", Text = "阿弥陀佛。施主，放下遗宝，回头是岸。" });
@@ -187,11 +193,11 @@ namespace Qingyun.Core
         {
             var s = new ActorSpec
             {
-                Kind = kind, Name = name, Team = Team.Enemy, Realm = 2, Stage = stage, Look = look, HbR = .46f, Fly = true,
+                Kind = kind, Name = name, Team = Team.Enemy, Realm = StoryTune.PalacePursuerRealm, Stage = stage, Look = look, HbR = .46f, Fly = true,
                 X = x, Y = Env.TerrainH(x, z) + 9, Z = z, Loadout = Sects.LoadoutOf(sect), Gongfa = Sects.GongfaOf(sect, 2),
-                Ai = new AiState { Skill = .8f, Sense = true, CanFly = true, Want = 10, AtkMin = 1.6f, AtkMax = 2.9f, Aggr = 1.05f, WaveP = .2f, PalmP = .3f, BeamP = .18f, DefP = .9f, MistUse = sect == "qingyun", Prefer = "player" },
+                Ai = new AiState { Skill = StoryTune.PalacePursuerSkill, Sense = true, CanFly = true, Want = 10, AtkMin = 1.6f, AtkMax = 2.9f, Aggr = 1.05f, WaveP = .2f, PalmP = .3f, BeamP = .18f, DefP = .9f, MistUse = sect == "qingyun", Prefer = "player" },
             };
-            var a = SpawnUnit(s); Sects.Apply(a, sect, 2); EnsurePools(a); ApplyRealm(a); ResetActor(a);
+            var a = SpawnUnit(s); Sects.Apply(a, sect, 2); EnsurePools(a); ApplyRealm(a); ResetActor(a); StoryScaleHp(a, StoryTune.PalacePursuerHpK);
             a.Fly = true; a.OnGround = false; a.Pos = new Vec3(x, Env.TerrainH(x, z) + 9, z);
             var P = Player; if (P != null) a.Yaw = MathUtil.LookYaw(P.Pos.X - x, P.Pos.Z - z);
             UpdateBoxes(a); Burst(a.Chest, sect == "xindeng" ? 0xffd070 : 0xcfe4ff, 24, 6, .7f, .5f);

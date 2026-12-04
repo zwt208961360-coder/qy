@@ -111,8 +111,10 @@ namespace Qingyun.Game
             }
 
             // 垭口光柱: 夺丹前淡, 夺丹后亮且脉动
-            float ea = E.DanTaken ? .55f + .25f * Mathf.Sin(t * 4f) : .16f;
-            SetC(_exitMat, new Color(.95f, .2f, .22f, ea)); SetC(_exitRingMat, new Color(.95f, .25f, .25f, E.DanTaken ? .5f : .12f));
+            // 等接应时: 光圈随雾门进度变亮、收紧脉动
+            float hk = E4.EXIT_HOLD > 0 ? Mathf.Clamp01(E.HoldT / E4.EXIT_HOLD) : 0;
+            float ea = E.DanTaken ? .55f + .25f * Mathf.Sin(t * (4f + hk * 8f)) + hk * .2f : .16f;
+            SetC(_exitMat, new Color(.95f, .2f, .22f, Mathf.Clamp01(ea))); SetC(_exitRingMat, new Color(.95f, .25f + hk * .3f, .25f, E.DanTaken ? .5f + hk * .45f : .12f));
 
             // 岚气: 玩家身在其中时淡一些, 免得挡住视线
             var P = sim.Player; bool inFog = P != null && Sim.InValleyFog(P.Pos, BeastValley.Height(P.Pos.X, P.Pos.Z));

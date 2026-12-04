@@ -20,6 +20,9 @@ namespace Qingyun.Game
         Material _eyeMat, _mouthMat; GameObject _mouthGlow, _heldRock;
         Transform _stompFill, _stompEdge, _breathFill, _breathEdge, _tailFill, _tailEdge, _fire; Material _mStomp, _mBreath, _mTail, _mFire, _mRockMark;
         readonly List<Transform> _rockViews = new List<Transform>(), _rockMarks = new List<Transform>();
+        // 冲撞长条 / 跃扑落点圈与光柱 / 落地冲击环
+        Transform _laneFill, _laneEdge, _leapFill, _leapEdge, _leapPillar, _shock; Material _mLane, _mLeap, _mLeapPillar, _mShock;
+        float _bk;      // 后腿收起(跃扑腾空)
         readonly Transform[] _flagPole = new Transform[4], _flagBanner = new Transform[4], _flagGlow = new Transform[4], _flagPillar = new Transform[4]; readonly Material[] _flagGlowMat = new Material[4];
         Transform _ring; Material _ringMat;
         struct Debris { public Transform T; public Vector3 V, W; public float Age; }
@@ -77,7 +80,7 @@ namespace Qingyun.Game
         {
             float t = Time.time;
             float bp = 0, br = 0, bd = Mathf.Sin(t * 1.1f) * .12f, hp = Mathf.Sin(t * .7f) * 3f, hy = Mathf.Sin(t * .37f) * 6f, jw = 2, tw = 0, fl = 0;
-            float legAmp = 0, phase = 0, mouth = 0; bool fire = false, held = false, enr = false, dead = false;
+            float legAmp = 0, phase = 0, mouth = 0, bk = 0; bool fire = false, held = false, enr = false, dead = false;
             if (H != null)
             {
                 enr = H.Enraged; phase = H.Gait * Mathf.PI * 2 / 10f;
@@ -109,6 +112,22 @@ namespace Qingyun.Game
                         if (!H.Released) { hp = 24 * w; bp = 4 * w; bd -= .7f * w; }
                         else { hp = 24 * (1 - Mathf.Clamp01(r / .6f)); bp = -3 * (1 - Mathf.Clamp01(r / .6f)); }
                         break;
+                    case BeastAct.Charge:
+                        if (!H.Released) { hp = 26 * w; bd -= .9f * w; bp = 3 * w; fl = Mathf.Sin(t * 13f) * 12f * w; jw = 6; }      // 低头、刨地
+                        else if (H.ChargeLeft > 0) { hp = 20; bp = 4 + Mathf.Sin(phase * 2) * 2; legAmp = 36; bd += Mathf.Abs(Mathf.Sin(phase)) * .5f; jw = 10; }      // 狂奔
+                        else { hp = 8; bp = -4; legAmp = Mathf.Clamp01(H.Speed / 6f) * 20; jw = 14; }      // 收势喘息
+                        break;
+                    case BeastAct.Leap:
+                    {
+                        if (!H.Released) { bd -= 1.8f * w; hp = -16 * w; bp = -3 * w; fl = -10 * w; bk = 14 * w; }      // 伏身蓄力, 抬头盯住目标
+                        else if (!H.Landed)
+                        {
+                            float k = Mathf.Clamp01(r / HB.LEAP_AIR);
+                            bp = Mathf.Lerp(-14, 12, k); fl = 42 * Mathf.Sin(k * Mathf.PI); bk = -38 * Mathf.Sin(k * Mathf.PI); hp = Mathf.Lerp(-18, 16, k); jw = 30; mouth = .3f; legAmp = 0;
+                        }
+                        else { float k = Mathf.Clamp01((r - HB.LEAP_AIR) / .5f); bd = -1.4f * (1 - k); hp = 14 * (1 - k); bp = 4 * (1 - k); }      // 落地顿挫
+                        break;
+                    }
                     case BeastAct.Stagger:
                         bd = -1.6f; br = Mathf.Sin(t * 2.6f) * 7; hp = 24 + Mathf.Sin(t * 3) * 5; jw = 12; legAmp = 0; hy = Mathf.Sin(t * 1.7f) * 10;
                         break;
@@ -120,13 +139,13 @@ namespace Qingyun.Game
                 }
             }
             float a = 1 - Mathf.Exp(-dt * 14f);
-            _bp = Mathf.Lerp(_bp, bp, a); _br = Mathf.Lerp(_br, br, a); _bd = Mathf.Lerp(_bd, bd, a); _hp = Mathf.Lerp(_hp, hp, a); _hy = Mathf.Lerp(_hy, hy, a); _jw = Mathf.Lerp(_jw, jw, a); _tw = Mathf.Lerp(_tw, tw, a); _fl = Mathf.Lerp(_fl, fl, a);
+            _bp = Mathf.Lerp(_bp, bp, a); _br = Mathf.Lerp(_br, br, a); _bd = Mathf.Lerp(_bd, bd, a); _hp = Mathf.Lerp(_hp, hp, a); _hy = Mathf.Lerp(_hy, hy, a); _jw = Mathf.Lerp(_jw, jw, a); _tw = Mathf.Lerp(_tw, tw, a); _fl = Mathf.Lerp(_fl, fl, a); _bk = Mathf.Lerp(_bk, bk, a);
             _body.localPosition = new Vector3(0, PivotY + _bd, 0); _body.localRotation = Quaternion.Euler(_bp, 0, _br);
             _head.localRotation = Quaternion.Euler(_hp, _hy, 0); _jaw.localRotation = Quaternion.Euler(_jw, 0, 0);
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2; float off = (i == 0 || i == 3) ? 0 : Mathf.PI;
-                float ang = Mathf.Sin(phase + off) * legAmp + (front ? -_fl : -_bp);
+                float ang = Mathf.Sin(phase + off) * legAmp + (front ? -_fl : -_bp + _bk);
                 _legs[i].localRotation = Quaternion.Euler(ang, 0, dead ? (i % 2 == 0 ? -12 : 12) * Mathf.Clamp01(_br / 80f) : 0);
             }
             float sway = Mathf.Sin(t * .9f) * 6 + Mathf.Sin(phase) * 5 * Mathf.Clamp01(legAmp / 20f);
@@ -186,16 +205,49 @@ namespace Qingyun.Game
         void HideDecals()
         {
             Act(_stompFill, false); Act(_stompEdge, false); Act(_breathFill, false); Act(_breathEdge, false); Act(_tailFill, false); Act(_tailEdge, false);
+            Act(_laneFill, false); Act(_laneEdge, false); Act(_leapFill, false); Act(_leapEdge, false); Act(_leapPillar, false); Act(_shock, false);
         }
         static void Act(Transform t, bool on) { if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on); }
         static void Act(GameObject g, bool on) { if (g.activeSelf != on) g.SetActive(on); }
 
         void Decals(Sim sim, HuntState H)
         {
-            HideDecals(); if (H.Dead) return;
+            HideDecals();
+            // 落地 / 踏地 / 撞壁的冲击环: 0.6 秒内由小扩到 1.25 倍半径, 渐隐
+            float st = sim.Time - H.ShockT;
+            if (st >= 0 && st < .6f && H.ShockR > 0)
+            {
+                float k = st / .6f, R = Mathf.Lerp(.25f, 1.25f, 1 - (1 - k) * (1 - k)) * H.ShockR;
+                Place(_shock, sim, H.ShockPos, 0, R, R); _mShock.SetColor("_Color", new Color(1f, .86f, .6f, .9f) * (2.2f * (1 - k)));
+            }
+            if (H.Dead) return;
             float w = H.Wind > 0 ? Mathf.Clamp01(H.ActT / H.Wind) : 1, pulse = .75f + .25f * Mathf.Sin(Time.time * 18f);
             switch (H.Act)
             {
+                case BeastAct.Charge:
+                {   // 冲撞长条: 前摇时由兽首向前铺开; 冲出后只剩前方的余程
+                    if (H.Released && H.ChargeLeft <= 0) break;
+                    var o = sim.BeastLocal(0, 0, 4f); float len = HB.CHARGE_LEN + 14f;
+                    if (H.Released) len = H.ChargeLeft + 14f;
+                    Place(_laneEdge, sim, o, H.Yaw, HB.CHARGE_HW, len); Place(_laneFill, sim, o, H.Yaw, HB.CHARGE_HW, H.Released ? len : len * w);
+                    _mLane.SetColor("_Color", (H.Released ? new Color(1f, .2f, .08f, .5f) : new Color(1f, .3f, .1f, .42f)) * (.9f + w * pulse * .7f));
+                    break;
+                }
+                case BeastAct.Leap:
+                {   // 跃扑落点: 红圈内圈随蓄力填满; 盯的是半空的人时, 落点上竖一道光柱提示"往上躲不掉"
+                    if (H.Landed) break;
+                    float k = H.Released ? 1 : w;
+                    Place(_leapEdge, sim, H.AimPos, 0, HB.LEAP_R, HB.LEAP_R); Place(_leapFill, sim, H.AimPos, 0, HB.LEAP_R * k, HB.LEAP_R * k);
+                    _mLeap.SetColor("_Color", new Color(1f, .25f, .1f, .45f) * (.9f + k * pulse * .7f));
+                    var lt = H.LeapTgt; float th = lt != null ? lt.Pos.Y - sim.Env.TerrainH(lt.Pos.X, lt.Pos.Z) : 0;
+                    if (th > HB.LEAP_FLY_H)
+                    {
+                        Act(_leapPillar, true); float g = sim.Env.TerrainH(H.AimPos.X, H.AimPos.Z), ph = H.LeapApex + 16f;
+                        _leapPillar.position = new Vector3(H.AimPos.X, g + ph * .5f, -H.AimPos.Z); _leapPillar.localScale = new Vector3(HB.LEAP_R * .5f, ph * .5f, HB.LEAP_R * .5f);
+                        _mLeapPillar.SetColor("_Color", new Color(1f, .3f, .12f, .16f) * (1f + k * pulse));
+                    }
+                    break;
+                }
                 case BeastAct.Stomp:
                     if (H.Released) break;
                     Place(_stompEdge, sim, H.AimPos, H.Yaw, HB.STOMP_R, HB.STOMP_R); Place(_stompFill, sim, H.AimPos, H.Yaw, HB.STOMP_R * w, HB.STOMP_R * w);
@@ -344,6 +396,14 @@ namespace Qingyun.Game
             _tailFill = Decal("tail fill", BeastMesh.Sector(HB.TAIL_HALF, 0, 1f, .1f, .5f, 24), _mTail); _tailEdge = Decal("tail edge", BeastMesh.SectorEdge(HB.TAIL_HALF, .03f, 24), _mTail);
             _mFire = Mats.Glow(new Color(1f, .45f, .1f, .55f), 1.8f, false);
             _fire = Decal("breath fire", BeastMesh.FireCone(), _mFire);
+            _mLane = Mats.Glow(new Color(1f, .3f, .1f, .5f), 1f, false); _mLeap = Mats.Glow(new Color(1f, .25f, .1f, .5f), 1f, false);
+            _mLeapPillar = Mats.Glow(new Color(1f, .3f, .12f, .16f), 1.2f, false); _mShock = Mats.Glow(new Color(1f, .86f, .6f, .9f), 1.5f, false);
+            _laneFill = Decal("charge lane fill", BeastMesh.Lane(.12f, .5f), _mLane); _laneEdge = Decal("charge lane edge", BeastMesh.LaneEdge(.06f), _mLane);
+            _leapFill = Decal("leap fill", disc, _mLeap); _leapEdge = Decal("leap edge", _annulus, _mLeap);
+            _shock = Decal("shock ring", BeastMesh.Sector(Mathf.PI, .82f, 1f, 0f, .8f, 64), _mShock);
+            var pil = Prim.Make(PrimitiveType.Cylinder, transform, _mLeapPillar, Vector3.zero, Vector3.one, "leap pillar");
+            var pc = pil.GetComponent<UnityEngine.Collider>(); if (pc != null) Destroy(pc);
+            pil.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off; pil.SetActive(false); _leapPillar = pil.transform;
         }
 
         void BuildFlags()
@@ -603,6 +663,29 @@ namespace Qingyun.Game
                 Quad(p0 * (1 - w), p1 * (1 - w), p1, p0);
             }
             var m = new Mesh { name = "sector edge" }; m.SetVertices(v); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
+        }
+        /// <summary>冲撞长条(x -1..1, z 0..1): 中线淡、两侧亮, 末端一道箭头状亮边; alpha 从 aIn(中) 到 aOut(边)。</summary>
+        public static Mesh Lane(float aIn, float aOut)
+        {
+            var v = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>(); int n = 24;
+            float[] xs = { -1f, -.92f, 0f, .92f, 1f }; float[] al = { 1f, aOut, aIn, aOut, 1f };
+            for (int i = 0; i <= n; i++)
+            {
+                float z = i / (float)n, fade = 1 - .35f * z;
+                for (int j = 0; j < xs.Length; j++) { v.Add(new Vector3(xs[j], 0, z)); c.Add(new Color(1, 1, 1, al[j] * fade)); }
+                if (i > 0) for (int j = 0; j + 1 < xs.Length; j++) { int a = (i - 1) * xs.Length + j, b = a + 1, d = a + xs.Length, e = d + 1; t.AddRange(new[] { a, b, d, b, e, d }); }
+            }
+            var m = new Mesh { name = "lane" }; m.SetVertices(v); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
+        }
+        /// <summary>冲撞长条外框(两侧 + 末端), 线宽 w(单位半宽的比例)。</summary>
+        public static Mesh LaneEdge(float w)
+        {
+            var v = new List<Vector3>(); var t = new List<int>(); var c = new List<Color>();
+            void Quad(Vector3 a, Vector3 b, Vector3 d, Vector3 e) { int k = v.Count; v.Add(a); v.Add(b); v.Add(d); v.Add(e); for (int i = 0; i < 4; i++) c.Add(Color.white); t.AddRange(new[] { k, k + 2, k + 1, k, k + 3, k + 2 }); }
+            Quad(new Vector3(-1, 0, 0), new Vector3(-1, 0, 1), new Vector3(-1 + w * 2, 0, 1), new Vector3(-1 + w * 2, 0, 0));
+            Quad(new Vector3(1 - w * 2, 0, 0), new Vector3(1 - w * 2, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, 0));
+            Quad(new Vector3(-1, 0, 1 - w * .15f), new Vector3(-1, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, 1 - w * .15f));
+            var m = new Mesh { name = "lane edge" }; m.SetVertices(v); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
         }
         /// <summary>吐息火锥(单位: 长 1, 末端半径 1; 沿 +z), 根部亮、末端淡出。</summary>
         public static Mesh FireCone()

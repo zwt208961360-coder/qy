@@ -26,12 +26,50 @@ namespace Qingyun.Core
         /// <summary>每层敌人气血倍率(塔主层另见 BossHp)。</summary>
         public static float[] FoeHpK = { 1, .85f, .75f, 1, .65f, 1, .35f, .5f, .7f, 1, .85f, 1, 1 };
         /// <summary>每层主要敌人的 AI 技能(离线模拟替身 AI 技能 .8 时, 胜率由约 90% 逐层降到约 50%; 见 SETTINGS_试剑塔.md)。</summary>
-        public static float[] Skill = { 0, .5f, .4f, .64f, .5f, .55f, .35f, .4f, .58f, .85f, .42f, .76f, .5f };
+        public static float[] Skill = { 0, .7f, .4f, .7f, .8f, .85f, .35f, .4f, .58f, .85f, .42f, .76f, .2f };
         /// <summary>塔主(元婴)气血上限 / 换相阈值。</summary>
-        public static float BossHp = 240, BossPhase2 = .65f, BossPhase3 = .3f;
-        /// <summary>按主角门派再乘的敌人气血(门派强弱不同, 让各门派胜率相近)。</summary>
-        public static float SectQingyun = 1, SectXindeng = 1, SectWudu = .85f, SectFengyu = 1;
+        public static float BossHp = 200, BossPhase2 = .65f, BossPhase3 = .3f;
+        /// <summary>按主角门派再乘的敌人气血(全层通用; 逐层的门派差见 SectHpK / HeroHpK)。</summary>
+        public static float SectQingyun = 1, SectXindeng = 1, SectWudu = 1, SectFengyu = 1;
         public static float SectK(string s) => s == "xindeng" ? SectXindeng : s == "wudu" ? SectWudu : s == "fengyu" ? SectFengyu : SectQingyun;
+        /// <summary>逐层按主角门派再乘的敌人气血: SectHpK[层][青云, 心灯, 雾都, 风雨]。各门派克制关系逐层不同(无头模拟定, 见 SETTINGS_试剑塔.md)。</summary>
+        public static float[][] SectHpK =
+        {
+            new[] { 1f, 1f, 1f, 1f },
+            new[] { 2f, 1.89f, .6f, 1.13f },      // 1 问剑
+            new[] { 1.26f, 1.42f, .68f, .89f },   // 2 灯焰
+            new[] { 1.34f, .72f, .59f, 1.44f },   // 3 雾锁
+            new[] { 1.25f, 1.93f, .5f, .52f },    // 4 幽冥
+            new[] { 1.7f, 1f, 1f, 1f },           // 5 百鸟(存活层, 主要看 HeroHpK)
+            new[] { 1.01f, 1.06f, .5f, .5f },     // 6 雾城
+            new[] { 1f, 1f, 1f, .69f },           // 7 护法(主要看 HeroHpK)
+            new[] { 1.2f, 1.79f, 1.19f, 1.32f },  // 8 双僧
+            new[] { 2f, 1.06f, .7f, .74f },       // 9 首座
+            new[] { .5f, 1.91f, .55f, .98f },     // 10 限时
+            new[] { 1.01f, 1.15f, .61f, .5f },    // 11 联手
+            new[] { .83f, 1.45f, .5f, .5f },      // 12 塔主(乘在 BossHp 上, 雾傀同乘)
+        };
+        public static int SectIdx(string s) => s == "xindeng" ? 1 : s == "wudu" ? 2 : s == "fengyu" ? 3 : 0;
+        /// <summary>第 n 层、主角门派 s 时敌人气血的总倍率(门派总系数 × 逐层门派系数)。</summary>
+        public static float SectK(int n, string s) => SectK(s) * (n >= 0 && n < SectHpK.Length ? SectHpK[n][SectIdx(s)] : 1);
+        /// <summary>逐层按门派乘的主角气血: HeroHpK[层][青云, 心灯, 雾都, 风雨]。存活/护法层胜负看主角撑不撑得住, 用它调门派差。</summary>
+        public static float[][] HeroHpK =
+        {
+            new[] { 1f, 1f, 1f, 1f },
+            new[] { .9f, 1f, 1f, 1f },            // 1
+            new[] { 1f, 1f, 1f, 1f },             // 2
+            new[] { 1f, 1f, 1f, 1f },             // 3
+            new[] { 1f, 1f, 1.09f, 1f },          // 4
+            new[] { .5f, .56f, .79f, 1.7f },      // 5 百鸟: 撑 45 秒, 风雨楼最吃亏
+            new[] { 1f, 1f, 1.67f, 1.42f },       // 6 雾城: 邪道两派打雾城吃亏
+            new[] { 1.13f, .76f, .72f, 2f },      // 7 护法: 风雨楼不擅守人
+            new[] { 1f, 1f, 1f, 1f },             // 8
+            new[] { .74f, 1f, 1f, 1f },           // 9 首座: 青云对青云太顺
+            new[] { 1f, 1f, 1f, 1f },             // 10
+            new[] { 1f, 1f, 1f, 1f },             // 11
+            new[] { 1f, 1f, 1.18f, 1.21f },       // 12
+        };
+        public static float HeroK(int n, string s) => n >= 0 && n < HeroHpK.Length ? HeroHpK[n][SectIdx(s)] : 1;
         /// <summary>每层敌人护体真气倍率: 结丹同境界"输出追不上回复"(BALANCE_REPORT 5.3), 塔中幻身的护体真气打折, 才分得出胜负。</summary>
         public static float[] FoeQiK = { 1, 1, 1, 1, 1, 1, 1, 1, .25f, .3f, 1, .35f, .22f };
         /// <summary>每层敌人法力倍率(法力少 → 格挡/化真气少, 结丹幻身才打得穿)。</summary>
@@ -126,6 +164,7 @@ namespace Qingyun.Core
             var old = Player; if (old != null) RemoveActor(old);
             var P = CreatePlayer(TowerHeroName(TowerSect)); P.Tag = TowerTag; P.Input.CamPos = new Vec3(0, 3, 12);
             TowerSetupHero(P, TowerSect, F.PRealm, F.PStage, F.PGf);
+            P.MaxHp = MathF.Max(1, MathUtil.JsRound(P.MaxHp * TowerTune.HeroK(F.N, TowerSect))); P.Hp = P.MaxHp;
             TowerHero = P; EnemyRealm = F.PRealm;
             SwapTowerStories(P.Name);
 
@@ -233,7 +272,7 @@ namespace Qingyun.Core
         void TowerScale(Actor a, float hp = 0)
         {
             if (TowerCur == null) return; int n = TowerCur.N;
-            a.MaxHp = hp > 0 ? hp : MathF.Max(1, MathUtil.JsRound(a.MaxHp * TowerTune.FoeHpK[n] * TowerTune.SectK(TowerSect))); a.Hp = a.MaxHp;
+            a.MaxHp = hp > 0 ? hp : MathF.Max(1, MathUtil.JsRound(a.MaxHp * TowerTune.FoeHpK[n] * TowerTune.SectK(n, TowerSect))); a.Hp = a.MaxHp;
             a.MaxQi = MathF.Max(1, a.MaxQi * TowerTune.FoeQiK[n]); a.Qi = a.MaxQi;
             a.MaxLing = MathF.Max(10, a.MaxLing * TowerTune.FoeLingK[n]); a.Ling = a.MaxLing;
         }
@@ -356,7 +395,7 @@ namespace Qingyun.Core
                     {
                         var bp = TowerSpot(0, 6);
                         var B = TowerFoe("qingyun", "千面塔主", 3, 0, TowerTune.BossGf, sk, bp, "tower_boss", "yanwu");      // 一相青云剑(高级心法: 合剑三剑齐出)
-                        CalcStats(B); TowerScale(B, TowerTune.BossHp * TowerTune.SectK(TowerSect)); B.Ling = B.MaxLing;
+                        CalcStats(B); TowerScale(B, TowerTune.BossHp * TowerTune.SectK(12, TowerSect)); B.Ling = B.MaxLing;
                         B.Ai.Want = 9; B.Ai.Aggr = 1.1f; TowerBoss = B; TowerBossPhase = 1;
                         sc.Add(new ScriptedBark { T = 4f, Who = "千面塔主", Text = "第一相，剑。三剑齐出——先接住再说。" });
                         return TowerSpot(0, 44);

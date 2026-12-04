@@ -118,6 +118,75 @@ namespace Qingyun.Core.Tests
             Assert.Null(sim.Hunt); Assert.False(sim.HuntOn); Assert.NotSame(sim.Story4, sim.Story3);
         }
 
+        static void Place(Sim sim, Actor a, Vec3 p, bool fly = false)
+        {
+            float g = sim.Env.TerrainH(p.X, p.Z); a.Pos = new Vec3(p.X, fly ? g + p.Y : g, p.Z); a.Vel = Vec3.Zero; a.Kb = Vec3.Zero; a.Fly = fly; a.OnGround = !fly; sim.UpdateBoxes(a);
+        }
+
+        /// <summary>只留撼山兕与指定的人(其余同门撤场), 兽在谷心朝南。</summary>
+        static Sim Duel(params string[] keep)
+        {
+            var sim = Start(); var H = sim.Hunt;
+            foreach (var a in H.Party) if (Array.IndexOf(keep, a.Name) < 0) sim.GoneActor(a);
+            H.Pos = new Vec3(0, sim.Env.TerrainH(0, 0), 0); H.Yaw = 0; H.Act = BeastAct.Idle; H.Gap = 99; H.Lured = true;
+            return sim;
+        }
+
+        [Fact] public void Charge_telegraphs_then_nearly_kills_a_zhuji_and_maims_a_jindan()
+        {
+            var sim = Duel("杜衡"); var H = sim.Hunt; var du = H.Party.First(a => a.Name == "杜衡"); var P = sim.Player;
+            du.Ai.Skill = -5;      // 反应慢到躲不开(只测伤害)
+            Place(sim, du, new Vec3(0, 0, 32)); Place(sim, P, new Vec3(-40, 0, -60));
+            sim.ForceBeastAct(BeastAct.Charge, du);
+            Assert.Equal(BeastAct.Charge, H.Act); Assert.True(H.Winding); Assert.True(H.Wind >= 1.1f, "charge wind-up " + H.Wind);
+            Assert.True(sim.InChargeLane(du.Pos), "target should stand in the telegraphed lane");
+            float pool0 = du.Hp + du.Qi;
+            for (int i = 0; i < 60 * 5 && H.Act == BeastAct.Charge; i++) { sim.Step(1 / 60f); if (!H.Released) Place(sim, du, new Vec3(0, 0, 32)); }
+            Assert.True(du.Dead || du.Hp < du.MaxHp * .2f, $"zhuji hp {du.Hp}/{du.MaxHp}");
+            Assert.True(H.ChargeHits >= 1);
+
+            // 结丹(主角)正面吃一撞: 护体真气打穿, 气血去掉三成以上
+            var sim2 = Duel(); var H2 = sim2.Hunt; var P2 = sim2.Player; P2.Hp = P2.MaxHp; P2.Qi = P2.MaxQi;
+            Place(sim2, P2, new Vec3(0, 0, 30)); sim2.ForceBeastAct(BeastAct.Charge, P2);
+            for (int i = 0; i < 60 * 5 && H2.ChargeHits == 0 && !P2.Dead; i++) { sim2.Step(1 / 60f); Place(sim2, P2, new Vec3(P2.Pos.X, 0, 30)); P2.Invuln = 0; }
+            Assert.Equal(0f, P2.Qi, 1); Assert.True(P2.Hp < P2.MaxHp * .7f, $"jindan hp {P2.Hp}/{P2.MaxHp}");
+        }
+
+        [Fact] public void Ai_ally_with_quick_reflexes_sidesteps_the_charge()
+        {
+            var sim = Duel("林霜"); var H = sim.Hunt; var lin = H.Party[0]; lin.Ai.Skill = 1;
+            Place(sim, lin, new Vec3(0, 0, 34)); Place(sim, sim.Player, new Vec3(-40, 0, -60));
+            float hp0 = lin.Hp + lin.Qi; sim.ForceBeastAct(BeastAct.Charge, lin);
+            for (int i = 0; i < 60 * 5 && H.Act == BeastAct.Charge; i++) sim.Step(1 / 60f);
+            Assert.Equal(0, H.ChargeHits);
+        }
+
+        [Fact] public void Charge_into_a_boulder_staggers_the_beast()
+        {
+            var sim = Duel(); var H = sim.Hunt; var rock = sim.Env.Colliders[0]; sim.T.God = true;
+            var dir = new Vec3(rock.X, 0, rock.Z).Normalized(); var start = new Vec3(rock.X, 0, rock.Z) - dir * 40f;      // 兽在巨岩前 40 米, 正对巨岩
+            H.Pos = new Vec3(start.X, sim.Env.TerrainH(start.X, start.Z), start.Z); H.Yaw = MathUtil.LookYaw(dir.X, dir.Z);
+            var P = sim.Player; Place(sim, P, new Vec3(rock.X - dir.X * 5f + dir.Z * 6, 0, rock.Z - dir.Z * 5f - dir.X * 6));
+            sim.ForceBeastAct(BeastAct.Charge, P);
+            bool staggered = false;
+            for (int i = 0; i < 60 * 6 && !staggered; i++) { sim.Step(1 / 60f); if (!H.Released) H.Yaw = MathUtil.LookYaw(dir.X, dir.Z); staggered = H.Act == BeastAct.Stagger; }
+            Assert.True(staggered, "charging into a boulder should stun the beast"); Assert.True(H.WallT > 0);
+        }
+
+        [Fact] public void Leap_reaches_a_flier_high_above_and_shakes_the_ground()
+        {
+            var sim = Duel("沈砚"); var H = sim.Hunt; var P = sim.Player; var sy = H.Party.First(a => a.Name == "沈砚"); sy.Ai.Skill = -5;
+            Place(sim, P, new Vec3(0, 18, 34), true); Place(sim, sy, new Vec3(-60, 0, -60));
+            float g0 = H.Pos.Y, top = 0, pool0 = P.Hp + P.Qi;
+            sim.ForceBeastAct(BeastAct.Leap, P);
+            Assert.True(H.Winding); Assert.True(H.Wind >= 1.1f); Assert.True(System.MathF.Abs(H.AimPos.Z - 34) < 3, "landing marker under the flier");
+            for (int i = 0; i < 60 * 5 && H.Act == BeastAct.Leap; i++) { sim.Step(1 / 60f); Place(sim, P, new Vec3(0, 18, 34), true); P.Invuln = 0; top = System.MathF.Max(top, H.Pos.Y - g0); }
+            Assert.True(top > 8f, "beast should rise high, got " + top);
+            Assert.True(P.Hp + P.Qi < pool0, "a hovering hero right above the landing point gets swatted");
+            Assert.True(H.ShockT > 0 && H.ShockR >= HB.LEAP_R - .01f, "landing shockwave");
+            Assert.True(System.MathF.Abs(H.Pos.Y - sim.Env.TerrainH(H.Pos.X, H.Pos.Z)) < .01f, "lands back on the ground");
+        }
+
         [Fact] public void Beast_attacks_telegraph_before_they_land()
         {
             var sim = Start(); var H = sim.Hunt; sim.T.God = true;

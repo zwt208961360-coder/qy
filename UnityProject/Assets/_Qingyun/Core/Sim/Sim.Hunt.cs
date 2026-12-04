@@ -11,7 +11,8 @@ namespace Qingyun.Core
     // 气血 ≤ ENRAGE_K: 破围冲回北端兽穴; 逃进兽穴 = 失败(OnHuntFailed)。兽身倒下 = 胜利(OnFightWon)。
     // 钩子: Sim.Step(UpdateHunt) / UpdateEnemies(HuntBeastPart 跳过 AI, HuntSteer 改写盟友走位) / HookIncomingDamage(HuntDamage) / StartFight(StartHuntFight)。
 
-    public enum BeastAct { Idle, Stomp, Breath, Tail, Throw, Roar, Stagger, Ram, Run, Dead }
+    /// <summary>Charge = 低头冲撞(地面预警长条, 极高伤害); Leap = 跃扑(预警圈; 扑向空中/高处的人或扎堆的人, 落地震波)。</summary>
+    public enum BeastAct { Idle, Stomp, Breath, Tail, Throw, Roar, Stagger, Ram, Run, Dead, Charge, Leap }
 
     public sealed class BeastPlate
     {
@@ -67,7 +68,28 @@ namespace Qingyun.Core
         public int FlagsPlanted { get { int n = 0; foreach (var f in Flags) if (f.Planted) n++; return n; } }
         public bool Dead => Act == BeastAct.Dead;
         /// <summary>前摇中(尚未出手)。</summary>
-        public bool Winding => !Released && (Act == BeastAct.Stomp || Act == BeastAct.Breath || Act == BeastAct.Tail || Act == BeastAct.Throw || Act == BeastAct.Roar || Act == BeastAct.Ram);
+        public bool Winding => !Released && (Act == BeastAct.Stomp || Act == BeastAct.Breath || Act == BeastAct.Tail || Act == BeastAct.Throw || Act == BeastAct.Roar || Act == BeastAct.Ram || Act == BeastAct.Charge || Act == BeastAct.Leap);
+
+        // ---- 冲撞 / 跃扑(新增; 邪道第四章沿用默认值即可) ----
+        /// <summary>本场是否会冲撞 / 跃扑(缺省都会)。</summary>
+        public bool CanCharge = true, CanLeap = true;
+        public float CdCharge = 8f, CdLeap = 5f;
+        /// <summary>冲撞: 已锁定的方向 / 剩余冲程 / 本次已撞到的人。</summary>
+        public Vec3 ChargeDir; public float ChargeLeft; public readonly HashSet<Actor> ChargeHit = new HashSet<Actor>();
+        /// <summary>跃扑: 起跳点 / 落点(AimPos) / 顶点高度 / 是否已落地 / 被追的人。</summary>
+        public Vec3 LeapFrom; public float LeapApex; public bool Landed; public Actor LeapTgt;
+        /// <summary>腾空中(跃扑已起跳、尚未落地): 此时不踉跄、不破围。</summary>
+        public bool Airborne => Act == BeastAct.Leap && Released && !Landed;
+        /// <summary>腾空时被打碎玄甲/阵成: 落地后补上的踉跄秒数。</summary>
+        public float PendingStagger;
+        /// <summary>最近一次落地/踏地/撞壁的震波(外观: 地面冲击环)。</summary>
+        public Vec3 ShockPos; public float ShockT = -99, ShockR;
+        /// <summary>统计(平衡模拟): 冲撞/跃扑命中的人次。</summary>
+        public int ChargeHits, LeapHits;
+        /// <summary>冲撞撞上巨岩/山壁/阵壁的时刻(HUD/台词)。</summary>
+        public float WallT = -99;
+        /// <summary>本次兽吼不召岩鹞(二阶暴怒吼)。</summary>
+        public bool QuietRoar;
     }
 
     public partial class Sim
@@ -82,6 +104,9 @@ namespace Qingyun.Core
         public bool HuntFailed; public string HuntFailText = "";
         /// <summary>离线模拟用: 撼山兕不把主角当目标(主角挂机, 用 AI 替身测盟友能否打赢)。</summary>
         public bool HuntPlayerAfk;
+        /// <summary>离线模拟: 交给 AI 代打的主角(HuntProxyHero); 仍按"主角"计仇恨倍率、插旗速度。</summary>
+        public Actor HuntHero;
+        bool IsHuntHero(Actor a) => a != null && (a.IsPlayer || a == HuntHero);
         StoryLines _hbS1, _hbS2, _hbS3; bool _huntStories;
         readonly Dictionary<Actor, float> _breathT = new Dictionary<Actor, float>();
         readonly HashSet<Actor> _huntDeadSeen = new HashSet<Actor>();
@@ -129,12 +154,12 @@ namespace Qingyun.Core
             var P = Player; FightKind = kind; Sandbox = false; Spar = false;
             RemoveEnemies();
             LoadScene(HuntScene); if (!(Env is ValleyEnv)) Env = new ValleyEnv();
-            ResetEdgeThought(); Mortals.Clear(); Junior = null; HuntFailed = false; HuntFailText = ""; _breathT.Clear(); _huntDeadSeen.Clear(); _huntHintT = -99;
+            ResetEdgeThought(); Mortals.Clear(); Junior = null; HuntFailed = false; HuntFailText = ""; _breathT.Clear(); _huntDeadSeen.Clear(); _huntHintT = -99; _fallBack.Clear(); HuntHero = null;
             SwapHuntStories();
             if (P.Realm < 2) { P.Realm = 2; P.Stage = 0; }
             EnemyRealm = 2; ApplyRealm(P);
 
-            var H = SetupHuntBeast(new HuntState());
+            var H = SetupHuntBeast(new HuntState { RunK = HB.RUN_K_HUNT });
             SpawnHuntParty(H);
             HuntPlace();
 
@@ -232,7 +257,19 @@ namespace Qingyun.Core
         public void ExitHunt()
         {
             if (_huntStories) { Story1 = _hbS1; Story2 = _hbS2; Story3 = _hbS3; _huntStories = false; }
-            Hunt = null; HuntPlayerAfk = false;
+            Hunt = null; HuntPlayerAfk = false; HuntHero = null;
+        }
+
+        /// <summary>
+        /// 离线模拟(平衡测试): 主角交给 AI(技能 skill ≈ 普通玩家 .7)。照样躲前摇、打玄甲、引兽(仇恨 ×THREAT_PLAYER_K),
+        /// 执旗人死光时亲自去插旗(插旗快)。主角倒下 = 失败。
+        /// </summary>
+        public void HuntProxyHero(float skill = .7f)
+        {
+            var P = Player; if (P == null || Hunt == null) return;
+            P.IsPlayer = false; P.Input = null; HuntHero = P;
+            P.Ai = new AiState { Skill = skill, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.6f, Aggr = 1.1f, WaveP = .2f, PalmP = .1f, BeamP = .25f, DefP = .9f, MistUse = true,
+                Prefer = "beast_plate" + (P.Id % 4) };
         }
         /// <summary>按 key 取第四章喊话, {0} 替换为 arg; 只取说话人在场(且不是 arg 本人)的句子。</summary>
         bool HuntSay(string key, string arg = null, bool force = true)
@@ -312,7 +349,7 @@ namespace Qingyun.Core
             for (int i = H.Minions.Count - 1; i >= 0; i--) if (H.Minions[i].Dead) H.Minions.RemoveAt(i);
             if (!H.Dead && H.Body.Dead)
             {
-                H.Act = BeastAct.Dead; H.DeadT = Time; H.Speed = 0; H.Rocks.Clear();
+                H.Act = BeastAct.Dead; H.DeadT = Time; H.Speed = 0; H.Rocks.Clear(); H.Pos.Y = GroundY(H.Pos);      // 跃扑半空中毙命: 落回地面
                 if (Script != null) foreach (var it in Script) it.Done = true;
                 Burst(H.Body.Chest, 0xd8b070, 80, 14, 1.4f, 1.4f); DoShake(1f);
                 HuntSay("beast_dead");
@@ -343,7 +380,8 @@ namespace Qingyun.Core
 
         void StartStagger(float t)
         {
-            var H = Hunt; H.Rocks.RemoveAll(r => r.Age < .01f);
+            var H = Hunt; if (H.Airborne) { H.PendingStagger = MathF.Max(H.PendingStagger, t); return; }      // 腾空中: 落地后再踉跄
+            H.Rocks.RemoveAll(r => r.Age < .01f);
             H.Act = BeastAct.Stagger; H.ActT = 0; H.ActDur = t; H.Released = true; H.StaggerT = t; H.Speed = 0; H.ActSeq++;
         }
 
@@ -379,11 +417,19 @@ namespace Qingyun.Core
         {
             var H = Hunt; var B = H.Body;
             float hpK = B.Hp / B.MaxHp;
-            H.CdStomp -= dt; H.CdBreath -= dt; H.CdTail -= dt; H.CdThrow -= dt; H.CdRoar -= dt;
+            H.CdStomp -= dt; H.CdBreath -= dt; H.CdTail -= dt; H.CdThrow -= dt; H.CdRoar -= dt; H.CdCharge -= dt; H.CdLeap -= dt;
             H.RetargetT -= dt;
+            if (H.Act == BeastAct.Leap) { LeapTick(dt); return; }      // 跃扑: 腾空中不换目标、不破围
+            if (H.Act == BeastAct.Charge && H.Released) { ChargeTick(dt); return; }
             if (H.RetargetT <= 0 || H.Tgt == null || !HuntTargetable(H.Tgt)) { H.RetargetT = 1.5f; H.Tgt = PickBeastTarget(); }
             if (!H.Enraged && hpK <= H.EnrageAt && H.Act != BeastAct.Stagger) { StartEnrage(); return; }
-            if (H.Phase == 1 && hpK <= HB.PHASE2_K) { H.Phase = 2; HuntSay("beast_phase2"); }
+            if (H.Act == BeastAct.Charge) { ChargeTick(dt); return; }
+            if (H.Phase == 1 && hpK <= HB.PHASE2_K)
+            {   // 二阶: 吃痛暴怒, 先长吼一声(不召鹞), 之后出招更快、冲撞/跃扑更勤
+                H.Phase = 2; HuntSay("beast_phase2"); HuntHint("撼山兕吃痛暴怒——出招更快，冲撞与跃扑更勤！", 4f);
+                if (H.Act == BeastAct.Idle) { float cr = H.CdRoar; BeginAct(BeastAct.Roar, HB.ROAR_WIND * .7f, HB.ROAR_WIND * .7f + .8f); H.CdRoar = MathF.Max(cr, 12f); H.QuietRoar = true; }
+                H.CdCharge = MathF.Min(H.CdCharge, 2f);
+            }
             if (H.Act == BeastAct.Stagger)
             {
                 H.ActT += dt; H.StaggerT -= dt; H.Speed = 0;
@@ -471,10 +517,46 @@ namespace Qingyun.Core
                 if (ang < .6f && d < HB.BREATH_LEN - 4) wBreath = 4.5f;
             }
             if (H.CdRoar <= 0 && H.Minions.Count < HB.MINION_CAP) wRoar = 5f;
-            float sum = wStomp + wBreath + wTail + wThrow + wRoar;
+            // 冲撞: 仇恨目标在地面、拉开了距离(远程放飞剑的人最怕这一下)
+            float wCharge = 0, wLeap = 0; Actor leapT = null, chargeT = null;
+            if (H.CanCharge && H.CdCharge <= 0)
+            {   // 冲撞挑地面上(或低飞)、拉开了距离的人: 仇恨高的、正对兽首的优先
+                float best = -1e9f;
+                foreach (var a in Actors)
+                {
+                    if (!HuntTargetable(a)) continue;
+                    float d = HDist(a.Pos, H.Pos), h = a.Pos.Y - GroundY(a.Pos);
+                    if (h > HB.CHARGE_H - 2 || d < HB.CHARGE_MIN || d > HB.CHARGE_MAX) continue;
+                    H.Threat.TryGetValue(a, out float th); float s = th * .5f + (a == t ? 15 : 0) - MathF.Abs(BeastAngle(a.Pos, H.Pos)) * 8 + Rng.Next() * 6;
+                    if (s > best) { best = s; chargeT = a; }
+                }
+                if (chargeT != null) wCharge = (H.Phase >= 2 ? 7f : 5f) + (HDist(chargeT.Pos, H.Pos) > 28 ? 2f : 0);
+            }
+            // 跃扑: 飞在半空的人(天上并不安全), 或扎堆的人
+            if (H.CanLeap && H.CdLeap <= 0)
+            {
+                float best = -1e9f;
+                foreach (var a in Actors)
+                {
+                    if (!HuntTargetable(a)) continue;
+                    float d = HDist(a.Pos, H.Pos), h = a.Pos.Y - GroundY(a.Pos); if (d < HB.LEAP_MIN || d > HB.LEAP_MAX) continue;
+                    H.Threat.TryGetValue(a, out float th); float s;
+                    if (h > HB.LEAP_FLY_H && h < HB.LEAP_MAX_H + 8f) s = 40 + th * .5f + h;
+                    else
+                    {
+                        int near = 0; foreach (var o in Actors) if (o != a && HuntTargetable(o) && HDist(o.Pos, a.Pos) < HB.LEAP_R * .8f && o.Pos.Y - GroundY(o.Pos) < HB.LEAP_SAFE_H) near++;
+                        if (near < 2) continue; s = near * 12 + th * .3f;
+                    }
+                    if (s > best) { best = s; leapT = a; }
+                }
+                if (leapT != null) wLeap = leapT.Pos.Y - GroundY(leapT.Pos) > HB.LEAP_FLY_H ? 5.5f : 4f;
+            }
+            float sum = wStomp + wBreath + wTail + wThrow + wRoar + wCharge + wLeap;
             if (sum <= 0) { H.Gap = .4f; return; }
             float r = Rng.Next() * sum;
-            if ((r -= wStomp) < 0) BeginAct(BeastAct.Stomp, HB.STOMP_WIND, HB.STOMP_WIND + .9f);
+            if ((r -= wCharge) < 0) { H.Tgt = chargeT; H.RetargetT = 3f; BeginCharge(); }
+            else if ((r -= wLeap) < 0) BeginLeap(leapT);
+            else if ((r -= wStomp) < 0) BeginAct(BeastAct.Stomp, HB.STOMP_WIND, HB.STOMP_WIND + .9f);
             else if ((r -= wBreath) < 0) { BeginAct(BeastAct.Breath, HB.BREATH_WIND, HB.BREATH_WIND + HB.BREATH_DUR + .5f); H.AimYaw = MathUtil.LookYaw(t.Pos.X - BeastMouth.X, t.Pos.Z - BeastMouth.Z); }
             else if ((r -= wTail) < 0) BeginAct(BeastAct.Tail, HB.TAIL_WIND, HB.TAIL_WIND + 1f);
             else if ((r -= wThrow) < 0) { BeginAct(BeastAct.Throw, HB.THROW_WIND, HB.THROW_WIND + .8f); H.Tgt = flier; H.AimPos = flier.Pos; }
@@ -522,7 +604,7 @@ namespace Qingyun.Core
             {
                 case BeastAct.Stomp:
                 {
-                    var c = StompCenter; DoShake(.9f); Sfx("shatter"); Burst(c + new Vec3(0, .5f, 0), 0x8a7a66, 60, 16, 1.1f, 1.6f);
+                    var c = StompCenter; DoShake(.9f); Sfx("shatter"); Burst(c + new Vec3(0, .5f, 0), 0x8a7a66, 60, 16, 1.1f, 1.6f); Shock(c, HB.STOMP_R);
                     foreach (var a in Actors)
                     {
                         if (!HuntTargetable(a)) continue; float d = HDist(a.Pos, c), h = a.Pos.Y - GroundY(a.Pos);
@@ -556,7 +638,8 @@ namespace Qingyun.Core
                         if (d < HB.ROAR_PUSH_R + 8) { Vec3 dir = (a.Pos - H.Pos).Flat(); if (dir.LengthSq > .01f) a.Kb += dir.Normalized() * 9f; a.Stagger = MathF.Max(a.Stagger, .5f); }
                     }
                     foreach (var f in H.Flags) if (!f.Planted && f.Progress > 0) f.Progress = MathF.Max(0, f.Progress - .5f);      // 兽吼震散插旗的灵力
-                    if (!H.Enraged) SummonMinions();
+                    if (!H.Enraged && !H.QuietRoar) SummonMinions();
+                    H.QuietRoar = false;
                     break;
                 }
                 case BeastAct.Ram:
@@ -607,6 +690,197 @@ namespace Qingyun.Core
                 var m = SpawnUnit(s); m.Yaw = a; Burst(m.Chest, 0x8a7a66, 16, 6, .6f, .7f); H.Minions.Add(m);
             }
             if (n > 0) { EAlive = Count(Team.Enemy); HuntSay("minion"); }
+        }
+
+        /// <summary>招式收尾: 回到游走(破围后回到奔逃), 下一招间隔随阶段缩短。</summary>
+        void EndBeastAct()
+        {
+            var H = Hunt; H.Act = H.Enraged ? BeastAct.Run : BeastAct.Idle; H.ActT = 0; H.Speed = 0;
+            float g = Rng.Range(HB.GAP_MIN, HB.GAP_MAX); if (H.Phase >= 2) g *= HB.GAP2_K; H.Gap = g;
+            if (H.PendingStagger > 0) { float s = H.PendingStagger; H.PendingStagger = 0; StartStagger(s); }
+        }
+
+        void Shock(Vec3 at, float r) { var H = Hunt; H.ShockPos = at; H.ShockPos.Y = GroundY(at); H.ShockT = Time; H.ShockR = r; }
+
+        // —— 冲撞 ——
+        void BeginCharge()
+        {
+            var H = Hunt; BeginAct(BeastAct.Charge, HB.CHARGE_WIND, 99f);
+            H.CdCharge = HB.CHARGE_CD * (H.Phase >= 2 ? .75f : 1f); H.ChargeLeft = 0; H.ChargeHit.Clear(); H.ChargeDir = BFwd; H.AimPos = BeastLocal(0, 0, 12f);
+            HuntSay("charge", null, false); Sfx("cue");
+        }
+
+        /// <summary>测试/截图: 立刻对 tgt 起冲撞或跃扑(走正常前摇)。</summary>
+        public void ForceBeastAct(BeastAct act, Actor tgt)
+        {
+            var H = Hunt; if (H == null || H.Dead || tgt == null) return;
+            H.Tgt = tgt; H.RetargetT = 5f;
+            if (act == BeastAct.Charge) BeginCharge(); else if (act == BeastAct.Leap) BeginLeap(tgt);
+        }
+
+        /// <summary>点是否在冲撞预警长条里(margin: 放宽, 用于 AI 预判)。只看兽首前方、剩余冲程内。</summary>
+        public bool InChargeLane(Vec3 p, float margin = 0)
+        {
+            var H = Hunt; if (H == null || H.Act != BeastAct.Charge) return false;
+            var f = H.Released ? H.ChargeDir : BFwd; var o = BeastLocal(0, 0, 4f);
+            float dx = p.X - o.X, dz = p.Z - o.Z, along = dx * f.X + dz * f.Z, side = MathF.Abs(dx * f.Z - dz * f.X);
+            float len = (H.Released ? H.ChargeLeft : HB.CHARGE_LEN) + 14f;
+            if (along < -3f - margin || along > len + margin) return false;
+            if (side > HB.CHARGE_HW + margin) return false;
+            return p.Y - GroundY(p) < HB.CHARGE_H + margin;
+        }
+
+        void ChargeTick(float dt)
+        {
+            var H = Hunt; H.ActT += dt;
+            if (!H.Released)
+            {   // 前摇: 低头刨地, 先跟着目标转身, 后段锁定方向
+                H.Speed = 0; var t = H.Tgt;
+                if (t != null && !t.Dead && H.ActT < H.Wind * HB.CHARGE_LOCK)
+                {
+                    float want = MathUtil.LookYaw(t.Pos.X - H.Pos.X, t.Pos.Z - H.Pos.Z), da = MathF.Atan2(MathF.Sin(want - H.Yaw), MathF.Cos(want - H.Yaw));
+                    H.Yaw += MathUtil.Clamp(da, -HB.CHARGE_TURN * dt, HB.CHARGE_TURN * dt);
+                }
+                H.ChargeDir = BFwd; H.AimPos = BeastLocal(0, 0, 12f);
+                if (Rng.Next() < dt * 6) Burst(BeastLocal(Rng.Range(-3, 3), .4f, 9f), 0x8a7a66, 6, 4, .4f, .8f);      // 刨地扬尘
+                if (H.ActT >= H.Wind) { H.Released = true; H.ChargeLeft = HB.CHARGE_LEN; DoShake(.5f); Sfx("swish"); Burst(BeastLocal(0, 1, -2), 0x8a7a66, 30, 10, .8f, 1.2f); }
+                return;
+            }
+            if (H.ChargeLeft > 0)
+            {
+                float sp = HB.CHARGE_SPEED * FormSlow(H.Pos); H.Speed = sp;
+                float step = MathF.Min(H.ChargeLeft, sp * dt); var f = H.ChargeDir; H.Yaw = MathUtil.LookYaw(f.X, f.Z);
+                var next = new Vec3(H.Pos.X + f.X * step, 0, H.Pos.Z + f.Z * step); next.Y = GroundY(next);
+                string wall = ChargeBlocked(next, f);
+                if (wall != null) { ChargeImpact(wall); return; }
+                H.Pos = next; H.ChargeLeft -= step; H.Gait += step;
+                if (Rng.Next() < dt * 16) Burst(BeastLocal(Rng.Range(-4, 4), .5f, -6f), 0x8a7a66, 5, 5, .5f, 1f);
+                ChargeHits();
+                if (H.ChargeLeft <= 0) H.ActDur = H.ActT + HB.CHARGE_REST;
+                return;
+            }
+            // 冲完收势: 滑出几步, 喘息(破绽)
+            H.Speed = MathF.Max(0, H.Speed - dt * 45f);
+            if (H.Speed > 0) { var f = H.ChargeDir; var nx = new Vec3(H.Pos.X + f.X * H.Speed * dt, 0, H.Pos.Z + f.Z * H.Speed * dt); nx.Y = GroundY(nx); if (ChargeBlocked(nx, f) == null) H.Pos = nx; ChargeHits(); }
+            if (H.ActT >= H.ActDur) EndBeastAct();
+        }
+
+        /// <summary>冲撞前方受阻: "rock" 巨岩 / "wall" 山壁·谷界 / "barrier" 困兽阵壁; 否则 null。</summary>
+        string ChargeBlocked(Vec3 next, Vec3 f)
+        {
+            var H = Hunt; var head = new Vec3(next.X + f.X * 14f, 0, next.Z + f.Z * 14f);
+            float rr = MathF.Sqrt(next.X * next.X + next.Z * next.Z);
+            if (rr > BeastValley.Radius - 25 || !Env.Walkable(head.X, head.Z) || GroundY(head) - next.Y > 4f) return "wall";
+            foreach (var c in Env.Colliders) { float dx = head.X - c.X, dz = head.Z - c.Z, r = c.R + 3.5f; if (dx * dx + dz * dz < r * r && c.Y1 > next.Y + 1) return "rock"; }
+            if (H.Formation && !H.FormationBroken && HDist(H.Pos, BeastValley.Center) < HB.RING_R && HDist(head, BeastValley.Center) > HB.RING_R) return "barrier";
+            return null;
+        }
+
+        void ChargeImpact(string what)
+        {
+            var H = Hunt; H.Speed = 0; H.ChargeLeft = 0; H.WallT = Time;
+            var hit = BeastLocal(0, 6, 16); DoShake(1f); Sfx("shatter"); Burst(hit, what == "barrier" ? 0xffe08a : 0x8a7a66, 60, 14, 1f, 1.5f); Shock(BeastLocal(0, 0, 14), 10f);
+            Text(hit + new Vec3(0, 3, 0), what == "barrier" ? "撞阵" : "撞壁", "crit");
+            if (what == "barrier") H.BarrierFlash = 1f;
+            HuntSay("charge_wall");
+            StartStagger(HB.CHARGE_WALL_T);
+        }
+
+        void ChargeHits()
+        {
+            var H = Hunt; var f = H.ChargeDir; var o = BeastLocal(0, 0, 9f);
+            foreach (var a in Actors)
+            {
+                if (!HuntTargetable(a) || H.ChargeHit.Contains(a)) continue;
+                float dx = a.Pos.X - o.X, dz = a.Pos.Z - o.Z, along = dx * f.X + dz * f.Z, side = MathF.Abs(dx * f.Z - dz * f.X);
+                if (along < -9f || along > 9.5f || side > HB.CHARGE_HW + a.HbR || a.Pos.Y - GroundY(a.Pos) > HB.CHARGE_H) continue;
+                H.ChargeHit.Add(a);
+                float sgn = (dx * f.Z - dz * f.X) >= 0 ? 1 : -1; var away = new Vec3(f.Z * sgn, 0, -f.X * sgn);
+                float k = H.Speed / MathF.Max(1, HB.CHARGE_SPEED); k = MathUtil.Clamp(.45f + .55f * k, .45f, 1f);      // 收势滑行中撞到: 伤害打折
+                float hp0 = a.Hp;
+                HitAlly(a, HB.CHARGE_DMG * k, a.Pos - f * 3f, 0, 1.1f);
+                if (a.Hp < hp0 || a.Dead) H.ChargeHits++;
+                a.Kb += (f * .8f + away * .6f).Normalized() * HB.CHARGE_KB * k;
+                if (a.Fly) a.Vy = MathF.Max(a.Vy, 6f);
+                Burst(a.Chest, 0xffd0a0, 22, 9, .6f, .8f); Text(a.Chest + new Vec3(0, .8f, 0), "冲撞", "crit");
+            }
+        }
+
+        // —— 跃扑 ——
+        void BeginLeap(Actor t)
+        {
+            var H = Hunt; BeginAct(BeastAct.Leap, HB.LEAP_WIND, 99f);
+            H.CdLeap = HB.LEAP_CD * (H.Phase >= 2 ? .75f : 1f); H.LeapTgt = t; H.Landed = false; H.ChargeHit.Clear();
+            LeapAim(); HuntSay("leap", null, false); Sfx("cue");
+        }
+
+        /// <summary>落点 = 目标脚下(限在 LEAP_MAX 内、阵成时限在阵内); 弧顶按目标离地高度(够得着半空的人)。</summary>
+        void LeapAim()
+        {
+            var H = Hunt; var t = H.LeapTgt; if (t == null || t.Dead) return;
+            var to = new Vec3(t.Pos.X, 0, t.Pos.Z); var d = (to - H.Pos).Flat(); float dl = d.Length;
+            if (dl > HB.LEAP_MAX) to = H.Pos + d * (HB.LEAP_MAX / dl);
+            if (H.Formation && !H.FormationBroken && HDist(H.Pos, BeastValley.Center) < HB.RING_R)
+            { float rc = HDist(to, BeastValley.Center), lim = HB.RING_R - 10f; if (rc > lim) to = BeastValley.Center + (to - BeastValley.Center).Flat() * (lim / rc); }
+            float rr = MathF.Sqrt(to.X * to.X + to.Z * to.Z), lim2 = BeastValley.Radius - 25; if (rr > lim2) { to.X *= lim2 / rr; to.Z *= lim2 / rr; }
+            to.Y = GroundY(to); H.AimPos = to;
+            float th = t.Pos.Y - GroundY(t.Pos);
+            H.LeapApex = MathUtil.Clamp(th - 7f, 7f, HB.LEAP_MAX_H);      // 兽背(离兽足约 14 米)要够到目标
+        }
+
+        void LeapTick(float dt)
+        {
+            var H = Hunt; H.ActT += dt; H.Speed = 0;
+            if (!H.Released)
+            {   // 伏身蓄力: 落点跟着目标走, 后段锁定; 身子转向落点
+                if (H.ActT < H.Wind * HB.LEAP_LOCK) LeapAim();
+                float want = MathUtil.LookYaw(H.AimPos.X - H.Pos.X, H.AimPos.Z - H.Pos.Z), da = MathF.Atan2(MathF.Sin(want - H.Yaw), MathF.Cos(want - H.Yaw));
+                H.Yaw += MathUtil.Clamp(da, -2.2f * dt, 2.2f * dt);
+                if (H.ActT >= H.Wind) { H.Released = true; H.LeapFrom = H.Pos; DoShake(.6f); Sfx("swish"); Burst(BeastLocal(0, .5f, 0), 0x8a7a66, 40, 12, .9f, 1.3f); Shock(H.Pos, 8f); }
+                return;
+            }
+            if (!H.Landed)
+            {
+                float k = MathUtil.Clamp((H.ActT - H.Wind) / HB.LEAP_AIR, 0, 1);
+                var p = H.LeapFrom + (H.AimPos - H.LeapFrom) * k;
+                p.Y = MathUtil.Lerp(H.LeapFrom.Y, H.AimPos.Y, k) + 4f * H.LeapApex * k * (1 - k);
+                var dir = (H.AimPos - H.LeapFrom).Flat(); if (dir.LengthSq > .01f) H.Yaw = MathUtil.LookYaw(dir.X, dir.Z);
+                H.Speed = HDist(H.AimPos, H.LeapFrom) / HB.LEAP_AIR; H.Pos = p;
+                HuntPlace(); LeapSwat();
+                if (k >= 1) LeapLand();
+                return;
+            }
+            if (H.ActT >= H.ActDur) EndBeastAct();
+        }
+
+        /// <summary>腾空中兽身撞到的人(半空的飞行者)。</summary>
+        void LeapSwat()
+        {
+            var H = Hunt; var B = H.Body; Vec3 ab = B.HbB - B.HbA;
+            foreach (var a in Actors)
+            {
+                if (!HuntTargetable(a) || H.ChargeHit.Contains(a) || a.Pos.Y - GroundY(a.Pos) < HB.LEAP_SAFE_H) continue;      // 只拍半空的人; 地面的人吃落地震波
+                float t = MathUtil.Clamp((a.Chest - B.HbA).Dot(ab) / ab.LengthSq, 0, 1); Vec3 q = B.HbA + ab * t;
+                if (q.DistanceTo(a.Chest) > BeastBodyR + 1f + a.HbR) continue;
+                H.ChargeHit.Add(a); float hp0 = a.Hp;
+                HitAlly(a, HB.LEAP_SWAT_DMG, q, 16f, 1f); if (a.Hp < hp0 || a.Dead) H.LeapHits++;
+                if (a.Fly) a.Vy = MathF.Min(a.Vy, -8f);      // 被拍落
+                Burst(a.Chest, 0xffd0a0, 18, 8, .5f, .7f); Text(a.Chest + new Vec3(0, .8f, 0), "扑击", "crit");
+            }
+        }
+
+        void LeapLand()
+        {
+            var H = Hunt; H.Landed = true; H.Pos = H.AimPos; H.Pos.Y = GroundY(H.Pos); H.Speed = 0; HuntPlace();
+            H.ActDur = H.ActT + HB.LEAP_REST;
+            var c = H.Pos; DoShake(1f); Sfx("shatter"); Burst(c + new Vec3(0, .5f, 0), 0x8a7a66, 70, 18, 1.2f, 1.7f); Shock(c, HB.LEAP_R);
+            foreach (var a in Actors)
+            {
+                if (!HuntTargetable(a) || H.ChargeHit.Contains(a)) continue; float d = HDist(a.Pos, c), h = a.Pos.Y - GroundY(a.Pos);
+                if (d > HB.LEAP_R || h > HB.LEAP_SAFE_H) continue;
+                float hp0 = a.Hp; HitAlly(a, HB.LEAP_DMG * (1 - .5f * d / HB.LEAP_R), c, 14f, .8f); if (a.Hp < hp0 || a.Dead) H.LeapHits++;
+            }
+            foreach (var f in H.Flags) if (!f.Planted && f.Progress > 0 && HDist(f.Pos, c) < HB.LEAP_R + 4) f.Progress = MathF.Max(0, f.Progress - .5f);      // 砸在旗座上: 插旗进度大损
         }
 
         // —— 破围 ——
@@ -712,13 +986,13 @@ namespace Qingyun.Core
                 foreach (var a in Actors)
                 {
                     if (a.Dead || a.Gone || a.Team != H.PartyTeam) continue;
-                    if (!(a.IsPlayer && !H.Rival) && a != f.Assigned) continue;
+                    if (!(IsHuntHero(a) && !H.Rival) && a != f.Assigned) continue;
                     if (HDist(a.Pos, f.Pos) > HB.PLANT_REACH || a.Pos.Y - GroundY(a.Pos) > 3f) continue;
                     f.Planter = a; break;
                 }
                 if (f.Planter != null)
                 {
-                    f.Progress += dt / (f.Planter.IsPlayer ? HB.PLANT_T_PLAYER : HB.PLANT_T); AddThreat(f.Planter, HB.THREAT_PLANT * dt);
+                    f.Progress += dt / (IsHuntHero(f.Planter) ? HB.PLANT_T_PLAYER : HB.PLANT_T); AddThreat(f.Planter, HB.THREAT_PLANT * dt);
                     if (f.Progress >= 1)
                     {
                         f.Progress = 1; f.Planted = true; f.PlantedT = Time;
@@ -753,6 +1027,11 @@ namespace Qingyun.Core
                 if (a.Dead || a.Gone || a.Kind == "lin") continue;
                 bool busy = false; foreach (var g in H.Flags) if (g != f && !g.Planted && g.Assigned == a) busy = true;
                 if (busy) continue; float d = HDist(a.Pos, f.Pos); if (d < bd) { bd = d; best = a; }
+            }
+            if (best == null && HuntHero != null && !HuntHero.Dead && !H.Rival)      // 离线模拟: 执旗人死光, AI 主角亲自去插(真人看 HUD 提示)
+            {
+                bool busy = false; foreach (var g in H.Flags) if (g != f && !g.Planted && g.Assigned == HuntHero) busy = true;
+                if (!busy) best = HuntHero;
             }
             return best;
         }
@@ -791,7 +1070,7 @@ namespace Qingyun.Core
             }
             float v = dmg * k; if (v <= 0) return 0;
             if (H.Rival && src != null && src.Team == H.PartyTeam) v *= H.PartyDmgK;
-            AddThreat(src, v * (src != null && src.IsPlayer ? HB.THREAT_PLAYER_K : 1f));
+            AddThreat(src, v * (IsHuntHero(src) ? HB.THREAT_PLAYER_K : 1f));
             H.OnPartHit?.Invoke(src, v);
             if (tgt == H.Body && tgt.Hp - v <= 0)
             {   // 兽死: 先清掉玄甲与岩鹞, 让 KillActor 把它算作最后一个敌人(慢动作 + 结算)
@@ -828,6 +1107,7 @@ namespace Qingyun.Core
             if (H.Rival ? !H.Party.Contains(A) : A.Team != H.PartyTeam) return;      // 邪道第四章: 只管围猎队, 墨寒的同伴自己行动
             if (HuntDodge(A)) return;
             if (HuntPlantSteer(A)) return;
+            if (HuntFallBack(A)) return;
             HuntEngage(A);
         }
 
@@ -856,6 +1136,19 @@ namespace Qingyun.Core
                     break;
                 case BeastAct.Tail:
                     if (!H.Released && H.ActT >= react && InTail(A, 3f)) { flee = (A.Pos - TailCenter).Flat(); up = A.Fly && h < HB.TAIL_H + 4; }
+                    break;
+                case BeastAct.Charge:
+                    // 冲撞: 横移出长条(冲出来之后才发现的, 反应要再快一截才躲得开)
+                    if (H.ActT >= react && (H.Released ? H.ChargeLeft > 0 : true) && InChargeLane(A.Pos, 3f))
+                    {
+                        var f = H.Released ? H.ChargeDir : BFwd; var o = BeastLocal(0, 0, 4f); var side = new Vec3(f.Z, 0, -f.X);
+                        float s = (A.Pos - o).Dot(side) >= 0 ? 1 : -1; flee = side * s; up = A.Fly && h > HB.CHARGE_H - 4;
+                    }
+                    break;
+                case BeastAct.Leap:
+                    // 跃扑: 跑出落点圈; 半空被盯上的人横向闪开(往上飞躲不掉)
+                    if (!H.Landed && H.ActT >= react && HDist(A.Pos, H.AimPos) < HB.LEAP_R + 4f)
+                    { flee = (A.Pos - H.AimPos).Flat(); if (flee.LengthSq < .01f) flee = new Vec3(MathF.Cos(A.Id), 0, MathF.Sin(A.Id)); }
                     break;
             }
             if (flee.LengthSq < 1e-4f)
@@ -895,6 +1188,26 @@ namespace Qingyun.Core
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; return true;
         }
+
+        /// <summary>重伤的同门(气血 &lt; HB.FALLBACK_K)退到兽身 FALLBACK_R 米外、落地喘口气(仍放飞剑), 回到 FALLBACK_BACK 再上前。主角(含 AI 代打)不受管。</summary>
+        bool HuntFallBack(Actor A)
+        {
+            var H = Hunt; if (A == HuntHero || H.Rival) return false;
+            if (H.Enraged) { _fallBack.Remove(A); return false; }      // 破围: 拼了
+            _fallBack.TryGetValue(A, out float since);
+            if (A.Hp > A.MaxHp * HB.FALLBACK_BACK || (since > 0 && Time - since > HB.FALLBACK_T)) { if (since > 0) _fallBack[A] = -Time; return false; }
+            if (since <= 0 && A.Hp < A.MaxHp * HB.FALLBACK_K && Time + since > HB.FALLBACK_T) { _fallBack[A] = Time; HuntSayAs("ally_fallback", A.Name); since = Time; }      // 每次退下后至少隔 FALLBACK_T 秒才再退
+            if (since <= 0) return false;
+            Vec3 away = (A.Pos - H.Pos).Flat(); float d = away.Length; if (d < .01f) { away = new Vec3(1, 0, 0); d = 1; }
+            if (d > HB.FALLBACK_R * .85f && UsesTiaoxi(A) && A.TiaoxiT <= 0 && A.Pos.Y - GroundY(A.Pos) < 1.5f) CastTiaoxi(A);      // 青云弟子退到安全处调息回血
+            Vec3 mv = d < HB.FALLBACK_R ? away / d : Vec3.Zero;
+            if (A.Fly) mv.Y = MathUtil.Clamp((GroundY(A.Pos) + 1f - A.Pos.Y) * .4f, -1, 1);
+            mv = AiBrain.SafeFleeDir(A, mv, this, AiBrain.AvFoot);
+            if (mv.LengthSq > 1) mv = mv.Normalized();
+            A.Mv = mv; A.WantDash = d < HB.FALLBACK_R * .6f && A.Ling > A.MaxLing * .3f; return true;
+        }
+        /// <summary>退下喘息的同门: 值 &gt; 0 = 退下的时刻; &lt; 0 = -(上次回到阵前的时刻)。</summary>
+        readonly Dictionary<Actor, float> _fallBack = new Dictionary<Actor, float>();
 
         void HuntEngage(Actor A)
         {

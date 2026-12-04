@@ -42,7 +42,7 @@ namespace Qingyun.Core.Tests
         {
             var L = Lines("evil4_lines.json"); Assert.NotNull(L);
             foreach (var s in new[] { "intro", "end_base", "end_unseen", "end_seen", "end_lin_dead", "end_lin_alive", "end_heavy", "end_taint", "end_killed", "end_tujiu_dead", "end_crow_dead", "epilogue" }) Assert.NotEmpty(L.Section(s));
-            foreach (var b in new[] { "start", "noticed", "taint", "flag_tainted", "strike", "allies_strike", "whistle", "dan_out", "harvest", "dan_lost", "grab", "dan_stolen", "escape" })
+            foreach (var b in new[] { "start", "near_death", "noticed", "taint", "flag_tainted", "allies_strike", "dan_out", "harvest", "dan_lost", "grab", "dan_stolen", "chase", "hold", "escape" })
                 Assert.True(L.Bark(b) != null && L.Bark(b).Count > 0, "missing bark " + b);
             Assert.Contains(L.Section("end_killed"), l => l.Text.Contains("{0}"));
         }
@@ -114,13 +114,55 @@ namespace Qingyun.Core.Tests
             E.PlayerChan = .8f; E.RightChan = 0; sim.T.God = false; sim.HurtActor(P, 1, H.Party[0].Chest); sim.T.God = true;
             Assert.InRange(E.PlayerChan, .3f, .5f);
             for (int i = 0; i < 60 * (E4.PLAYER_CHAN_T + 1) && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); }
-            Assert.True(E.DanTaken); Assert.True(E.Exposed); Assert.False(E.SeenBeforeGrab);
+            Assert.True(E.DanTaken); Assert.True(E.Exposed);
             Assert.All(H.Party.Where(a => !a.Dead), a => Assert.Equal(sim.Evil4Chaser(a) ? "player" : null, a.Ai.Prefer));
-            Assert.True(sim.Evil4Laden); Assert.True(E.VeilUntil > sim.Time, "屠九's blood mist covers the grab");
-            // 血雾一散: 林霜仍追, 远处守尸的筑基弟子看不见墨寒
-            sim.Time = E.VeilUntil + .1f; var lin = H.Party.First(a => a.Kind == "lin"); var du = H.Party.First(a => a.Kind == "duheng");
-            Put(sim, du, P.Pos.X + 40, P.Pos.Z); Put(sim, lin, P.Pos.X - 40, P.Pos.Z);
-            Assert.True(sim.CanSee(lin, P)); Assert.False(sim.CanSee(du, P));
+            Assert.True(E.VeilUntil > sim.Time, "屠九's blood mist covers the grab");
+            var lin = H.Party.First(a => a.Kind == "lin"); Put(sim, lin, P.Pos.X - 40, P.Pos.Z);
+            Assert.False(sim.CanSee(lin, P));      // 血雾里看不见
+            sim.Time = E.VeilUntil + .1f;
+            Assert.True(sim.CanSee(lin, P));       // 血雾一散: 追兵咬住墨寒
+        }
+
+        [Fact] public void Carrying_the_dan_does_not_slow_mohan()
+        {
+            var sim = Start(); var E = sim.Evil4; var P = sim.Player; sim.T.God = true;
+            float Speed()
+            {
+                Put(sim, P, E4.LurkSpawn.X, E4.LurkSpawn.Z + 40); P.Input.CamYaw = MathF.PI; P.Input.Forward = true;
+                for (int i = 0; i < 60; i++) sim.Step(1 / 60f);
+                var p0 = P.Pos; for (int i = 0; i < 30; i++) sim.Step(1 / 60f);
+                P.Input.Forward = false; return Sim.FlatDist(p0, P.Pos);
+            }
+            float free = Speed();
+            KillBeast(sim); E.DanTaken = true; E.DanTakenT = sim.Time;
+            float laden = Speed();
+            Assert.True(laden > free * .9f, $"laden {laden} free {free}");
+        }
+
+        [Fact] public void Chasers_close_in_after_the_grab()
+        {
+            var sim = Start(); var H = sim.Hunt; var E = sim.Evil4; var P = sim.Player; sim.T.God = true;
+            KillBeast(sim);
+            for (int i = 0; i < 60 * (E4.PLAYER_CHAN_T + 2) && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); }
+            Assert.True(E.DanTaken);
+            var lin = H.Party.First(a => a.Kind == "lin"); Assert.True(sim.Evil4Chaser(lin)); Assert.Equal("player", lin.Ai.Prefer);
+            Assert.True(lin.Ling >= lin.MaxLing * E4.CHASE_LING - 1f, "chasers refill spirit power to pursue");
+            Put(sim, P, E4.Exit.X, E4.Exit.Z - 60); Put(sim, lin, E4.Exit.X + 30, E4.Exit.Z - 160);
+            float d0 = Sim.FlatDist(lin.Pos, P.Pos);
+            for (int i = 0; i < 60 * 4; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z - 60); sim.Step(1 / 60f); }
+            float d1 = Sim.FlatDist(lin.Pos, P.Pos); Assert.True(d1 < d0 - 20f, $"lin should pursue: {d0} -> {d1}");
+        }
+
+        [Fact] public void Beast_starts_near_death_and_never_breaks_out()
+        {
+            var sim = Start(); var H = sim.Hunt;
+            Assert.All(H.Plates, p => Assert.True(p.Broken));
+            Assert.InRange(H.Body.Hp / H.Body.MaxHp, E4.START_HP_K - .01f, E4.START_HP_K + .01f);
+            Assert.True(H.Formation); Assert.Equal(4, H.FlagsPlanted);
+            Assert.All(H.Party, a => Assert.True(Sim.FlatDist(a.Pos, H.Pos) < 30f, a.Name + " should stand around the beast"));
+            H.Body.Hp = H.Body.MaxHp * .02f; float hp0 = H.Body.Hp;
+            for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
+            Assert.False(H.Enraged); Assert.NotEqual(BeastAct.Run, H.Act);
         }
 
         [Fact] public void Righteous_sealing_the_dan_fails_the_chapter()
@@ -142,25 +184,31 @@ namespace Qingyun.Core.Tests
             KillBeast(sim);
             for (int i = 0; i < 60 * (E4.PLAYER_CHAN_T + 1) && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); }
             Assert.True(E.DanTaken); Assert.False(won);
-            for (int i = 0; i < 60 * 5 && !won; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f); }
+            foreach (var a in sim.Hunt.Party) a.Gone = true;      // 追兵不在场: 只验雾门计时
+            Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f);
+            Assert.True(E.HoldT > 0); Assert.False(E.Escaped);
+            for (int i = 0; i < 60 * 2; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f); }
+            Assert.False(won); Assert.False(E.Escaped, "must hold at the pass");
+            for (int i = 0; i < 60 * (E4.EXIT_HOLD + 3) && !won; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f); }
             Assert.True(E.Escaped); Assert.True(won);
         }
 
-        [Fact] public void Beast_escaping_to_the_lair_fails_the_chapter()
+        [Fact] public void Getting_hit_at_the_pass_sets_the_mist_gate_back()
         {
-            var sim = Start(); var H = sim.Hunt; string failed = null; sim.OnEvilFailed = t => failed = t; sim.T.God = true;
-            H.Body.Hp = H.Body.MaxHp * HB.ENRAGE_K * .5f;
-            H.Pos = BeastValley.Lair + new Vec3(0, 0, 40); H.Pos.Y = sim.Env.TerrainH(H.Pos.X, H.Pos.Z); H.Yaw = MathF.PI;
-            for (int i = 0; i < 60 * 40 && failed == null; i++) sim.Step(1 / 60f);
-            Assert.True(H.Enraged); Assert.NotNull(failed); Assert.True(H.Escaped); Assert.True(sim.EvilFailed);
+            var sim = Start(); var E = sim.Evil4; var P = sim.Player; var H = sim.Hunt;
+            KillBeast(sim);
+            E.DanTaken = true; E.DanTakenT = sim.Time; E.Exposed = true; E.HoldT = 5f;
+            Put(sim, P, E4.Exit.X, E4.Exit.Z);
+            sim.HurtActor(P, 5, H.Party[0].Chest);
+            Assert.InRange(E.HoldT, 5f - E4.HOLD_HIT_LOSS - .01f, 5f - E4.HOLD_HIT_LOSS + .01f);
         }
 
         [Fact] public void Pacing_multipliers_apply_only_to_the_rival_hunt()
         {
-            var sim = Start(); Assert.Equal(E4.PARTY_DMG_K, sim.Hunt.PartyDmgK); Assert.Equal(E4.ENRAGE_K, sim.Hunt.EnrageAt);
+            var sim = Start(); Assert.Equal(E4.PARTY_DMG_K, sim.Hunt.PartyDmgK); Assert.Equal(E4.NO_BREAKOUT, sim.Hunt.EnrageAt);
             var r = new Sim(null, new ValleyEnv(), new SimEvents(), new Rng(2)); r.EnvFactory = k => k == Sim.HuntScene ? new ValleyEnv() : new WorldEnv { Kind = k };
             r.CreatePlayer(); r.StartFight(Sim.HuntKind);
-            Assert.False(r.Hunt.Rival); Assert.Equal(1f, r.Hunt.PartyDmgK); Assert.Equal(HB.ENRAGE_K, r.Hunt.EnrageAt); Assert.False(r.Evil4Laden);
+            Assert.False(r.Hunt.Rival); Assert.Equal(1f, r.Hunt.PartyDmgK); Assert.Equal(HB.ENRAGE_K, r.Hunt.EnrageAt); Assert.False(r.Evil4On);
         }
 
         [Fact] public void Leaving_for_another_fight_turns_evil4_off()

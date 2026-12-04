@@ -12,7 +12,7 @@ namespace Qingyun.Game
         {
             if (sim.PalaceSeized)
             {
-                int left = sim.PalacePursuersAlive;
+                int left = sim.PalacePursuersAlive; var gb = sim.PalaceBoss; if (gb != null && !gb.Dead && !gb.Gone) left++;      // 抢先夺宝时顾长风也在追
                 return "目标：携宝杀出洞府   离洞口 " + Mathf.Max(0, Mathf.RoundToInt(Sim.FlatDist(P.Pos, PalacePlan.BossExit) - Sim.PalaceExitR)) + " 米" + (left > 0 ? "   追兵 " + left + " 人" : "   追兵已清");
             }
             if (sim.PalaceBossHolds && !sim.PalaceBossDown) return "目标：截杀携宝遁走的顾长风，夺回古修遗宝（别让他飞出洞口）";
@@ -63,7 +63,7 @@ namespace Qingyun.Game
                 else if (ambush && !sim.EvilAlarm) { st = "未察觉"; c = new Color(.8f, .9f, 1f); }
                 else if (palace && a == sim.PalaceBoss && a.Gone) { st = "遁走"; c = new Color(.7f, .7f, .7f); }
                 else if (palace && a.Gone) { st = "已甩开"; c = new Color(.7f, .7f, .7f); }
-                else if (palace && a != sim.PalaceBoss) { st = "追兵·堵截中"; c = new Color(1f, .5f, .4f); }
+                else if (palace && (a != sim.PalaceBoss || sim.PalaceSeized)) { st = a == sim.PalaceBoss ? "追杀你！" : "追兵·堵截中"; c = new Color(1f, .5f, .4f); }
                 else if (palace && a == sim.PalaceBoss && !sim.PalaceBossEngaged)
                 {
                     int ph = sim.PalaceBossPhase;

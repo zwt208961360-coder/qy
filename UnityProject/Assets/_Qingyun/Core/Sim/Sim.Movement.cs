@@ -31,7 +31,6 @@ namespace Qingyun.Core
             A.Dashing = moving && dashWant && A.Ling > 4 && A.Stagger <= 0 && A.Bind <= 0 && A.MoveLockT <= 0;         // 举盾时也可以遁
             if (A.Dashing) { spd *= 1.7f; A.Ling -= 5 * dt; }
             if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; if (A.ZhefuT > 0) spd *= ZhefuSpd; if (A.RootT > 0 || A.TiaoxiT > 0) spd = 0; }      // 定身(金刚杵/狮子吼): 走不动, 击退照常
-            if (A.IsPlayer && Evil4Laden) spd *= E4.LADEN_SPD;      // 邪道第四章: 携丹遁逃变慢(Sim.Evil4.cs)
             float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
             A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
             float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
@@ -76,6 +75,7 @@ namespace Qingyun.Core
             }
             FormationPush(A, merging);      // 血池大阵挡住正道(Sim.Formation.cs)
             PalaceSealPush(A, merging);     // 古修洞府正殿禁制挡住双方(Sim.PalaceSeal.cs)
+            SiegeDomePush(A);               // 皇城护城大阵挡住邪道(Sim.Evil5.cs)
             if (merging) { UpdateBoxes(A); MergeContact(A, moveFrom, A.Pos); MergeStructures(A); }
             A.Hspeed = A.Vel.Length;
         }

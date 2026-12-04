@@ -5,25 +5,34 @@ namespace Qingyun.Core
 {
     // 邪道 · 雾都线第四章 evil_hunt「断云谷 · 趁火打劫」(场景 beast_valley, 设计见 Docs/SETTINGS_邪道第四章.md, 数值见 E4)。
     // 三方混战: 撼山兕(Team.Wild, 谁都打) / 青云围猎队(林霜 + 六名筑基, Team.Enemy, 复用正道第四章的兽与 AI) / 墨寒 + 屠九 + 血羽鸦(Team.Player)。
-    // 潜伏: 墨寒一行藏在谷中岚气里; 正道的神识/肉眼按距离、雾、蛰伏累积"察觉"(Suspicion), 满了即暴露(Exposed), 此前正道看不见他们(Evil4Masked)。
-    // 动旗(可选): 墨寒落地站在困兽旗座上 TAINT_T 秒 → 血煞印污旗座, 旗倒、阵不成 —— 兽对正道更凶, 但破围时也没有阵壁替你拖住它。
-    // 主目标: 兽死后妖丹出体 → 墨寒站到丹旁读条 PLAYER_CHAN_T 秒(挨打减半)取丹 → 携丹飞到西岭垭口(Exit)即胜。
-    // 失败: 墨寒战死 / 林霜(或接替的正道弟子)先读完 RIGHT_CHAN_T 秒收走妖丹 / 兽逃回兽穴(HuntFail → EvilFail)。
+    // 开局即收官: 撼山兕玄甲尽碎、困在阵中只剩一口气(START_HP_K), 正道七人围着它收割(不再破围奔逃); 墨寒一行伏在谷西的岚气里。
+    // 潜伏: 正道的神识/肉眼按距离、雾、蛰伏累积"察觉"(Suspicion), 满了即暴露(Exposed), 此前正道看不见他们(Evil4Masked)。
+    // 动旗(可选): 墨寒落地站在困兽旗座上 TAINT_T 秒 → 血煞印污旗座, 困兽阵破 —— 正道收割变慢, 但正道起了警觉。
+    // 主目标: 兽死后妖丹出体 → 墨寒站到丹旁读条 PLAYER_CHAN_T 秒(挨打减半)取丹 → 携丹飞到西岭垭口(Exit), 在垭口撑住 EXIT_HOLD 秒等雾都接应开雾门即胜。
+    // 携丹不减速; 追兵(E4.Chasers / Evil4Chaser, 现为全队)吞丹回灵、腾空疾追; 在垭口每挨一下, 雾门进度倒退 HOLD_HIT_LOSS 秒。
+    // 失败: 墨寒战死 / 林霜(或接替的正道弟子)先读完 RIGHT_CHAN_T 秒收走妖丹。
     // 钩子: UpdateHunt 末尾(UpdateEvil4) / CanSee(Evil4Masked) / HookIncomingDamage(Evil4Damage) / AiFlee(AiEvil4 → Evil4Think) / StartEvilFight(StartEvil4)。
 
     /// <summary>邪道第四章数值(静态字段: 离线模拟可改)。</summary>
     public static class E4
     {
-        /// <summary>撼山兕气血倍率(这一回没有陆沉引兽, 正道七人打得慢)。</summary>
-        public static float BEAST_HP_K = .62f;
-        /// <summary>兽招伤害倍率 / 破围奔逃速度倍率(给截杀留出窗口)。</summary>
-        public static float BEAST_DMG_K = 1f, BEAST_RUN_K = .8f;
-        /// <summary>正道打兽的伤害倍率 / 兽的破围线(气血比例): 缩短潜伏, 让兽约 90~150 秒破围(正道第四章不受影响)。</summary>
-        public static float PARTY_DMG_K = 1.45f, ENRAGE_K = .25f;
-        /// <summary>携丹遁逃时墨寒的身法倍率(妖丹搏动、灵力被它牵住): 让脱身成为 30~45 秒的追逐。</summary>
-        public static float LADEN_SPD = .42f;
+        // 平衡(2026-12-04, Evil4BalanceTests, 普通玩家机器人技能 .7, 160 种子): 胜率约 53%; 败因: 林霜封丹约 22%、携丹途中战死约 19%、夺丹时战死约 5%。
+        /// <summary>撼山兕气血倍率(这一回没有陆沉引兽) / 开局兽身余血比例(濒死: 正道约 8~13 秒收割完) / 兽招伤害倍率(血快流干了)。</summary>
+        public static float BEAST_HP_K = .62f, START_HP_K = .18f, BEAST_DMG_K = .6f;
+        /// <summary>正道打兽的伤害倍率(只作用于这一章: 苦战一上午, 出手乏力) / 开局正道的气血与灵力比例。</summary>
+        public static float PARTY_DMG_K = .35f, PARTY_HP_K = 1f;
+        /// <summary>林霜在这一章的结丹小境界(0 初期 .. 3 圆满; 正道第四章为 2): 与墨寒同为结丹圆满。</summary>
+        public static int LIN_STAGE = 3;
+        /// <summary>兽的破围线: 濒死的兽已无力破围, 只在阵中困兽犹斗(给一个到不了的极小值)。</summary>
+        public const float NO_BREAKOUT = .0001f;
+        /// <summary>开局时撼山兕所在(谷心偏北, 困兽阵内; 面朝南)。</summary>
+        public static readonly Vec3 BeastAt = new Vec3(0, 0, -24);
         /// <summary>夺丹刹那屠九撒血雾遮眼的秒数(屠九须活着)。</summary>
         public static float VEIL_T = 3f;
+        /// <summary>雾都接应在垭口开雾门所需的秒数: 携丹的墨寒须在垭口 EXIT_R 米内撑住这么久(离开则进度缓退)。</summary>
+        public static float EXIT_HOLD = 15f;
+        /// <summary>在垭口等雾门时每挨一下, 进度倒退的秒数(追兵赶到就得先把他们打退)。</summary>
+        public static float HOLD_HIT_LOSS = 2f;
         // ---- 察觉 ----
         /// <summary>每名正道修士贴脸时每秒增加的察觉; 无人察觉时每秒回落。</summary>
         public static float SUS_RATE = .55f, SUS_DECAY = .07f;
@@ -34,19 +43,23 @@ namespace Qingyun.Core
         // ---- 动旗 ----
         public static float TAINT_T = 2.5f, TAINT_REACH = 4.6f, TAINT_NOISE = .25f, TAINT_NOISE_R = 55f;
         // ---- 妖丹 ----
-        public static float DAN_REACH = 4.5f, PLAYER_CHAN_T = 3.5f, RIGHT_CHAN_T = 8f, CHAN_HIT_K = .5f;
+        public static float DAN_REACH = 4.5f, PLAYER_CHAN_T = 3.5f, RIGHT_CHAN_T = 3.5f, CHAN_HIT_K = .5f;      // 林霜就在兽旁, 封丹与墨寒取丹一样快: 得先打断她
         // ---- 同伴 ----
         /// <summary>墨寒对兽造成的仇恨超过此值 = 动手了, 同伴跟着出手。</summary>
         public static float ENGAGE_THREAT = 25f;
-        /// <summary>兽破围时, 追兽的正道只顾得上这么近(米)的墨寒一行。</summary>
+        /// <summary>暴露后仍在收割巨兽 / 守尸的正道只顾得上这么近(米)的墨寒一行。</summary>
         public static float FOCUS_R = 18f;
-        /// <summary>屠九的血哨: 兽破围后屠九赶到 WHISTLE_R 米内吹响, 兽僵立 WHISTLE_T 秒(只一次)。</summary>
-        public static float WHISTLE_R = 60f, WHISTLE_T = 6f;
+        /// <summary>兽死后冲着墨寒来 / 夺丹后追出谷的正道(Kind; 不在名单上的守尸救伤)。现为全队七人。</summary>
+        public static string[] Chasers = { "lin", "liaochen", "liaoyin", "chengyao", "wenxu", "junior", "duheng" };
+        /// <summary>追兵离墨寒超过这么远(米)就只顾腾空疾追(不出手), 追近了再交回战斗 AI。</summary>
+        public static float CHASE_R = 30f;
+        /// <summary>妖丹被夺时追兵吞丹回灵到的灵力比例(否则苦战一场的筑基灵力见底, 遁不起来)。</summary>
+        public static float CHASE_LING = 1f;
         // ---- 地形 ----
         public static float EXIT_R = 22f;
-        /// <summary>西岭垭口(雾都接应处, 也是一行人的来路) / 墨寒潜伏起点。Core 坐标(北 = -z)。</summary>
-        public static Vec3 Exit = new Vec3(-100, 0, 170);      // 西南岭肩(地面约 87 米), 离兽死处约 300 米: 携丹逃约 30~45 秒
-        public static readonly Vec3 LurkSpawn = new Vec3(-98, 0, -62);
+        /// <summary>西岭垭口(雾都接应处, 也是一行人的来路) / 墨寒潜伏起点(谷西岚气, 离兽约 70 米)。Core 坐标(北 = -z)。</summary>
+        public static Vec3 Exit = new Vec3(-100, 0, 170);      // 西南岭肩(地面约 87 米), 离兽死处约 220 米
+        public static readonly Vec3 LurkSpawn = new Vec3(-70, 0, -30);
         /// <summary>谷中岚气(低处浓雾, 离地 FOG_H 米内算在雾中): (x, z, 半径)。</summary>
         public static readonly (float X, float Z, float R)[] Fog =
         {
@@ -68,9 +81,13 @@ namespace Qingyun.Core
         /// <summary>死在墨寒一行手里的正道 / 阵亡的同伴(名字)。</summary>
         public readonly List<string> KilledByUs = new List<string>(), AlliesLost = new List<string>();
         public bool SeenBeforeGrab => Exposed && (!DanTaken || ExposedT < DanTakenT - .01f);
-        public bool StrikeSaid, HarvestWarned, AlliesOut, Whistled;
+        public bool HarvestWarned, AlliesOut, HoldSaid, NearSaid;
         /// <summary>夺丹时屠九的血雾遮眼持续到(Sim.Time)。</summary>
         public float VeilUntil = -99;
+        /// <summary>在垭口等接应开雾门的进度(秒, 满 E4.EXIT_HOLD 即脱身)。</summary>
+        public float HoldT;
+        /// <summary>夺丹后的追杀喊话节拍(Sim.Time)。</summary>
+        public float ChaseBarkT = -99;
     }
 
     public partial class Sim
@@ -82,8 +99,6 @@ namespace Qingyun.Core
         /// <summary>邪道第四章台词(evil4_lines.json); 正道一方的喊话仍取 Story4。</summary>
         public StoryLines StoryE4;
         public bool Evil4On => Evil4 != null && Hunt != null && Hunt.Rival && FightKind == Evil4Kind;
-        /// <summary>墨寒携丹未脱身(Sim.Movement 里减速)。</summary>
-        public bool Evil4Laden => Evil4 != null && Evil4.DanTaken && !Evil4.Escaped && Evil4On;
         readonly Dictionary<Actor, float> _e4UsHit = new Dictionary<Actor, float>();
         readonly HashSet<Actor> _e4Dead = new HashSet<Actor>();
         float _e4HintT = -99;
@@ -110,8 +125,9 @@ namespace Qingyun.Core
             SetupMohan(P, 2, 3, 3);                 // 结丹圆满(洞府夺宝之后), 功法 3 层
             EnemyRealm = 2;
 
-            var H = SetupHuntBeast(new HuntState { BeastTeam = Team.Wild, PartyTeam = Team.Enemy, Rival = true, DmgK = E4.BEAST_DMG_K, RunK = E4.BEAST_RUN_K, PartyDmgK = E4.PARTY_DMG_K, EnrageK = E4.ENRAGE_K }, E4.BEAST_HP_K);
+            var H = SetupHuntBeast(new HuntState { BeastTeam = Team.Wild, PartyTeam = Team.Enemy, Rival = true, DmgK = E4.BEAST_DMG_K, PartyDmgK = E4.PARTY_DMG_K, EnrageK = E4.NO_BREAKOUT }, E4.BEAST_HP_K);
             SpawnHuntParty(H);
+            Evil4EndGame(H);
             H.OnPartHit = Evil4PartHit;
             var E = Evil4 = new Evil4State();
 
@@ -135,12 +151,42 @@ namespace Qingyun.Core
             float yaw = MathUtil.LookYaw(-sp.X, -sp.Z); P.Yaw = yaw; P.Input.CamYaw = yaw + MathF.PI; P.Input.CamPitch = -.08f; UpdateBoxes(P);
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;      // 结算由 Evil4Escape 放行
             Mode = GameMode.Fight; Ready = 3f; FightT = 0; BarkLast = -99;
+            // 开场: 正道收割的喊杀 + 墨寒一行两句(短), 之后各凭本事
             var sc = new List<ScriptedBark>(); var st = StoryE4?.Bark("start");
-            if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .4f + i * 3.4f, Who = st[i].Who, Text = st[i].Text });
-            var hs = Story4?.Bark("start"); if (hs != null && hs.Count > 0) sc.Add(new ScriptedBark { T = .4f + (st?.Count ?? 0) * 3.4f, Who = hs[0].Who, Text = hs[0].Text });
+            if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .3f + i * 2.6f, Who = st[i].Who, Text = st[i].Text });
             Script = sc;
-            Events.Hint("藏在岚气里，别让正道察觉。等撼山兕重伤，再夺它的妖丹", 7f);
+            Events.Hint("撼山兕只剩一口气，正道正在收割。伏在岚气里——妖丹一出体，抢在林霜之前取走它", 7f);
             return true;
+        }
+
+        /// <summary>
+        /// 开局即收官: 四块玄甲已碎、困兽阵已成, 兽身只剩 START_HP_K 的气血, 不再破围(EnrageK 极小), 在阵中困兽犹斗;
+        /// 正道七人(气血 / 灵力 ×PARTY_HP_K; 林霜升到 LIN_STAGE)散在兽身两侧与身后收割。只改 HuntState 字段与角色, 不动 Sim.Hunt 的逻辑。
+        /// </summary>
+        void Evil4EndGame(HuntState H)
+        {
+            var bp = E4.BeastAt; H.Pos = new Vec3(bp.X, GroundY(bp), bp.Z); H.Yaw = 0;
+            foreach (var p in H.Plates) { p.A.Hp = 0; p.A.Dead = true; p.Broken = true; }      // 甲早碎了(不走 PlateBroken: 不出破甲踉跄与喊话)
+            H.Body.Hp = H.Body.MaxHp * E4.START_HP_K;
+            H.Phase = 2; H.Lured = true; H.Gap = 1.2f; H.CdRoar = 20f; H.CdBreath = 4f; H.CdThrow = 3f;
+            foreach (var f in H.Flags) { f.Planted = true; f.Progress = 1; f.Assigned = null; f.Planter = null; }
+            H.Formation = true; H.BarrierHp = HB.BARRIER_HITS;
+            H.CanCharge = false; H.CanLeap = false;      // 腿被锁链缠着、血也快流干了: 冲不动、跳不起, 只剩原地的踏、甩、吐息、掷石
+            // 围猎队: 散在兽身两侧与身后(不站兽首前), 人人盯兽身
+            int n = H.Party.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = H.Party[i];
+                if (a.Kind == "lin" && a.Stage != E4.LIN_STAGE) { a.Stage = E4.LIN_STAGE; ApplyRealm(a); ResetActor(a); }      // 这一回林霜已是结丹后期(数值见 E4.LIN_STAGE)
+                float ang = MathF.PI * .42f + i * (MathF.PI * 1.16f / Math.Max(1, n - 1));      // 兽面朝南(+z): 从东侧绕过身后到西侧
+                float r = a.Kind == "lin" ? 17f : 19f + (i % 2) * 3f;
+                float x = H.Pos.X + MathF.Sin(ang) * r, z = H.Pos.Z + MathF.Cos(ang) * r;
+                a.Pos = new Vec3(x, FloorAt(x, z), z); a.Fly = false; a.OnGround = true; a.Vel = Vec3.Zero;
+                a.Yaw = MathUtil.LookYaw(H.Pos.X - x, H.Pos.Z - z);
+                a.Hp = a.MaxHp * E4.PARTY_HP_K; a.Ling = a.MaxLing * E4.PARTY_HP_K;
+                if (a.Ai != null) a.Ai.Prefer = "hunt_beast";
+                UpdateBoxes(a);
+            }
         }
 
         bool E4Say(string key, string arg = null, bool force = true)
@@ -176,18 +222,11 @@ namespace Qingyun.Core
                 if (E.Tujiu != null) E.Tujiu.Loadout.Mist = false;      // 屠九不再起云自藏, 出雾厮杀
                 if (!H.Dead && !E.DanTaken) E4Say("allies_strike");
             }
-            // 血哨: 兽破围后屠九吹响喂了它三年血食的哨子, 兽闻声僵立片刻(只一次, 屠九须活着)
-            if (H.Enraged && !H.Dead && !E.Whistled && E.AlliesOut && E.Tujiu != null && !E.Tujiu.Dead && H.Act == BeastAct.Run && HDist(E.Tujiu.Pos, H.Pos) < E4.WHISTLE_R)
-            {
-                E.Whistled = true; StartStagger(E4.WHISTLE_T);
-                Burst(E.Tujiu.Chest, 0xb02a30, 20, 5, .8f, .6f); Sfx("cue");
-                if (!E4Say("whistle")) Bark("屠九", "畜生——还认得这哨子吗！", true);
-                E4Hint("屠九吹响血哨，撼山兕僵在原地——趁现在！", 4f);
-            }
             if (E.AlliesOut && H.Dead) foreach (var a in E.Allies) if (a.Ai != null && a.Ai.Prefer == "hunt_beast") a.Ai.Prefer = "lin";
             TaintTick(dt);
-            // —— 破围: 动手的时机 ——
-            if (H.Enraged && !E.StrikeSaid && !H.Dead) { E.StrikeSaid = true; E4Say("strike"); E4Hint("撼山兕重伤破围，正逃回兽穴——抢在它入穴之前截杀它！", 6f); }
+            // —— 兽将死: 提醒一次(兽身气血不足开局的一半) ——
+            if (!H.Dead && !E.NearSaid && H.Body.Hp < H.Body.MaxHp * E4.START_HP_K * .45f)
+            { E.NearSaid = true; E4Say("near_death"); E4Hint("撼山兕快撑不住了——靠近些，妖丹出体就扑上去", 4f); }
             // —— 妖丹 ——
             if (H.Dead && !E.DanOut)
             {
@@ -198,7 +237,31 @@ namespace Qingyun.Core
                 E4Say("dan_out"); E4Hint("妖丹出体！落地站到妖丹旁读条取丹（挨打会打断）——林霜也在抢", 6f);
             }
             if (E.DanOut && !E.DanTaken && !E.DanLost) DanTick(P, dt);
-            if (E.DanTaken && !E.Escaped && FlatDist(P.Pos, E4.Exit) < E4.EXIT_R) Evil4Escape(P);
+            if (E.DanTaken && !E.Escaped) ExitTick(P, dt);
+        }
+
+        // —— 携丹脱身: 追兵喊话 / 垭口等接应开雾门 ——
+        void ExitTick(Actor P, float dt)
+        {
+            var E = Evil4;
+            if (Time - E.ChaseBarkT > 11f && Time - E.DanTakenT > 4f)
+            {
+                Actor near = null; float nd = 60f;
+                foreach (var a in Hunt.Party) if (!a.Dead && !a.Gone && Evil4Chaser(a)) { float d = a.Chest.DistanceTo(P.Chest); if (d < nd) { nd = d; near = a; } }
+                if (near != null) { E.ChaseBarkT = Time; E4Say("chase", null, false); }
+            }
+            bool at = FlatDist(P.Pos, E4.Exit) < E4.EXIT_R;
+            if (at)
+            {
+                if (!E.HoldSaid) { E.HoldSaid = true; E4Say("hold"); E4Hint("雾都接应在开雾门——在垭口光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒！", 4f); Sfx("cue"); }
+                E.HoldT += dt;
+                if (E.HoldT >= E4.EXIT_HOLD) Evil4Escape(P);
+            }
+            else if (E.HoldT > 0)
+            {
+                E.HoldT = MathF.Max(0, E.HoldT - dt * .5f);
+                E4Hint("离开了垭口光圈——雾门在合拢，回去！", 2.5f, 6f);
+            }
         }
 
         // —— 察觉 ——
@@ -240,10 +303,9 @@ namespace Qingyun.Core
             Sfx("cue"); DoShake(.25f);
             if (!E4Say("noticed")) Bark("林霜", "有人藏在雾里——是雾都的气息！", true);
             Script?.Add(new ScriptedBark { T = FightT + 2.6f, Who = "墨寒", Text = E.DanTaken ? "东西到手，不陪你们玩了。" : "被发现了……那就不必藏了。" });
-            // 兽还活着: 林霜与了尘分身来对付墨寒, 余者仍围兽; 兽已破围逃命时, 林霜也只能先拦兽(放它回穴, 这一趟就白来了), 只了尘回身
-            bool run = Hunt.Enraged && !Hunt.Dead;
-            foreach (var a in Hunt.Party) if (!a.Dead && a.Ai != null && (Hunt.Dead ? Evil4Chaser(a) : a.Kind == "liaochen" || (a.Kind == "lin" && !run))) a.Ai.Prefer = "player";
-            E4Hint(why + (Hunt.Dead ? "！正道众人转而对付你们" : run ? "！了尘回身来拦你们——林霜还在追兽" : "！林霜与了尘转而对付你们，余者仍在围兽"), 5f);
+            // 兽还活着: 林霜与了尘分身来对付墨寒, 余者仍在收割; 兽已死: 追兵(林霜 / 了尘 / 了因)全冲着墨寒来
+            foreach (var a in Hunt.Party) if (!a.Dead && a.Ai != null && (Hunt.Dead ? Evil4Chaser(a) : a.Kind == "liaochen" || a.Kind == "lin")) a.Ai.Prefer = "player";
+            if (!E.DanTaken) E4Hint(why + (Hunt.Dead ? "！正道众人转而对付你们" : "！林霜与了尘转而对付你们，余者仍在收割巨兽"), 5f);
         }
 
         // —— 动旗 ——
@@ -311,11 +373,12 @@ namespace Qingyun.Core
                     Burst(dp, 0xffd060, 60, 10, 1.2f, 1f); Sfx("cue"); DoShake(.3f); Text(P.Chest + new Vec3(0, 1, 0), "撼山兕妖丹", "loot");
                     E4Say("grab");
                     Evil4Expose("妖丹被夺", Hv);
-                    foreach (var a in H.Party) if (!a.Dead && a.Ai != null) a.Ai.Prefer = Evil4Chaser(a) ? "player" : null;      // 林霜与了尘追出谷, 余者守尸救伤
+                    foreach (var a in H.Party) if (!a.Dead && a.Ai != null) a.Ai.Prefer = Evil4Chaser(a) ? "player" : null;      // 追兵追出谷, 余者守尸救伤
+                    foreach (var a in H.Party) if (!a.Dead && !a.Gone && Evil4Chaser(a)) a.Ling = MathF.Max(a.Ling, a.MaxLing * E4.CHASE_LING);      // 追兵吞下回灵丹: 灵力回满, 好一路疾追
                     var ds = StoryE4?.Bark("dan_stolen");
                     if (ds != null) foreach (var l in ds) if (SpeakerPresent(l.Who)) { Script?.Add(new ScriptedBark { T = FightT + 2.2f, Who = l.Who, Text = l.Text }); break; }
                     if (E.Tujiu != null && !E.Tujiu.Dead) { E.VeilUntil = Time + E4.VEIL_T; Burst(P.Chest, 0xb02a30, 70, 12, 1.6f, 1.4f); Script?.Add(new ScriptedBark { T = FightT + 1.1f, Who = "屠九", Text = "血雾——走！" }); }
-                    E4Hint("妖丹到手，遁速大减！林霜与了尘追来——蛰伏（X）甩脱锁定，飞往西岭垭口", 7f);
+                    E4Hint("妖丹到手！飞往西南的西岭垭口（红色光柱），在光圈里撑住 " + (int)MathF.Ceiling(E4.EXIT_HOLD) + " 秒等雾都开雾门（挨打会拖慢）——正道全队追来了", 7f);
                 }
             }
             else E.PlayerChan = MathF.Max(0, E.PlayerChan - dt * .25f);
@@ -337,14 +400,14 @@ namespace Qingyun.Core
             if (Evil4 == null || obs == null || tgt == null || !Evil4On) return false;
             if (Evil4.Exposed)
             {
-                // 兽破围奔逃时, 仍在追兽的正道一心拦兽; 妖丹被夺后, 只林霜与了尘追出谷, 筑基弟子守着兽尸与伤者:
+                // 兽未死时仍在收割的正道一心对付巨兽; 兽死后 / 妖丹被夺后, 只追兵(Evil4Chaser)追出, 筑基弟子守着兽尸与伤者:
                 // 墨寒一行不贴到 FOCUS_R 米内、不刚打过他, 他们就顾不上
                 var H = Hunt; if (obs.Team != Team.Enemy || tgt.Team != Team.Player || obs.Ai == null) return false;
                 if (_e4UsHit.TryGetValue(obs, out float ht) && Time - ht < 5f) return false;
                 bool far = obs.Chest.DistanceSq(tgt.Chest) > E4.FOCUS_R * E4.FOCUS_R;
                 if (Time < Evil4.VeilUntil) return true;      // 夺丹刹那屠九撒出的血雾: 正道一时看不见墨寒一行
                 if (Evil4.DanTaken || H.Dead) return far && !Evil4Chaser(obs);
-                if (!H.Enraged || H.Dead || obs.Ai.Prefer == "player") return false;
+                if (obs.Ai.Prefer == "player") return false;
                 return far;
             }
             if (obs.Team == Team.Enemy && tgt.Team == Team.Player) return true;
@@ -352,14 +415,14 @@ namespace Qingyun.Core
             return false;
         }
 
-        /// <summary>夺丹后追出谷的人: 林霜与了尘; 两人都倒了, 由了因补上。</summary>
+        /// <summary>兽死后冲着墨寒来、夺丹后追出谷的人(E4.Chasers); 其余筑基弟子守尸救伤。名单上的人都倒了, 由余下的人补上一个。</summary>
         public bool Evil4Chaser(Actor a)
         {
             if (a == null || Hunt == null) return false;
-            if (a.Kind == "lin" || a.Kind == "liaochen") return true;
-            if (a.Kind != "liaoyin") return false;
-            foreach (var o in Hunt.Party) if ((o.Kind == "lin" || o.Kind == "liaochen") && !o.Dead && !o.Gone) return false;
-            return true;
+            if (Array.IndexOf(E4.Chasers, a.Kind) >= 0) return true;
+            foreach (var o in Hunt.Party) if (Array.IndexOf(E4.Chasers, o.Kind) >= 0 && !o.Dead && !o.Gone) return false;
+            foreach (var o in Hunt.Party) if (!o.Dead && !o.Gone) return o == a;      // 名单上的全倒了: 余下第一个顶上
+            return false;
         }
 
         /// <summary>HookIncomingDamage: 打中正道 = 暴露; 取丹读条中挨打, 进度减半。不改伤害。</summary>
@@ -374,6 +437,7 @@ namespace Qingyun.Core
                 _e4UsHit[B] = Time;
                 if (!E.Exposed) Evil4Expose(B.Name + "遭了偷袭", B);
             }
+            if (B.IsPlayer && E.DanTaken && !E.Escaped && E.HoldT > 0) { E.HoldT = MathF.Max(0, E.HoldT - E4.HOLD_HIT_LOSS); Text(B.Chest + new Vec3(0, .8f, 0), "雾门受扰", "stun"); }
             if (B.IsPlayer && E.PlayerChan > 0 && !E.DanTaken) { E.PlayerChan *= E4.CHAN_HIT_K; Text(B.Chest + new Vec3(0, .8f, 0), "取丹受扰", "stun"); }
             if (B == E.Harvester && E.RightChan > 0 && !E.DanTaken) { E.RightChan *= E4.CHAN_HIT_K; Text(B.Chest + new Vec3(0, .8f, 0), "封丹被扰", "stun"); }
             return dmg;
@@ -407,6 +471,17 @@ namespace Qingyun.Core
                     var mv = Vec3.Zero; if (A.Fly) mv.Y = MathUtil.Clamp((GroundY(A.Pos) + .4f - A.Pos.Y) * .6f, -1, 1);
                     A.Mv = mv; A.WantDash = false; A.WantLand = true; fr.Move = mv; fr.Dash = false; fr.WantLand = true;
                 }
+                return true;
+            }
+            // 追兵: 妖丹被夺后咬住墨寒(知道他往西岭垭口去), 隔得远就腾空疾追, 追到 CHASE_R 米内再交回常规战斗 AI
+            if (E.DanTaken && !E.Escaped && A.Team == Team.Enemy && Evil4Chaser(A) && Hunt.Party.Contains(A))
+            {
+                float d = A.Chest.DistanceTo(P.Chest);
+                if (d < E4.CHASE_R) return false;
+                if (!A.Fly && A.St.CanFly && A.Ling > A.MaxLing * .1f && CloudCast(A)) { A.Vel.Y = 2; fr.CloudCast = true; }
+                var goal = d > 120f ? E4.Exit : P.Pos;      // 远了就直奔垭口截他
+                PalaceSteer(A, goal, dt, A.Fly, ref fr);
+                if (A.Fly && P.Pos.Y > A.Pos.Y + 6f) { A.Mv.Y = 1f; fr.Move = A.Mv; }      // 墨寒飞得高: 跟着拔高
                 return true;
             }
             if (A.Team != Team.Player || !E.Allies.Contains(A)) return false;

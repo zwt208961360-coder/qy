@@ -27,6 +27,7 @@ namespace Qingyun.Game
         {
             if (Phase == Phase.Net) return;
             if (ch == 4) { if (EvilUnlocked4) StartEvil4Chapter(); return; }      // 第四章·断云谷夺丹(GameApp.Evil4.cs)
+            if (ch == 5) { if (EvilUnlocked5) StartEvil5Chapter(); return; }      // 第五章·皇城(GameApp.Evil5.cs)
             if (ch < 1 || ch > 3) return;
             if (ch == 2 && !EvilUnlocked) return;
             if (ch == 3 && !EvilUnlocked3) return;
@@ -57,7 +58,7 @@ namespace Qingyun.Game
             else
             {
                 if (PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);
-                _evilSub = (Sim.PalaceBossDown ? "顾长风败亡" : "顾长风含恨遁走") + "，三名正道结丹也没能拦住你。\n太虚真人的遗宝，随墨寒杀出洞府，落入风雨楼之手。";
+                _evilSub = (Sim.PalaceBossDown ? "顾长风败亡，三名正道结丹也没能拦住你。" : "顾长风与三名正道结丹一路追杀，也没能拦住你。") + "\n太虚真人的遗宝，随墨寒杀出洞府，落入风雨楼之手。";
                 PlayerPrefs.SetInt(Sim.EvilUnlock4Key, 1); PlayerPrefs.Save(); _evilSub += "\n已解锁：第四章 · 断云谷夺丹";
             }
         }

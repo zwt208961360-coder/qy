@@ -121,7 +121,8 @@ namespace Qingyun.Game
                 // —— 兽身血条 + 玄甲 ——
                 float bw = 620 * s, bx = (W - bw) * .5f, by = 32 * s;
                 int broken = Hs.PlatesBroken; float mul = Mathf.Min(1f, HB.ARMOR_K0 + HB.ARMOR_STEP * broken) * (Hs.Act == BeastAct.Stagger ? HB.STAGGER_K : 1f) * (Hs.Formation ? HB.FORM_DMG_K : 1f);
-                string state = Hs.Enraged ? (Hs.Formation ? "  · 撞阵！" : "  · 破围而逃！") : Hs.Act == BeastAct.Stagger ? "  · 失衡" : Hs.Formation ? "  · 困于阵中" : "";
+                string state = Hs.Enraged ? (Hs.Formation ? "  · 撞阵！" : "  · 破围而逃！") : Hs.Act == BeastAct.Stagger ? (Sim.Time - Hs.WallT < HB.CHARGE_WALL_T + .5f ? "  · 撞懵了！" : "  · 失衡")
+                    : Hs.Airborne ? "  · 腾空" : Hs.Act == BeastAct.Charge && Hs.Released ? "  · 冲撞！" : Hs.Formation ? "  · 困于阵中" : Hs.Phase >= 2 ? "  · 暴怒" : "";
                 Hud.Text(new Rect(bx, by - 28 * s, bw * .5f, 26 * s), "撼山兕" + state, Hud.Title, Hs.Enraged ? new Color(1f, .45f, .35f) : new Color(1f, .88f, .6f), TextAnchor.MiddleLeft);
                 Hud.Text(new Rect(bx + bw * .4f, by - 26 * s, bw * .6f, 24 * s), "本体受创 ×" + mul.ToString("0.0#") + (broken < 4 ? "（先碎玄甲，或趁其失衡）" : ""), Hud.Small, new Color(.85f, .88f, .9f), TextAnchor.MiddleRight);
                 var bar = new Rect(bx, by, bw, 16 * s); Hud.Box(bar, new Color(0, 0, 0, .7f));
@@ -172,7 +173,9 @@ namespace Qingyun.Game
                 if (Hs.Winding)
                 {
                     string w = Hs.Act == BeastAct.Stomp ? "撼山兕人立而起——离开红圈，或腾空！" : Hs.Act == BeastAct.Breath ? "撼山兕张口蓄火——闪到它侧面！" : Hs.Act == BeastAct.Tail ? "兽尾横扫——别待在它身后！"
-                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "撼山兕衔石瞄准了你——横移，或以飞剑击碎！" : "撼山兕衔石掷向" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "！") : Hs.Act == BeastAct.Roar ? "撼山兕仰天长吼——" : Hs.Act == BeastAct.Ram ? "撼山兕低头撞阵！" : "";
+                        : Hs.Act == BeastAct.Throw ? (Hs.Tgt == P ? "撼山兕衔石瞄准了你——横移，或以飞剑击碎！" : "撼山兕衔石掷向" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "！") : Hs.Act == BeastAct.Roar ? "撼山兕仰天长吼——" : Hs.Act == BeastAct.Ram ? "撼山兕低头撞阵！"
+                        : Hs.Act == BeastAct.Charge ? (Hs.Tgt == P ? "撼山兕低头刨地，要冲撞你——横移出红色长条！" : "撼山兕要冲撞" + (Hs.Tgt != null ? Hs.Tgt.Name : "") + "——别站在它正面！")
+                        : Hs.Act == BeastAct.Leap ? (Hs.LeapTgt == P ? "撼山兕伏身蓄力，要扑向你——飞得再高也躲不过，横移出红圈！" : "撼山兕要跃扑——离开地上的红圈！") : "";
                     if (w.Length > 0) Hud.Text(new Rect(0, H * .66f, W, 34 * s), w, Hud.Title, new Color(1f, .55f + .25f * Mathf.Sin(t * 14), .3f), TextAnchor.MiddleCenter);
                 }
                 if (Hs.Enraged)
@@ -209,6 +212,11 @@ namespace Qingyun.Game
             if (c == "huntcam") { if (a.Length < 7) { HuntCamOn = false; return ""; } HuntCamOn = true; HuntCamPos = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); HuntCamAt = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); return ""; }
             var Hs = Sim.Hunt; if (Hs == null) return "no hunt | ";
             if (c == "beastact" && a[1] == "hp") { Hs.Body.Hp = Hs.Body.MaxHp * float.Parse(a[2]); return ""; }      // beastact hp 0.2: 改兽身气血比例
+            if (c == "beastact" && (a[1] == "charge" || a[1] == "leap"))
+            {   // beastact charge|leap [主角/同门名]: 走正常前摇与出手(看预警、腾空、冲击环)
+                Actor tg = Sim.Player; if (a.Length > 2) foreach (var x in Hs.Party) if (x.Name == a[2]) tg = x;
+                Sim.ForceBeastAct(a[1] == "charge" ? BeastAct.Charge : BeastAct.Leap, tg); return "";
+            }
             if (c == "beastact")
             {
                 var act = a[1] == "stomp" ? BeastAct.Stomp : a[1] == "breath" ? BeastAct.Breath : a[1] == "tail" ? BeastAct.Tail : a[1] == "throw" ? BeastAct.Throw : a[1] == "roar" ? BeastAct.Roar : a[1] == "stagger" ? BeastAct.Stagger : BeastAct.Idle;
@@ -220,7 +228,7 @@ namespace Qingyun.Game
                 if (act == BeastAct.Breath) Hs.AimYaw = Hs.Yaw;
                 return "";
             }
-            if (c == "huntinfo") return "hunt t=" + Hs.Elapsed.ToString("0") + " hp=" + Hs.Body.Hp.ToString("0") + " act=" + Hs.Act + " pos=" + Hs.Pos + " plates=" + Hs.PlatesBroken + " flags=" + Hs.FlagsPlanted + " form=" + Hs.Formation + " lured=" + Hs.Lured + " fallen=" + Hs.Fallen.Count + " | ";
+            if (c == "huntinfo") return "hunt t=" + Hs.Elapsed.ToString("0") + " hp=" + Hs.Body.Hp.ToString("0") + " act=" + Hs.Act + " pos=" + Hs.Pos + " plates=" + Hs.PlatesBroken + " flags=" + Hs.FlagsPlanted + " form=" + Hs.Formation + " lured=" + Hs.Lured + " fallen=" + Hs.Fallen.Count + " y=" + (Hs.Pos.Y - Sim.Env.TerrainH(Hs.Pos.X, Hs.Pos.Z)).ToString("0.0") + " chargeHits=" + Hs.ChargeHits + " leapHits=" + Hs.LeapHits + " | ";
             return "";
         }
     }

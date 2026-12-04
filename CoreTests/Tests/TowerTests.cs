@@ -61,9 +61,11 @@ namespace Qingyun.Core.Tests
         {
             var (sim, won, failed) = Start(5); sim.T.God = true;
             Assert.Equal(3, sim.TowerFoes.Count); Assert.All(sim.TowerFoes, a => Assert.True(a.Loadout.Yudeng));
-            sim.Run(30f); Assert.False(won()); Assert.True(sim.TowerLeft > 0);
-            sim.Run(20f);
-            Assert.True(sim.TowerCleared); Assert.True(won()); Assert.Null(failed());
+            var P = sim.Player;
+            void Hold(float s) { for (int i = 0; i < s * 60; i++) { if (!P.Dead) P.Hp = P.MaxHp; sim.Step(1 / 60f); } }      // 汲血绕过 God: 手动保命
+            Hold(30f); Assert.False(won()); Assert.True(sim.TowerLeft > 0);
+            for (int k = 0; k < 60 && !won() && sim.FightT < Sim.TowerFloors[5].Limit + 4; k++) Hold(1f);      // 按战斗时钟(顿帧/减速会让它慢于真实时间)
+            Assert.True(sim.TowerCleared, $"mode={sim.Mode} t={sim.FightT} dead={P.Dead} failed={sim.TowerFailed} alive={sim.TowerFoesAlive}");Assert.True(won()); Assert.Null(failed());
             Assert.All(sim.TowerFoes, a => Assert.True(a.Dead || a.Gone));
         }
 
@@ -123,7 +125,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal("qingyun", B.Sect);
             B.Hp = B.MaxHp * (TowerTune.BossPhase2 - .05f); sim.Run(.1f);
             Assert.Equal(2, sim.TowerBossPhase); Assert.Equal("wudu", B.Sect); Assert.Empty(B.Swords); Assert.Equal(2, B.Orbs.Count);
-            Assert.Equal(3, sim.TowerFoes.Count); Assert.Equal(TowerTune.BossHp, B.MaxHp, 1);
+            Assert.Equal(3, sim.TowerFoes.Count); Assert.Equal(TowerTune.BossHp * TowerTune.SectK(12, "qingyun"), B.MaxHp, 1);
             B.Invuln = 0; B.Hp = B.MaxHp * (TowerTune.BossPhase3 - .05f); sim.Run(.1f);
             Assert.Equal(3, sim.TowerBossPhase); Assert.Equal("fengyu", B.Sect); Assert.True(B.Loadout.Youming);
             Assert.False(won());
@@ -182,6 +184,19 @@ namespace Qingyun.Core.Tests
             Assert.Equal(1, q.SectBest("qingyun")); Assert.Equal(2, q.SectBest("fengyu")); Assert.Equal(0, q.SectBest("xindeng"));
             Assert.Equal(0, TowerProgress.Load("garbage{").Highest); Assert.Equal(0, TowerProgress.Load("").Highest);
             Assert.False(p.Unlocked(13)); Assert.False(p.Unlocked(0));
+        }
+
+        [Fact] public void Sect_factors_scale_foes_and_hero_per_floor()
+        {
+            Assert.Equal(Sim.TowerFloorCount + 1, TowerTune.SectHpK.Length); Assert.Equal(Sim.TowerFloorCount + 1, TowerTune.HeroHpK.Length);
+            Assert.All(TowerTune.SectHpK, r => { Assert.Equal(4, r.Length); Assert.All(r, v => Assert.InRange(v, .2f, 5f)); });
+            Assert.All(TowerTune.HeroHpK, r => { Assert.Equal(4, r.Length); Assert.All(r, v => Assert.InRange(v, .2f, 5f)); });
+            var (a, _, _) = Start(1, "qingyun"); var (b, _, _) = Start(1, "xindeng");
+            float ka = TowerTune.SectK(1, "qingyun"), kb = TowerTune.SectK(1, "xindeng");
+            Assert.InRange(a.TowerFoes[0].MaxHp / ka - b.TowerFoes[0].MaxHp / kb, -2f, 2f);      // 同一敌人, 只差门派系数(取整误差)
+            var (c, _, _) = Start(7, "fengyu"); var P = c.TowerHero;
+            var fresh = new Sim(null, null, new RecordingEvents(), new Rng(3)); var Q = fresh.CreatePlayer(); Q.Realm = P.Realm; Q.Stage = P.Stage; fresh.TowerApplySect(Q, "fengyu", Sim.TowerFloors[7].PGf);
+            Assert.InRange(P.MaxHp - Q.MaxHp * TowerTune.HeroK(7, "fengyu"), -1f, 1f);
         }
 
         [Fact] public void Floor_kind_parsing()

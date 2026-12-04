@@ -72,11 +72,15 @@ namespace Qingyun.Core.Tests
             sim.DamagePalaceSeal(sim.Seal.Hp + 1, sim.Seal.C, P);
             var tp = PalacePlan.TreasurePos;
             for (int i = 0; i < 60 * 4 && !sim.PalaceSeized; i++) { P.Pos = new Vec3(tp.X, 0, tp.Z + 2); sim.Step(1 / 60f); }
-            Assert.True(sim.PalaceSeized); Assert.True(B.Gone); Assert.False(B.Dead); Assert.False(won);
+            Assert.True(sim.PalaceSeized); Assert.False(B.Gone); Assert.False(B.Dead); Assert.False(won);      // 顾长风不走也不死: 一同追杀
+            Assert.Equal("player", B.Ai.Prefer);
             Assert.Equal(3, sim.PalacePursuers.Count); Assert.Equal(3, sim.PalacePursuersAlive);
+            float d0 = Sim.FlatDist(B.Pos, P.Pos);
             sim.Run(5f);
             Assert.False(won); Assert.Equal(GameMode.Fight, sim.Mode);
             Assert.True(sim.PalacePursuersAlive > 0);
+            Assert.False(B.Gone); Assert.Same(P, B.Target);
+            Assert.True(Sim.FlatDist(B.Pos, P.Pos) < MathF.Max(25f, d0), "顾长风 should close in on the player");
             RunToExit(sim, ref won);      // 追兵未清也能突围
             Assert.True(won); Assert.True(sim.PalaceEscaped); Assert.Null(failed);
             Assert.All(sim.PalacePursuers, a => Assert.True(a.Dead || a.Gone));
