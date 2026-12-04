@@ -21,7 +21,12 @@
   - 网页服务:`python Tools/WebLab/server.py 8765`,页面 `http://127.0.0.1:8765/shanmen.html`,控制台 `LAB.view('a')`、`LAB.shot('名字')` 存图到 `Tools/WebLab/shots/`(参考图 s8a/s8c/s8d/s8h)。
   - Unity 截图:`bash cmd/run.sh '["town plaza","webcam 0 1.7 20 0 12 -63.6 46","wait 3","shot p1"]'`(`webcam` 用网页坐标摆机位)。
   - 还差:Unity 没有 AO(檐下、墙脚接触暗影弱)、暗部比网页亮、整体对比低一些、天空云少、没开 MSAA 细栏杆闪;新版没有浮岛。
-- 任务 C(凡人建模与挥剑)还没开始。
+- **2026-12-05 晚的状态(断了从这里接)**:
+  - 已完成并推送到 main:队友指令 Enter 快捷键;观星楼去阵法 + 楼体分部件耐久 + 禁军自己跟上(梯子还是抽象的);任务 C(凡人建模、挥剑);山门第 9 轮同步进 Unity;法宝自行锁定距离翻倍、御剑改为伤害 ×1.5;世界观总纲 `SETTINGS_世界观·青云界.md` 和门派谱 `SETTINGS_门派谱.md`。
+  - **射程翻倍带出 5 个测试失败,还没修**:驰援站桩 12 局里 3 局同门自己破阵、邪五站桩不再必输、灵光寺守方离岗 47 米、`WuduAdvTests` 破雾射程旧数值、驰援胜率 55% 超出旧区间。修法:只动守方 AI 的应对距离和测试,不把射程改回去、不增减人。
+  - **进行中、没做完**:观星楼样板(「Core 部件清单 → 网页按真实构造建模 → 移植 Unity、打坏哪块隐藏哪块」的流水线 + 两边共用的建筑构件库 `Tools/WebLab/kit.js` / `Game/BuildKit.cs` + 实体楼梯 + `Docs/BUILD_KIT.md`)。半成品快照推在远端分支 `wip/guanxing-kit`(可能编译不过,只作备份);做完后再照样板做皇城、灵光寺、古修洞府、废城。
+  - 等用户定:观星楼胜率 17.5%、正三 13%、邪二 11%、邪三 3%、塔 12 层 13% 要不要调;门派谱里的名字和旧地。
+- 任务 C(凡人建模与挥剑)已完成(见上)。
 - Unity 图形界面启动时会弹「不要以管理员运行」的警告框(这台机器是内置管理员账户,选「以普通用户重启」会原样弹回),用户已同意点「Ignore Warning」。提交时排除 `ProjectSettings/*` 和 `UniversalRenderPipelineGlobalSettings.asset` 的改动(编辑器自己写的)。
 
 这份文档给在另一台电脑上接手的会话看。先读 `.claude/skills/qingyun-dev/SKILL.md`(项目规矩),再读这里。
