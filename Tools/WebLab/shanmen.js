@@ -13,7 +13,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const W = 1280, H = 720;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -24,12 +24,12 @@ const U = {
   uTime: { value: 0 },
   uSunDir: { value: new THREE.Vector3(-0.78, 0.42, 0.3).normalize() },
   uSunCol: { value: new THREE.Color(1.6, 1.36, 1.04) },
-  uFogCol: { value: new THREE.Color(0.5, 0.6, 0.73) },
+  uFogCol: { value: new THREE.Color(0.52, 0.63, 0.78) },
   uFogScat: { value: new THREE.Color(1.0, 0.88, 0.7) },
   uFog: { value: new THREE.Vector4(0.00042, -34.0, 0.045, 0.0045) },      // 均匀密度, 地雾基准高度, 高度衰减, 地雾密度
   uFogMax: { value: 0.84 }, uFogScatPow: { value: 6.0 },
   uCloudShade: { value: 0.5 },
-  uSkyTop: { value: new THREE.Color(0.2, 0.42, 0.74) }, uSkyHor: { value: new THREE.Color(0.66, 0.78, 0.9) },
+  uSkyTop: { value: new THREE.Color(0.13, 0.34, 0.74) }, uSkyHor: { value: new THREE.Color(0.62, 0.78, 0.95) },
 };
 const COMMON = /* glsl */`
 uniform float uTime; uniform vec3 uSunDir, uSunCol, uFogCol, uFogScat; uniform vec4 uFog; uniform float uFogMax, uFogScatPow; uniform vec3 uSkyTop, uSkyHor;
@@ -52,6 +52,11 @@ const SURF = /* glsl */`
 uniform int uKind; uniform vec2 uBlk; uniform float uBump, uCloudShade;
 varying vec3 vWp; varying vec3 vNw; varying vec2 vUvQ;
 struct QS { vec3 alb; float rough; float metal; float h; };
+// 大气透视: 蓝光先被散掉(远山发蓝), 散进来的光取该视线方向的天空色 → 远景自然融进天空
+vec3 qyAerial(vec3 c, vec3 wp){ vec3 d = normalize(wp - cameraPosition); float a = qyFogAmt(cameraPosition, wp);
+  vec3 T = pow(vec3(1.0 - a), vec3(0.88, 1.0, 1.2));
+  vec3 sky = mix(mix(uSkyHor, uFogCol, 0.7), uFogScat, pow(clamp(dot(d, uSunDir), 0.0, 1.0), uFogScatPow));
+  return c * T + sky * (1.0 - T); }
 float qyH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float qyJoint(float d, float w){ return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
 QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
@@ -102,6 +107,16 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     float grain = qyNoise(vec3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
     s.alb = base * (0.86 + 0.24 * grain); s.alb = mix(s.alb, s.alb * 0.62 + vec3(0.05, 0.04, 0.035), weather * 0.55);
     s.rough = 0.42 + 0.38 * weather; s.h = grain * 0.0015;
+  } else if (uKind == 11) {      // 彩画: 沿枋身(世界 x)一段青一段绿, 段间金线, 段心一枚菱花
+    float u = p.x / 2.4, f = fract(u), seg = floor(u), e = min(f, 1.0 - f) * 2.4;
+    vec3 alt = base.g > base.b ? vec3(0.118, 0.2, 0.34) : vec3(0.133, 0.283, 0.243);
+    vec3 col = mod(seg, 2.0) < 0.5 ? base : alt;
+    float dia = abs(f - 0.5) * 2.4 / 0.34 + abs(fract(p.y * 1.1 + 0.25) - 0.5) / 0.2;
+    col = mix(col, col * 1.3, smoothstep(1.0, 0.86, dia) * 0.5);
+    float gold = max(1.0 - smoothstep(0.035, 0.05, e), (1.0 - smoothstep(0.012, 0.02, abs(e - 0.11))) * 0.9); gold = max(gold, (1.0 - smoothstep(0.03, 0.06, abs(dia - 1.0))) * 0.7);
+    float grain = qyNoise(vec3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
+    col *= 0.86 + 0.24 * grain; col = mix(col, col * 0.62 + vec3(0.05, 0.04, 0.035), weather * 0.5);
+    s.alb = mix(col, vec3(0.78, 0.58, 0.2), gold * (1.0 - weather * 0.5)); s.rough = mix(0.45 + 0.35 * weather, 0.34, gold); s.metal = gold * 0.85; s.h = grain * 0.0015 + gold * 0.002;
   } else if (uKind == 5) {
     float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(vec3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
     vec3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = mix(rock, rock * vec3(1.12, 0.97, 0.8), big);
@@ -150,7 +165,7 @@ function surfMat(kind, color, o = {}) {
           vec2 dH = vec2(dFdx(S.h), dFdy(S.h)) * bf; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2)); }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb = qyApplyFog(gl_FragColor.rgb, vWp);');
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb = qyAerial(gl_FragColor.rgb, vWp);');
   };
   return m;
 }
@@ -208,7 +223,7 @@ function roofAt(x, y, z, Wd, D, Hh, L, lift) {
   const a = Wd / 2, b = D / 2;
   for (let px = -a + .25; px <= a - .25; px += .34) for (const s of [-1, 1]) put('wood', box(.1, .1, 1.0), x + px, y - .07, z + s * (b - .55));
   for (let pz = -b + .25; pz <= b - .25; pz += .34) for (const s of [-1, 1]) put('wood', box(1.0, .1, .1), x + s * (a - .55), y - .07, z + pz);
-  put('paintG', box(Wd - 1.1, .1, D - 1.1), x, y - .16, z);
+  put('ridge', box(Wd - 1.1, .1, D - 1.1), x, y - .16, z);      // 望板: 素色, 不画彩画
 }
 /** 一排斗拱(沿 x): 坐斗 → 拱/翘 → 三升 → 上层拱/翘。 */
 function dougong(x0, x1, y, z) {
@@ -372,7 +387,7 @@ const M = {
   paving: surfMat(1, 0x8c867d), wallUv: surfMat(8, 0x736f68, { blk: [1.3, .5], bump: 2 }), terrace: surfMat(2, 0x76726b, { blk: [1.2, .55], bump: 2 }),
   step: surfMat(2, 0x7f7b74, { blk: [1.8, 100] }), stone: surfMat(0, 0x7e7a72), iron: surfMat(6, 0x2a2622),
   tile: surfMat(3, 0x1b4040, { side: THREE.DoubleSide, bump: 1.2 }), ridge: surfMat(4, 0x1a3b3b), wood: surfMat(4, 0x5c1710), wallRed: surfMat(4, 0x7a251a),
-  paintG: surfMat(4, 0x22483e), paintB: surfMat(4, 0x1e3357), gold: surfMat(6, 0xc79a3a), bronze: surfMat(6, 0x4a3a22),
+  paintG: surfMat(11, 0x22483e), paintB: surfMat(11, 0x1e3357), gold: surfMat(6, 0xc79a3a), bronze: surfMat(6, 0x4a3a22),
   rock: surfMat(5, 0x625c53, { bump: 1.3 }), bark: surfMat(0, 0x3a2a1e), needle: surfMat(7, 0x24471c, { bump: 1 }), plaque: plaqueMat,
   glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.0, .45) }),
 };
@@ -413,14 +428,14 @@ for (const [x, y, z, w, hh] of [[-40, 22, -105, 420, 50], [60, 52, -170, 520, 70
 const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.85, 0.64), 4.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 560 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
 sun.target.position.set(0, 4, -30); scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight(new THREE.Color(0.5, 0.66, 1.0), new THREE.Color(0.3, 0.27, 0.22), 0.6); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(new THREE.Color(0.5, 0.66, 1.0), new THREE.Color(0.52, 0.42, 0.3), 0.72)      // 地面色偏暖: 受光石台把暖光反弹到檐下; scene.add(hemi);
 { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), s2 = new THREE.Mesh(sky.geometry, skyMat); s2.scale.setScalar(900); es.add(s2); scene.environment = pm.fromScene(es, 0, 1, 2000).texture; scene.environmentIntensity = 0.55; }
 
 // 后处理: AO → 泛光 → 调色暗角 → 输出
 const composer = new EffectComposer(renderer); composer.setSize(W, H); composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, W, H); gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 16 }); composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.3, 0.7, 0.95); composer.addPass(bloom);
-const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uVig: { value: 0.34 }, uSat: { value: 1.04 }, uCon: { value: 1.14 }, uLift: { value: new THREE.Vector3(0.0, 0.004, 0.01) } },
+const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uVig: { value: 0.34 }, uSat: { value: 1.16 }, uCon: { value: 1.1 }, uLift: { value: new THREE.Vector3(0.0, 0.004, 0.01) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: 'uniform sampler2D tDiffuse; uniform float uVig, uSat, uCon; uniform vec3 uLift; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, uSat) + uLift * (1.0 - smoothstep(0.0, 0.4, l)); c = 0.18 * pow(max(c, vec3(0.0)) / 0.18, vec3(uCon)) * mix(vec3(0.94, 0.99, 1.08), vec3(1.05, 1.0, 0.93), smoothstep(0.05, 0.8, l)); c *= 1.0 - uVig * smoothstep(0.35, 1.0, length(vUv - 0.5) * 1.3); gl_FragColor = vec4(c, 1.0); }' });
 composer.addPass(grade); composer.addPass(new OutputPass());
@@ -433,7 +448,7 @@ function cam(px, py, pz, tx, ty, tz, fov) { camera.position.set(px, py, pz); cam
 const VIEWS = { a: [0, 1.7, 20, 0, 12, -63.6, 46], b: [-12, 1.0, 4, 3, 10, -63.6, 38], c: [-95, 60, 95, 0, 4, -50, 42], d: [-17, 6.2, -39, 2, 16, -63.6, 45], e: [5, 1.6, -2, -3, 0.4, -16, 45], f: [40, 9, 14, -8, 13, -75, 36], g: [120, 26, 60, -20, 20, -110, 40] };
 cam(...VIEWS.a); requestAnimationFrame(loop);
 window.LAB = {
-  U, THREE, scene, camera, renderer, bloom, gtao, grade, sun, hemi, M, meshes, man, cam, VIEWS, hT,
+  U, THREE, scene, camera, renderer, composer, bloom, gtao, grade, sun, hemi, M, meshes, man, cam, VIEWS, hT,
   view(k) { cam(...VIEWS[k]); },
   set(o) { for (const k in o) { const u = U[k], v = o[k]; if (!u) continue; if (typeof v === 'number') u.value = v; else if (u.value.isColor) u.value.setRGB(v[0], v[1], v[2]); else if (k === 'uSunDir') u.value.set(v[0], v[1], v[2]).normalize(); else u.value.fromArray(v); } },
   async shot(name, t = 10) { auto = false; frame(t); frame(t); const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/jpeg', 0.9)); await fetch('/shot?name=' + name, { method: 'POST', body: blob }); auto = true; return name + ' ' + blob.size; },
