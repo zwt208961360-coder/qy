@@ -17,8 +17,12 @@
   - 没进:正五驰援 38%、**正三 13%**(改成 2/6 分钟之前是 45%)、**正六观星楼 5%**、**邪二心灯庙 11%**、**邪三洞府 3%**(撤掉结丹鸦、追兵改回结丹后墨寒打不过顾长风)、**试剑塔 12 层 13%**。
   - 明细在 `Docs/BALANCE_REPORT.md` 7.3 节。
 - D 这次没有改任何台词(JSON 没动),只删/缩了代码里的重复提示,配音不受影响。
-- **正在做**:山门场景在网页调试台里重新建模(`Tools/WebLab/shanmen.html` + `shanmen.js`,纯代码建模 → 浏览器看效果 → 移植 Unity)。服务:`python Tools/WebLab/server.py 8765`,页面 `http://127.0.0.1:8765/shanmen.html`,控制台 `LAB.view('a')`、`LAB.shot('名字')` 存图到 `Tools/WebLab/shots/`。
-- 任务 C(凡人建模与挥剑)还没开始。Unity 图形界面启动时会弹「不要以管理员运行」的警告框(这台机器是内置管理员账户,选「以普通用户重启」会原样弹回);无界面方式 `Unity.exe -batchmode -projectPath ...` 不弹框,可用来编译检查。`_tb/` 是临时构建目录,不要提交。
+- **山门已重做并移植进 Unity(2026-12-05)**:设计在网页调试台(`Tools/WebLab/shanmen.html` + `shanmen.js`,纯代码建模 → 浏览器看效果 → 移植 Unity),Unity 侧是 `Game/ShanmenModel.cs`(逐函数对应 shanmen.js)+ `Resources/Shaders/QYSurf.shader`(qySurf 逐行移植)+ `QYShanmenSea/Mist.shader`。石台上不再长草;半径 44 米圆台、八根柱的碰撞位置、出生点、出口都没变。改设计时先改 shanmen.js 再同步 C#/HLSL。
+  - 网页服务:`python Tools/WebLab/server.py 8765`,页面 `http://127.0.0.1:8765/shanmen.html`,控制台 `LAB.view('a')`、`LAB.shot('名字')` 存图到 `Tools/WebLab/shots/`(参考图 s8a/s8c/s8d/s8h)。
+  - Unity 截图:`bash cmd/run.sh '["town plaza","webcam 0 1.7 20 0 12 -63.6 46","wait 3","shot p1"]'`(`webcam` 用网页坐标摆机位)。
+  - 还差:Unity 没有 AO(檐下、墙脚接触暗影弱)、暗部比网页亮、整体对比低一些、天空云少、没开 MSAA 细栏杆闪;新版没有浮岛。
+- 任务 C(凡人建模与挥剑)还没开始。
+- Unity 图形界面启动时会弹「不要以管理员运行」的警告框(这台机器是内置管理员账户,选「以普通用户重启」会原样弹回),用户已同意点「Ignore Warning」。提交时排除 `ProjectSettings/*` 和 `UniversalRenderPipelineGlobalSettings.asset` 的改动(编辑器自己写的)。
 
 这份文档给在另一台电脑上接手的会话看。先读 `.claude/skills/qingyun-dev/SKILL.md`(项目规矩),再读这里。
 

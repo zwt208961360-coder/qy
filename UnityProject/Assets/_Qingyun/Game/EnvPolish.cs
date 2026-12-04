@@ -130,12 +130,9 @@ namespace Qingyun.Game
             {
                 case "plaza":
                 {
-                    // 青云山门白昼(ShanmenDay.cs): 日间天空流云 + 高度雾 + 云影 + 外圈随风草地野花 + 落花; 远山脚一圈淡蓝岚气
+                    // 青云山门白昼(ShanmenDay.cs): 日间天空流云 + 高度雾 + 云影 + 落花; 山体/云海/山岚都在 ShanmenModel 里(shanmen.js 移植), 不再加远景雾带
                     ShanmenDay.Apply(root);
-                    if (Scenery.Sun != null && Scenery.Sun.shadows != LightShadows.None) StaticDetail(root);      // 白昼才开: 石材细节噪声 + 布景投影
-                    HazeRing(root, o, 135f, -24f, 44f, new Color(.62f, .72f, .82f, .7f), 4f);
-                    HazeRing(root, o, 290f, -26f, 80f, new Color(.66f, .75f, .85f, .85f), 3f);
-                    Grade(new Color(.46f, .52f, .6f), new Color(.82f, .7f, .52f), -5f, new Color(1f, .99f, .97f), 2f);
+                    Grade(new Color(.46f, .5f, .58f), new Color(.6f, .57f, .52f), 0f, new Color(.97f, 1f, 1.04f), 4f);      // 同 shanmen.js 调色: 暗部偏冷、亮部微暖
                     break;
                 }
                 case "duel":

@@ -92,7 +92,7 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     s.alb = mix(mix(base * 0.28, vec3(0.15, 0.21, 0.07), moss), blk, jm);
     s.rough = mix(0.96, 0.72 + 0.2 * hs, jm); s.h = jm * 0.014 + (hs - 0.5) * 0.006 * jm + fine * 0.0015 + mott * 0.003;
   } else if (uKind == 3) {
-    float c = fract(uv.x / 0.26), tube = sqrt(max(0.0, 1.0 - pow((c - 0.5) / 0.3, 2.0))), lap = fract(uv.y / 0.34);
+    float c = fract(uv.x / 0.26), tc = (c - 0.5) / 0.3, tube = sqrt(max(0.0, 1.0 - tc * tc)), lap = fract(uv.y / 0.34);
     float tid = floor(uv.x / 0.26) * 13.0 + floor(uv.y / 0.34), hs = qyH2(vec2(tid, tid * 0.71));
     float valley = 1.0 - smoothstep(0.0, 0.5, tube);
     vec3 glaze = base * (0.72 + 0.56 * hs);

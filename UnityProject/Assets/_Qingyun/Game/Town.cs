@@ -94,7 +94,10 @@ namespace Qingyun.Game
             var info = Info(kind);
             if (kind == "plaza")
             {
-                var r0 = Scenery.BuildBattle("plaza"); info.Root = r0; AddGate(r0.transform, 0, -26); AddGate(r0.transform, 0, 30); AddPlazaDetails(r0.transform); return info;
+                // 青云山门: Tools/WebLab/shanmen.js 的纯代码建模(ShanmenModel.cs); 白昼天光/雾/落花由 EnvPolish → ShanmenDay 接上
+                var r0 = new GameObject("Scenery_plaza"); info.Root = r0;
+                Scenery.SetupLight(r0.transform, new Color(1f, .92f, .8f), 1.3f, new Color(.5f, .55f, .62f), new Color(.5f, .6f, .73f), .0024f, new Color(.2f, .42f, .74f));
+                ShanmenModel.Build(r0.transform); return info;
             }
             if (kind == "mortal_town") return BuildMortalTown(info);
             if (kind == "lingguang_temple") return EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind }));   // 离线截图(QingyunShots)走这里; 游戏里 GameApp.BuildScene 已直接分支

@@ -84,13 +84,15 @@ namespace Qingyun.Game
                     else if (c == "meadow") log += MeadowScene.Command(a);      // meadow [off|time N|ground x z tx tz]: 日间草甸展台(MeadowScene.cs)
                     else if (c == "shanmen") log += ShanmenDay.Command(a);      // shanmen grass|shadow|atmo 0|1: 山门白昼各层开关(ShanmenDay.cs)
                     else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
-                    else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); } }      // camat px py pz tx ty tz: 固定机位(Unity 坐标); camat 关闭
+                    else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // camat px py pz tx ty tz [fov]: 固定机位(Unity 坐标, 可选竖直视角); camat 关闭
+                    else if (c == "webcam") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), -float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), -float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // webcam px py pz tx ty tz [fov]: 同 camat, 但用网页调试台(WebLab)/Sim 坐标(z 取反), 对齐 shanmen.js 的 VIEWS
                     else if (c == "flylean") { ForceLean = a.Length >= 3; if (ForceLean) { ForceVf = float.Parse(a[1]); ForceVr = float.Parse(a[2]); } }      // flylean vf vr: 本机角色按此速度(前/右, m/s)算倾斜(飞行前冲/转弯姿势); flylean off
                     else if (c == "god") G.Sim.T.God = a.Length < 2 || a[1] != "0";      // god [0]: 玩家无敌(截图时不被打死打断姿势)
                     else if (c == "handcam") { HandCam = a.Length >= 5; if (HandCam) { HandCamR = a[1] != "L"; HandCamD = float.Parse(a[2]); HandCamYaw = float.Parse(a[3]); HandCamPitch = float.Parse(a[4]); } }      // handcam R|L 距离 方位角 俯仰: 镜头近拍本机角色的手(方位角相对角色朝向, 0=正前方); handcam off
                     else if (c == "banner") G.Hud.ShowBanner(st.Trim().Substring(7), 1);      // banner <文字>: 标题卡截图
                     else if (c == "cine") G.Sim.Mode = GameMode.Wait;
                     else if (c == "gvec") Shader.SetGlobalVector(a[1], new Vector4(float.Parse(a[2]), float.Parse(a[3]), float.Parse(a[4]), float.Parse(a[5])));      // gvec <全局名> x y z w: 调氛围参数(QYAtmo.hlsl)不用重编译
+                    else if (c == "gget") { for (int gi = 1; gi < a.Length; gi++) log += a[gi] + "=" + Shader.GetGlobalVector(a[gi]).ToString("F5") + " | "; }      // gget <全局名>...: 读氛围参数
                     else if (c == "sun") { var sn = Scenery.Sun; if (a.Length == 2 && a[1] == "on") sn.enabled = true; if (a.Length > 3) sn.transform.rotation = Quaternion.LookRotation(-new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])).normalized); if (a.Length > 4) sn.intensity = float.Parse(a[4]); log += "sun dir=" + (-sn.transform.forward) + " sh=" + sn.shadows + " i=" + sn.intensity + " on=" + sn.isActiveAndEnabled + " en=" + sn.enabled + " self=" + sn.gameObject.activeSelf + " hier=" + sn.gameObject.activeInHierarchy + " mask=" + sn.cullingMask + " parent=" + (sn.transform.parent != null ? sn.transform.parent.name : "-") + " mlc=" + Shader.GetGlobalVector("_MainLightColor") + " mlp=" + Shader.GetGlobalVector("_MainLightPosition") + " atmo=" + Shader.GetGlobalVector("_QYAtmo") + " rsSun=" + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " | "; }      // sun dx dy dz [强度]: 主光方向(指向光源)
                     else if (c == "haze") { foreach (var rr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (rr.name == "hazeRing") rr.enabled = a[1] == "1"; }      // haze 0/1: 远景雾带开关(同场景对比帧率)      // cine: 切到过场环绕镜头(截图看取景用)
                     else if (c == "dlg") { G.Hud.StartDialogue(new System.Collections.Generic.List<DialogueLine> { new DialogueLine(a.Length > 1 ? a[1] : "林霜", "云海之下便是凡人村落。此战只许胜，不许把邪修引下去——你可听明白了？") }, null); }      // dlg <说话人>: 对白框截图
@@ -153,13 +155,13 @@ namespace Qingyun.Game
             }
             File.WriteAllText(Dir + "/done.flag", "ok\n" + log);
         }
-        public static float CamJr, CamJrH = 4f; public static string CamFoe; public static bool CamAt; public static Vector3 CamAtP, CamAtT;
+        public static float CamJr, CamJrH = 4f; public static string CamFoe; public static bool CamAt; public static Vector3 CamAtP, CamAtT; public static float CamAtFov;
         public static bool ForceLean; public static float ForceVf, ForceVr;
         public static bool HandCam, HandCamR = true; public static float HandCamD = .45f, HandCamYaw, HandCamPitch;
         void LateUpdate()
         {
             var G = GameApp.I; if (G == null || G.Sim == null) return; var cm = Camera.main; if (cm == null) return;
-            if (CamAt) { cm.transform.position = CamAtP; cm.transform.LookAt(CamAtT); return; }
+            if (CamAt) { cm.transform.position = CamAtP; cm.transform.LookAt(CamAtT); if (CamAtFov > 0) cm.fieldOfView = CamAtFov; return; }
             if (HandCam && G.Local != null && G.World != null)
             {
                 ActorView v; if (G.World.Actors.TryGetValue(G.Local, out v) && v != null)

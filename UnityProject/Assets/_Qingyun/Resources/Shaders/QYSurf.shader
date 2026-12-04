@@ -1,0 +1,252 @@
+Shader "Qingyun/Surf"
+{
+    // Tools/WebLab/shanmen.js 的 qySurf(程序化表面) + 光照的移植。花纹只依赖 web 空间世界坐标(Unity z 取反, 见 QYAtmo.hlsl qyW) / 米制 uv。
+    // _Kind: 0 素面石 1 广场环形铺地 2 条石砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
+    //        9 贴图(匾额)  10 自发光(灯窗, JS 的 glow = MeshBasicMaterial)
+    // 光照: 主光(_QYSunCol, 方向 _QYMoonDir, URP 主光阴影) + 天/地半球环境光(_QYAmbSky/_QYAmbGnd) + 天空反射近似 + GGX 高光 + 高度 S.h 的屏幕导数凹凸 + QYAtmo 高度雾。
+    Properties
+    {
+        _Kind ("Kind", Float) = 0
+        _Base ("Base (linear)", Vector) = (0.5, 0.5, 0.5, 1)
+        _Blk ("Block size", Vector) = (1.2, 0.4, 0, 0)
+        _Bump ("Bump", Float) = 1.5
+        _Cull ("Cull", Float) = 2
+        _MainTex ("Texture (kind 9)", 2D) = "white" {}
+        _Rough ("Roughness (kind 9)", Float) = 0.45
+        _Metal ("Metalness (kind 9)", Float) = 0.2
+    }
+    HLSLINCLUDE
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "QYAtmo.hlsl"
+    CBUFFER_START(UnityPerMaterial)
+    float _Kind; float4 _Base; float4 _Blk; float _Bump; float _Cull; float4 _MainTex_ST; float _Rough; float _Metal;
+    CBUFFER_END
+    TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+
+    struct A { float4 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; };
+    struct V { float4 cs : SV_POSITION; float3 wp : TEXCOORD0; float3 p : TEXCOORD1; float3 n : TEXCOORD2; float2 uv : TEXCOORD3; };
+
+    float qyMod(float x, float y) { return x - y * floor(x / y); }      // GLSL mod(负数也取正余数)
+    float qyH2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float qyJoint(float d, float w) { return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
+    struct QS { float3 alb; float rough; float metal; float h; };
+
+    // ---- JS qySurf(base, p, uv, n) 逐行 ----
+    QS qySurf(int kind, float3 base, float3 p, float2 uv, float3 n, float3 cam)
+    {
+        QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0;
+        float mott = qyFbm(p * 1.7), fine = qyNoise(p * 23.0), big = qyFbm(p * 0.13 + 3.1);
+        float3 an = abs(n);
+        if (kind == 1)
+        {
+            float r = length(p.xz), ang = atan2(p.z, p.x), ax = abs(p.x), id, dj;
+            if (ax < 2.4 && r > 1.3)
+            {      // 中轴御路: 两侧牙子石 + 三路大条石错缝
+                if (ax > 2.05) { float v = p.z / 1.8; id = floor(v) + 91.0 * sign(p.x); dj = min(min(frac(v), 1.0 - frac(v)) * 1.8, min(ax - 2.05, 2.4 - ax)); }
+                else
+                {
+                    float cx = (p.x + 2.05) / 1.3667, col = floor(cx), v = p.z / 2.4 + col * 0.5; id = floor(v) * 7.0 + col + 300.0;
+                    dj = min(min(frac(cx), 1.0 - frac(cx)) * 1.3667, min(frac(v), 1.0 - frac(v)) * 2.4);
+                }
+                dj = min(dj, r - 1.3);
+            }
+            else if (r < 1.3) { id = 0.0; dj = 1.3 - r; }      // 天心石
+            else
+            {
+                float ri = floor((r - 1.3) / 1.2), n9 = 9.0 * (ri + 1.0), t = ang / 6.2831853 * n9 + ri * 0.5; id = ri * 131.0 + floor(t) + 900.0;
+                float f = frac((r - 1.3) / 1.2); dj = min(min(f, 1.0 - f) * 1.2, min(frac(t), 1.0 - frac(t)) * (6.2831853 * r / n9)); dj = min(dj, abs(ax - 2.4) + step(r, 1.3) * 9.0);
+            }
+            float lod = smoothstep(22.0, 85.0, length(p - cam));
+            float hs = qyH2(float2(id, id * 0.37 + 1.7)), jm = lerp(qyJoint(dj, 0.014), 0.94, lod);
+            float3 slab = base * (0.84 + 0.3 * hs) * (0.88 + 0.24 * mott);
+            slab = lerp(slab, slab * float3(1.07, 1.0, 0.9), step(0.6, qyH2(float2(id * 1.3, 7.0))));      // 个别石料偏暖
+            float damp = smoothstep(0.52, 0.8, big); slab *= 1.0 - 0.2 * damp;      // 潮斑
+            float moss = (1.0 - jm) * smoothstep(0.35, 0.7, qyNoise(p * 0.9 + 11.0)) * smoothstep(10.0, 36.0, r);
+            s.alb = lerp(lerp(base * 0.26, float3(0.15, 0.21, 0.07), moss), slab, jm);
+            float tread = 1.0 - smoothstep(0.8, 2.4, ax);      // 御路中间被脚步磨光
+            s.rough = lerp(0.96, lerp(0.66, 0.88, hs) - 0.16 * damp - 0.14 * tread, jm);
+            s.h = jm * 0.012 + (hs - 0.5) * 0.004 * jm + fine * 0.0012 + mott * 0.002;
+        }
+        else if (kind == 2 || kind == 8)
+        {
+            float2 q = kind == 8 ? uv : (an.y > 0.6 ? p.xz : (an.x > an.z ? float2(p.z, p.y) : float2(p.x, p.y)));
+            bool tread = _Blk.y > 50.0;      // 踏步: 每级一排条石, 只有横向接缝, 逐级错缝
+            float row = tread ? floor(p.y / 0.15 + 0.01) : floor(q.y / _Blk.y), u = q.x / _Blk.x + qyMod(row, 2.0) * 0.5, id = row * 17.0 + floor(u);
+            float fv = frac(q.y / _Blk.y), dj = min(frac(u), 1.0 - frac(u)) * _Blk.x; if (!tread) dj = min(dj, min(fv, 1.0 - fv) * _Blk.y);
+            float lod = smoothstep(22.0, 85.0, length(p - cam));
+            float hs = qyH2(float2(id, id * 0.61 + 3.3)), jm = lerp(qyJoint(dj, 0.012), 0.94, lod);
+            float3 blk = base * (0.84 + 0.3 * hs) * (0.88 + 0.24 * mott) * (1.0 - 0.18 * smoothstep(0.52, 0.8, big));
+            float streak = an.y < 0.6 ? smoothstep(0.5, 0.82, qyNoise(float3(q.x * 2.6, q.y * 0.22, 7.0))) : 0.0;      // 立面雨水挂痕
+            blk *= 1.0 - 0.28 * streak;
+            float moss = (1.0 - jm) * smoothstep(0.4, 0.7, qyNoise(p * 1.1 + 4.0));
+            s.alb = lerp(lerp(base * 0.28, float3(0.15, 0.21, 0.07), moss), blk, jm);
+            s.rough = lerp(0.96, 0.72 + 0.2 * hs, jm); s.h = jm * 0.014 + (hs - 0.5) * 0.006 * jm + fine * 0.0015 + mott * 0.003;
+        }
+        else if (kind == 3)
+        {
+            float c = frac(uv.x / 0.26), cc = (c - 0.5) / 0.3, tube = sqrt(max(0.0, 1.0 - cc * cc)), lap = frac(uv.y / 0.34);
+            float tid = floor(uv.x / 0.26) * 13.0 + floor(uv.y / 0.34), hs = qyH2(float2(tid, tid * 0.71));
+            float valley = 1.0 - smoothstep(0.0, 0.5, tube);
+            float3 glaze = base * (0.72 + 0.56 * hs);
+            s.alb = lerp(glaze, glaze * 0.42 + float3(0.03, 0.05, 0.02) * smoothstep(0.4, 0.7, mott), valley);
+            s.rough = lerp(0.26 + 0.25 * hs, 0.92, valley); s.h = tube * 0.045 + (1.0 - lap) * 0.014 + fine * 0.001;
+        }
+        else if (kind == 4)
+        {
+            float grain = qyNoise(float3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
+            s.alb = base * (0.86 + 0.24 * grain); s.alb = lerp(s.alb, s.alb * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.55);
+            s.rough = 0.42 + 0.38 * weather; s.h = grain * 0.0015;
+        }
+        else if (kind == 5)
+        {
+            float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(float3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
+            float3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = lerp(rock, rock * float3(1.12, 0.97, 0.8), big);
+            float wall = 1.0 - smoothstep(0.3, 0.7, n.y);      // 陡壁: 竖向水痕 + 发黑
+            rock *= 1.0 - 0.38 * wall * smoothstep(0.42, 0.75, qyNoise(float3(p.x * 0.5, p.y * 0.05, p.z * 0.5)));
+            float g = smoothstep(0.74, 0.9, n.y + (mott - 0.5) * 0.3);
+            float3 grass = float3(0.105, 0.155, 0.055) * (0.7 + 0.6 * qyNoise(p * 2.3)) * lerp(float3(1.0, 1.0, 1.0), float3(1.3, 1.12, 0.72), big);
+            grass = lerp(grass, float3(0.045, 0.085, 0.04), smoothstep(0.42, 0.62, qyFbm(p * 0.07 + 2.0)));      // 成片的林子(远看的深色块)
+            float bed = qyNoise(float3(3.1, (p.y + warp * 0.6) * 2.4, 5.7));      // 细层理
+            rock *= 0.8 + 0.4 * bed; rock *= 1.0 - 0.45 * smoothstep(0.55, 0.2, ridged) * wall;      // 岩缝压暗
+            rock = lerp(rock, float3(0.2, 0.21, 0.1) * (0.6 + 0.8 * fine), smoothstep(0.55, 0.75, qyFbm(p * 0.35 + 9.0)) * (0.25 + 0.5 * (1.0 - wall)));      // 苔与地衣
+            rock = lerp(rock, float3(0.05, 0.085, 0.04), wall * smoothstep(0.6, 0.72, qyFbm(p * 0.16 + 21.0)) * 0.85);      // 崖壁上挂着的灌木丛
+            s.alb = lerp(rock, grass, g); s.rough = lerp(0.9, 1.0, g); s.h = (ridged * 0.3 + bed * 0.12 + fine * 0.02 + mott * 0.08) * (1.0 - g * 0.75);
+        }
+        else if (kind == 6)
+        {
+            float pat = smoothstep(0.42, 0.7, qyFbm(p * 3.0));
+            s.alb = lerp(base, float3(0.16, 0.34, 0.28), pat * 0.6); s.rough = lerp(0.36, 0.82, pat); s.metal = 1.0 - pat * 0.65; s.h = mott * 0.002;
+        }
+        else if (kind == 7)
+        {
+            float cl = qyNoise(p * 3.2), tip = qyNoise(p * 14.0);
+            s.alb = base * (0.35 + 0.8 * cl + 0.5 * tip * tip) * lerp(0.4, 1.2, n.y * 0.5 + 0.5); s.alb = lerp(s.alb, s.alb * float3(1.35, 1.25, 0.6), smoothstep(0.6, 0.9, tip) * 0.5); s.rough = 0.95; s.h = cl * 0.12 + tip * 0.05;
+        }
+        else
+        {
+            float streak = an.y < 0.6 ? smoothstep(0.5, 0.82, qyNoise(float3((p.x + p.z) * 2.6, p.y * 0.22, 7.0))) : 0.0;
+            s.alb = base * (0.84 + 0.32 * mott) * (1.0 - 0.18 * smoothstep(0.5, 0.8, big)) * (1.0 - 0.25 * streak); s.rough = 0.78 + 0.18 * fine; s.h = mott * 0.004 + fine * 0.0012;
+        }
+        s.alb *= 1.0 - _QYSunCol.a * smoothstep(0.5, 0.74, qyFbm(float3(p.xz * 0.0042 + _QYTime * 0.004, 9.0)));      // 云影(uCloudShade = _QYSunCol.a)
+        return s;
+    }
+
+    V vert(A i)
+    {
+        V o; float3 wp = TransformObjectToWorld(i.pos.xyz);
+        o.cs = TransformWorldToHClip(wp); o.wp = wp; o.p = qyW(wp); o.n = qyW(TransformObjectToWorldNormal(i.nrm)); o.uv = i.uv; return o;
+    }
+    // 松针的碎边(JS: 视线掠过处按噪声挖掉)
+    void needleClip(float3 p, float3 n, float3 cam)
+    {
+        float rim = 1.0 - abs(dot(normalize(n), normalize(cam - p)));
+        clip(qyNoise(p * 16.0) * 0.7 + qyNoise(p * 37.0) * 0.45 - (rim * 1.2 - 0.22));
+    }
+    ENDHLSL
+
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode"="UniversalForward" }
+            Cull [_Cull] ZWrite On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+
+            half4 frag(V i, bool ff : SV_IsFrontFace) : SV_Target
+            {
+                int kind = (int)(_Kind + 0.5);
+                if (kind == 10) return half4(qyApplyFog(_Base.rgb, i.wp), 1);
+                float3 cam = qyW(GetCameraPositionWS());
+                float3 n = normalize(i.n); if (!ff) n = -n;
+                if (kind == 7) needleClip(i.p, n, cam);
+                QS S;
+                if (kind == 9) { S.alb = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb; S.rough = _Rough; S.metal = _Metal; S.h = 0; }
+                else S = qySurf(kind, _Base.rgb, i.p, i.uv, n, cam);
+
+                // 凹凸: 高度 S.h 的屏幕导数扰动法线(JS normal_fragment_maps 那段; web 空间同为右手系)
+                float dist = length(i.p - cam);
+                float bf = _Bump * (1.0 - smoothstep(50.0, 160.0, dist));
+                float2 dH = float2(ddx(S.h), ddy(S.h)) * bf; float3 sx = ddx(i.p), sy = ddy(i.p);
+                float3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
+                float3 nb = abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2);
+                if (dot(nb, nb) > 1e-12) n = normalize(nb);
+
+                float3 L = qyWebSun(), Vv = normalize(cam - i.p), H = normalize(L + Vv);
+                float NoL = saturate(dot(n, L)), NoV = max(dot(n, Vv), 1e-3), NoH = saturate(dot(n, H)), VoH = saturate(dot(Vv, H));
+                float sh = MainLightRealtimeShadow(TransformWorldToShadowCoord(i.wp));
+                float rough = clamp(S.rough, 0.04, 1.0), a = rough * rough, a2 = a * a;
+                float3 F0 = lerp(float3(0.04, 0.04, 0.04), S.alb, S.metal), diff = S.alb * (1.0 - S.metal);
+                float dd = NoH * NoH * (a2 - 1.0) + 1.0, D = a2 / (PI * dd * dd);
+                float Vis = 0.5 / (NoL * (NoV * (1.0 - a) + a) + NoV * (NoL * (1.0 - a) + a) + 1e-5);
+                float3 F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+                float3 sun = _QYSunCol.rgb * NoL * sh;
+                float3 col = diff * sun + D * Vis * F * sun * PI;
+                // 环境: 半球漫反射 + 天空反射(粗糙面糊成半球光)
+                col += diff * lerp(_QYAmbGnd.rgb, _QYAmbSky.rgb, n.y * 0.5 + 0.5);
+                float3 R = reflect(-Vv, n);
+                float3 skyR = R.y > 0.0 ? lerp(_QYSkyHor.rgb, _QYSkyTop.rgb, pow(saturate(R.y), 0.55)) : _QYFogCol.rgb * 0.8;
+                float3 env = lerp(skyR, lerp(_QYAmbGnd.rgb, _QYAmbSky.rgb, R.y * 0.5 + 0.5), rough);
+                float3 Fe = F0 + (max(float3(1.0 - rough, 1.0 - rough, 1.0 - rough), F0) - F0) * pow(1.0 - NoV, 5.0);
+                col += env * Fe * (1.0 - 0.5 * rough) * 0.55;      // JS environmentIntensity = 0.55
+                // 网页版是 ACES + 调色(对比 1.14), 比 URP 的 Neutral 色调映射硬: 雾之后补中间调对比 + 暗部压缩(同网页"先雾后色调映射"的顺序)
+                col = qyApplyFog(col, i.wp);
+                col = 0.35 * pow(max(col, 0.0) / 0.35, 1.12); col *= float3(1.08, 1.1, 1.16) * col / (col + 0.02);      // 系数: 对齐参考图的平均亮度与冷暖(实测)
+                return half4(col, 1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On ZTest LEqual ColorMask 0 Cull [_Cull]
+            HLSLPROGRAM
+            #pragma vertex sv
+            #pragma fragment sf
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection; float3 _LightPosition;
+            float4 sv(A i) : SV_POSITION
+            {
+                float3 wp = TransformObjectToWorld(i.pos.xyz); float3 wn = TransformObjectToWorldNormal(i.nrm);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 ld = normalize(_LightPosition - wp);
+                #else
+                float3 ld = _LightDirection;
+                #endif
+                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, ld));
+                #if UNITY_REVERSED_Z
+                cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return cs;
+            }
+            half4 sf() : SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On ColorMask R Cull [_Cull]
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment df
+            half4 df(V i) : SV_Target
+            {
+                if ((int)(_Kind + 0.5) == 7) needleClip(i.p, i.n, qyW(GetCameraPositionWS()));
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+}
