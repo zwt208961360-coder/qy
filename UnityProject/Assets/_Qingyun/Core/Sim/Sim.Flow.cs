@@ -104,7 +104,7 @@ namespace Qingyun.Core
             {
                 Kind = kind, Name = boss ? "赵凌" : "试炼木傀儡", Team = Team.Enemy, Realm = realm, Stage = stage, HbR = .5f, Look = boss ? "zhaoling" : "puppet",
                 Loadout = boss ? new Loadout { Swords = T.SLOTS.Sword } : new Loadout { Swords = 2, Guard = true, Jade = false, Blink = false, Wave = false },
-                Ai = new AiState { Skill = boss ? .75f : .1f, Sense = boss, CanFly = boss && T.REALMS[realm].Fly, Want = boss ? 9 : 11, AtkMin = boss ? 1.5f : 2.4f, AtkMax = boss ? 3.0f : 3.6f, WaveP = boss ? .18f : 0, DefP = boss ? 1 : .1f, WantFly = boss },
+                Ai = new AiState { Skill = boss ? StoryTune.ZhaolingSkill : StoryTune.PuppetSkill, Sense = boss, CanFly = boss && T.REALMS[realm].Fly, Want = boss ? 9 : 11, AtkMin = boss ? 1.5f : 2.4f, AtkMax = boss ? 3.0f : 3.6f, WaveP = boss ? .18f : 0, DefP = boss ? 1 : .1f, WantFly = boss },
             };
             if (boss) s.Gongfa.Add(new GongfaLv("qingyun", 2));      // 赵凌修有青云心法二层 —— 主角也能得到
             var e = CreateActor(s);
@@ -136,20 +136,20 @@ namespace Qingyun.Core
             var evilFull = new Loadout { Swords = 3, Guard = true, Jade = false, Qi = true, Blink = true, Wave = true, Mist = true, Blood = true };
             var list = new List<ActorSpec>();
             var lin = new ActorSpec { Kind = "lin", Name = "林霜", Team = Team.Player, Realm = 2, Stage = 1, Loadout = full, Fly = true, Look = "lin", X = Lp.X, Y = Lp.Y, Z = Lp.Z, HbR = .5f,
-                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, PalmP = .4f, DefP = 1, Prefer = "yanwu", Cover = true } };
+                Ai = new AiState { Skill = StoryTune.CloudLinSkill, Sense = true, CanFly = true, Want = 12, AtkMin = 1.3f, AtkMax = 2.5f, Aggr = 1.1f, WaveP = .22f, PalmP = .4f, DefP = 1, Prefer = "yanwu", Cover = true } };
             lin.Gongfa.Add(new GongfaLv("qingyun", 3)); lin.Gongfa.Add(new GongfaLv("duanti", 2)); lin.Gongfa.Add(new GongfaLv("juyun", 2)); list.Add(lin);
             var ly = evilFull.Clone(); ly.Swords = 0; ly.Orb = 2; ly.Wave = false; ly.Pofog = 2; ly.Palm = true;
             var yan = new ActorSpec { Kind = "yanwu", Name = "魇雾真人", Team = Team.Enemy, Realm = 2, Stage = 3, Loadout = ly, Fly = true, Evil = true, Look = "yanwu", X = Bp.X, Y = Bp.Y, Z = Bp.Z, HbR = .5f,
-                Ai = new AiState { Skill = .9f, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .9f, PalmP = .3f, DefP = 1, Prefer = "lin", MistUse = true } };
+                Ai = new AiState { Skill = StoryTune.CloudYanwuSkill, Sense = true, CanFly = true, Want = 14, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = 0, BeamP = .9f, PalmP = .3f, DefP = 1, Prefer = "lin", MistUse = true } };
             yan.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(yan);
             var xue = new ActorSpec { Kind = "xueying", Name = "血影", Team = Team.Enemy, Realm = 1, Stage = 3, Evil = true, Look = "xueying", X = Xp.X, Y = Xp.Y, Z = Xp.Z, HbR = .5f,
-                Loadout = new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = false, Blood = true },
-                Ai = new AiState { Skill = .7f, Sense = true, CanFly = true, Want = 7, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .9f, DefP = .7f, Prefer = "player" } };
+                Loadout = new Loadout { Swords = 0, Orb = StoryTune.CloudMinionOrbs, Pofog = StoryTune.CloudXueyingPofog, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = false, Blood = true },
+                Ai = new AiState { Skill = StoryTune.CloudXueyingSkill, Sense = true, CanFly = true, Want = 7, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1.1f, WaveP = 0, BeamP = .9f, DefP = .7f, Prefer = "player" } };
             xue.Gongfa.Add(new GongfaLv("xuesha", 1)); xue.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(xue);
             var gui = new ActorSpec { Kind = "guishou", Name = "鬼手", Team = Team.Enemy, Realm = 1, Stage = 2, Evil = true, Fly = true, Look = "guishou", X = Gp.X, Y = Gp.Y, Z = Gp.Z, HbR = .5f,
-                Loadout = new Loadout { Swords = 0, Orb = 2, Palm = true, Guard = false, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false, Blood = true },
-                Ai = new AiState { Skill = .65f, Sense = false, CanFly = true, Want = 12, AtkMin = 1.2f, AtkMax = 2.4f, WaveP = 0, PalmP = .5f, DefP = .6f, Prefer = "player" } };
-            gui.Gongfa.Add(new GongfaLv("wudu", 1)); list.Add(gui);
+                Loadout = new Loadout { Swords = 0, Orb = StoryTune.CloudMinionOrbs, Palm = StoryTune.CloudGuishouPalm, Guard = false, Jade = false, Qi = true, Blink = false, Wave = false, Mist = false, Blood = true },
+                Ai = new AiState { Skill = StoryTune.CloudGuishouSkill, Sense = false, CanFly = true, Want = 12, AtkMin = 1.2f, AtkMax = 2.4f, WaveP = 0, PalmP = .5f, DefP = .6f, Prefer = "player" } };
+            gui.Gongfa.Add(new GongfaLv("wudu", 1)); if (StoryTune.CloudGuishou) list.Add(gui);
             return list;
         }
 
@@ -181,7 +181,7 @@ namespace Qingyun.Core
                     : new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Blood = true };      // 控水珠(雾都)
                 var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = stages[i], Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = x, Y = 3 + i * .8f, Z = z,
                     Loadout = L,
-                    Ai = new AiState { Skill = .68f, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .9f, PalmP = yudeng ? .3f : 0, DefP = .7f, MistUse = true, Prefer = "player", YudengP = yudeng ? .8f : 0 } };
+                    Ai = new AiState { Skill = StoryTune.TownRaiderSkill, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = StoryTune.TownRaiderBeamP, PalmP = yudeng ? .3f : 0, DefP = .7f, MistUse = true, Prefer = "player", YudengP = yudeng ? .8f : 0 } };
                 e.Gongfa.Add(new GongfaLv("wudu", 2)); list.Add(e);
             }
             return list;
@@ -215,6 +215,8 @@ namespace Qingyun.Core
         {
             if (StartTowerFight(kind)) return;     // 试剑塔 tower_N(Sim.Tower.cs); 其他战斗: 退出试剑塔(换回陆沉)
             if (StartHuntFight(kind)) return;      // 正道第四章·围猎撼山兕(见 Sim.Hunt.cs); 其他战斗: 退出围猎状态
+            if (StartRescueFight(kind)) return;    // 正道第五章·驰援 锁龙涧破阵(见 Sim.Rescue.cs); 其他战斗: 退出
+            if (StartGuanxingFight(kind)) return;  // 正道第六章·酣战 观星楼(见 Sim.Guanxing.cs); 其他战斗: 退出
             if (StartEvilFight(kind)) return;      // 邪道线两章(见 Sim.Evil.cs)
             var P = Player; FightKind = kind; Sandbox = sandbox;
             bool group = kind == "cloudgroup", townFight = kind == "town_blood_pit"; string want = townFight ? "mortal_town" : group ? "cloud" : (sandbox ? SandboxScene ?? "plaza" : "plaza");
@@ -226,7 +228,7 @@ namespace Qingyun.Core
             float sx = Env.SpawnX, sz = Env.SpawnZ;
             if (group) foreach (var d in CloudRoster()) SpawnUnit(d);
             else if (townFight) foreach (var d in TownBloodRoster()) SpawnUnit(d);
-            else SpawnEnemy(kind, sandbox ? EnemyRealm : Tuning.R_JIDI, kind == "zhaoling" ? 3 : 0, new Vec3(sx, 0, sz - 15));
+            else SpawnEnemy(kind, sandbox ? EnemyRealm : Tuning.R_JIDI, kind == "zhaoling" ? (sandbox ? 3 : StoryTune.ZhaolingStage) : (sandbox ? 0 : StoryTune.PuppetStage), new Vec3(sx, 0, sz - 15));
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = GongfaLv(P, "guanwei") > 0;
             P.Pos = new Vec3(sx, FloorAt(sx, sz), sz); P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.12f;
             if (AirOnly) { P.Fly = true; P.OnGround = false; P.Pos.Y += 4; }
@@ -241,6 +243,83 @@ namespace Qingyun.Core
                 Script = sc;
             }
             SetupTownFight(townFight);      // 废城: 复原建筑、布置凡人与藏起来的师弟(Sim.Town.cs)
+            if (!sandbox) ApplyStoryTune(kind);
         }
+
+        /// <summary>剧情战(非演武场)开打后按 StoryTune 调敌我气血(关卡专属, 不改全局公式)。</summary>
+        void ApplyStoryTune(string kind)
+        {
+            foreach (var A in Actors)
+            {
+                if (A.IsPlayer || A.Dead || A.Gone) continue;
+                float k = 1;
+                if (kind == "puppet") k = StoryTune.PuppetHpK;
+                else if (kind == "zhaoling") k = StoryTune.ZhaolingHpK;
+                else if (kind == "cloudgroup") k = A.Team == Team.Enemy ? StoryTune.CloudFoeHpK : StoryTune.CloudAllyHpK;
+                else if (kind == "town_blood_pit") k = A.Kind == "town_raider" ? StoryTune.TownRaiderHpK : 1;
+                StoryScaleHp(A, k);
+            }
+        }
+
+        /// <summary>按倍率缩放气血上限并回满(关卡难度用; 1 = 不变)。</summary>
+        public static void StoryScaleHp(Actor A, float k)
+        {
+            if (A == null || MathF.Abs(k - 1) < 1e-4f) return;
+            A.MaxHp = MathF.Max(1, MathUtil.JsRound(A.MaxHp * k)); A.Hp = A.MaxHp;
+        }
+    }
+
+    /// <summary>
+    /// 剧情关卡(正道第 1–3 章、邪道第 1–3 章)的难度旋钮: 目标是普通玩家胜率约五五开。
+    /// 测法: CoreTests/Tests/LevelWinRateTests.cs(主角交给 AiBrain 技能 .7 代打, 每关 ≥40 局), 数据见 Docs/BALANCE_REPORT.md 第 7 节。
+    /// 只影响对应关卡的敌我配置(技能/小境界/气血倍率/人数/计时), 不动全局战斗公式与 Tuning 表。
+    /// </summary>
+    public static class StoryTune
+    {
+        // ---- 正道第一章 · 试炼木傀儡 / 赵凌(plaza) ----
+        // 2026-12-04 五五开调整(旧值见注释; 每关测得胜率见 BALANCE_REPORT 第 7 节)
+        public static float PuppetSkill = .55f, PuppetHpK = 1f; public static int PuppetStage = 0;      // 旧 skill .1(玩家胜 99%)
+        public static float ZhaolingSkill = .6f, ZhaolingHpK = 1f; public static int ZhaolingStage = 2;      // 旧 .75 / 圆满(3)(玩家胜 19%)
+        // ---- 正道第二章 · 云海群战(林霜 vs 魇雾真人; 陆沉 vs 血影 + 鬼手) ----
+        public static float CloudLinSkill = .9f, CloudYanwuSkill = .9f, CloudXueyingSkill = .7f, CloudGuishouSkill = .65f;
+        public static float CloudFoeHpK = .6f, CloudAllyHpK = 1.5f;      // 旧 1 / 1(玩家胜 5%): 林霜活得久才拖得住魇雾真人
+        /// <summary>鬼手是否出场(false = 陆沉只对血影一人)。</summary>
+        public static bool CloudGuishou = true;
+        /// <summary>血影 / 鬼手各带几颗控水珠。</summary>
+        public static int CloudMinionOrbs = 2;
+        /// <summary>血影的破雾(0 = 不带; 破雾是他对陆沉的主要伤害来源)。</summary>
+        public static int CloudXueyingPofog = 0;      // 旧 2
+        /// <summary>鬼手是否带破雾掌。</summary>
+        public static bool CloudGuishouPalm = false;      // 旧 true
+        // ---- 正道第三章 · 血池大阵(陆沉结丹初期 vs 五名筑基邪修) ----
+        public static float TownRaiderSkill = .45f, TownRaiderHpK = .33f;      // 旧 .68 / 1(玩家胜约 4%)
+        /// <summary>血池每秒为池中邪修回复的气血比例(原 Sim.FormationHealK = .06)。</summary>
+        public static float TownHealK = .035f;
+        /// <summary>邪修出破雾的倾向(AiState.BeamP; 破雾是他们对陆沉的主要伤害)。</summary>
+        public static float TownRaiderBeamP = .2f;      // 旧 .9
+        // ---- 邪道第一章 · 山道截杀(韩松 / 苏芷) ----
+        public static float AmbushHanSkill = .4f, AmbushSuSkill = .4f, AmbushHpK = .33f;      // 旧 skill .55/.6, HpK 1(玩家胜 18%, 多为有人跑掉); 门派 AI 风格落地后 .55/.6/.55 掉到 38%, 再调
+        /// <summary>目标与墨寒水平相距超过此值(已察觉后)即算跑掉。</summary>
+        public static float AmbushEscapeR = 110f;
+        // ---- 邪道第二章 · 夜袭灵光寺(明灯禅师 + 林川/秦岳/白露; 墨寒 + 血羽鸦) ----
+        public static float TempleMonkSkill = .85f, TempleMonkHpK = 1f, TempleDiscipleHpK = .6f, TempleCrowHpK = 1f;      // 旧 DiscipleHpK 1
+        /// <summary>明灯禅师境界。旧 结丹中期(2/1): 结丹同境界伤害 ×2.5 下墨寒(听雨诀气血减半)对他 1v1 也只有约 4%, 全员在场 0%。</summary>
+        public static int TempleMonkRealm = 1, TempleMonkStage = 0;
+        /// <summary>明灯禅师是否带破雾掌; 护体真气上限倍率。</summary>
+        public static bool TempleMonkPalm = true, TempleMonkPestle = true; public static float TempleMonkQiK = 1f;
+        /// <summary>中庭青云弟子人数(0–3: 林川 / 秦岳 / 白露); 心灯耐久倍率(心灯在, 正道弟子回血回蓝)。</summary>
+        public static int TempleDiscipleN = 1; public static float TempleLampHpK = 1f;      // 旧 3 人
+        // ---- 邪道第三章 · 古修洞府(顾长风; 三名追兵) ----
+        public static float PalaceBossSkill = .95f, PalaceBossHpK = 1f, PalacePursuerSkill = .8f, PalacePursuerHpK = .9f;      // 旧 PursuerHpK 1
+        /// <summary>顾长风 / 追兵境界。旧 结丹(2): 玩家胜 0%(结丹对结丹 ×2.5 伤害, 墨寒十余秒即倒; 削弱顾长风法宝 / 气血到两成也只有个位数)。</summary>
+        public static int PalaceBossRealm = 1, PalaceBossStage = 3, PalacePursuerRealm = 1;
+        /// <summary>顾长风的飞剑数 / 是否带剑气、破雾掌 / 青云心法层数(≥4 = 高级: 合剑齐射)。</summary>
+        public static int PalaceBossSwords = 3, PalaceBossQingyunLv = 5;
+        /// <summary>本章墨寒的小境界 / 功法层数。</summary>
+        public static int PalaceHeroStage = 1, PalaceHeroGongfa = 3;
+        /// <summary>墨寒本章气血上限倍率(听雨诀已减半; 结丹同境界伤害 ×2.5 后, 这条线的墨寒几招就倒)。</summary>
+        public static float PalaceHeroHpK = 1f, TempleHeroHpK = 1f, AmbushHeroHpK = 1f;
+        /// <summary>太虚禁制耐久倍率(基数 PalacePlan.SealMaxHp)。</summary>
+        public static float PalaceSealHpK = 1f; public static bool PalaceBossWave = true, PalaceBossPalm = true;
     }
 }

@@ -37,7 +37,7 @@ namespace Qingyun.Core
 
         void SetupPalaceSeal()
         {
-            Seal = new PalaceSeal { On = true, C = PalacePlan.SealC, RX = PalacePlan.SealRX, RZ = PalacePlan.SealRZ, H = PalacePlan.SealH, MaxHp = PalacePlan.SealMaxHp, Hp = PalacePlan.SealMaxHp };
+            Seal = new PalaceSeal { On = true, C = PalacePlan.SealC, RX = PalacePlan.SealRX, RZ = PalacePlan.SealRZ, H = PalacePlan.SealH, MaxHp = PalacePlan.SealMaxHp * StoryTune.PalaceSealHpK, Hp = PalacePlan.SealMaxHp * StoryTune.PalaceSealHpK };
             _sealMergeT = -99;
         }
 

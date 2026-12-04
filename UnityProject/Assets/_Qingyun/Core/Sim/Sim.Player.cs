@@ -247,6 +247,9 @@ namespace Qingyun.Core
             Events.Bark("心声", !story && P.Evil ? "保护血池！" : "我要保护城里的凡人！");
         }
 
+        /// <summary>离线平衡模拟: 非空时主角(仍是 IsPlayer, 关卡逻辑照常认他)每帧交给它驱动, 不读输入(CoreTests/LevelWinRateTests)。</summary>
+        public Action<Actor, float> PlayerProxy;
+
         void UpdatePlayer(Actor P, float dt)
         {
             SyncAim(P);
@@ -256,6 +259,7 @@ namespace Qingyun.Core
             var I = P.Input;
             P.JumpBuf = MathF.Max(0, P.JumpBuf - dt);
             if (Ready > 0) return;
+            if (PlayerProxy != null) { PlayerProxy(P, dt); return; }
             EdgeThought(P);
             if (I.QiChannel) QiChannel(P, dt);      // 按住 3: 法力→护体真气
             TickSkillCharge(P, dt);

@@ -72,7 +72,7 @@ namespace Qingyun.Core
                     foreach (var A in Actors)
                     {
                         if (!FormationSide(A) || A.Dead || A.Gone || A.Phantom || !A.Evil || !F.Inside(A.Chest)) continue;
-                        A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * FormationHealK * dt);
+                        A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * StoryTune.TownHealK * dt);
                         A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * FormationLingK * dt);
                     }
             }

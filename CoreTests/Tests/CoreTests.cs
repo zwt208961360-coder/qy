@@ -266,7 +266,7 @@ namespace Qingyun.Core.Tests
             var sim = new Sim(); sim.LoadScene("cloud"); var r = sim.CloudRoster().ToDictionary(x => x.Kind);
             Assert.Equal(.9f, r["lin"].Ai.Skill); Assert.Equal(.9f, r["yanwu"].Ai.Skill); Assert.Equal(.7f, r["xueying"].Ai.Skill); Assert.Equal(.65f, r["guishou"].Ai.Skill);
             var s2 = new Sim(); var z = s2.SpawnEnemy("zhaoling", 1, 3, Vec3.Zero); var pu = s2.SpawnEnemy("puppet", 1, 0, Vec3.Zero);
-            Assert.Equal(.75f, z.Ai.Skill); Assert.Equal(.1f, pu.Ai.Skill); Assert.Equal(2, GongfaOf(s2, z));
+            Assert.Equal(StoryTune.ZhaolingSkill, z.Ai.Skill); Assert.Equal(StoryTune.PuppetSkill, pu.Ai.Skill); Assert.Equal(2, GongfaOf(s2, z));
         }
         static int GongfaOf(Sim s, Actor a) => s.GongfaLv(a, "qingyun");
     }

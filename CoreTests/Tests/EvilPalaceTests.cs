@@ -43,7 +43,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(3, sim.PalacePursuers.Count); Assert.Equal(3, sim.PalacePursuersAlive);
             foreach (var a in sim.PalacePursuers)
             {
-                Assert.Equal(Team.Enemy, a.Team); Assert.Equal(2, a.Realm); Assert.False(a.Evil); Assert.False(a.Dead);
+                Assert.Equal(Team.Enemy, a.Team); Assert.Equal(StoryTune.PalacePursuerRealm, a.Realm); Assert.False(a.Evil); Assert.False(a.Dead);
                 Assert.Contains(a.Sect, new[] { "qingyun", "xindeng" }); Assert.Contains(a, sim.EvilTargets);
             }
             Assert.Contains(sim.PalacePursuers, a => a.Sect == "xindeng"); Assert.Contains(sim.PalacePursuers, a => a.Sect == "qingyun");
@@ -119,7 +119,7 @@ namespace Qingyun.Core.Tests
             sim.StartFight("evil_palace");
             Assert.Equal("gu_palace", sim.Env.Kind); Assert.True(sim.EvilFight); Assert.Equal(GameMode.Fight, sim.Mode);
             var P = sim.Player; Assert.Equal("mohan", P.Tag); Assert.Equal(2, P.Realm); Assert.Equal(1, P.Stage); Assert.Equal(3, sim.GongfaLv(P, "tingyu"));
-            var B = sim.PalaceBoss; Assert.NotNull(B); Assert.Equal("guchangfeng", B.Kind); Assert.Equal(2, B.Realm); Assert.Equal(3, B.Stage);
+            var B = sim.PalaceBoss; Assert.NotNull(B); Assert.Equal("guchangfeng", B.Kind); Assert.Equal(StoryTune.PalaceBossRealm, B.Realm); Assert.Equal(StoryTune.PalaceBossStage, B.Stage);
             Assert.Equal("qingyun", B.Sect); Assert.False(B.Evil);
             Assert.Equal(3, B.Swords.Count); Assert.Equal(2, B.Waves.Count); Assert.Equal(2, B.Beams.Count); Assert.Single(B.Palms);
             Assert.True(B.Loadout.Guard && B.Loadout.Jade && B.Loadout.Blink && B.Loadout.Wave && B.Loadout.Palm && B.Loadout.Mist);
