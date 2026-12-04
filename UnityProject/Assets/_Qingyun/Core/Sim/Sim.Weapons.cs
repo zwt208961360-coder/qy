@@ -101,6 +101,7 @@ namespace Qingyun.Core
                 {
                     CtlSteer(w, h); w.Pos += w.Dir * (w.Speed * h); w.Age += h; float ce = T.SKY.CEIL;
                     if (w.Pos.Y > ce) { w.Pos.Y = ce; if (w.Dir.Y > 0) { w.Dir.Y = 0; w.Dir = w.Dir.Normalized(); } }
+                    if (w.Ctl != null) { w.Life -= w.Speed * h; if (w.Life <= 0) CtlStop(w, false); }      // 御剑也受射程限制(与普通飞剑相同): 飞尽即收
                     return;
                 }
             }

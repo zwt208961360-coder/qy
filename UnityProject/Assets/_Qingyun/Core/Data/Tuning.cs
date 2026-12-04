@@ -63,6 +63,10 @@ namespace Qingyun.Core
         public float GUARD_CD = .3f;
         /// <summary>中键锁定最大距离(米)</summary>
         public float LOCK_R = 60;
+        /// <summary>法宝自行锁定(2026-12-05 整体翻倍, 用户: 「不然打的不爽」): 准星自动选目标的最远距离 / 无目标时的瞄点距离 / 飞剑·控水珠·破雾的飞行距离 / 剑气·破雾掌的飞行距离 / 追踪时长倍率。</summary>
+        public float AIM_R = 100, AIM_FAR = 80, SWORD_RANGE = 60, WAVE_RANGE = 80, HOME_T_K = 2;
+        /// <summary>御剑(长按左键的第一人称剑视角): 射程与普通飞剑相同(不再无视距离), 改为伤害更高。</summary>
+        public float CTRL_DMG_K = 1.5f;
         /// <summary>AI 攻击射程(米): 目标更远时不发起投射物攻击, 省法力</summary>
         public float AI_ATK_RANGE = 40;
     }

@@ -19,8 +19,8 @@ namespace Qingyun.Core
             if (A.Ling < C.Start) { NoMana(A); return false; }
             A.Ling -= C.Start;
             var F = WeaponF(w); float q = w.Q;
-            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.DetourT = 0; w.State = WState.Fly; w.Team = A.Team; w.Life = 30; w.Reflected = false; w.Passed = false; w.SlowR = false;
-            w.Speed = C.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q); w.AtkPow = A.St.Pow * A.St.SwordK;
+            SlotPos(w, out var sp, out _); w.Pos = sp; w.Age = 0; w.Hit.Clear(); w.DetourT = 0; w.State = WState.Fly; w.Team = A.Team; w.Life = T.MISC.SWORD_RANGE; w.Reflected = false; w.Passed = false; w.SlowR = false;
+            w.Speed = C.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q) * T.MISC.CTRL_DMG_K; w.AtkPow = A.St.Pow * A.St.SwordK;      // 御剑: 伤害更高
             w.Steer = 0; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.HasTgtPos = false;
             if (A.IsPlayer) w.Dir = A.AimDir;
             else { Vec3 tp = (tgt ?? A).Chest - w.Pos; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); w.Dir = tp.Normalized(); }

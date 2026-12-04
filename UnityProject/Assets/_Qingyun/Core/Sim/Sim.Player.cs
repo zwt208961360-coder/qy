@@ -61,11 +61,11 @@ namespace Qingyun.Core
             for (int i = 0; i < Actors.Count; i++)
             {
                 var B = Actors[i]; if (B.Dead || B.Team == P.Team || (B.Hid && !SenseSees(P, B))) continue;
-                Vec3 v = B.Chest - o; float dist = v.Length; if (dist > 50) continue;
+                Vec3 v = B.Chest - o; float dist = v.Length; if (dist > T.MISC.AIM_R) continue;
                 float ang = v.Normalized().AngleTo(f); if (ang < ba) { ba = ang; best = B; }
             }
             if (best != null) return new AimResult { P = best.Chest, Act = best };
-            return new AimResult { P = o + f * 40, Act = null };
+            return new AimResult { P = o + f * T.MISC.AIM_FAR, Act = null };
         }
 
         public void ToggleSense(Actor P)
