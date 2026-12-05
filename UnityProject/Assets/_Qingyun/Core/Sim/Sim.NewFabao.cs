@@ -100,7 +100,7 @@ namespace Qingyun.Core
             A.Ling -= F.Cost; A.Hp -= pay; A.XuefuPaid += pay; A.XuefuCd = F.Cd; A.XuefuNoHealT = F.Lock; A.CastT = MathF.Max(A.CastT, .4f);
             int n = Math.Max(XuefuMinN, Math.Min(XuefuMaxN, A.XuefuN)); float sz = BatSize(n);
             float dk = A.Realm >= 0 && A.Realm < T.REALMS.Count ? MathF.Max(.01f, T.REALMS[A.Realm].Dk) : 1;
-            float each = pay / n / dk;
+            float each = pay * F.Dmg / n / dk;      // Dmg: 每点献祭气血化成的伤害(策划 12-05: 伤害加一点, 1 → 1.3)
             Vec3 fwd = FacingOf(A), from = A.Chest + fwd * .6f + new Vec3(0, .3f, 0), dir0 = aim - from;
             if (dir0.LengthSq < 1e-4f) dir0 = fwd; dir0 = dir0.Normalized();
             for (int i = 0; i < n; i++)

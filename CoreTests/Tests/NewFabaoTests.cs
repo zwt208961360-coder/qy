@@ -23,7 +23,7 @@ namespace Qingyun.Core.Tests
         static Loadout Lo(Action<Loadout> f) { var L = Gear.Empty(); f(L); return L; }
 
         // ================= 血蝠 =================
-        /// <summary>敌人对玩家放血蝠: 玩家无真气无格挡时, 玩家失血总量 = 敌人献祭的气血, 与分化数无关。</summary>
+        /// <summary>敌人对玩家放血蝠: 玩家无真气无格挡时, 玩家失血总量 = 敌人献祭的气血 × Dmg(1.3), 与分化数无关。</summary>
         [Theory, InlineData(1), InlineData(5), InlineData(9)]
         public void Xuefu_total_damage_equals_sacrifice_for_any_count(int n)
         {
@@ -36,7 +36,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(n, foe.Bats.Count);
             for (int k = 0; k < 300 && foe.Bats.Count > 0; k++) { Pin(sim, p, new Vec3(0, 20, 0)); Pin(sim, foe, fp); sim.Step(Dt); }
             Assert.Empty(foe.Bats);
-            Assert.Equal(paid, 9999 - p.Hp, 2);
+            Assert.Equal(paid * sim.T.FABAO["xuefu"].Dmg, 9999 - p.Hp, 2);
             Assert.DoesNotContain(sim.Weapons, w => w.Bat);
         }
 
@@ -48,7 +48,7 @@ namespace Qingyun.Core.Tests
             Assert.True(sim.StartXuefu(foe, p, p.Chest)); float paid = hp0 - foe.Hp;
             for (int k = 0; k < 300 && foe.Bats.Count > 0; k++) { Pin(sim, p, new Vec3(0, 20, 0)); Pin(sim, foe, fp); sim.Step(Dt); }
             Assert.Equal(0, p.Qi, 3);
-            Assert.Equal(paid - 5, 9999 - p.Hp, 2);      // 真气先吃掉 5, 不加倍、不减少
+            Assert.Equal(paid * sim.T.FABAO["xuefu"].Dmg - 5, 9999 - p.Hp, 2);      // 真气先吃掉 5, 不加倍、不减少
         }
 
         [Fact]
