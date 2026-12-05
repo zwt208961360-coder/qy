@@ -67,8 +67,9 @@ namespace Qingyun.Core.Tests
             float outMax = 0; var outT = har.ToDictionary(a => a, a => 0f);
             for (float t = 0; t < 50; t += 1 / 30f)
             {
-                sim.Step(1 / 30f);
-                foreach (var a in har) { if (a.Dead) continue; outT[a] = a.SiegeHarOut ? outT[a] + 1 / 30f : 0; outMax = MathF.Max(outMax, outT[a]); }
+                float f0 = sim.FightT; sim.Step(1 / 30f); float fd = sim.FightT - f0;
+                // 2026-12-06: 出阵时长按战斗时钟量(出阵计时本来就走战斗时钟)。原按步数量, 全场每杀一人顿帧 .05 秒, 开五行后杀得多, 一次出阵里顿帧累计 2 秒, 实际出阵时长没变也超线
+                foreach (var a in har) { if (a.Dead) continue; outT[a] = a.SiegeHarOut ? outT[a] + fd : 0; outMax = MathF.Max(outMax, outT[a]); }
             }
             _out.WriteLine($"sorties {E.HarassSorties} backs {E.HarassBacks} longest sortie {outMax:0.0}s");
             Assert.True(E.HarassSorties >= 3, "harassers did not sortie");
@@ -100,6 +101,8 @@ namespace Qingyun.Core.Tests
         [Fact] public void Cavalry_counter_charges_only_after_the_gate_breaks()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            // 只看骑兵的战术时机: 骑兵钉成不死(同 Wall_archers 钉住的黑甲兵)。2026-12-06: 局面稍一漂移(开不开五行都一样), 攻方雾都结丹的飞剑就会在门破前后把这队骑兵杀光, 测不到冲锋
+            foreach (var u in X.M.Units.Where(u => u.Def && u.Group == 19)) u.A.MaxHp = u.A.Hp = 1e6f;
             Run(sim, 20f); BreakEyes(sim); Run(sim, 25f);
             Assert.Equal(0, X.CavChargesBefore);
             var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); Run(sim, .1f); float t0 = sim.Time;

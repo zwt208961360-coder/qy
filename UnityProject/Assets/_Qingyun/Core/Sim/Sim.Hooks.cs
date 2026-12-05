@@ -27,11 +27,12 @@ namespace Qingyun.Core
             FengyuTick(A, dt);
             XindengTick(A, dt);
             NewFabaoTick(A, dt);        // 血蝠/判书/梯云纵/护体剑罡/蝉蜕衣/匿众纱(Sim.NewFabao.cs)
+            WuxingTick(A, dt);          // 五行诀: 摄取 / 悬着 / 附着 / 身上的湿火风照见 / 雨幕灯火 / 土墙(Sim.Wuxing*.cs)
             EvilPalaceTick(A, dt);      // 邪道第三章: 夺宝结算(Sim.Evil3.cs)
         }
         bool HookGuardHit(Actor B, Weapon w) => BatGuardHit(B, w) || FengyuGuardHit(B, w) || XindengGuardHit(B, w);
         bool HookClash(Weapon w, Weapon o) => FengyuClash(w, o);
-        bool HookBodyHit(Actor B, Weapon w) => FengyuBodyHit(B, w) || XindengBodyHit(B, w) || BatBodyHit(B, w);
+        bool HookBodyHit(Actor B, Weapon w) => WxBodyHit(B, w) || FengyuBodyHit(B, w) || XindengBodyHit(B, w) || BatBodyHit(B, w);
 
         float _moveLockTextT = -99;
         void MoveLockedText(Actor A) { if (Time - _moveLockTextT > 1) { Text(A.Chest, "身法被镇", "hurt"); _moveLockTextT = Time; } }
@@ -40,6 +41,6 @@ namespace Qingyun.Core
     public static partial class AiBrain
     {
         static bool HookThink(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
-            => AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
+            => AiWuxing(A, dt, w, act, ref fr) || AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
     }
 }

@@ -136,7 +136,7 @@ namespace Qingyun.Net.Wire
             if (l.Blood && !Catalog.SectEvil(State.Options.SectOf(team))) { err = "汲血是邪修(雾都/风雨楼)专属神通"; return false; }
             if (l.Palm && RoomRules.MaxPalmPerTeam > 0 && PalmCount(team, seatId) >= RoomRules.MaxPalmPerTeam)
             {
-                err = "破雾掌每队至多 " + RoomRules.MaxPalmPerTeam + " 人携带";
+                err = "五行掌诀每队至多 " + RoomRules.MaxPalmPerTeam + " 人携带";
                 return false;
             }
             return true;

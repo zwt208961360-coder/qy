@@ -96,7 +96,7 @@ namespace Qingyun.Core
             new TowerFloor { N = 5, Name = "百鸟", Scene = "cloud", Kind = TowerGoal.Survive, Limit = 45, PRealm = 1, PStage = 2, PGf = 2, Who = "点灯人",
                 Goal = "撑过 45 秒（雾都 70 秒），或击败三名点灯人", Intro = "灯点上了。看你躲得了多久。" },
             new TowerFloor { N = 6, Name = "雾城", Scene = "herb", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 0, PGf = 2, Who = "守城人",
-                Goal = "用破雾掌驱散三团雾城，击败两名守城人", Intro = "雾不散，你们碰不着我们。" },
+                Goal = "用五行掌诀驱散三团雾城，击败两名守城人", Intro = "雾不散，你们碰不着我们。" },
             new TowerFloor { N = 7, Name = "护法", Scene = "mountain_path", Kind = TowerGoal.Protect, Limit = 60, PRealm = 2, PStage = 0, PGf = 2, Who = "周牧",
                 Goal = "护住冲关的周牧 60 秒，他倒下即失败（劫道人分三拨来）", Intro = "师兄，我冲关了，外头交给你。" },
             new TowerFloor { N = 8, Name = "双僧", Scene = "lingguang_temple", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 3, PGf = 4, Who = "净慈",
@@ -464,7 +464,7 @@ namespace Qingyun.Core
                     var a = TowerFoe("wudu", i == 0 ? "雾傀·左" : "雾傀·右", 1, TowerTune.PuppetStage, TowerTune.PuppetGf, sk, TowerSpot(B.Pos.X + (i == 0 ? -10 : 10), B.Pos.Z - 4));
                     a.Ai.YudengP = 0; Burst(a.Chest, 0xa070d0, 24, 6, .7f, .6f);
                 }
-                Events.Hint("雾傀在云里减伤回血，用破雾掌打散", 6);
+                Events.Hint("雾傀在云里减伤回血，用五行掌诀打散", 6);
             }
             else if (TowerBossPhase == 2 && k <= TowerTune.BossPhase3)
             {

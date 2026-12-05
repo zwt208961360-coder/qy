@@ -117,7 +117,7 @@ namespace Qingyun.Core
                 Hl = kind == WeaponKind.Wave ? 1.35f : .4f, R = kind == WeaponKind.Wave ? 1.3f : .5f,      // 判定半径加大: 飞剑/剑气更好命中
                 MaxDur = kind == WeaponKind.Wave ? float.PositiveInfinity : 75, Dur = 75, Name = kind == WeaponKind.Wave ? "剑气" : "飞剑",
             };
-            if (style == WStyle.Palm) { w.Style = WStyle.Palm; w.Hl = T.Palm.Hl; w.R = T.Palm.R; w.Name = "破雾掌"; }
+            if (style == WStyle.Palm) { w.Style = WStyle.Palm; w.Hl = T.Palm.Hl; w.R = T.Palm.R; w.Name = "五行掌诀"; }
             else if (kind == WeaponKind.Sword && style != WStyle.None)
             {
                 w.Style = style; var F = style == WStyle.Beam ? T.Pofog : T.Orb; w.Hl = F.Hl; w.R = F.R; w.Name = F.Name;

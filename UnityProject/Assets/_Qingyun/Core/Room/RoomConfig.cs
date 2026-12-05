@@ -67,7 +67,7 @@ namespace Qingyun.Core
             if (def == 0) r.Warnings.Add(who + ": 没有防御法宝");
             bool canMist = false; foreach (var g in s.Gongfa) if (g.Id == "juyun" || g.Id == "wudu" || (s.IsAi && g.Id == "jiuyou")) canMist = true;
             if (L.Mist && !canMist) r.Warnings.Add(who + ": 装备聚云但没有聚云诀/雾都心法");
-            if (L.Palm && L.Pofog == 0) r.Warnings.Add(who + ": 破雾掌无破雾");
+            if (L.Palm && L.Pofog == 0) r.Warnings.Add(who + ": 五行掌诀无五行妙诀");
         }
 
         public ValidationResult Validate(Tuning T)

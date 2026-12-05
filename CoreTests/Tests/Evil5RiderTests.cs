@@ -170,7 +170,8 @@ namespace Qingyun.Core.Tests
         {
             var sim = Start(); var R = sim.E5Riders;
             RunFight(sim, 25);
-            var r = R.Riders.First(x => !x.Lead && !x.Bird.Dead && x.ManState == 0 && x.Mode == 2);
+            // 只挑够得着的骑手(高于 HIT_H 的余震打不到, 本来就不躲)。2026-12-06: 开五行后局面漂移, 第一个巡航骑手飞到 44 米高, 原写法挑中它就不躲
+            var r = R.Riders.First(x => !x.Lead && !x.Bird.Dead && x.ManState == 0 && x.Mode == 2 && x.Pos.Y < E5Sky.HIT_H - 2);
             var s = new E5Shock { Kind = 1, Src = 2, Pos = new Vec3(r.Pos.X, 0, r.Pos.Z), Dir = new Vec3(1, 0, 0), R = E5Sky.FIST_R, WarnT = 3f, WarnMax = 3f };
             sim.Evil5.ShockWarn.Add(s);
             bool dodged = false;

@@ -46,7 +46,7 @@ namespace Qingyun.Core.Tests
             // 慢打法(GX_SIM_PLAN=slow)实测 3%(1/40), 不断言; fly 未重测。主要输在敌方筑基队正成片杀禁军, 杠杆待用户决定。断言 = 理想打法实测 ±15 个百分点。
             // 2026-12-05 同日再改: 队正 AI 敌我同一套(MortalCadreAi) + 修士先打修士(MortalTune.CultFirstR 40 米) + 弓手被挡住就去找射界: 理想打法实测 5%(2/40), 断言改为 0%~20%。
             // 2026-12-05 再加策划三条(开局已破损 / 阁内不能飞 / 浑天仪机关, 代打到四层先打断机关柱): 理想打法实测 5%(2/40; 机关炸了 7 局, 赢的 2 局都炸了), 断言仍为 0%~20%(实测 ±15)。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp && !GuanxingTests.WinRate.Slow) Assert.InRange(rate, 0f, .20f);
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp && !GuanxingTests.WinRate.Slow) Assert.InRange(rate, 0f, .20f);      // 2026-12-06 法宝多样化 + 五行妙诀/掌诀后实测 5%(2/40), 实测 ±15 仍是 0~.20, 未改
         }
     }
 }

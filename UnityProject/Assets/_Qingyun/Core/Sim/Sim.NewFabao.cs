@@ -405,7 +405,8 @@ namespace Qingyun.Core
                 }
             }
             // —— 判书: 幽冥刺在蓄/已悬浮(或快好了)、目标在神识内且血量高 → 先下判书, 法力要留够把幽冥刺蓄完 ——
-            float panNeed = S.T.FABAO["panshu"].Cost + (A.YoumingSt == 2 ? 0 : A.YoumingSt == 1 ? A.MaxLing * Sim.YoumingCostK : A.MaxLing * (Sim.YoumingCostK + .12f));
+            // (还没起蓄时只要留够一发幽冥刺的本钱, 不再多要幽冥刺 AI 起蓄那 12% 余量: 否则判书的门槛比幽冥刺高, 法力一到就先被幽冥刺吃掉, 判书几乎出不了手。2026-12-06)
+            float panNeed = S.T.FABAO["panshu"].Cost + (A.YoumingSt == 2 ? 0 : A.MaxLing * Sim.YoumingCostK);
             if (L.Panshu && L.Youming && tOk && A.PanshuCd <= 0 && A.PanshuT <= 0 && (A.YoumingSt != 0 || A.YoumingCd <= 2) && A.ZhefuT <= 0 && A.Stagger <= 0
                 && T2.Hp >= T2.MaxHp * .4f && dT <= S.SenseRange(A) && A.Ling >= panNeed)
             {

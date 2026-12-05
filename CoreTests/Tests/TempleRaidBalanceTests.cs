@@ -132,7 +132,9 @@ namespace Qingyun.Core.Tests
             var sim = NewSim(11); sim.StartFight("evil_temple"); sim.T.God = true; sim.Ready = 0;
             var P = sim.Player; var W = sim.Ward; var west = W.Nodes[1];      // 西塔
             var M = sim.EvilMonk; foreach (var a in sim.Actors) if (!a.IsPlayer && a != M) a.Gone = true;      // 只留明灯禅师(岗位在南塔): 西塔被拆时他得离岗去守
+            west.Indestructible = true;      // 只验派人去守: 守塔的人自己的飞剑擦到灯塔(只剩百来点耐久)也会把它打塌, 塔一倒就不用守了
             for (int i = 0; i < 60 * 12; i++) { P.Pos = new Vec3(west.X - 8, 0, west.Z); P.Fly = false; P.OnGround = true; sim.UpdateBoxes(P); sim.Step(1f / 60); }
+            west.Indestructible = false;
             float best = float.MaxValue;
             foreach (var a in sim.EvilTargets) if (a != null && !a.Dead && !a.Gone) best = MathF.Min(best, Sim.FlatDist(a.Pos, new Vec3(west.X, 0, west.Z)));
             _out.WriteLine("nearest defender to west node: " + best.ToString("0.0"));

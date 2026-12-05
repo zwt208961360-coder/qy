@@ -152,6 +152,7 @@ namespace Qingyun.Core.Tests
         /// 只在本测试里的“假如”改动(QY_WHATIF, 逗号分隔), 用来验证平衡建议; 不改仓库里的数值。
         ///   fyhp70 = 听雨诀气血代价 ×0.5→×0.7 | jiuyou4 = 九幽雾诀气血 (.08,.08)→(.04,.04) | pofog19 = 破雾伤害 22→19
         ///   pestle7 = 金刚杵法力 9→7 | root08 = 金刚杵定身 1.2→0.8 秒 | xdqi = 心灯录护体真气每层 +25%→+35%
+        ///   nowx = 不开基础五行诀(Tuning.WX.On=false, 五行诀的对照组)
         ///   newfb = 各派带上新法宝(Sects.WithNewFabao: 青云 梯云纵+护体剑罡, 雾都 血蝠, 风雨楼 判书+匿众纱+蝉蜕衣)
         ///   mheal1 = 化雾回血 2%/秒→1%/秒 | mfog20 = 化雾减伤 35%→20% | xdnostyle = 心灯庙改用通用 AI(这两个数值项是写死在 Sim 里的常数, 测试里按帧补扣近似)
         ///   xdback=米 / xdside=米 / xdlow=米 = 佛门护队友站位(AiBrain.StyXdBackD / StyXdSideD / StyXdLowBackD, 跑完恢复)
@@ -169,6 +170,13 @@ namespace Qingyun.Core.Tests
         }
         static void ApplyWhatIfTuning(Sim sim)
         {
+            if (WI("nowx")) sim.T.WX.On = false;      // 不开基础五行诀(对照: Docs/DESIGN_五行法术.md 第一步实现记录)
+            foreach (var w in WhatIf)      // wx.字段=值: 只在本测试里改五行诀的一个数值(Tuning.WX 的 float/int/bool 字段)
+            {
+                if (!w.StartsWith("wx.")) continue; var kv = w.Substring(3).Split('='); if (kv.Length != 2) continue;
+                var fi = typeof(WuxingTune).GetField(kv[0]); if (fi == null) continue;
+                fi.SetValue(sim.T.WX, Convert.ChangeType(kv[1], fi.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+            }
             if (WI("jiuyou4")) sim.T.GONGFA["jiuyou"].Hp = new Coef(.04f, .04f);
             if (WI("pofog19")) sim.T.FABAO["pofog"].Dmg = 19;
             if (WI("pestle7")) sim.T.FABAO["pestle"].Cost = 7;

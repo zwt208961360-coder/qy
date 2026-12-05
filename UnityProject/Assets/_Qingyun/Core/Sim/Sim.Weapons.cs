@@ -304,7 +304,7 @@ namespace Qingyun.Core
                     if (dx * dx + dz * dz < m * m) return true;
                 }
                 var hs = StructureAt(p, w.R);      // 空间网格: 只查附近格子
-                if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner)), w.Owner); Events.StructureHit(hs, p, w.Owner); return true; }      // 幽冥刺的 Dmg 已按境界气血算过, 不再乘境界倍率
+                if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner)) * WxStructK(w, hs), w.Owner); Events.StructureHit(hs, p, w.Owner); return true; }      // 幽冥刺的 Dmg 已按境界气血算过, 不再乘境界倍率
             }
             return false;
         }
@@ -315,6 +315,7 @@ namespace Qingyun.Core
         /// </summary>
         public void DamageStructure(Structure s, float dmg, Actor by)
         {
+            if (WxWallDamage(s, dmg, by)) return;      // 五行诀立的土墙自己结算(Sim.Wuxing.Cast.cs)
             if (s == null || !Env.Destructible || s.Indestructible || s.State == StructState.Destroyed || dmg <= 0) return;
             s.Hp -= dmg; var next = s.Hp <= 0 ? StructState.Destroyed : s.Hp < s.MaxHp * .6f ? StructState.Damaged : StructState.Intact;
             if (next > s.State)

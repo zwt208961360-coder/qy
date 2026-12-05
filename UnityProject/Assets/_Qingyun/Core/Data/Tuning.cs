@@ -140,7 +140,7 @@ namespace Qingyun.Core
                 ["juyun"] = new GongfaDef { Id = "juyun", Name = "聚云诀", Kind = "术法", Desc = "聚云（X）、半径、持续", Mist = new Coef(0, .15f), MDur = new Coef(0, 1f) },
                 ["jiuyou"] = new GongfaDef { Id = "jiuyou", Name = "九幽雾诀", Kind = "邪功", Desc = "聚云半径、气血", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f) },
                 ["xuesha"] = new GongfaDef { Id = "xuesha", Name = "血煞诀", Kind = "邪功", Desc = "飞剑威力", Sword = new Coef(.15f, .15f) },
-                ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用；第4层起(高级)：破雾掌范围×2.75、破雾命中范围×3/射程×1.5，二者威力×1.8", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
+                ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用；第4层起(高级)：五行掌诀范围×2.75、五行妙诀命中范围×3/射程×1.5，二者威力×1.8", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
                     Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 2% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
             };
             AddExtraGongfa();      // 心灯庙功法(Sim.Xindeng.cs)
@@ -154,8 +154,8 @@ namespace Qingyun.Core
                 ["blink"] = new FabaoDef { Name = "以身合剑", Cost = 12, Cd = 1.6f, Dist = 9, Inv = .4f },
                 ["wave"] = new FabaoDef { Name = "剑气", Cost = 30, Cd = 2.2f, Dmg = 30, Speed = 34 },
                 ["orb"] = new FabaoDef { Name = "控水珠", Cost = 6, Dmg = 4, Speed = 34, Cd = .45f, Hl = .25f, R = .6f, Home = 1.3f, Bind = 3.5f, Slow = .5f },
-                ["pofog"] = new FabaoDef { Name = "破雾", Cost = 10, Cd = 1.4f, Dmg = 22, Speed = 66, Hl = 1, R = .45f, Home = .6f, Bind = 1.2f, AdvR = 3, AdvDmg = 1.8f, AdvRange = 1.5f },      // 平衡测试(Docs/BALANCE_REPORT.md): 原 14 法力/16 伤, 邪道主力输出每点法力只有飞剑的 1/3
-                ["palm"] = new FabaoDef { Name = "破雾掌", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3, AdvR = 2.75f, AdvDmg = 1.8f },
+                ["pofog"] = new FabaoDef { Name = "五行妙诀", Cost = 10, Cd = 1.4f, Dmg = 22, Speed = 66, Hl = 1, R = .45f, Home = .6f, Bind = 1.2f, AdvR = 3, AdvDmg = 1.8f, AdvRange = 1.5f },      // 平衡测试(Docs/BALANCE_REPORT.md): 原 14 法力/16 伤, 邪道主力输出每点法力只有飞剑的 1/3
+                ["palm"] = new FabaoDef { Name = "五行掌诀", Cost = 34, Cd = 5, Dmg = 34, Speed = 24, Hl = 1.7f, R = 1.4f, Disperse = 3, AdvR = 2.75f, AdvDmg = 1.8f },
                 ["pestle"] = new FabaoDef { Name = "金刚杵", Cost = 9, Dmg = 24, Speed = 62, Cd = .6f, Hl = .5f, R = .55f, Home = 1.2f },      // 心灯庙法宝: 只有一件, 全速飞行, 命中定身
                 ["nianhua"] = new FabaoDef { Name = "拈花指", Cost = 8, Cd = 1.1f, Dmg = 7, Speed = 70, Hl = .35f, R = .45f, Home = .8f },      // 心灯庙神通(占破雾位): 远处伤害低, 贴身命中夺法力
                 ["cloudride"] = new FabaoDef { Name = "腾云", Cost = 5, Drain = 0, Regather = .8f },
@@ -173,7 +173,7 @@ namespace Qingyun.Core
                 ["tiyun"] = new FabaoDef { Name = "梯云纵", Tag = "瞬间极快地攀升(按住下降键=急降), 约 18 米; 不是无敌、不伤人", Cost = 10, Cd = 3, Speed = 40, Dur = .45f },
                 // 护体剑罡(青云·防御, 替玉盾): 开关; 开着每秒耗 2.5 法力(玉盾举着 0.6)。半径 1.9 米的球, 有形的来袭法宝(飞剑/控水珠/破雾束/金刚杵/拈花指/血蝠)撞上: 掉 9 耐久(精防 11、普通挡 5)并被弹开;
                 // 剑气/破雾掌/幽冥刺(没有耐久)只削弱 25% 照常飞过。每挡一下扣承受量(= 来袭伤害)与法力(来袭伤害 ×0.3, 玉盾 0.5); 承受量 50 打光就破, 修 10 秒。
-                ["jiangang"] = new FabaoDef { Name = "护体剑罡", Tag = "环身剑罡(开关, 每秒耗法力): 有形来袭法宝撞上掉耐久并被弹开; 剑气/破雾掌/幽冥刺只削弱 25%; 承受量 50, 破了修 10 秒", Cost = 6, Cd = 1, Hold = 2.5f, R = 1.9f, Cap = 50, Wear = 9, Cut = .25f, BlockK = .3f, Dur = 10 },
+                ["jiangang"] = new FabaoDef { Name = "护体剑罡", Tag = "环身剑罡(开关, 每秒耗法力): 有形来袭法宝撞上掉耐久并被弹开; 剑气/五行掌诀/幽冥刺只削弱 25%; 承受量 50, 破了修 10 秒", Cost = 6, Cd = 1, Hold = 2.5f, R = 1.9f, Cap = 50, Wear = 9, Cut = .25f, BlockK = .3f, Dur = 10 },
                 // 蝉蜕衣(风雨楼·防御, 替黑煞真气): 被动。一下要打掉 ≥15% 最大气血(扣过护体真气之后)时衣服代受, 人向后滑开约 4 米、0.3 秒无敌; 一次性, 修 30 秒; 听雨诀蓄势清零。参照 REPAIR_T 12 秒、血遁 8% 气血。
                 ["chantui"] = new FabaoDef { Name = "蝉蜕衣", Tag = "被动: 一下打掉 ≥15% 最大气血时由衣服代受, 人滑开 4 米; 一次性, 破了修 30 秒; 蓄势清零", Trig = .15f, Dist = 4, Dur = 30, Inv = .3f },
                 // 匿众纱(风雨楼·神通, 不占位, 替羽灯): 分出 2 个与自己一样的影子(左右各 3 米, 6 秒), 一碰就散; 自己一出手影子全散。参照羽灯(两只鸟妖, 每只每秒耗最大法力 1.5%)。

@@ -48,8 +48,8 @@ namespace Qingyun.Core
             A("blink", "以身合剑 / 飘摇", Fab, BindCtx.Fight, "E"),
             A("wave", "剑气 / 幽冥刺(按住蓄力)", Fab, BindCtx.Fight, "R"),
             A("mist", "聚云 / 调息 / 禅定 / 蛰伏", Fab, BindCtx.Fight, "X"),
-            A("spell1", "破雾 / 拈花指", Fab, BindCtx.Fight, "Digit1"),
-            A("spell2", "破雾掌(按住蓄力)", Fab, BindCtx.Fight, "Digit2"),
+            A("spell1", "五行妙诀 / 拈花指", Fab, BindCtx.Fight, "Digit1"),
+            A("spell2", "五行掌诀(按住蓄力)", Fab, BindCtx.Fight, "Digit2"),
             A("blood", "汲血", Fab, BindCtx.Fight, "Digit4"),
             A("yudeng", "羽灯", Fab, BindCtx.Fight, "Digit5"),
             A("seal", "镇心印", Fab, BindCtx.Fight, "Digit6"),
@@ -62,6 +62,10 @@ namespace Qingyun.Core
             A("jiangang", "护体剑罡(开/关)", Fab, BindCtx.Fight, "Digit0"),
             A("chantui", "蝉蜕衣(被动, 不用按键)", Fab, BindCtx.Fight),
             A("nizhong", "匿众纱", Fab, BindCtx.Fight, "Minus"),
+            // 基础五行诀(人人都有, 不占法宝槽; Sim.KeyWxDraw / KeyWxCast / KeyWxImbue, 见 Sim.Wuxing.cs)
+            A("wx_draw", "五行·摄取(对准什么摄什么)", Fab, BindCtx.Fight, "T"),
+            A("wx_cast", "五行·放", Fab, BindCtx.Fight, "N", "Mouse3"),
+            A("wx_imbue", "五行·附(下一次出手)", Fab, BindCtx.Fight, "M", "Mouse4"),
         };
 
         /// <summary>不能绑定的键: Esc(取消/菜单)、F2(开发面板)、Tab(跳过剧情/观战切换)。</summary>

@@ -56,8 +56,8 @@ namespace Qingyun.Core
             };
             GONGFA["chuandeng"] = new GongfaDef
             {
-                Id = "chuandeng", Name = "传灯手", Kind = "术法", Desc = "破雾掌化为灯焰，伤害 +30%，照散云雾；命中灼心",
-                Note = "灯焰掌伤害为破雾掌的 1.3 倍；命中后灼心：扣目标 20 法力，并有 2 秒法力枯竭",
+                Id = "chuandeng", Name = "传灯手", Kind = "术法", Desc = "五行掌诀化为灯焰，伤害 +30%，照散云雾；命中灼心",
+                Note = "灯焰掌伤害为五行掌诀的 1.3 倍；命中后灼心：扣目标 20 法力，并有 2 秒法力枯竭",
             };
             GONGFA["mingjing"] = new GongfaDef
             {
@@ -81,7 +81,7 @@ namespace Qingyun.Core
             };
             GONGFA["nianhua"] = new GongfaDef
             {
-                Id = "nianhua", Name = "拈花指", Kind = "神通·破雾位", Desc = "远处一点金光，伤害低；贴身（3.5 米内）命中夺敌 22% 法力（1）",
+                Id = "nianhua", Name = "拈花指", Kind = "神通·妙诀位", Desc = "远处一点金光，伤害低；贴身（3.5 米内）命中夺敌 22% 法力（1）",
                 Note = "贴身命中另附 1.5 秒法力枯竭；冷却 1.1 秒，耗法力 8",
             };
             GONGFA["jingang"] = new GongfaDef

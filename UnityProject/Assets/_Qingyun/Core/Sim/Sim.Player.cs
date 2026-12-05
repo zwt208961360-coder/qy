@@ -163,7 +163,7 @@ namespace Qingyun.Core
         public void KeyCastSpell(Actor P, bool palm, float size = 1f)
         {
             if (Ready > 0 || P.Dead || P.CtlW != null) return;
-            if (!(palm ? P.Loadout.Palm : P.Loadout.Pofog > 0 || P.Loadout.Nianhua)) { Text(P.Chest, palm ? "未装备破雾掌" : "未装备破雾", "hurt"); return; }      // 心灯庙: 1 = 拈花指
+            if (!(palm ? P.Loadout.Palm : P.Loadout.Pofog > 0 || P.Loadout.Nianhua)) { Text(P.Chest, palm ? "未装备五行掌诀" : "未装备五行妙诀", "hurt"); return; }      // 心灯庙: 1 = 拈花指
             var ap = AimPoint(P); if (palm) FireWave(P, ap.P, ap.Act, true, size); else FireSword(P, ap.P, ap.Act, null, true);
         }
 

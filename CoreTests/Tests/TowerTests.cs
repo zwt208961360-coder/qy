@@ -94,7 +94,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Ward_stays_put_while_breaking_through()
         {
             var (sim, _, _) = Start(7); sim.T.God = true; var W = sim.TowerWard; var p0 = W.Pos;
-            sim.Run(15f);
+            for (int i = 0; i < 60 * 15; i++) { W.Kb = Vec3.Zero; sim.Step(1 / 60f); }      // 只验他自己不走动; 挨打被击退不算(2026-12-06: 开五行后劫道人妙诀/掌诀带定身、湿、缠, 打中更多, 击退累计会超 3 米)
             Assert.True(Sim.FlatDist(p0, W.Pos) < 3f, "ward drifted " + Sim.FlatDist(p0, W.Pos));
         }
 

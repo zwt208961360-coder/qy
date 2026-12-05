@@ -65,7 +65,9 @@ namespace Qingyun.Core
                 bool adv = GongfaAdv(A, "wudu"); w.R = F.R * (adv ? AdvK(T.Pofog.AdvR) : 1);
                 if (adv) { w.Life *= AdvK(T.Pofog.AdvRange); w.Dmg *= AdvK(T.Pofog.AdvDmg); }
             }
-            if (beam) { A.BeamCd = F.Cd; if (A.IsPlayer) Events.Banner(A.Loadout.Nianhua ? "拈花指" : "破雾", 1); } else A.SwordCd = F.Cd;
+            if (beam) { A.BeamCd = F.Cd; if (A.IsPlayer) Events.Banner(A.Loadout.Nianhua ? "拈花指" : "五行妙诀", 1); } else A.SwordCd = F.Cd;
+            if (beam && !A.Loadout.Nianhua) WxSkillFire(A, w, true);      // 五行妙诀: 吃掉身前的一团(或抽一点空气), 威力按量(Sim.Wuxing.Cast.cs)
+            WxOnFire(A, w);      // 五行诀: 附着的一团附到这一件上(Sim.Wuxing.Cast.cs)
             A.CastT = .35f; Sfx("xiu"); return true;
         }
 
@@ -81,7 +83,7 @@ namespace Qingyun.Core
             Weapon w = null; for (int i = 0; i < list.Count; i++) if (list[i].State == WState.Idle) { w = list[i]; break; }
             if (w == null) return false;
             float scale = MathF.Max(1f, MathF.Min(2.2f, chargeScale));
-            A.Ling -= F.Cost; if (palm) A.PalmCd = F.Cd; else A.WaveCd = F.Cd; A.CastT = .45f; if (A.IsPlayer) Events.Banner(palm ? "破雾掌" : "剑气", 1);
+            A.Ling -= F.Cost; if (palm) A.PalmCd = F.Cd; else A.WaveCd = F.Cd; A.CastT = .45f; if (A.IsPlayer) Events.Banner(palm ? "五行掌诀" : "剑气", 1);
             Vec3 tp = point - A.Chest; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); tp = tp.Normalized();
             w.Pos = A.Chest + tp * (palm ? 2.8f : 1.4f); w.Dir = tp; w.State = WState.Fly; w.Team = A.Team; w.Speed = F.Speed * A.St.Wspd; w.Life = T.MISC.WAVE_RANGE; w.VisualScale = scale;
             w.R = (palm ? T.Palm.R : MathF.Max(1.3f, T.Wave.R)) * scale;
@@ -91,6 +93,8 @@ namespace Qingyun.Core
                 bool adv = GongfaAdv(A, "wudu"); float k = adv ? AdvK(T.Palm.AdvR) : 1;
                 w.R *= k; w.Hl = T.Palm.Hl * k; if (adv) w.Dmg *= AdvK(T.Palm.AdvDmg);
             }
+            if (palm) WxSkillFire(A, w, false);      // 五行掌诀: 同上, 带「附」的性质
+            WxOnFire(A, w);      // 五行诀: 附着(Sim.Wuxing.Cast.cs)
             Sfx("wave"); if (A.IsPlayer) DoShake(palm ? .4f : .25f); Burst(w.Pos, 0xbff4ff, 14, 8, .4f, .6f); return true;
         }
 

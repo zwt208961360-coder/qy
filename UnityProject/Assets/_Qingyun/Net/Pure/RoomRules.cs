@@ -53,8 +53,8 @@ namespace Qingyun.Net.Wire
             new ItemDef("blink", "人剑合一", SlotKind.Func, 1),
             new ItemDef("wave", "剑气", SlotKind.Spell, 1),
             new ItemDef("mist", "聚云", SlotKind.Spell, 1),
-            new ItemDef("pofog", "破雾", SlotKind.Spell, 1),
-            new ItemDef("palm", "破雾掌", SlotKind.Spell, 2),
+            new ItemDef("pofog", "五行妙诀", SlotKind.Spell, 1),
+            new ItemDef("palm", "五行掌诀", SlotKind.Spell, 2),
             new ItemDef("blood", "汲血", SlotKind.Spell, 1)
         };
 
@@ -87,8 +87,8 @@ namespace Qingyun.Net.Wire
         {
             "飞剑 随身剑 玉盾 剑气 乾坤梭 以身合剑; 青云心法 观微诀",
             "降魔杵 随身剑 玉盾 传灯手 镇心印 狮子吼 金刚定; 心灯录 明镜台",
-            "控水珠 随身剑 黑煞真气 乾坤梭 聚云 破雾掌 汲血 羽灯; 雾都心法 九幽雾诀",
-            "控水珠 随身剑 黑煞真气 飘摇 幽冥刺 聚云 破雾掌 汲血 羽灯; 雾都心法 九幽雾诀"
+            "控水珠 随身剑 黑煞真气 乾坤梭 聚云 五行掌诀 汲血 羽灯; 雾都心法 九幽雾诀",
+            "控水珠 随身剑 黑煞真气 飘摇 幽冥刺 聚云 五行掌诀 汲血 羽灯; 雾都心法 九幽雾诀"
         };
         public const byte DefaultSect0 = 0;     // 青云
         public const byte DefaultSect1 = 2;     // 雾都
@@ -184,7 +184,7 @@ namespace Qingyun.Net.Wire
 
             if (l.AttackCount > Catalog.SlotSword) errors.Add("攻击法宝位最多 " + Catalog.SlotSword + " (飞剑/控水珠合计)");
             if (l.DefenseCount > Catalog.SlotDefense) errors.Add("防御法宝位最多 " + Catalog.SlotDefense + " (随身剑/玉盾/黑煞真气)");
-            if (l.SpellCount > Catalog.SlotSpell) errors.Add("神通位最多 " + Catalog.SlotSpell + " (剑气/聚云/破雾/破雾掌)");
+            if (l.SpellCount > Catalog.SlotSpell) errors.Add("神通位最多 " + Catalog.SlotSpell + " (剑气/聚云/五行妙诀/五行掌诀)");
             if (l.Gongfa.Count > Catalog.SlotGongfa) errors.Add("功法栏最多 " + Catalog.SlotGongfa + " 项");
 
             bool[] seen = new bool[Catalog.GongfaIds.Length];
@@ -218,7 +218,7 @@ namespace Qingyun.Net.Wire
             if (l.DefenseCount == 0) warnings.Add("没有防御法宝");
             if (l.Mist && l.GongfaLevel(3) == 0 && l.GongfaLevel(6) == 0 && l.GongfaLevel(4) == 0)
                 warnings.Add("未修聚云诀/雾都心法/九幽雾诀, 无法施放聚云");
-            if (l.Palm && !l.Pofog) warnings.Add("破雾掌通常与破雾搭配");
+            if (l.Palm && !l.Pofog) warnings.Add("五行掌诀通常与五行妙诀搭配");
             return errors.Count == 0;
         }
 
@@ -279,8 +279,8 @@ namespace Qingyun.Net.Wire
             if (l.Blink) c.Add("人剑合一");
             if (l.Wave) c.Add("剑气");
             if (l.Mist) c.Add("聚云");
-            if (l.Pofog) c.Add("破雾");
-            if (l.Palm) c.Add("破雾掌");
+            if (l.Pofog) c.Add("五行妙诀");
+            if (l.Palm) c.Add("五行掌诀");
             if (l.Blood) c.Add("汲血");
             for (int i = 0; i < l.Gongfa.Count; i++)
                 if (l.Gongfa[i].Id < Catalog.GongfaNames.Length) c.Add(Catalog.GongfaNames[l.Gongfa[i].Id] + l.Gongfa[i].Lv);
@@ -293,9 +293,9 @@ namespace Qingyun.Net.Wire
     {
         public const int PresetCount = 3;
         private static readonly string[] ZhengNames = { "剑修", "守御", "游走" };
-        private static readonly string[] XieNames = { "控水", "雾遁", "破雾" };
+        private static readonly string[] XieNames = { "控水", "雾遁", "五行妙诀" };
         private static readonly string[] ZhengDesc = { "飞剑×3 随身剑+玉盾 剑气 聚云; 青云心法2", "飞剑×2 随身剑+玉盾; 青云锻体诀2 厚血", "飞剑×3 随身剑 人剑合一; 青云心法2 聚云诀2" };
-        private static readonly string[] XieDesc = { "控水珠×3 玉盾+黑煞真气 破雾 聚云; 雾都心法2", "控水珠×2 玉盾+黑煞真气 破雾 聚云; 雾都心法2 九幽雾诀", "控水珠×2 黑煞真气 破雾+破雾掌 聚云; 雾都心法2" };
+        private static readonly string[] XieDesc = { "控水珠×3 玉盾+黑煞真气 五行妙诀 聚云; 雾都心法2", "控水珠×2 玉盾+黑煞真气 五行妙诀 聚云; 雾都心法2 九幽雾诀", "控水珠×2 黑煞真气 五行妙诀+五行掌诀 聚云; 雾都心法2" };
 
         public static string PresetName(byte team, int preset)
         {

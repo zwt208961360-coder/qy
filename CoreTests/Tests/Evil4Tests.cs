@@ -182,10 +182,10 @@ namespace Qingyun.Core.Tests
         {
             var sim = Start(); var E = sim.Evil4; var P = sim.Player; sim.T.God = true; bool won = false; sim.OnFightWon = () => won = true;
             KillBeast(sim);
-            for (int i = 0; i < 60 * (E4.PLAYER_CHAN_T + 1) && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); }
+            for (int i = 0, n = (int)(60 * (E4.PLAYER_CHAN_T + 1)); i < n && !E.DanTaken; i++) { Put(sim, P, E.DanPos.X + 1, E.DanPos.Z); sim.Step(1 / 60f); if (sim.Freeze > 0) n++; }      // 顿帧时读条不走, 不算在时限里
             Assert.True(E.DanTaken); Assert.False(won);
             foreach (var a in sim.Hunt.Party) a.Gone = true;      // 追兵不在场: 只验雾门计时
-            Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f);
+            for (int i = 0; i < 30 && E.HoldT <= 0; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f); }      // 取丹那一下的顿帧还没过完时这一帧不走
             Assert.True(E.HoldT > 0); Assert.False(E.Escaped);
             for (int i = 0; i < 60 * 2; i++) { Put(sim, P, E4.Exit.X, E4.Exit.Z); sim.Step(1 / 60f); }
             Assert.False(won); Assert.False(E.Escaped, "must hold at the pass");
