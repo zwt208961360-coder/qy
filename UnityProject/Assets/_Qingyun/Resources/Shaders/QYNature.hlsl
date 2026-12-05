@@ -52,7 +52,8 @@ float3 qyNatLit(float3 alb, float rough, float3 n, float3 p, float3 wpU, float3 
 {
     float3 cam = qyW(GetCameraPositionWS());
     float3 L = qyWebSun(), Vv = normalize(cam - p), H = normalize(L + Vv);
-    float NoL = saturate(dot(n, L)), NoV = max(dot(n, Vv), 1e-3), NoH = saturate(dot(n, H)), VoH = saturate(dot(Vv, H));
+    // 薄叶片侧着看(NoV→0)时 GGX 的可见项会爆成一片灰白(远处的松 / 夜里尤甚): 按双面薄片取 |N·V| 并设下限
+    float NoL = saturate(dot(n, L)), NoV = max(abs(dot(n, Vv)), 0.25), NoH = saturate(dot(n, H)), VoH = saturate(dot(Vv, H));
     float r = clamp(rough, 0.04, 1.0), a = r * r, a2 = a * a;
     float3 F0 = float3(0.04, 0.04, 0.04);
     float dd = NoH * NoH * (a2 - 1.0) + 1.0, D = a2 / (PI * dd * dd);

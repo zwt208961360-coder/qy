@@ -45,13 +45,16 @@ Shader "Qingyun/NatFx"
         float r = frac(aTip.w * 7.31); col = lerp(lerp(_LeafA.rgb, _LeafB.rgb, r * r), _LeafC.rgb, step(0.86, frac(aTip.w * 3.17))) * (0.55 + 0.45 * aCtr.w) * (1.0 + 0.22 * wv.z);
         #elif defined(_FX_GRASS)
         float4 aOff = _Inst[i.id * 2], aRnd = _Inst[i.id * 2 + 1];
-        float h = lerp(_Grass.x, _Grass.y, aRnd.x * aRnd.x) * (0.7 + 0.6 * qyNoise(aOff.xyz * 0.13)), w = lerp(_Grass.z, _Grass.w, aRnd.y);
+        float dist = length(aOff.xyz - cam), fd = lerp(26.0, 72.0, frac(aRnd.y * 13.7));      // 远处逐根淡出(每根的淡出距离不同, 不出一道线)
+        float h = lerp(_Grass.x, _Grass.y, aRnd.x * aRnd.x) * (0.5 + 0.85 * qyNoise(aOff.xyz * 0.13)) * (0.75 + 0.5 * frac(aRnd.w * 5.7)) * (1.0 - smoothstep(fd * 0.7, fd, dist));
+        float w = lerp(_Grass.z, _Grass.w, aRnd.y) * (1.0 + 0.012 * dist);      // 远处略加宽: 一两个像素宽的叶片会闪
         float ang = aRnd.z * 6.2831, t = position.y; float2 fw = float2(cos(ang), sin(ang));
-        float3 p = float3(fw.y * position.x * w, t * h, -fw.x * position.x * w); p.xz += fw * ((aRnd.w - 0.5) * 0.5 * t * t * h);      // 天生的弯
+        float lean = (frac(aRnd.z * 7.31) - 0.3) * 0.9, la = frac(aRnd.w * 3.71) * 6.2831; float2 ld = float2(cos(la), sin(la));      // 天生的倾角: 多数微斜, 少数伏倒
+        float3 p = float3(fw.y * position.x * w, t * h * (1.0 - 0.3 * lean * lean), -fw.x * position.x * w); p.xz += fw * ((aRnd.w - 0.5) * 0.9 * t * t * h) + ld * (lean * 0.6 * t * h);      // 天生的弯
         float3 wv = qyWindN(aOff.xyz); float2 wd = wv.xy * (0.05 + 0.05 * aRnd.x) / _Stiff; float bl = min(length(wd), 0.85); wd = normalize(wd + 1e-5) * bl;
         wd += float2(sin(tm * (3.0 + 2.0 * aRnd.y) + aRnd.w * 30.0), cos(tm * 2.3 + aRnd.z * 30.0)) * 0.03 * (0.4 + wv.z * 2.0);      // 叶尖的细抖
         p.xz += wd * t * t * h; p.y -= bl * bl * t * t * h * 0.45;      // 被风压弯: 越靠叶尖位移越大, 同时伏低
-        P = aOff.xyz + p; Nn = normalize(float3(wd.x * 0.6, 1.0, wd.y * 0.6)); x = float4(uv.y, aRnd.y, wv.z, aRnd.w);
+        P = aOff.xyz + p; Nn = normalize(float3(wd.x * 0.6, 1.0, wd.y * 0.6)); x = float4(uv.y, aRnd.y, wv.z, max(step(0.9, aRnd.w), 0.85 * smoothstep(0.52, 0.72, qyNoise(aOff.xyz * 0.045 + 7.0))));      // w = 枯黄程度(零星几根 + 成片发黄)
         #elif defined(_FX_FALL)
         float4 aRnd = _Inst[i.id];
         float vt = 1.0 + 0.7 * aRnd.x, Hc = _LBox.y, Tc = Hc / vt * 1.3 + 2.5, cy = aRnd.w + tm / Tc, tau = frac(cy) * Tc, cyc = floor(cy);
@@ -111,7 +114,7 @@ Shader "Qingyun/NatFx"
                 #if defined(_FX_GRASS)
                 {      // 草: 根部压暗 / 少量枯黄 / 阵风扫过时翻出的亮带; 逆光透亮
                     float t = i.x.x; float3 c = lerp(_LeafA.rgb, lerp(_LeafB.rgb, _LeafB.rgb * float3(1.5, 1.25, 1.1), i.x.y * i.x.y), t) * (0.8 + 0.4 * qyNoise(i.p * 0.06 + 20.0));
-                    c = lerp(c, float3(0.3, 0.27, 0.12), step(0.9, i.x.w) * 0.6); c *= lerp(0.5, 1.0, t); c += float3(0.07, 0.08, 0.03) * i.x.z * t * t;
+                    c = lerp(c, float3(0.3, 0.27, 0.12), i.x.w * 0.6); c *= lerp(0.5, 1.0, t); c += float3(0.07, 0.08, 0.03) * i.x.z * t * t;
                     alb = c; lookSun = max(dot(normalize(i.p - cam), qyWebSun()), 0.0); emit = c * _QYSunCol.rgb * 0.25 * pow(lookSun, 3.0) * t;      // 草不翻法线(noFlip)
                 }
                 #else

@@ -62,7 +62,9 @@ namespace Qingyun.Game
             var bt = Prim.Empty("structures", t).transform;
             Structure altar = null;
             foreach (var s in plan) { if (s.Name == "古修祭台") { altar = s; continue; } TownKit.Build(s, bt); }     // 祭台自己画(须弥座 + 遗宝)
-            BuildTerrain(t);
+            // 宫墙外的溶洞地面 + 洞壁下段换装(LevelDress.Palace, 种类 23 / 崖壁); 宫墙内汉白玉与灵池照旧(旧网格只留这部分)。false = 不支持, 全走旧画法
+            bool nat = LevelDress.Palace(t, (x, z) => TerrH(x, z) - .02f, (x, z) => !Inner(x, z), Rw + 60f, 3f);
+            BuildTerrain(t, nat);
             BuildCavern(t);
             BuildGrounds(t, plan);
             BuildAltar(t, altar);
@@ -89,7 +91,15 @@ namespace Qingyun.Game
             return Mathf.Min(74f, d * 1.35f + d * d * .013f + n);
         }
 
-        static void BuildTerrain(Transform t)
+        static float TerrH(float x, float z)
+        {
+            float r = Mathf.Sqrt(x * x + z * z), bx = x, bz = z; if (r > Rw) { bx = x * Rw / r; bz = z * Rw / r; }
+            return H(bx, bz) + WallRise(x, z);
+        }
+        /// <summary>旧网格保留的部分(换装时): 宫墙内铺地与灵池。</summary>
+        static bool Inner(float x, float z) { return WallRise(x, z) <= 0 && (InWalls(x, z) || InPool(x, z, 1.05f)); }
+
+        static void BuildTerrain(Transform t, bool innerOnly = false)
         {
             float E = Rw + 60f, step = 3f; float x0 = -E, z0 = -E;
             int nx = Mathf.CeilToInt(2 * E / step) + 1, nz = nx;
@@ -109,7 +119,12 @@ namespace Qingyun.Game
                     c *= .92f + k * .14f; c.a = 1; col[j * nx + i] = c;
                 }
             var tris = new int[(nx - 1) * (nz - 1) * 6]; int q = 0;
-            for (int j = 0; j + 1 < nz; j++) for (int i = 0; i + 1 < nx; i++) { int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; tris[q++] = a; tris[q++] = b; tris[q++] = c; tris[q++] = b; tris[q++] = d; tris[q++] = c; }
+            for (int j = 0; j + 1 < nz; j++) for (int i = 0; i + 1 < nx; i++)
+                {
+                    if (innerOnly && !Inner(x0 + (i + .5f) * step, z0 + (j + .5f) * step)) continue;      // 换装: 格子划分同 LevelDress.Palace 的地形, 两边正好互补
+                    int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; tris[q++] = a; tris[q++] = b; tris[q++] = c; tris[q++] = b; tris[q++] = d; tris[q++] = c;
+                }
+            if (q < tris.Length) System.Array.Resize(ref tris, q);
             var m = new Mesh { name = "palaceTerrain", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = v, colors = Lin(col), triangles = tris };
             m.RecalculateNormals(); m.RecalculateBounds();
             if (m.normals.Length > 0 && m.normals[nx * (nz / 2) + nx / 2].y < 0) { System.Array.Reverse(tris); m.triangles = tris; m.RecalculateNormals(); }

@@ -27,8 +27,7 @@ namespace Qingyun.Game
             if (Scenery.Sun != null) Scenery.Sun.transform.rotation = Quaternion.Euler(22, 212, 0);
             EnvPolish.Sky(new Color(.07f, .10f, .22f), new Color(.30f, .34f, .48f), new Color(.92f, .58f, .40f), .25f);
             BuildNature(root);      // 地表 / 溪 / 石 / 草 / 落叶(NatureKit, 与 nature 演示台同一套); 碰撞仍是 SuolongGorge 那一份, 这里只换外观
-            BuildTrees(t);
-            BuildEyeAltars(t);
+            BuildEyeAltars(t);      // 崖上的松在 BuildNature 里(N.Pine); 旧的 BuildTrees(TownKit.Pine 方块)不再用
             BuildCity(t);
             if (Shader.Find("Qingyun/Fog") != null)
             {
@@ -78,7 +77,9 @@ namespace Qingyun.Game
             for (int i = 0; i < 70; i++)
             {      // 崖脚的巨岩(位置同旧版)
                 float z = -300 + (float)rnd.NextDouble() * 600, side = rnd.NextDouble() < .5 ? -1 : 1, x = SX(z) * .35f + side * (SuolongGorge.HalfWidth(z) + 4 + (float)rnd.NextDouble() * 50);
-                float s = 3f + (float)rnd.NextDouble() * 8f; rnd.NextDouble(); Rock(x, HT(x, z) - s * .3f, z, s, 1.35f, "crag");
+                float s = 3f + (float)rnd.NextDouble() * 8f; rnd.NextDouble();
+                float lo = HT(x, z); for (int k = 0; k < 8; k++) { float a = k * .785f; lo = Mathf.Min(lo, HT(x + Mathf.Cos(a) * s * .9f, z + Mathf.Sin(a) * s * .9f)); }      // 坡上: 按脚下一圈最低处沉下去, 下坡一侧不悬空
+                Rock(x, lo - s * .2f, z, s, 1.35f, "crag");
             }
             for (int i = 0; i < 60; i++)
             {      // 涧底碎石
@@ -86,8 +87,8 @@ namespace Qingyun.Game
                 if (Off(x, z, s)) Rock(x, HT(x, z) - s * .15f, z, s * .55f, .6f, "stone");
             }
             foreach (var r in new[] { new[] { -96f, -.8f, .5f }, new[] { -52f, 1.1f, .45f }, new[] { -14f, -.6f, .55f }, new[] { 26f, .9f, .5f }, new[] { 62f, -1.0f, .6f }, new[] { 88f, .7f, .45f }, new[] { 118f, -.4f, .5f }, new[] { -128f, .5f, .5f } })
-            {      // 溪里几块石头(水面绕流 / 尾涡 / 白沫用 _QYRock)
-                float z = r[0], x = SX(z) + r[1]; N.Rocks.Add(new Vector4(x, z, r[2], 0)); Rock(x, HT(x, z) + .15f, z, r[2] * 1.12f, .75f, "stone");
+            {      // 溪里几块石头(水面绕流 / 尾涡 / 白沫用 _QYRock)。没有碰撞: 做小做扁, 只比水面高出一点, 不像能站人的踏脚石
+                float z = r[0], x = SX(z) + r[1], rr = r[2] * .5f; N.Rocks.Add(new Vector4(x, z, rr, 0)); Rock(x, HT(x, z) + .35f, z, rr * 1.1f, .55f, "stone");
             }
             N.FallA0 = N.FallA1 = new Vector4(0, 0, 1, 0); N.ApplyRocks();
             // 崖脚几棵枫 / 银杏(纯外观): 涧底两侧贴着崖, 避开阵眼、飞舟落点、碰撞石
@@ -100,6 +101,8 @@ namespace Qingyun.Game
                     foreach (var c in cols) if ((x - c.X) * (x - c.X) + (z - c.Z) * (z - c.Z) < 8 * 8) bad = true;
                     if (bad) continue; bool gk = (nt++ % 2) == 0; N.Tree(gk ? "ginkgo" : "maple", x, HT(x, z) - .2f, z, gk ? 12.5f : 9.5f, gk ? LG : LM);
                 }
+            var LP = new N.LeafSet();      // 崖上的松(位置 / 大小同 SuolongGorge.Trees, 旧版是 TownKit.Pine 方块): 与枫 / 银杏同一套枝 + 实例化针簇
+            foreach (var tr in SuolongGorge.Trees()) N.Pine(tr.X, HT(tr.X, tr.Z) - .3f, tr.Z, 8.5f * tr.S, LP, 1.15f);
             foreach (var b in LG.Blobs) b.col = new Vector3(.5f, .36f, .06f); foreach (var b in LM.Blobs) b.col = new Vector3(.36f, .09f, .035f);
             var blobs = new List<N.Blob>(LG.Blobs); blobs.AddRange(LM.Blobs);
 
@@ -113,7 +116,7 @@ namespace Qingyun.Game
             var M = new Dictionary<string, Material>
             {
                 ["ground"] = NatureScene.Wet(SM("ground", 23, 0x625c53, 1.3f), pebble: 1, litter: 1), ["crag"] = NatureScene.Wet(SM("crag", 22, 0x6a655c, 2.2f)), ["boulder"] = NatureScene.Wet(SM("boulder", 24, 0x77716a, 2.2f)),
-                ["stone"] = NatureScene.Wet(SM("stone", 24, 0x86807a, 2f)), ["barkG"] = SM("barkG", 0, 0x5a5146, 1.5f), ["barkM"] = SM("barkM", 0, 0x3d2f26, 1.5f),
+                ["stone"] = NatureScene.Wet(SM("stone", 24, 0x86807a, 2f)), ["barkG"] = SM("barkG", 0, 0x5a5146, 1.5f), ["barkM"] = SM("barkM", 0, 0x3d2f26, 1.5f), ["barkP"] = SM("barkP", 0, 0x4a3a2e, 1.5f),
             };
             var meshes = K.End("gorge_", out int nv);
             foreach (var kv in meshes)
@@ -129,46 +132,47 @@ namespace Qingyun.Game
             // ---- 树冠 / 草 / 飘落叶(GPU 实例化) ----
             Vector3 gA = new Vector3(.72f, .48f, .05f), gB = new Vector3(.62f, .56f, .1f), gC = new Vector3(.34f, .4f, .08f), mA = new Vector3(.5f, .07f, .025f), mB = new Vector3(.68f, .26f, .04f), mC = new Vector3(.42f, .2f, .04f);
             drv.CanG = N.MakeCanopy(LG, N.GinkgoGeo(), gA, gB, gC); drv.CanM = N.MakeCanopy(LM, N.MapleGeo(), mA, mB, mC);
-            var grass = new List<float>();
-            for (int k = 0, tries = 0; k < GRASS && tries < 3000000; tries++)
-            {      // 一片一片(噪声成丛), 崖脚更密; 避开路、滩、水、阵眼石台、飞舟落点
-                float x = (N.MR() * 2 - 1) * 128, z = (N.MR() * 2 - 1) * 128; if (x * x + z * z > 128 * 128) continue;
-                float off = Mathf.Abs(x - SX(z) * .35f) - SuolongGorge.HalfWidth(z); if (off > 4) continue;
-                float patch = (float)K.Fbm2(x * .045 + 3, z * .045 + 1) + (off > -10 ? .12f : 0); if (patch < .5f) continue;
-                if (Mathf.Abs(x - SX(z)) < 5.5f || !Off(x, z, .25f)) continue;
-                bool bad = (x - SuolongGorge.BoatRest.X) * (x - SuolongGorge.BoatRest.X) + (z - SuolongGorge.BoatRest.Z) * (z - SuolongGorge.BoatRest.Z) < 12 * 12;
-                foreach (var e in SuolongGorge.EyePos) if ((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < 8 * 8) bad = true;
-                if (bad) continue; G.Ground(x, z, 200); if (G.water || G.ny < .82f) continue;
-                grass.Add(x); grass.Add(HT(x, z)); grass.Add(z); k++;
-            }
+            drv.CanP = N.MakeCanopy(LP, N.PineGeo(), new Vector3(.035f, .07f, .03f), new Vector3(.06f, .1f, .04f), new Vector3(.09f, .1f, .045f)); drv.CanP.Mat.SetFloat("_Rough", .92f);      // 针叶不反光(粗糙度高, 免得斜看发白)
+            // 草: 成丛成片(片里密、片边疏、露出地表), 崖脚更容易成片; 避开路、滩、水、阵眼石台、飞舟落点
+            var grass = N.GrassTufts(GRASS, () => new Vector2((N.MR() * 2 - 1) * 128, (N.MR() * 2 - 1) * 128), (x, z) =>
+            {
+                if (x * x + z * z > 128 * 128) return false;
+                float off = Mathf.Abs(x - SX(z) * .35f) - SuolongGorge.HalfWidth(z); if (off > 4) return false;
+                if (off < -10 && N.MR() < .35f) return false;      // 谷心比崖脚稀
+                if (Mathf.Abs(x - SX(z)) < 5.5f || !Off(x, z, .4f)) return false;
+                if ((x - SuolongGorge.BoatRest.X) * (x - SuolongGorge.BoatRest.X) + (z - SuolongGorge.BoatRest.Z) * (z - SuolongGorge.BoatRest.Z) < 12 * 12) return false;
+                foreach (var e in SuolongGorge.EyePos) if ((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < 8 * 8) return false;
+                G.Ground(x, z, 200); return !(G.water || G.ny < .82f);
+            }, HT, .05f, .4f);
             drv.Grass = N.MakeGrass(grass);
             drv.FallG = N.MakeLeafFall(N.GinkgoGeo(), 4000, .15f, new Vector2(40, 14), gA, gB, gC); drv.FallM = N.MakeLeafFall(N.MapleGeo(), 4000, .19f, new Vector2(40, 11), mA, mB, mC);
             Debug.Log("[Gorge] nature verts=" + nv + " canopy=" + drv.CanG.Max + "+" + drv.CanM.Max + " grass=" + grass.Count / 3 + " trees=" + nt + " ms=" + sw.ElapsedMilliseconds);
         }
-        const int GRASS = 160000;
+        const int GRASS = 240000;
 
         /// <summary>每帧: 时间 / 风推给着色器, 画草、树冠、飘落叶; 场景销毁时释放缓冲、清掉路 / 滩 / 烘焙图(NatureKit.Clear), 还原天空盒与主光。</summary>
         [DefaultExecutionOrder(5000)]
         public class GorgeFx : MonoBehaviour
         {
-            public N.Grid G; public N.Inst CanG, CanM, Grass, FallG, FallM; public readonly List<Object> Objs = new List<Object>();
+            public N.Grid G; public N.Inst CanG, CanM, CanP, Grass, FallG, FallM; public readonly List<Object> Objs = new List<Object>();
             public Material Sky, SavedSky; public Light SavedSun; public bool SunSet; static GorgeFx _cur;
             /// <summary>AutoShot「gorgefx off|on」: 关掉草 / 树冠 / 飘落叶 / 溪水(测帧时间对照用)。</summary>
             public static bool Skip;
-            void Awake() { _cur = this; }
+            void Awake() { _cur = this; N.Owner = this; }
             void LateUpdate()
             {
                 if (NatureScene.On) return;
                 N.PushGlobals(Time.time); var w = transform.Find("stream"); if (w != null) w.gameObject.SetActive(!Skip); if (Skip) return;
-                foreach (var I in new[] { CanG, CanM, Grass, FallG, FallM }) I?.Draw();
+                foreach (var I in new[] { CanG, CanM, CanP, Grass, FallG, FallM }) I?.Draw();
             }
             void OnDestroy()
             {
-                foreach (var I in new[] { CanG, CanM, Grass, FallG, FallM }) I?.Dispose();
+                foreach (var I in new[] { CanG, CanM, CanP, Grass, FallG, FallM }) I?.Dispose();
                 foreach (var o in Objs) if (o != null) Destroy(o);
                 if (Sky != null) { if (RenderSettings.skybox == Sky) RenderSettings.skybox = SavedSky; Destroy(Sky); }
                 if (SunSet && RenderSettings.sun == Scenery.Sun) RenderSettings.sun = SavedSun;
-                if (_cur == this) { _cur = null; N.Clear(); N.WindA = new Vector4(-0.72f, -0.69f, 2.0f, 6.5f); }      // 重进本关时新场景先建好、旧根后销毁: 只有当前这份才清全局
+                if (_cur == this) _cur = null;
+                if (N.Owner == this) { N.Owner = null; N.Clear(); N.WindA = N.DefaultWind; }      // 重进本关时新场景先建好、旧根后销毁: 只有当前这份才清全局
             }
         }
 

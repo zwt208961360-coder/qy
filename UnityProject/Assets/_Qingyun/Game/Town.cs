@@ -97,7 +97,7 @@ namespace Qingyun.Game
                 // 青云山门: Tools/WebLab/shanmen.js 的纯代码建模(ShanmenModel.cs); 白昼天光/雾/落花由 EnvPolish → ShanmenDay 接上
                 var r0 = new GameObject("Scenery_plaza"); info.Root = r0;
                 Scenery.SetupLight(r0.transform, new Color(1f, .92f, .8f), 1.3f, new Color(.5f, .55f, .62f), new Color(.5f, .6f, .73f), .0024f, new Color(.2f, .42f, .74f));
-                ShanmenModel.Build(r0.transform); return info;
+                ShanmenModel.Build(r0.transform); ShanmenModel.Dress(r0.transform); return info;      // Dress: 山坡的草与落石(NatureDress, 只是外观)
             }
             if (kind == "mortal_town") return BuildMortalTown(info);
             if (kind == "lingguang_temple") return EvilScenes.BuildTemple(EvilScenes.TempleInfo(new TownInfo { Kind = kind }));   // 离线截图(QingyunShots)走这里; 游戏里 GameApp.BuildScene 已直接分支
@@ -171,7 +171,9 @@ namespace Qingyun.Game
             var stone = Mats.Solid(new Color(.36f, .32f, .29f)); var wood = Mats.Solid(new Color(.24f, .15f, .12f));
             var blood = Mats.Glow(new Color(.42f, .018f, .028f), 1.2f);
             Prim.Make(PrimitiveType.Cube, t, Mats.Solid(new Color(.17f, .15f, .14f)), P(0, -1.02f, 0), new Vector3(560, 2, 560), "earth");
-            BuildTownGround(t, plan);
+            // 城外野地换装(LevelDress.MortalTown): 城墙外的地面 / 城外大路 / 外围山换新画法, 城内照旧; false = 不支持, 全走旧画法
+            bool nat = LevelDress.MortalTown(t, (x, z) => !NearStructure(plan, x, z, 1.5f), out var crag);
+            BuildTownGround(t, plan, nat);
             // ---- 中央血池(保留原画法)
             Prim.Make(PrimitiveType.Cylinder, t, stone, P(0, -.02f, 0), new Vector3(62, .4f, 62), "square");
             var basalt = Mats.Solid(new Color(.23f,.2f,.22f)); var rimStone = Mats.Solid(new Color(.43f,.36f,.34f));
@@ -209,7 +211,7 @@ namespace Qingyun.Game
             var bt = Prim.Empty("structures", t).transform;
             foreach (var s in plan) StructureViews[s.Id] = TownKit.Build(s, bt);
             BuildTownProps(t, plan);
-            var ridgeStone=Mats.Toon(new Color(.2f,.2f,.25f),.3f,new Color(.03f,.02f,.03f),.12f);      // 夜里的远山: 压暗成剪影, 交给雾去分层
+            var ridgeStone=nat?crag:Mats.Toon(new Color(.2f,.2f,.25f),.3f,new Color(.03f,.02f,.03f),.12f);      // 夜里的远山: 压暗成剪影, 交给雾去分层(换装后 = 崖壁, 种类 22)
             // 外围山脉: 碰撞体与此处同源(MortalColliders)
             for (int i = 0; i < MortalMountains; i++)
             {
@@ -237,13 +239,14 @@ namespace Qingyun.Game
         }
 
         /// <summary>地面(土/草顶点色网格) + 石板街 + 土巷 + 河渠 + 田垄。</summary>
-        static void BuildTownGround(Transform t, List<Qingyun.Core.Structure> plan)
+        static void BuildTownGround(Transform t, List<Qingyun.Core.Structure> plan, bool natOuter = false)
         {
             var g = new KitChunks(64); var rnd = new System.Random(5);
-            // 地面: 城内多夯土, 城外多草
+            // 地面: 城内多夯土, 城外多草(natOuter: 城外 = 墙内 126 米以外交给换装地形, 城外四条大路改成地形上的土路)
             const float step = 6f, ext = 252f;
             for (float z = -ext; z < ext; z += step) for (float x = -ext; x < ext; x += step)
             {
+                if (natOuter && Mathf.Max(Mathf.Abs(x + step * .5f), Mathf.Abs(z + step * .5f)) > 126) continue;
                 bool inside = Mathf.Abs(x) < 130 && Mathf.Abs(z) < 130; float n = Mathf.PerlinNoise(x * .021f + 3, z * .021f + 7);
                 Color c = inside ? Color.Lerp(new Color(.22f, .19f, .16f), new Color(.2f, .22f, .15f), n * .7f) : Color.Lerp(new Color(.17f, .22f, .14f), new Color(.24f, .23f, .16f), n);
                 c *= .92f + (float)rnd.NextDouble() * .12f; c.a = 1;
@@ -253,6 +256,7 @@ namespace Qingyun.Game
             int si = 0;
             foreach (var st in Qingyun.Core.TownPlan.Streets)
             {
+                if (natOuter && Mathf.Max(Mathf.Abs(st.X), Mathf.Abs(st.Z)) > 140) { si++; continue; }      // 城外大路
                 float y = .02f + (si++ % 6) * .003f; bool alongZ = st.D >= st.W; float len = alongZ ? st.D : st.W, wid = alongZ ? st.W : st.D;
                 int nl = Mathf.Max(1, Mathf.RoundToInt(len / 2.2f)), nw = Mathf.Max(1, Mathf.RoundToInt(wid / 1.6f)); float sl = len / nl, sw = wid / nw;
                 for (int i = 0; i < nl; i++) for (int j = 0; j < nw; j++)

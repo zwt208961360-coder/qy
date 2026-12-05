@@ -24,7 +24,7 @@ namespace Qingyun.Game
         static readonly Dictionary<string, MatDef> M = new Dictionary<string, MatDef>
         {
             ["brick"] = new MatDef(17, 0x6f6c68, .48f, .13f, 1.6f), ["plinth"] = new MatDef(2, 0x8a857c, 1.3f, .45f, 2), ["plaster"] = new MatDef(16, 0x7c2a1f, 9, 1.2f),
-            ["paving"] = new MatDef(18, 0x77736c, .62f, .62f, 1.6f), ["pave2"] = new MatDef(18, 0x807b73, 1.6f, .8f, 1.8f), ["earth"] = new MatDef(0, 0x3f3a35), ["deck"] = new MatDef(18, 0x8d887f, .8f, .8f, 1.4f),
+            ["paving"] = new MatDef(19, 0x77736c, 1.1f, .4f, 1.6f), ["pave2"] = new MatDef(18, 0x807b73, 1.6f, .8f, 1.8f), ["earth"] = new MatDef(20, 0x3f3a35), ["deck"] = new MatDef(18, 0x8d887f, .8f, .8f, 1.4f),
             ["city"] = new MatDef(0, 0x6a6258), ["cityRoof"] = new MatDef(15, 0x2b2f33), ["hill"] = new MatDef(5, 0x4a4540, bump: 1.3f),
             ["stone"] = new MatDef(0, 0xb9b4aa), ["tile"] = new MatDef(15, 0xa8842c, bump: 1.2f, two: true), ["ridge"] = new MatDef(4, 0x8a631c),
             ["wood"] = new MatDef(4, 0x6a1a11), ["woodDark"] = new MatDef(4, 0x42291a), ["floor"] = new MatDef(12, 0x70502f, 3.6f, .3f, 1.2f), ["door"] = new MatDef(4, 0x7a1d13),

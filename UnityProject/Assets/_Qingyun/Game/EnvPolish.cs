@@ -170,6 +170,7 @@ namespace Qingyun.Game
                         fogBase: 0f, fogFalloff: .22f, groundFog: .007f, fogMax: .9f,
                         ambSky: new Color(.2f, .2f, .34f), ambGnd: new Color(.15f, .09f, .09f),
                         cloud: .52f, cloudSpeed: .012f, cloudScale: 1.15f, horizon: 9f, cloudCol: new Color(.05f, .028f, .045f), cloudRim: .55f);
+                    LevelDress.MortalTownLight();
                     StaticDetail(root);
                     LampLights(root, TownBuilder.LampLights, new Color(1f, .5f, .22f), 2.4f, 11f);
                     PointLight(root, new Vector3(0, 2.2f, 0), new Color(1f, .12f, .14f), 3.2f, 30f);      // 血池的红光
@@ -184,6 +185,7 @@ namespace Qingyun.Game
                     // 山顶古寺: 台地四周是悬崖与云海; 崖下一圈浓岚 + 远山腰一圈, 寺在"云上"
                     // 原先整体近乎全黑(主光丢失 + 环境光很暗): 提一点冷月光与环境光, 石灯的暖光才有对比
                     if (Scenery.Sun != null) { Scenery.Sun.color = new Color(.62f, .74f, 1f); Scenery.Sun.intensity = 1.0f; }
+                    LevelDress.TempleLight();      // 新地表 / 草 / 树冠的月光与夜色(旧着色器不受影响)
                     RenderSettings.ambientLight = new Color(.2f, .25f, .32f);
                     Sky(new Color(.012f, .03f, .085f), new Color(.05f, .16f, .24f), new Color(.23f, .37f, .45f));
                     HazeRing(root, o, 125f, -70f, 46f, new Color(.14f, .25f, .32f, .9f), 4f);      // 顶在 -24(低于石阶脚 -14), 少占屏幕
@@ -192,6 +194,7 @@ namespace Qingyun.Game
                 }
                 case "mountain_path":
                 {
+                    LevelDress.MountainPathLight();      // 新地表 / 草 / 树冠的月光与夜色(旧着色器不受影响)
                     Sky(new Color(.012f, .03f, .085f), new Color(.05f, .16f, .24f), new Color(.22f, .36f, .43f));
                     HazeRing(root, o, 300f, -20f, 70f, new Color(.16f, .28f, .35f, .88f), 4f);
                     Grade(NightShadow, NightHigh, -15f, new Color(.9f, .98f, 1f), -4f);
@@ -201,6 +204,7 @@ namespace Qingyun.Game
                 {
                     // 地底宫阙: 洞壁脚下一圈暖金烟尘, 让洞壁有纵深而不是一堵墙
                     // 洞内不加雾带(试过: 洞壁脚下一圈褐带反而像墙上的污渍); 只做调色: 暗部中性、亮部暖金, 汉白玉不发灰
+                    LevelDress.PalaceLight();      // 宫墙外新地表的顶光(旧着色器不受影响)
                     Grade(new Color(.5f, .5f, .5f), new Color(.72f, .6f, .44f), 20f, new Color(1f, .97f, .92f), 4f);
                     break;
                 }
@@ -220,6 +224,10 @@ namespace Qingyun.Game
                 }
                 case "imperial_city":      // 皇城战火之夜(CityScene.cs 已设天色雾带): 冷暗部 + 火光暖亮部
                     Grade(new Color(.4f, .42f, .58f), new Color(.95f, .58f, .36f), -6f, new Color(1f, .95f, .9f), -2f);
+                    break;
+                case "beast_valley":      // 断云谷黎明: 新地表 / 草 / 树冠的天光(旧着色器不受影响), 调色同默认
+                    LevelDress.ValleyLight();
+                    Grade(NightShadow, NightHigh, -15f, new Color(.88f, .98f, 1f), -6f);
                     break;
                 default:
                     Grade(NightShadow, NightHigh, -15f, new Color(.88f, .98f, 1f), -6f);

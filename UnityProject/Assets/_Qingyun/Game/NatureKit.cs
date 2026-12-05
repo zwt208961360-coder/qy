@@ -31,6 +31,9 @@ namespace Qingyun.Game
             return new Vector3((dx * c - dz * s) * sp, (dz * c + dx * s) * sp, g);
         }
         /// <summary>每帧设一次(NatureDriver): 时间 + 风场参数。</summary>
+        public static readonly Vector4 DefaultWind = new Vector4(-0.72f, -0.69f, 2.0f, 6.5f);
+        /// <summary>当前占着路 / 滩 / 烘焙图这些全局量的场景驱动(锁龙涧 GorgeFx / 各关 NatureDress.Fx)。换场景时新场景先建好、旧根后销毁: 只有 Owner 才在销毁时 Clear。</summary>
+        public static UnityEngine.Object Owner;
         public static void PushGlobals(float t) { Shader.SetGlobalFloat("_QYTime", t); Shader.SetGlobalVector("_QYWindN", WindA); Shader.SetGlobalVector("_QYWindN2", WindB); }
 
         // ================= 路与滩(surf_nature.js: 全局 _QYRoad / _QYRoadW / _QYBeach; CPU 用同一份数据的 RoadDist / BeachDist) =================
@@ -358,14 +361,46 @@ namespace Qingyun.Game
             }
             L.Blobs.Add(new Blob { x = x, z = z, y = y + H * (G ? .3f : .45f), r = cR * (G ? .8f : 1), ry = H * (G ? .68f : .5f) });
         }
+        /// <summary>fx.js pine(): 直立主干(微斜) + 一轮一轮的主枝(下长上短、下部略垂、上部斜升), 针叶是扇形针簇(PineGeo), 沿枝两侧朝外上翘。枝进材质键 barkP; 不进 L.Blobs(松针不飘落)。随机数顺序同 JS。</summary>
+        public static void Pine(float x, float y, float z, float H, LeafSet L, float dens = 1)
+        {
+            float r0 = H * .022f, cR = H * .33f; var ctr = new Vector3(x, y + H * .55f, z); var b0 = new Vector3(x, y, z); const string key = "barkP";
+            Action<Vector3, Vector3, Vector3, float> leaf = (p, tip, nr, s) =>
+            {
+                nr = VN(nr - tip * Vector3.Dot(nr, tip)); float dx = p.x - ctr.x, dy = (p.y - ctr.y) * .45f, dz = p.z - ctr.z, dc = Mathf.Sqrt(dx * dx + dy * dy + dz * dz) / cR;
+                L.Base.Add(p.x); L.Base.Add(p.y); L.Base.Add(p.z); L.Base.Add(s); L.Tip.Add(tip.x); L.Tip.Add(tip.y); L.Tip.Add(tip.z); L.Tip.Add(Rnd());
+                L.Nrm.Add(nr.x); L.Nrm.Add(nr.y); L.Nrm.Add(nr.z); L.Nrm.Add(SS(.15f, 1, (p.y - y) / H)); L.Ctr.Add(ctr.x); L.Ctr.Add(ctr.y); L.Ctr.Add(ctr.z); L.Ctr.Add(.3f + .7f * SS(.2f, .95f, dc));
+            };
+            float ax0 = (Rnd() - .5f) * .08f, az0 = (Rnd() - .5f) * .08f; var ax = VN(new Vector3(ax0, 1, az0)); var top = b0 + ax * H;
+            for (int i = 0; i < 6; i++) Limb(key, b0 + ax * (H * i / 6), b0 + ax * (H * (i + 1) / 6), r0 * (1 - .85f * i / 6), r0 * (1 - .85f * (i + 1) / 6), 7);
+            int nW = Math.Max(5, JsRound(H * 1.05f));
+            for (int w = 0; w < nW; w++)
+            {
+                float t = .22f + .74f * w / (nW - 1); var p = b0 + ax * (H * t); int nb = 5 + (int)Mathf.Floor(Rnd() * 2); float a0 = Rnd() * 6.28f;
+                for (int k = 0; k < nb; k++)
+                {
+                    float az = a0 + k * 6.28f / nb + (Rnd() - .5f) * .6f, len = H * (.06f + .3f * Mathf.Pow(1 - t, 1.1f)) * (.8f + .4f * Rnd()); float dy = Lerpf(-.35f, .35f, t) + (Rnd() - .5f) * .2f;
+                    var dr = VN(new Vector3(Mathf.Cos(az), dy, Mathf.Sin(az))); var e = p + dr * len; var sag = new Vector3(e.x, e.y - len * .12f, e.z); Limb(key, p, sag, r0 * .3f * (1 - t * .6f), .01f, 4);
+                    float st = .16f / dens;
+                    for (float s = st * .5f; s < len; s += st * (.7f + .6f * Rnd()))
+                    {      // 针簇: 沿枝两侧与梢头, 朝外上翘
+                        float u = s / len; var q = p + (sag - p) * u; float ox = dr.x + (Rnd() - .5f) * .8f, oy = -.3f + Rnd() * .85f, oz = dr.z + (Rnd() - .5f) * .8f;
+                        leaf(q, VN(new Vector3(ox, oy, oz)), new Vector3(0, 1, 0), .48f + .34f * (1 - u) * Rnd());
+                    }
+                }
+            }
+            for (int i = 0; i < 5; i++) { float tx = (Rnd() - .5f) * .6f, tz = (Rnd() - .5f) * .6f; var tp = VN(new Vector3(tx, 1, tz)); float nx = Rnd() - .5f, nz = Rnd() - .5f; leaf(top, tp, new Vector3(nx, 0, nz), .4f); }
+        }
+        /// <summary>松针簇: 一把向前张开的细针(长短相间的尖), 心在根部。</summary>
+        public static Mesh PineGeo() { var o = new List<Vector2>(); for (int i = 0; i <= 18; i++) o.Add(new Vector2((i / 18f * 2 - 1) * 1.2f, i % 2 == 1 ? .62f : 1f)); return FanGeo(o, .05f, .05f); }
         /// <summary>fx.js makeCanopy: 树冠的叶, 一次绘制(打乱顺序: 降档时均匀变疏)。</summary>
-        public static Inst MakeCanopy(LeafSet L, Mesh geo, Vector3 colA, Vector3 colB, Vector3 colC)
+        public static Inst MakeCanopy(LeafSet L, Mesh geo, Vector3 colA, Vector3 colB, Vector3 colC, bool cast = true)
         {
             int n = L.Base.Count / 4; var ord = new int[n]; for (int i = 0; i < n; i++) ord[i] = i;
             for (int i = n - 1; i > 0; i--) { int j = (int)Mathf.Floor(MR() * (i + 1)); int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
             var d = new float[n * 16]; List<float>[] src = { L.Base, L.Tip, L.Nrm, L.Ctr };
             for (int i = 0; i < n; i++) for (int a = 0; a < 4; a++) for (int k = 0; k < 4; k++) d[i * 16 + a * 4 + k] = src[a][ord[i] * 4 + k];
-            var I = new Inst(geo, FxShader, "_FX_CANOPY", d, 4, true); SetCols(I.Mat, colA, colB, colC); I.Mat.SetFloat("_Rough", .6f); return I;
+            var I = new Inst(geo, FxShader, "_FX_CANOPY", d, 4, cast); SetCols(I.Mat, colA, colB, colC); I.Mat.SetFloat("_Rough", .6f); return I;
         }
         static void SetCols(Material m, Vector3 a, Vector3 b, Vector3 c) { m.SetVector("_LeafA", a); m.SetVector("_LeafB", b); m.SetVector("_LeafC", c); }
         /// <summary>fx.js makeGrass: pts = [x,y,z, …]; h = (最矮, 最高), w = (最窄, 最宽), root / tip 颜色, stiff 硬挺程度(芦苇比草硬)。</summary>
@@ -373,9 +408,25 @@ namespace Qingyun.Game
         {
             int n = pts.Count / 3; var d = new float[n * 8];
             for (int i = 0; i < n; i++) { d[i * 8] = pts[i * 3]; d[i * 8 + 1] = pts[i * 3 + 1]; d[i * 8 + 2] = pts[i * 3 + 2]; for (int k = 0; k < 4; k++) d[i * 8 + 4 + k] = MR(); }
-            var I = new Inst(BladeGeo(), FxShader, "_FX_GRASS", d, 2, false); var hh = h ?? new Vector2(.22f, .6f); var ww = w ?? new Vector2(.03f, .06f);
+            var I = new Inst(BladeGeo(), FxShader, "_FX_GRASS", d, 2, false); var hh = h ?? new Vector2(.16f, .58f); var ww = w ?? new Vector2(.012f, .026f);
             I.Mat.SetVector("_Grass", new Vector4(hh.x, hh.y, ww.x, ww.y)); I.Mat.SetVector("_LeafA", root ?? new Vector3(.05f, .1f, .03f)); I.Mat.SetVector("_LeafB", tip ?? new Vector3(.2f, .33f, .09f)); I.Mat.SetFloat("_Stiff", stiff); I.Mat.SetFloat("_Rough", .85f);
             return I;
+        }
+        /// <summary>
+        /// fx.js grassTufts: 草成丛成片 —— 大片噪声定哪里有草(片里密、片边疏、片外零星几丛, 露出地表), 每处一丛 4~13 根挤在半径 0.1~0.32 米内。
+        /// pick() 给一个候选中心(x, z); ok(x, z) = false 的地方不种; y(x, z) 给地面高。返回 [x,y,z, …](直接给 MakeGrass)。
+        /// </summary>
+        public static List<float> GrassTufts(int blades, Func<Vector2> pick, Func<float, float, bool> ok, Func<float, float, float> y, float patchScale = .045f, float patchCut = .45f, float seed = 0)
+        {
+            var pts = new List<float>(blades * 3); int tries = 0;
+            while (pts.Count < blades * 3 && tries++ < blades * 4)
+            {
+                var c = pick(); float patch = (float)Fbm2(c.x * patchScale + 3 + seed, c.y * patchScale + 1 + seed * .7f), dens = SS(patchCut, patchCut + .22f, patch);
+                if (MR() > dens * .92f + .04f) continue; if (!ok(c.x, c.y)) continue;
+                int n = 4 + (int)(MR() * 10 * (.35f + .65f * dens)); float r = .1f + .22f * MR();
+                for (int i = 0; i < n; i++) { float a = MR() * 6.2832f, rr = r * Mathf.Sqrt(MR()), x = c.x + Mathf.Cos(a) * rr, z = c.y + Mathf.Sin(a) * rr; pts.Add(x); pts.Add(y(x, z)); pts.Add(z); }
+            }
+            return pts;
         }
         /// <summary>fx.js makeLeafFall: 飘落的叶(GPU), 跟着镜头的盒子 box = (宽, 最大落差)。</summary>
         public static Inst MakeLeafFall(Mesh geo, int max, float size, Vector2 box, Vector3 colA, Vector3 colB, Vector3 colC)

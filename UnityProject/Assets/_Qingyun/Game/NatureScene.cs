@@ -203,12 +203,8 @@ namespace Qingyun.Game
             Vector3 gA = new Vector3(.72f, .48f, .05f), gB = new Vector3(.62f, .56f, .1f), gC = new Vector3(.34f, .4f, .08f), mA = new Vector3(.5f, .07f, .025f), mB = new Vector3(.68f, .26f, .04f), mC = new Vector3(.42f, .2f, .04f);
             d.CanG = N.MakeCanopy(LG, N.GinkgoGeo(), gA, gB, gC); d.CanM = N.MakeCanopy(LM, N.MapleGeo(), mA, mB, mC);
             bool InCourt(float x, float z) { return x > -32 && x < -9 && z > -6 && z < 16.5f; }
-            var grassPts = new List<float>();
-            for (int k = 0, tries = 0; k < 260000 && tries < 3000000; tries++)
-            {
-                float a = N.MR() * 6.2831853f, r = Mathf.Pow(N.MR(), .7f) * 58, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r + 4; if (InCourt(x, z) || !OffRoad(x, z, .15f)) continue;
-                float y = G.Ground(x, z, -50); if (G.water || G.@out || G.ny < .82f || Mathf.Abs(y - G.Terrain(x, z)) > .01f) continue; grassPts.Add(x); grassPts.Add(y); grassPts.Add(z); k++;
-            }
+            var grassPts = N.GrassTufts(260000, () => { float a = N.MR() * 6.2831853f, r = Mathf.Pow(N.MR(), .7f) * 58; return new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r + 4); },
+                (x, z) => { if (InCourt(x, z) || !OffRoad(x, z, .3f)) return false; float y = G.Ground(x, z, -50); return !(G.water || G.@out || G.ny < .82f || Mathf.Abs(y - G.Terrain(x, z)) > .01f); }, (x, z) => G.Terrain(x, z), .06f, .42f);      // 成丛成片(有疏有密, 露出地表)
             d.Grass = N.MakeGrass(grassPts);
             var reedPts = new List<float>();
             for (int k = 0; k < 2600; k++)

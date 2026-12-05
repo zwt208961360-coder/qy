@@ -105,8 +105,8 @@ scene.add(up, low, chw, FX.makeFall({ ...FALL, seed: 0 }), FX.makeFall({ ...FALL
 const GK = { colA: [.72, .48, .05], colB: [.62, .56, .1], colC: [.34, .4, .08] }, MP = { colA: [.5, .07, .025], colB: [.68, .26, .04], colC: [.42, .2, .04] };
 const canG = FX.makeCanopy(LG, FX.ginkgoGeo(), GK.colA, GK.colB, GK.colC), canM = FX.makeCanopy(LM, FX.mapleGeo(), MP.colA, MP.colB, MP.colC);
 const inCourt = (x, z) => x > -32 && x < -9 && z > -6 && z < 16.5;
-const grassPts = []; for (let k = 0, tries = 0; k < 260000 && tries < 3e6; tries++) { const a = Math.random() * 6.2831853, r = Math.pow(Math.random(), .7) * 58, x = Math.cos(a) * r, z = Math.sin(a) * r + 4; if (inCourt(x, z) || !offRoad(x, z, .15)) continue;
-  const y = G.ground(x, z, -50); if (G.water || G.out || G.ny < .82 || Math.abs(y - G.terrain(x, z)) > .01) continue; grassPts.push(x, y, z); k++; }
+const grassPts = FX.grassTufts(260000, () => { const a = Math.random() * 6.2831853, r = Math.pow(Math.random(), .7) * 58; return [Math.cos(a) * r, Math.sin(a) * r + 4]; },
+  (x, z) => { if (inCourt(x, z) || !offRoad(x, z, .3)) return false; const y = G.ground(x, z, -50); return !(G.water || G.out || G.ny < .82 || Math.abs(y - G.terrain(x, z)) > .01); }, (x, z) => G.terrain(x, z), .06, .42);      // 成丛成片(有疏有密, 露出地表)
 const grass = FX.makeGrass(grassPts);
 const reedPts = []; for (let k = 0; k < 2600; k++) { const i = 20 + Math.floor(Math.random() * 60) + (Math.random() < .7 ? 62 : 0), a = LOW[Math.min(LOW.length - 1, i)], s = Math.random() < .5 ? -1 : 1, L = s * a[3] * (.86 + .2 * Math.random()), cx = a[0] - a[7] * L, cz = a[1] + a[6] * L;
   if (fbm2(cx * .35, cz * .35) < .5) continue; const x = cx + (Math.random() - .5) * .5, z = cz + (Math.random() - .5) * .5, y = G.terrain(x, z); if (a[2] - y > .3 || y - a[2] > .25) continue; reedPts.push(x, y - .05, z); }      // 浅水边一丛一丛

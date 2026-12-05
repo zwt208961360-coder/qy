@@ -76,9 +76,10 @@ Shader "Qingyun/NatWater"
                     h[k] = hh;
                 }
                 float3 n = normalize(float3((h[0] - h[1]) / e, 1.0, (h[0] - h[2]) / e));
-                float3 Vv = normalize(cam - vWp); float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, Vv)), 5.0);
+                float far = smoothstep(12.0, 70.0, length(cam - vWp));      // 远处细波看不清(相当于更粗糙): 镜面反射弱、地平线的天光压暗(涧里水平方向反射的是崖与树), 否则远看一片灰白
+                float3 Vv = normalize(cam - vWp); float fres = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, Vv)), 5.0)) * (1.0 - 0.45 * far);
                 float3 Rf = reflect(-Vv, n); Rf.y = abs(Rf.y) + 0.03; Rf = normalize(Rf);
-                float3 sky = lerp(_QYSkyHor.rgb, _QYSkyTop.rgb, pow(saturate(Rf.y), 0.55)) + _QYSunCol.rgb * pow(max(dot(Rf, sunDir), 0.0), 40.0) * 0.25;
+                float3 sky = lerp(_QYSkyHor.rgb * (1.0 - 0.4 * far), _QYSkyTop.rgb, pow(saturate(Rf.y), 0.55)) + _QYSunCol.rgb * pow(max(dot(Rf, sunDir), 0.0), 40.0) * 0.25;
                 float4 hit = fxTrace(vWp, Rf); float3 refl = lerp(sky, hit.rgb, hit.a);
                 float sh = 1.0 - fxTrace(vWp + float3(0.0, 0.05, 0.0), sunDir).a * 0.85;
                 float3 amb = lerp(_QYSkyHor.rgb, _QYSkyTop.rgb, 0.4) * 0.5, lit = amb + _QYSunCol.rgb * sh * 0.75;

@@ -157,7 +157,7 @@ namespace Qingyun.Game
             // 山体: 780 米见方, 380 段
             { const float S = 780; const int seg = 380; var g = Plane(S, S, seg, seg); Apply(g, RotX(-PI / 2));
               for (int i = 0; i < g.V.Count; i++) { var v = g.V[i]; g.V[i] = new Vector3(v.x, (float)HT(v.x, v.z - 110), v.z - 110); }
-              Normals(g); Put("rock", g); }
+              Normals(g); Put("terrain", g); }      // 种类 23(溪谷地表): 平处土草有枯有裸, 陡处自动转崖壁(原来是种类 5, 与远峰共用 "rock")
             // 远峰: 一圈石峰(石林式), 每座 = 主峰 + 两三根贴着的副峰
             for (int i = 0; i < 18; i++)
             {
@@ -216,7 +216,7 @@ namespace Qingyun.Game
             ["step"] = new MatDef(2, 0x7f7b74, 1.8f, 100), ["stone"] = new MatDef(0, 0x7e7a72), ["iron"] = new MatDef(6, 0x2a2622),
             ["tile"] = new MatDef(3, 0x1b4040, bump: 1.2f, two: true), ["ridge"] = new MatDef(4, 0x1a3b3b), ["wood"] = new MatDef(4, 0x5c1710), ["wallRed"] = new MatDef(4, 0x7a251a),
             ["paintG"] = new MatDef(11, 0x22483e), ["paintB"] = new MatDef(11, 0x1e3357), ["gold"] = new MatDef(6, 0xc79a3a), ["bronze"] = new MatDef(6, 0x4a3a22),
-            ["rock"] = new MatDef(5, 0x625c53, bump: 1.3f), ["bark"] = new MatDef(0, 0x3a2a1e), ["needle"] = new MatDef(7, 0x24471c, bump: 1),
+            ["rock"] = new MatDef(5, 0x625c53, bump: 1.3f), ["terrain"] = new MatDef(23, 0x625c53, bump: 1.3f), ["bark"] = new MatDef(0, 0x3a2a1e), ["needle"] = new MatDef(7, 0x24471c, bump: 1),
             ["plaque"] = new MatDef(9, 0xffffff), ["glow"] = new MatDef(10, 0xffffff),
         };
         static Dictionary<string, Material> _mats; static Material _seaMat, _mistMat;
@@ -249,6 +249,35 @@ namespace Qingyun.Game
             if (_seaMat != null) { var go = new GameObject("sea"); go.transform.SetParent(g0.transform, false); go.transform.localPosition = new Vector3(0, -42, 0); go.AddComponent<MeshFilter>().sharedMesh = _sea; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = _seaMat; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false; }
             if (_mistMat != null) { var go = new GameObject("mist"); go.transform.SetParent(g0.transform, false); go.AddComponent<MeshFilter>().sharedMesh = _mist; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = _mistMat; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false; }
             g0.AddComponent<FarClip>();
+        }
+
+        /// <summary>
+        /// 山坡上的草(成丛成片, NatureKit 实例化)与崖脚落石; 只是外观(广场 / 二台 / 长阶 / 大殿台基 / 下山踏跺都避开, 高度取 HT 与山体网格同源)。
+        /// 天光沿用 ShanmenDay 的白昼全局量。
+        /// </summary>
+        public static void Dress(Transform root)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var fx = NatureDress.Begin(root, 4404, "shanmen", new Vector4(.8f, .6f, 1.4f, 3.5f));
+            Func<float, float, float> hT = (x, z) => (float)HT(x, z); float zs = (float)ZS;
+            bool Free(float x, float z, float m)
+            {      // 石台 / 台阶 / 大殿台基(同松树的避让) + 下山踏跺
+                float r = Mathf.Sqrt(x * x + z * z), ax = Mathf.Abs(x), zz = z - zs;
+                if (r < 47 + m || (ax < 35 + m && zz < -38 && zz > -88) || (ax < 13 + m && zz < -78 && zz > -146) || (ax < 28 + m && zz < -134 && zz > -178)) return false;
+                if (ax < 8.5f + m && z > 40 && z < 68) return false;
+                return hT(x, z) > -28;
+            }
+            NatureDress.Props(fx, root, 4405, kit =>
+            {      // 崖脚、坡脚的落石: 只摆在中等坡度上, 按脚下最低处沉下去
+                int n = 0; for (int k = 0; k < 4000 && n < 46; k++)
+                {
+                    float x = (Rnd() - .5f) * 300, z = -230 + Rnd() * 300; if (!Free(x, z, 4)) continue;
+                    float gx = hT(x + 1, z) - hT(x - 1, z), gz = hT(x, z + 1) - hT(x, z - 1), ny = 1 / Mathf.Sqrt(1 + (gx * gx + gz * gz) / 4); if (ny < .55f || ny > .9f) continue;
+                    float s = 1.2f + Rnd() * Rnd() * 4.5f; kit.RockOnSlope(hT, x, z, s, .75f, s > 3 ? "crag" : "boulder"); n++;
+                }
+            });
+            var gi = NatureDress.Grass(fx, 150000, -175, -255, 175, 90, hT, (x, z) => Free(x, z, 1), .8f, .045f, .44f);
+            Debug.Log("[ShanmenModel] dress grass=" + gi.Max + " ms=" + sw.ElapsedMilliseconds);
         }
 
         class FarClip : MonoBehaviour

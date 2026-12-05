@@ -22,7 +22,7 @@ setU({ uSunDir: [-0.70, 0.34, 0.63], uSunCol: [2.3, 1.2, 0.6], uFogCol: [0.30, 0
 // ---------------- 材质表(Unity: GuanxingModel.M) ----------------
 const M = {
   brick: surfMat(17, 0x6f6c68, { blk: [.48, .13], bump: 1.6 }), plinth: surfMat(2, 0x8a857c, { blk: [1.3, .45], bump: 2 }), plaster: surfMat(16, 0x7c2a1f, { blk: [9, 1.2] }),
-  paving: surfMat(18, 0x77736c, { blk: [.62, .62], bump: 1.6 }), pave2: surfMat(18, 0x807b73, { blk: [1.6, .8], bump: 1.8 }), earth: surfMat(0, 0x3f3a35), deck: surfMat(18, 0x8d887f, { blk: [.8, .8], bump: 1.4 }),
+  paving: surfMat(19, 0x77736c, { blk: [1.1, .4], bump: 1.6 }), pave2: surfMat(18, 0x807b73, { blk: [1.6, .8], bump: 1.8 }), earth: surfMat(20, 0x3f3a35), deck: surfMat(18, 0x8d887f, { blk: [.8, .8], bump: 1.4 }),
   stone: surfMat(0, 0xb9b4aa), tile: surfMat(15, 0xa8842c, { side: THREE.DoubleSide, bump: 1.2 }), ridge: surfMat(4, 0x8a631c),
   wood: surfMat(4, 0x6a1a11), woodDark: surfMat(4, 0x42291a), floor: surfMat(12, 0x70502f, { blk: [3.6, .3], bump: 1.2 }), door: surfMat(4, 0x7a1d13),
   paintG: surfMat(14, 0x22483e), paintB: surfMat(14, 0x1e3357), gold: surfMat(6, 0xc79a3a), bronze: surfMat(6, 0x5a4424), iron: surfMat(6, 0x2a2622),

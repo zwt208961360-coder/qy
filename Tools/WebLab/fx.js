@@ -13,7 +13,7 @@
 //  (5) 树 tree(): 按分枝规则递归生成枝(limb)与叶(实例); 树冠叶 makeCanopy() 的抖动全在顶点着色器里。
 //  (6) fxMat() = three 的标准材质 + 自定义顶点函数 fxVert(世界坐标直接给出); Unity 里对应一个 URP Lit 变体(顶点阶段调用同名函数)。
 // 注意: 行尾注释后面不要再跟语句。
-import { THREE, U, COMMON, limb, rnd, lerp, sstep } from './kit.js';
+import { THREE, U, COMMON, limb, rnd, lerp, sstep, fbm2 } from './kit.js';
 
 export const FAR_Y = -900;      // 实例化网格的物体原点放到地下很远: 后期的 AO 预渲染用替换材质画不出实例, 只会在原点画出一片基础几何
 export const FXU = {
@@ -212,9 +212,10 @@ void main(){
     for (int f = 0; f < 2; f++) { float rr = length(pw - uFallA[f].xy); hh += sin(rr * 6.0 - uTime * 8.0) * exp(-rr / uFallA[f].z) * uFallA[f].w * 0.02; }      // 跌水处向外扩散的同心涟漪
     h[k] = hh; }
   vec3 n = normalize(vec3((h[0] - h[1]) / e, 1.0, (h[0] - h[2]) / e));
-  vec3 V = normalize(cameraPosition - vWp); float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+  float far = smoothstep(12.0, 70.0, length(cameraPosition - vWp));      // 远处细波看不清(相当于更粗糙): 镜面反射弱、地平线的天光压暗(涧里水平方向反射的是崖与树), 否则远看一片灰白
+  vec3 V = normalize(cameraPosition - vWp); float fres = (0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0)) * (1.0 - 0.45 * far);
   vec3 Rf = reflect(-V, n); Rf.y = abs(Rf.y) + 0.03; Rf = normalize(Rf);
-  vec3 sky = mix(uSkyHor, uSkyTop, pow(clamp(Rf.y, 0.0, 1.0), 0.55)) + uSunCol * pow(max(dot(Rf, uSunDir), 0.0), 40.0) * 0.25;
+  vec3 sky = mix(uSkyHor * (1.0 - 0.4 * far), uSkyTop, pow(clamp(Rf.y, 0.0, 1.0), 0.55)) + uSunCol * pow(max(dot(Rf, uSunDir), 0.0), 40.0) * 0.25;
   vec4 hit = fxTrace(vWp, Rf); vec3 refl = mix(sky, hit.rgb, hit.a);
   float sh = 1.0 - fxTrace(vWp + vec3(0.0, 0.05, 0.0), uSunDir).a * 0.85;
   vec3 amb = mix(uSkyHor, uSkyTop, 0.4) * 0.5, lit = amb + uSunCol * sh * 0.75;
@@ -354,6 +355,24 @@ export function tree(kind, x, y, z, H, L, dens = 1) {
   }
   L.blobs.push({ x, z, y: y + H * (G ? .3 : .45), r: cR * (G ? .8 : 1), ry: H * (G ? .68 : .5) });
 }
+/** 松: 直立主干(微斜) + 一轮一轮的主枝(下长上短、下部略垂、上部斜升), 针叶是扇形针簇(pineGeo), 沿枝两侧朝外上翘, 与 makeCanopy 同一套。
+ *  枝进 parts('barkP'); 不进 L.blobs(松针不飘落)。 */
+export function pine(x, y, z, H, L, dens = 1) {
+  const r0 = H * .022, ctr = [x, y + H * .55, z], cR = H * .33, key = 'barkP', b0 = [x, y, z];
+  const leaf = (p, tip, nr, s) => { nr = vnorm(vadd(nr, tip, -vdot(nr, tip))); const dc = Math.hypot(p[0] - ctr[0], (p[1] - ctr[1]) * .45, p[2] - ctr[2]) / cR;
+    L.base.push(p[0], p[1], p[2], s); L.tip.push(tip[0], tip[1], tip[2], rnd()); L.nrm.push(nr[0], nr[1], nr[2], sstep(.15, 1, (p[1] - y) / H)); L.ctr.push(ctr[0], ctr[1], ctr[2], .3 + .7 * sstep(.2, .95, dc)); };
+  const ax = vnorm([(rnd() - .5) * .08, 1, (rnd() - .5) * .08]), top = vadd(b0, ax, H);
+  for (let i = 0; i < 6; i++) limb(key, vadd(b0, ax, H * i / 6), vadd(b0, ax, H * (i + 1) / 6), r0 * (1 - .85 * i / 6), r0 * (1 - .85 * (i + 1) / 6), 7);
+  const nW = Math.max(5, Math.round(H * 1.05));
+  for (let w = 0; w < nW; w++) { const t = .22 + .74 * w / (nW - 1), p = vadd(b0, ax, H * t), nb = 5 + Math.floor(rnd() * 2), a0 = rnd() * 6.28;
+    for (let k = 0; k < nb; k++) { const az = a0 + k * 6.28 / nb + (rnd() - .5) * .6, len = H * (.06 + .3 * Math.pow(1 - t, 1.1)) * (.8 + .4 * rnd()), dr = vnorm([Math.cos(az), lerp(-.35, .35, t) + (rnd() - .5) * .2, Math.sin(az)]);
+      const e = vadd(p, dr, len), sag = [e[0], e[1] - len * .12, e[2]]; limb(key, p, sag, r0 * .3 * (1 - t * .6), .01, 4);
+      const st = .16 / dens; for (let s = st * .5; s < len; s += st * (.7 + .6 * rnd())) { const u = s / len, q = vadd(p, vadd(sag, p, -1), u);      // 针簇: 沿枝两侧与梢头, 朝外上翘
+        const out = vnorm([dr[0] + (rnd() - .5) * .8, -.3 + rnd() * .85, dr[2] + (rnd() - .5) * .8]); leaf(q, out, [0, 1, 0], .48 + .34 * (1 - u) * rnd()); } } }
+  for (let i = 0; i < 5; i++) leaf(top, vnorm([(rnd() - .5) * .6, 1, (rnd() - .5) * .6]), [rnd() - .5, 0, rnd() - .5], .4);
+}
+/** 松针簇: 一把向前张开的细针(长短相间的尖), 心在根部。 */
+export function pineGeo() { const o = []; for (let i = 0; i <= 18; i++) o.push([(i / 18 * 2 - 1) * 1.2, i % 2 ? .62 : 1.0]); return fanGeo(o, .05, .05); }
 /** 树冠的叶: 一次绘制。叶随风抖(幅度随风速, 阵风到时翻出叶背发亮), 枝梢随风摆; 里层的叶压暗(体积感), 法线向树冠外侧偏(整团受光)。 */
 export function makeCanopy(L, geo, colA, colB, colC) {
   const n = L.base.length / 4, ord = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = ord[i]; ord[i] = ord[j]; ord[j] = t; }      // 打乱顺序: 降档时均匀变疏
@@ -377,21 +396,34 @@ function bladeGeo() { const seg = 5, v = [], uv = [], nr = [], idx = [];
   for (let i = 0; i <= seg; i++) { const t = i / seg, w = .5 * (1 - t * t * .92); v.push(-w, t, 0, w, t, 0); uv.push(0, t, 1, t); nr.push(0, 1, 0, 0, 1, 0); }
   for (let i = 0; i < seg; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; }
+/** 草成丛成片: 大片噪声定哪里有草(片里密、片边疏、片外零星几丛, 露出地表), 每处一丛 4~13 根挤在半径 0.1~0.32 米内。
+ *  pick() → [x, z] 候选中心; ok(x, z) = false 不种; y(x, z) 地面高。返回 [x,y,z, …](给 makeGrass)。Unity: NatureKit.GrassTufts。 */
+export function grassTufts(blades, pick, ok, y, patchScale = .045, patchCut = .45, seed = 0) {
+  const pts = []; let tries = 0;
+  while (pts.length < blades * 3 && tries++ < blades * 4) { const [cx, cz] = pick(), patch = fbm2(cx * patchScale + 3 + seed, cz * patchScale + 1 + seed * .7), dens = sstep(patchCut, patchCut + .22, patch);
+    if (Math.random() > dens * .92 + .04 || !ok(cx, cz)) continue; const n = 4 + Math.floor(Math.random() * 10 * (.35 + .65 * dens)), r = .1 + .22 * Math.random();
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, rr = r * Math.sqrt(Math.random()), x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; pts.push(x, y(x, z), z); } }
+  return pts;
+}
 /** pts = [x,y,z, …]; o.h = [最矮, 最高], o.w = [最窄, 最宽], o.root / o.tip 颜色, o.stiff 硬挺程度(芦苇比草硬)。 */
 export function makeGrass(pts, o = {}) {
   const n = pts.length / 3, r = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) r[i] = Math.random();
-  const mat = fxMat({ noFlip: true, rough: .85, uniforms: { uGrass: { value: new THREE.Vector4(...(o.h ?? [.22, .6]), ...(o.w ?? [.03, .06])) }, uGrassA: { value: new THREE.Color(...(o.root ?? [.05, .1, .03])) }, uGrassB: { value: new THREE.Color(...(o.tip ?? [.2, .33, .09])) }, uStiff: { value: o.stiff ?? 1 } },
+  const mat = fxMat({ noFlip: true, rough: .85, uniforms: { uGrass: { value: new THREE.Vector4(...(o.h ?? [.16, .58]), ...(o.w ?? [.012, .026])) }, uGrassA: { value: new THREE.Color(...(o.root ?? [.05, .1, .03])) }, uGrassB: { value: new THREE.Color(...(o.tip ?? [.2, .33, .09])) }, uStiff: { value: o.stiff ?? 1 } },
     vhead: 'attribute vec3 aOff; attribute vec4 aRnd; uniform vec4 uGrass; uniform float uStiff; varying vec2 vUvG; varying vec4 vR; varying float vBend;',
-    vert: /* glsl */`vUvG = uv; vR = aRnd; float h = mix(uGrass.x, uGrass.y, aRnd.x * aRnd.x) * (0.7 + 0.6 * qyNoise(aOff * 0.13)), w = mix(uGrass.z, uGrass.w, aRnd.y);
+    vert: /* glsl */`vUvG = uv; vR = aRnd; vR.w = max(step(0.9, aRnd.w), 0.85 * smoothstep(0.52, 0.72, qyNoise(aOff * 0.045 + 7.0)));      // vR.w = 枯黄程度(零星几根 + 成片发黄)
+      float dist = length(aOff - cameraPosition), fd = mix(26.0, 72.0, fract(aRnd.y * 13.7));      // 远处逐根淡出(每根的淡出距离不同, 不出一道线)
+      float h = mix(uGrass.x, uGrass.y, aRnd.x * aRnd.x) * (0.5 + 0.85 * qyNoise(aOff * 0.13)) * (0.75 + 0.5 * fract(aRnd.w * 5.7)) * (1.0 - smoothstep(fd * 0.7, fd, dist));
+      float w = mix(uGrass.z, uGrass.w, aRnd.y) * (1.0 + 0.012 * dist);      // 远处略加宽: 一两个像素宽的叶片会闪
       float ang = aRnd.z * 6.2831, t = position.y; vec2 fw = vec2(cos(ang), sin(ang));
-      vec3 p = vec3(fw.y * position.x * w, t * h, -fw.x * position.x * w); p.xz += fw * ((aRnd.w - 0.5) * 0.5 * t * t * h);      // 天生的弯
+      float lean = (fract(aRnd.z * 7.31) - 0.3) * 0.9, la = fract(aRnd.w * 3.71) * 6.2831; vec2 ld = vec2(cos(la), sin(la));      // 天生的倾角: 多数微斜, 少数伏倒
+      vec3 p = vec3(fw.y * position.x * w, t * h * (1.0 - 0.3 * lean * lean), -fw.x * position.x * w); p.xz += fw * ((aRnd.w - 0.5) * 0.9 * t * t * h) + ld * (lean * 0.6 * t * h);      // 天生的弯
       vec3 wv = qyWind(aOff); vec2 wd = wv.xy * (0.05 + 0.05 * aRnd.x) / uStiff; float bl = min(length(wd), 0.85); wd = normalize(wd + 1e-5) * bl;
       wd += vec2(sin(uTime * (3.0 + 2.0 * aRnd.y) + aRnd.w * 30.0), cos(uTime * 2.3 + aRnd.z * 30.0)) * 0.03 * (0.4 + wv.z * 2.0);      // 叶尖的细抖
       p.xz += wd * t * t * h; p.y -= bl * bl * t * t * h * 0.45;      // 被风压弯: 越靠叶尖位移越大, 同时伏低
       vBend = wv.z; P = aOff + p; Nn = normalize(vec3(wd.x * 0.6, 1.0, wd.y * 0.6));`,
     fhead: 'uniform vec3 uGrassA, uGrassB; varying vec2 vUvG; varying vec4 vR; varying float vBend;',
     frag: /* glsl */`{ float t = vUvG.y; vec3 c = mix(uGrassA, mix(uGrassB, uGrassB * vec3(1.5, 1.25, 1.1), vR.y * vR.y), t) * (0.8 + 0.4 * qyNoise(vFxW * 0.06 + 20.0));
-      c = mix(c, vec3(0.3, 0.27, 0.12), step(0.9, vR.w) * 0.6); c *= mix(0.5, 1.0, t); c += vec3(0.07, 0.08, 0.03) * vBend * t * t;      // 少量枯黄 / 根部压暗 / 阵风扫过时翻出的亮带
+      c = mix(c, vec3(0.3, 0.27, 0.12), vR.w * 0.6); c *= mix(0.5, 1.0, t); c += vec3(0.07, 0.08, 0.03) * vBend * t * t;      // 少量枯黄 / 根部压暗 / 阵风扫过时翻出的亮带
       diffuseColor.rgb = c; totalEmissiveRadiance += c * uSunCol * 0.25 * pow(max(dot(normalize(vFxW - cameraPosition), uSunDir), 0.0), 3.0) * t; }` });
   const m = instMesh(bladeGeo(), { aOff: iattr(pts, 3), aRnd: iattr(r, 4) }, n, mat); m.userData.max = n; return m;
 }

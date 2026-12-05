@@ -40,7 +40,8 @@ QS qyNatSlab(float3 base, float3 p, float ctr, float size, float lw)
     slab = lerp(slab, qyL(float3(0.24, 0.34, 0.14)) * (0.8 + 0.4 * fine), rim * mossN * 0.8 * jm);      // 苔从缝里爬上板边
     s.alb = lerp(soil, slab, jm * (1.0 - crack));
     s.rough = lerp(0.98, clamp(0.82 - wear * 0.3 + 0.1 * v.z, 0.3, 1.0), jm);
-    s.h = jm * (0.014 + 0.008 * smoothstep(0.0, 0.1, e)) + (v.z - 0.5) * 0.006 * jm * (1.0 - lod) + fine * 0.0015 - crack * 0.008; return s;
+    float jmH = lerp(smoothstep(jw * 0.5, jw * 0.5 + 0.035 + lw * 2.5, e), 0.9, lod);      // 凹凸用更宽的倒角: 缝宽只有一两个像素时, 高度导数算出的法线会抖成锯齿
+    s.h = jmH * (0.014 + 0.008 * smoothstep(0.0, 0.12, e)) + (v.z - 0.5) * 0.006 * jmH * (1.0 - lod) + fine * 0.0015 * (1.0 - lod) - crack * 0.006; return s;
 }
 
 // ---- 20 泥土小径: 夯实的土 + 嵌着的碎石子 + 低洼处发深的潮土 + 两边草往里长。edge: 0(路中)..1(路边) ----
@@ -57,24 +58,27 @@ QS qyNatDirt(float3 base, float3 p, float edge, float lw)
 }
 
 // ---- 21 卵石滩: 一种粒径的卵石, 每颗一个色(灰 / 黄褐 / 青黑 / 锈红 / 白石英), 缝里是噪声砾与湿沙 ----
-void qyStone(float4 v, float rad, out float3 col, out float hgt, out float mk)
+void qyStone(float4 v, float rad, float wob, out float3 col, out float hgt, out float mk)
 {
-    float dd = v.x / rad; mk = smoothstep(1.0, 0.84, dd); hgt = sqrt(max(1.0 - dd * dd, 0.0)) * mk; float c = v.z;
+    float dd = v.x / rad * (1.0 + wob); mk = smoothstep(1.0, 0.8, dd); hgt = pow(max(1.0 - dd * dd, 0.0), 0.35) * mk; float c = v.z;      // wob: 轮廓按噪声进出(不是正圆); 顶面偏平, 边上才收下去
     col = c < 0.4 ? qyL(float3(0.5, 0.49, 0.46)) : (c < 0.62 ? qyL(float3(0.58, 0.52, 0.4)) : (c < 0.86 ? qyL(float3(0.27, 0.29, 0.31)) : (c < 0.95 ? qyL(float3(0.5, 0.38, 0.3)) : qyL(float3(0.82, 0.8, 0.74)))));
     col *= 0.7 + 0.5 * v.w;
 }
 QS qyNatPebble(float3 p, float lw)
 {
-    QS s; s.rough = 0.7; s.metal = 0.0; s.emit = float3(0.0, 0.0, 0.0); float lod = smoothstep(0.012, 0.07, lw);
+    QS s; s.rough = 0.7; s.metal = 0.0; s.emit = float3(0.0, 0.0, 0.0); float lod = smoothstep(0.008, 0.045, lw), lod2 = smoothstep(0.003, 0.016, lw);      // lod2: 高频噪声(砾 / 斑点)比格子更早淡掉, 远处不闪
     float2 wq = p.xz + (float2(qyNoise(float3(p.xz * 6.0, 1.0)), qyNoise(float3(p.xz * 6.0, 4.0))) - 0.5) * 0.06; wq = float2(wq.x * 0.75 + wq.y * 0.25, wq.y * 1.1 - wq.x * 0.2); float4 a = qyVor(wq / 0.17, 0.95);
-    float3 ca; float ha, ma; qyStone(a, 0.62 + 0.3 * a.w, ca, ha, ma);
-    float gv = qyNoise(p * 38.0), gv2 = qyNoise(p * 71.0 + 3.0);      // 缝里的碎砾: 两层噪声当小石子
-    float3 sand = qyL(float3(0.4, 0.35, 0.27)) * (0.7 + 0.6 * qyNoise(p * 35.0)) * (0.5 + 0.5 * smoothstep(0.1, 0.45, qyNoise(p * 4.0)));
-    float3 gr = lerp(sand, lerp(qyL(float3(0.45, 0.43, 0.4)), qyL(float3(0.3, 0.28, 0.25)), gv2) * (0.7 + 0.6 * gv), smoothstep(0.45, 0.62, gv));
-    float spk = 0.8 + 0.4 * qyNoise(p * 60.0);
-    s.alb = lerp(gr * 0.55, ca * spk * (0.75 + 0.35 * ha), ma); s.alb = lerp(s.alb, lerp(float3(0.3, 0.28, 0.24), sand, 0.5), lod * 0.5);
+    float wob = (qyNoise(float3(p.xz * 13.0, a.z * 31.0)) - 0.5) * 0.4 * (1.0 - lod);
+    float3 ca; float ha, ma; qyStone(a, 0.6 + 0.32 * a.w, wob, ca, ha, ma);
+    float4 b = qyVor(wq / 0.055 + 13.0, 1.0); float3 cb; float hb, mb; qyStone(b, 0.5 + 0.35 * b.w, 0.0, cb, hb, mb); mb *= (1.0 - ma) * step(0.4, b.w) * (1.0 - lod);      // 大石之间一层指头大的砾
+    float gv = lerp(qyNoise(p * 38.0), 0.5, lod2), gv2 = lerp(qyNoise(p * 71.0 + 3.0), 0.5, lod2);      // 缝里的碎砾: 两层噪声当小石子
+    float3 sand = qyL(float3(0.4, 0.35, 0.27)) * (0.7 + 0.6 * lerp(qyNoise(p * 35.0), 0.5, lod2)) * (0.5 + 0.5 * smoothstep(0.1, 0.45, qyNoise(p * 4.0)));
+    float3 gr = lerp(sand, lerp(qyL(float3(0.45, 0.43, 0.4)), qyL(float3(0.3, 0.28, 0.25)), gv2) * (0.7 + 0.6 * gv), smoothstep(0.45, 0.62, gv)); gr = lerp(gr * 0.55, cb * (0.6 + 0.4 * hb), mb);
+    float spk = lerp(0.8 + 0.4 * qyNoise(p * 60.0), 1.0, lod2), tone = 0.82 + 0.3 * qyNoise(float3(p.xz * 4.0, a.z * 17.0));      // 一颗石头上也有深浅
+    s.alb = lerp(gr, ca * spk * tone * (0.62 + 0.45 * ha), ma) * lerp(0.62, 1.0, smoothstep(0.0, 0.5, ha + (1.0 - ma)));      // 石脚压暗一圈
+    s.alb = lerp(s.alb, lerp(float3(0.3, 0.28, 0.24), sand, 0.5) * 0.85, lod * 0.6);
     s.rough = lerp(0.9, 0.62, ma);
-    s.h = (ha * 0.075 * ma + smoothstep(0.45, 0.62, gv) * 0.012) * (1.0 - lod) + 0.002 * qyNoise(p * 30.0); return s;
+    s.h = (ha * 0.06 * ma + hb * 0.02 * mb + smoothstep(0.45, 0.62, gv) * 0.008) * (1.0 - lod) + 0.002 * qyNoise(p * 30.0) * (1.0 - lod2); return s;
 }
 
 // ---- 22 山石崖壁: 大层(2~3 米厚, 每层颜色 / 凸出不同, 层面随噪声起伏) + 层内细层理 + 稀疏竖向节理 + 细裂隙 + 淌水痕 + 凸台上的苔与地衣 ----
@@ -137,6 +141,13 @@ void qyNatGround(inout QS s, float3 p, float3 n, float lw)
     float flt = smoothstep(0.62, 0.86, n.y);
     float wall = 1.0 - smoothstep(0.42, 0.8, n.y);
     if (wall > 0.01) { QS c = qyNatCliff(qyL(float3(0.46, 0.41, 0.36)), p, n, lw); s.alb = lerp(s.alb, c.alb, wall); s.rough = lerp(s.rough, c.rough, wall); s.h = lerp(s.h, c.h, wall); }
+    if (flt > 0.01)
+    {      // 平处不要一片均匀的绿: 大片枯黄、斑驳的裸土、深色的湿洼
+        float pz = qyFbm(float3(p.xz * 0.045, 13.0)), pz2 = qyFbm(float3(p.xz * 0.21, 21.0)), fn = qyNoise(p * 9.0);
+        float dry = smoothstep(0.46, 0.66, pz) * flt, bare = smoothstep(0.56, 0.72, pz2 + (pz - 0.5) * 0.3) * flt, dark = smoothstep(0.6, 0.85, qyNoise(float3(p.xz * 0.09, 31.0))) * flt;
+        s.alb = lerp(s.alb, s.alb * float3(1.5, 1.22, 0.6) + qyL(float3(0.07, 0.055, 0.0)), dry * 0.6);
+        s.alb = lerp(s.alb, qyL(float3(0.36, 0.3, 0.22)) * (0.65 + 0.55 * fn), bare * 0.72); s.alb *= 1.0 - 0.3 * dark; s.h += bare * fn * 0.012;
+    }
     float dS = 1e3, dD = 1e3, szS = 1.0; int rn = (int)(_QYRoadN + 0.5);
     for (int i = 0; i < 16; i++) { if (i >= rn) break; float d = qySegD(p.xz, _QYRoad[i]) - _QYRoadW[i].x; if (_QYRoadW[i].y < 0.5) { if (d < dS) { dS = d; szS = _QYRoadW[i].z; } } else dD = min(dD, d); }
     if (min(dS, dD) < 1.5)
@@ -145,7 +156,7 @@ void qyNatGround(inout QS s, float3 p, float3 n, float lw)
         float mK = smoothstep(0.4, 0.0, dS + en * 0.2) * flt;      // 石板路两侧一圈土(压住草)
         if (mK > 0.01) { s.alb = lerp(s.alb, qyL(float3(0.3, 0.24, 0.16)) * (0.7 + 0.6 * qyNoise(p * 12.0)) * lerp(1.0, 0.7, smoothstep(0.5, 0.7, qyFbm(p * 0.8 + 4.0))), mK * 0.85); s.h = lerp(s.h, qyNoise(p * 8.0) * 0.02, mK); }
         float mD = smoothstep(0.12, -0.12, dD + en * 0.55 + en2 * 0.12) * flt;
-        if (mD > 0.01) { QS d = qyNatDirt(qyL(float3(0.45, 0.35, 0.25)), p, smoothstep(-0.55, 0.05, dD + en * 0.3), lw); s.alb = lerp(s.alb, d.alb, mD); s.rough = lerp(s.rough, d.rough, mD); s.h = lerp(s.h, d.h, mD); }
+        if (mD > 0.01) { QS d = qyNatDirt(qyL(float3(0.37, 0.29, 0.2)), p, smoothstep(-0.55, 0.05, dD + en * 0.3), lw); s.alb = lerp(s.alb, d.alb, mD); s.rough = lerp(s.rough, d.rough, mD); s.h = lerp(s.h, d.h, mD); }
         float mS = smoothstep(0.03, -0.03, dS + en * 0.1 + en2 * 0.04) * smoothstep(0.55, 0.8, n.y);
         if (mS > 0.01) { QS r = qyNatSlab(qyL(float3(0.4, 0.41, 0.4)), p, clamp(-dS / 0.8, 0.0, 1.0), szS, lw); s.alb = lerp(s.alb, r.alb, mS); s.rough = lerp(s.rough, r.rough, mS); s.h = lerp(s.h, r.h, mS); }
     }

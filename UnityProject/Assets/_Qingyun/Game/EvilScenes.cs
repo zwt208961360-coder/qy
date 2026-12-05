@@ -24,14 +24,16 @@ namespace Qingyun.Game
             if (Scenery.Sun != null) Scenery.Sun.transform.rotation = Quaternion.Euler(34, 200, 0);
             Art.Moon(t, new Vector3(.35f, .42f, .85f), 30);
             TownKit.Reset(t, true); TownKit.Plaques["山门"] = "灵光寺";
-            BuildTempleTerrain(t);
             var plan = TemplePlan.Build();
+            // 地面 / 山换装(LevelDress.Temple): 地形 + 松林 + 崖石 + 草换新画法; false = 不支持, 走旧画法
+            bool nat = LevelDress.Temple(t, (x, z) => !UnderBuilding(plan, x, z, 1f), out var crag);
+            if (!nat) BuildTempleTerrain(t);
             var bt = Prim.Empty("structures", t).transform;
             foreach (var s in plan) TownKit.Build(s, bt);
             BuildTempleGrounds(t, plan);
-            BuildTempleForest(t);
+            if (!nat) BuildTempleForest(t);
             // 远山 + 云海(台地在山顶, 四周云海低于悬崖)
-            var ridge = Mats.Toon(new Color(.36f, .42f, .46f), .3f, null, .15f); var rnd = new System.Random(31);
+            var ridge = nat ? crag : Mats.Toon(new Color(.36f, .42f, .46f), .3f, null, .15f); var rnd = new System.Random(31);
             for (int i = 0; i < 16; i++)
             {
                 float a = i * Mathf.PI * 2 / 16 + (float)rnd.NextDouble() * .2f, r = 300 + (float)rnd.NextDouble() * 80; float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
@@ -202,9 +204,11 @@ namespace Qingyun.Game
             Scenery.SetupLight(t, new Color(.62f, .7f, .92f), .85f, new Color(.16f, .19f, .24f), new Color(.07f, .1f, .14f), .0068f, new Color(.08f, .16f, .26f));
             if (Scenery.Sun != null) Scenery.Sun.transform.rotation = Quaternion.Euler(28, 210, 0);
             Art.Moon(t, new Vector3(-.4f, .45f, .8f), 26);
-            BuildTerrain(t);
+            bool nat = LevelDress.MountainPath(t);      // 新地表 / 路 / 石 / 松 / 草(NatureKit, 只是外观); 不支持时回到下面的旧画法
+            if (!nat) BuildTerrain(t);
             BuildWater(t);
             var rnd = new System.Random(7);
+            if (!nat) {
             // 松林: 坡上成片, 路边稀疏, 路面不长树
             // (性能) 300 棵松按 80 米分块合并成少数几个网格, 共享 TownKit 的顶点色材质
             int pines = 0; var pineChunks = new Dictionary<int, KitMesh>();
@@ -242,6 +246,7 @@ namespace Qingyun.Game
                         s.transform.localRotation = Quaternion.Euler(0, yaw + (float)(rnd.NextDouble() - .5) * 14, 0);
                     }
                 }
+            }      // !nat
             BuildJunction(t);
             BuildBrokenBridge(t);
             BuildFerry(t);

@@ -24,13 +24,13 @@ namespace Qingyun.Game
             Scenery.SetupLight(t, new Color(1f, .84f, .66f), 1.55f, new Color(.46f, .49f, .56f), new Color(.52f, .56f, .62f), .0036f, new Color(.32f, .45f, .62f));
             if (Scenery.Sun != null) Scenery.Sun.transform.rotation = Quaternion.Euler(30, 118, 0);
             EnvPolish.Sky(new Color(.10f, .16f, .30f), new Color(.34f, .42f, .54f), new Color(.86f, .66f, .50f), .05f);
-            BuildTerrain(t);
-            BuildRocks(t);
-            BuildTrees(t);
+            // 地面 / 山换装(LevelDress.Valley): 地形 + 巨岩 + 崖石 + 树 + 草换新画法; false = 不支持, 走旧画法
+            bool nat = LevelDress.Valley(t, out var crag);
+            if (!nat) { BuildTerrain(t); BuildRocks(t); BuildTrees(t); }
             BuildLair(t);
             BuildBait(t);
             BuildFlagStones(t);
-            BuildFar(t);
+            BuildFar(t, crag);
             if (Shader.Find("Qingyun/Fog") != null)
             {
                 EnvPolish.HazeRing(t, Vector3.zero, 230f, -6f, 36f, new Color(.30f, .38f, .46f, .55f), 4f);
@@ -176,9 +176,9 @@ namespace Qingyun.Game
         }
 
         // ------------------------------------------------------------ 远山
-        static void BuildFar(Transform t)
+        static void BuildFar(Transform t, Material crag = null)
         {
-            var mat = Mats.Toon(new Color(1.1f, 1.1f, 1.2f), 0f, null, .3f);
+            var mat = crag != null ? crag : Mats.Toon(new Color(1.1f, 1.1f, 1.2f), 0f, null, .3f);
             var rnd = new System.Random(17);
             for (int i = 0; i < 9; i++)
             {
