@@ -11,12 +11,15 @@ namespace Qingyun.Core
     public sealed class TowerProgress
     {
         public const string SaveKey = "qy_tower_v1";
-        /// <summary>已通关的最高层(0 = 一层未过)。第 n 层可挑战 ⇔ n ≤ Highest + 1。</summary>
+        /// <summary>已通关的最高层(0 = 一层未过)。只用于显示「已通关」, 不再当门槛。</summary>
         public int Highest;
         public readonly Dictionary<int, float> Best = new Dictionary<int, float>();
         public readonly Dictionary<string, int> SectHighest = new Dictionary<string, int>();
 
-        public bool Unlocked(int floor) => floor >= 1 && floor <= Sim.TowerFloorCount && floor <= Highest + 1;
+        /// <summary>所有关卡默认全开放: 十二层任一层都可直接挑战, 不需先过前一层。</summary>
+        public bool Unlocked(int floor) => floor >= 1 && floor <= Sim.TowerFloorCount;
+        /// <summary>第 n 层是否通关过(按每层最快记录, 跳层打的也算)。</summary>
+        public bool ClearedFloor(int floor) => Best.ContainsKey(floor);
         public float BestOf(int floor) => Best.TryGetValue(floor, out var t) ? t : -1;
         public int SectBest(string sect) => sect != null && SectHighest.TryGetValue(sect, out var n) ? n : 0;
 

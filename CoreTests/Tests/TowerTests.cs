@@ -79,7 +79,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Protect_floor_waves_hold_win_until_timer_and_ward_death_fails()
         {
             var (sim, won, failed) = Start(7); sim.T.God = true; var W = sim.TowerWard;
-            Assert.Equal(Team.Player, W.Team); Assert.Equal(1, W.Realm); Assert.Equal(StatsOf(sim, W).MaxHp, W.MaxHp, 1);      // 沈砚: 筑基白板气血 + 自己的功法, 不另乘系数
+            Assert.Equal(Team.Player, W.Team); Assert.Equal(1, W.Realm); Assert.Equal(StatsOf(sim, W).MaxHp, W.MaxHp, 1);      // 周牧: 筑基白板气血 + 自己的功法, 不另乘系数
             sim.Run(3f); KillFoes(sim); sim.Run(4f);
             Assert.False(won()); Assert.False(sim.TowerCleared);      // 第二拨还没来: 不能提前结算
             Assert.True(sim.TowerWavesPending);
@@ -88,7 +88,7 @@ namespace Qingyun.Core.Tests
 
             var (s2, won2, failed2) = Start(7); s2.T.God = true; s2.Run(3f);
             s2.KillActor(s2.TowerWard); s2.Run(.2f);
-            Assert.True(s2.TowerFailed); Assert.NotNull(failed2()); Assert.Contains("沈砚", failed2()); Assert.False(won2()); Assert.Equal(GameMode.Wait, s2.Mode);
+            Assert.True(s2.TowerFailed); Assert.NotNull(failed2()); Assert.Contains("周牧", failed2()); Assert.False(won2()); Assert.Equal(GameMode.Wait, s2.Mode);
         }
 
         [Fact] public void Ward_stays_put_while_breaking_through()
@@ -155,7 +155,7 @@ namespace Qingyun.Core.Tests
         {
             var ev = new RecordingEvents(); var sim = NewSim(ev); var s1 = new StoryLines(); sim.Story1 = s1;
             sim.TowerSect = "fengyu"; sim.StartFight("tower_3");
-            Assert.Equal("墨寒", sim.Player.Name); Assert.NotSame(s1, sim.Story1);
+            Assert.Equal("断弦", sim.Player.Name); Assert.NotSame(s1, sim.Story1);
             sim.StartFight("puppet");
             Assert.False(sim.TowerOn); Assert.Null(sim.TowerCur); Assert.Same(s1, sim.Story1);
             Assert.Equal("陆沉", sim.Player.Name); Assert.NotEqual(Sim.TowerTag, sim.Player.Tag); Assert.Equal("", sim.Player.Sect);
@@ -174,8 +174,8 @@ namespace Qingyun.Core.Tests
         [Fact] public void Progress_unlocks_and_roundtrips()
         {
             var p = new TowerProgress();
-            Assert.True(p.Unlocked(1)); Assert.False(p.Unlocked(2));
-            Assert.True(p.Clear(1, 40f, "qingyun")); Assert.True(p.Unlocked(2)); Assert.False(p.Unlocked(3));
+            for (int n = 1; n <= Sim.TowerFloorCount; n++) Assert.True(p.Unlocked(n));      // 全新进度: 十二层全开放
+            Assert.True(p.Clear(1, 40f, "qingyun")); Assert.True(p.ClearedFloor(1)); Assert.False(p.ClearedFloor(3));
             Assert.False(p.Clear(1, 50f, "wudu")); Assert.Equal(40f, p.BestOf(1));
             Assert.True(p.Clear(1, 31.5f, "wudu")); Assert.Equal(31.5f, p.BestOf(1));
             p.Clear(2, 70f, "fengyu");
@@ -243,7 +243,7 @@ namespace Qingyun.Core.Tests
             }
         }
 
-        /// <summary>每层主角站着不动都必须输(战死 / 沈砚倒下 / 时限到); 存活层除外——站桩撑过时限本就是该层的胜法之一, 但站桩不该稳赢。</summary>
+        /// <summary>每层主角站着不动都必须输(战死 / 周牧倒下 / 时限到); 存活层除外——站桩撑过时限本就是该层的胜法之一, 但站桩不该稳赢。</summary>
         [Fact] public void Idle_hero_loses()
         {
             for (int n = 1; n <= Sim.TowerFloorCount; n++)

@@ -6,7 +6,7 @@ namespace Qingyun.Core
     // 试剑塔(可重复挑战的十二层擂台, 设计见 Docs/SETTINGS_试剑塔.md)。
     // 开战: StartFight("tower_N")(Sim.Flow.cs 首行钩子 → StartTowerFight); 主角门派由 TowerSect 决定(塔门选), 境界/功法层数按层固定。
     // 胜负: 每帧 UpdateTower(Sim.Step 钩子)。击败型层 = 敌人全灭(原有结算 → OnFightWon);
-    //       存活/护法层 = 撑满时限(余敌隐去 → OnFightWon); 限时层 = 超时 → OnTowerFailed; 护法层 = 沈砚倒下 → OnTowerFailed;
+    //       存活/护法层 = 撑满时限(余敌隐去 → OnFightWon); 限时层 = 超时 → OnTowerFailed; 护法层 = 周牧倒下 → OnTowerFailed;
     //       塔主层 = 三相(剑 → 雾 → 风雨楼)换门派、第二相召雾傀; 塔主倒下即胜。主角战死照旧(GameMode.Dead)。
     // 离线模拟可把主角交给 AI(IsPlayer = false), 胜负一律以 TowerHero / TowerCleared / TowerFailed 判定。
 
@@ -67,7 +67,7 @@ namespace Qingyun.Core
         /// 同一层不同门派面对的是不同修为的幻身(真实的小境界与功法, 不是属性系数); 小境界写进层目标的层要同步文字。</summary>
         public static int[][] SectStage = NewSectInt((1, 0, 1), (1, 1, 1), (4, 0, 1)), SectGf = NewSectInt((6, 0, 1), (7, 1, 1));
         static int[][] NewSectInt(params (int floor, int sect, int v)[] set) { var a = new int[13][]; for (int i = 0; i < a.Length; i++) a[i] = new int[4]; foreach (var s in set) a[s.floor][s.sect] = s.v; return a; }
-        /// <summary>护法层沈砚的小境界 / 功法层数(青云心法 + 锻体诀)。</summary>
+        /// <summary>护法层周牧的小境界 / 功法层数(青云心法 + 锻体诀)。</summary>
         public static int WardStage = 3, WardGf = 4;
         /// <summary>护法层: 劫道人甲、乙开场, 丙、丁到场的时刻(秒)。</summary>
         public static float[] WardWaveT = { 20, 40 };      // 原设计(abbc6d6): 第 20 秒、第 40 秒
@@ -87,8 +87,8 @@ namespace Qingyun.Core
             null,
             new TowerFloor { N = 1, Name = "问剑", Scene = "duel", Kind = TowerGoal.Defeat, PRealm = 1, PStage = 1, PGf = 2, Who = "秦朗",
                 Goal = "击败青云剑修秦朗", Intro = "青云秦朗。接得住，就上楼去。" },
-            new TowerFloor { N = 2, Name = "灯焰", Scene = "duel", Kind = TowerGoal.Defeat, PRealm = 1, PStage = 1, PGf = 2, Who = "了尘",
-                Goal = "击败心灯庙了尘", Intro = "贫僧了尘。施主请。" },
+            new TowerFloor { N = 2, Name = "灯焰", Scene = "duel", Kind = TowerGoal.Defeat, PRealm = 1, PStage = 1, PGf = 2, Who = "净远",
+                Goal = "击败心灯庙净远", Intro = "贫僧净远。施主请。" },
             new TowerFloor { N = 3, Name = "雾锁", Scene = "dock", Kind = TowerGoal.Defeat, PRealm = 1, PStage = 1, PGf = 2, Who = "雾中客",
                 Goal = "击败雾都修士", Intro = "来，到云里来。" },
             new TowerFloor { N = 4, Name = "幽冥", Scene = "duel", Kind = TowerGoal.Defeat, PRealm = 1, PStage = 1, PGf = 2, Who = "夜枭",
@@ -97,15 +97,15 @@ namespace Qingyun.Core
                 Goal = "撑过 45 秒（雾都 70 秒），或击败三名点灯人", Intro = "灯点上了。看你躲得了多久。" },
             new TowerFloor { N = 6, Name = "雾城", Scene = "herb", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 0, PGf = 2, Who = "守城人",
                 Goal = "用破雾掌驱散三团雾城，击败两名守城人", Intro = "雾不散，你们碰不着我们。" },
-            new TowerFloor { N = 7, Name = "护法", Scene = "mountain_path", Kind = TowerGoal.Protect, Limit = 60, PRealm = 2, PStage = 0, PGf = 2, Who = "沈砚",
-                Goal = "护住冲关的沈砚 60 秒，他倒下即失败（劫道人分三拨来）", Intro = "师兄，我冲关了，外头交给你。" },
-            new TowerFloor { N = 8, Name = "双僧", Scene = "lingguang_temple", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 3, PGf = 4, Who = "了空",
-                Goal = "击败两名结丹僧人了空、了色", Intro = "阿弥陀佛。施主的剑，怕是进不来。" },
+            new TowerFloor { N = 7, Name = "护法", Scene = "mountain_path", Kind = TowerGoal.Protect, Limit = 60, PRealm = 2, PStage = 0, PGf = 2, Who = "周牧",
+                Goal = "护住冲关的周牧 60 秒，他倒下即失败（劫道人分三拨来）", Intro = "师兄，我冲关了，外头交给你。" },
+            new TowerFloor { N = 8, Name = "双僧", Scene = "lingguang_temple", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 3, PGf = 4, Who = "净慈",
+                Goal = "击败两名结丹僧人净慈、净忍", Intro = "阿弥陀佛。施主的剑，怕是进不来。" },
             new TowerFloor { N = 9, Name = "首座", Scene = "plaza", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 0, PGf = 3, Who = "沈孤鸿",
                 Goal = "击败结丹后期的青云首座沈孤鸿", Intro = "沈孤鸿。出剑吧，不必留手。" },
             new TowerFloor { N = 10, Name = "限时", Scene = "mortal_town", Kind = TowerGoal.TimeAttack, Limit = 120, PRealm = 2, PStage = 0, PGf = 3, Who = "心声",
                 Goal = "120 秒内击败全部四名筑基邪修（雾都 240 秒）", Intro = "废城里还藏着几个邪修。得快。" },
-            new TowerFloor { N = 11, Name = "联手", Scene = "cloud", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 2, PGf = 4, Who = "林霜",
+            new TowerFloor { N = 11, Name = "联手", Scene = "cloud", Kind = TowerGoal.Defeat, PRealm = 2, PStage = 2, PGf = 4, Who = "谢筠",
                 Goal = "与同伴联手，击败三名结丹邪修", Intro = "这层我跟你上。三个结丹，一人一个半。" },
             new TowerFloor { N = 12, Name = "塔主", Scene = "gu_palace", Kind = TowerGoal.Boss, PRealm = 2, PStage = 2, PGf = 4, Who = "千面塔主",
                 Goal = "以结丹后期之身击败元婴塔主（三相：剑、雾、风雨）", Intro = "十一层都过了？上来，让本座瞧瞧。" },
@@ -144,7 +144,7 @@ namespace Qingyun.Core
         /// <summary>塔主各相功法层数(按主角门派的 SectGf[12] 加减)。</summary>
         int TowerBossGf => Math.Max(1, TowerTune.BossGf + TowerTune.SectGf[12][TowerTune.SectIdx(TowerSect)]);
 
-        public static string TowerHeroName(string sect) => sect == "xindeng" ? "明心" : sect == "wudu" ? "魇生" : sect == "fengyu" ? "墨寒" : "陆沉";
+        public static string TowerHeroName(string sect) => sect == "xindeng" ? "明心" : sect == "wudu" ? "魇生" : sect == "fengyu" ? "断弦" : "陈言";      // 塔中幻身另起名字(不与正道 / 邪道线重名)
 
         // ================= 开战 / 离开 =================
         /// <summary>StartFight 首行: kind 不是 tower_N 时退出试剑塔状态(换回陆沉、恢复台词)并返回 false。</summary>
@@ -234,7 +234,7 @@ namespace Qingyun.Core
             P.IsPlayer = false; P.Input = null;
             P.Ai = new AiState { Skill = skill, Sense = true, CanFly = T.REALMS[P.Realm].Fly, Want = 13, AtkMin = 1.3f, AtkMax = 2.6f, Aggr = 1, WaveP = .2f, DefP = .9f, MistUse = true,
                 BeamP = L.Pofog > 0 || L.Nianhua ? (evil ? .9f : .4f) : 0, PalmP = L.Palm ? .35f : 0, YudengP = evil ? .5f : 0, Monk = P.Sect == "xindeng", WantFly = AirOnly };
-            if (TowerWard != null) { P.Ai.Leader = TowerWard; P.Ai.LeashR = 18f; }      // 护法层: 玩家常识是守在沈砚身边, 先打扑向他的人
+            if (TowerWard != null) { P.Ai.Leader = TowerWard; P.Ai.LeashR = 18f; }      // 护法层: 玩家常识是守在周牧身边, 先打扑向他的人
         }
 
         /// <summary>按场景找一个能站的点(空战场景: 离云海 up 米)。</summary>
@@ -295,7 +295,7 @@ namespace Qingyun.Core
                     TowerFoe("qingyun", "秦朗", 1, st, gf, sk, TowerSpot(0, -12));
                     return TowerSpot(0, 14);
                 case 2:
-                    TowerFoe("xindeng", "了尘", 1, st, gf, sk, TowerSpot(0, -12));
+                    TowerFoe("xindeng", "净远", 1, st, gf, sk, TowerSpot(0, -12));
                     sc.Add(new ScriptedBark { T = 3.6f, Who = me, Text = "那根杵挨上就动不了。也别让他贴身。" });
                     return TowerSpot(0, 14);
                 case 3:
@@ -334,7 +334,7 @@ namespace Qingyun.Core
                         var j = Vec3.Zero; var jp = TowerSpot(j.X, j.Z);
                         var w = SpawnUnit(new ActorSpec
                         {
-                            Kind = "junior", Name = "沈砚", Look = "junior", Team = Team.Player, Realm = 1, Stage = TowerTune.WardStage, HbR = .4f, X = jp.X, Y = jp.Y, Z = jp.Z,
+                            Kind = "junior", Name = "周牧", Look = "junior", Team = Team.Player, Realm = 1, Stage = TowerTune.WardStage, HbR = .4f, X = jp.X, Y = jp.Y, Z = jp.Z,
                             Loadout = new Loadout { Swords = 0, Guard = true, Jade = true, Wave = false, Blink = false, Mist = false, Qi = false, Palm = false, Pofog = 0 },
                             Ai = new AiState { Skill = .55f, Sense = true, CanFly = false, Want = 6, AtkMin = 3, AtkMax = 4, Aggr = .5f, WaveP = 0, DefP = 1, Cover = true },
                         });
@@ -348,7 +348,7 @@ namespace Qingyun.Core
                         TowerWaveAt(TowerTune.WardWaveT[0], () =>
                         {
                             var c = TowerFoe("fengyu", "劫道人·丙", 1, st, gf, sk, TowerSpot(jp.X + 30, jp.Z + 20)); c.Ai.Prefer = "junior"; c.Ai.YudengP = .3f;
-                            Bark("沈砚", "又来了……师兄！", true);
+                            Bark("周牧", "又来了……师兄！", true);
                         });
                         TowerWaveAt(TowerTune.WardWaveT[1], () =>
                         {
@@ -360,10 +360,10 @@ namespace Qingyun.Core
                 case 8:
                     {
                         // 站在前院(离大殿心灯 50 米开外, 不吃心灯灵光; 灯下的僧人几乎打不死)
-                        var a = TowerFoe("xindeng", "了空", 2, st, gf, sk, TowerSpot(-4, 38));
-                        var b = TowerFoe("xindeng", "了色", 2, st, gf, sk, TowerSpot(4, 38));
+                        var a = TowerFoe("xindeng", "净慈", 2, st, gf, sk, TowerSpot(-4, 38));
+                        var b = TowerFoe("xindeng", "净忍", 2, st, gf, sk, TowerSpot(4, 38));
                         a.Ai.Cover = b.Ai.Cover = true;
-                        sc.Add(new ScriptedBark { T = 3.4f, Who = "了色", Text = "师兄撑罩，贫僧出手。" });
+                        sc.Add(new ScriptedBark { T = 3.4f, Who = "净忍", Text = "师兄撑罩，贫僧出手。" });
                         sc.Add(new ScriptedBark { T = 6.4f, Who = me, Text = "那罩子只护六步，把两人拉开打。" });
                         return TowerSpot(0, 64);
                     }
@@ -386,10 +386,10 @@ namespace Qingyun.Core
                     {
                         bool evilHero = Sects.IsEvil(TowerSect);
                         var al = evilHero
-                            ? TowerFoe("wudu", "血影", 2, 1, 3, .82f, TowerSpot(14, 7, 10), "xueying", "xueying", Team.Player)
-                            : TowerFoe("qingyun", "林霜", 2, 1, 3, .85f, TowerSpot(14, 7, 10), "lin", "lin", Team.Player);
+                            ? TowerFoe("wudu", "绛衣", 2, 1, 3, .82f, TowerSpot(14, 7, 10), "xueying", "xueying", Team.Player)
+                            : TowerFoe("qingyun", "谢筠", 2, 1, 3, .85f, TowerSpot(14, 7, 10), "lin", "lin", Team.Player);
                         al.Ai.Prefer = null; al.Ai.Cover = true; TowerAlly = al;
-                        if (evilHero) sc[0] = new ScriptedBark { T = .3f, Who = "血影", Text = "楼里派我来的。三个结丹，一人一个半，别拖我后腿。" };
+                        if (evilHero) sc[0] = new ScriptedBark { T = .3f, Who = "绛衣", Text = "楼里派我来的。三个结丹，一人一个半，别拖我后腿。" };
                         (string sect, string name, float x, float z, float up)[] r = { ("wudu", "黑水客", 2, -26, 14), ("fengyu", "无影", 14, -30, 16), ("wudu", "鬼灯客", 24, -24, 12) };
                         for (int i = 0; i < r.Length; i++) TowerFoe(r[i].sect, r[i].name, 2, st, gf, sk, TowerSpot(r[i].x, r[i].z, r[i].up));
                         return TowerSpot(9, 8, 10);
@@ -420,16 +420,16 @@ namespace Qingyun.Core
             if (F.Kind == TowerGoal.Protect && TowerWard != null)
             {
                 var W = TowerWard;
-                if (W.Dead) { TowerFail("沈砚倒下，护法失败。"); return; }
+                if (W.Dead) { TowerFail("周牧倒下，护法失败。"); return; }
                 W.RootT = MathF.Max(W.RootT, .25f); W.Fly = false;      // 冲关中: 寸步不移
-                if (!_towerWardLow && W.Hp < W.MaxHp * .35f) { _towerWardLow = true; Bark("沈砚", "师兄……我快撑不住了！", true); }
+                if (!_towerWardLow && W.Hp < W.MaxHp * .35f) { _towerWardLow = true; Bark("周牧", "师兄……我快撑不住了！", true); }
             }
             if (F.Kind == TowerGoal.Boss) TowerBossTick();
 
             int alive = TowerFoesAlive;
             if (F.Kind == TowerGoal.Boss && TowerBoss != null && TowerBoss.Dead) { TowerWin("……倒了。"); return; }
             if (alive == 0 && !pending) { TowerWin(null); return; }
-            if ((F.Kind == TowerGoal.Survive || F.Kind == TowerGoal.Protect) && t >= TowerLimit(F)) { TowerWin(F.Kind == TowerGoal.Protect ? "成了，沈砚出关了。" : "撑过去了。"); return; }
+            if ((F.Kind == TowerGoal.Survive || F.Kind == TowerGoal.Protect) && t >= TowerLimit(F)) { TowerWin(F.Kind == TowerGoal.Protect ? "成了，周牧出关了。" : "撑过去了。"); return; }
             if (F.Kind == TowerGoal.TimeAttack && t >= TowerLimit(F)) { TowerFail("时限已到，还剩 " + alive + " 名邪修。"); return; }
         }
 

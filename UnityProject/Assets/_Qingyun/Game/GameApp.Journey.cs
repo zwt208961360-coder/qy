@@ -42,10 +42,13 @@ namespace Qingyun.Game
             if (_titleMenu == "tower") DrawTowerMenu(x, y, bw, bh, g, s);      // 试剑塔塔门(GameApp.Tower.cs)
             else if (_titleMenu == "qingyun")
             {
+                y = H * .28f; bh *= .82f; g *= .6f;      // 第一到六章全列出来, 共 12 个按钮: 收紧排布, 免得压到底部键位说明
                 Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 青云线 —", Hud.Title, new Color(.85f, .92f, 1f), TextAnchor.MiddleCenter);
                 bool hasSave = !string.IsNullOrEmpty(PlayerPrefs.GetString(JourneyState.SaveKey, ""));
                 if (Button(new Rect(x, y, bw, bh), "从头来过")) { RestoreQingyunHero(); NewJourney(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "继续旅程", hasSave)) { RestoreQingyunHero(); ContinueJourney(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "第一章 · 试剑选拔")) { RestoreQingyunHero(); StartChapter1Entry(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "第二章 · 云海群战")) { RestoreQingyunHero(); StartChapter2Entry(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "第三章 · 凡人城镇")) { RestoreQingyunHero(); StartChapter3Entry(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "第四章 · 围猎撼山兕")) { RestoreQingyunHero(); StartChapter4Entry(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), Chapter5Title)) { RestoreQingyunHero(); StartChapter5Entry(); } y += bh + g;      // GameApp.Rescue.cs
@@ -58,17 +61,16 @@ namespace Qingyun.Game
             else if (_titleMenu == "evil")
             {
                 Hud.Text(new Rect(x, y - 40 * s, bw, 32 * s), "— 邪道 · 雾都线 —", Hud.Title, new Color(1f, .62f, .55f), TextAnchor.MiddleCenter);
-                bool unlocked = EvilUnlocked;
-                if (Button(new Rect(x, y, bw, bh), "第一章 · 山道截杀")) StartEvilChapter(1); y += bh + g;
-                if (Button(new Rect(x, y, bw, bh), unlocked ? "第二章 · 夜袭灵光寺" : "第二章 · 夜袭灵光寺（未解锁）", unlocked)) StartEvilChapter(2); y += bh + g;
-                bool unlocked3 = EvilUnlocked3;
-                if (Button(new Rect(x, y, bw, bh), unlocked3 ? "第三章 · 古修洞府" : "第三章 · 古修洞府（未解锁）", unlocked3)) StartEvilChapter(3); y += bh + g;
-                if (Button(new Rect(x, y, bw, bh), EvilUnlocked4 ? Evil4Title : Evil4Title + "（未解锁）", EvilUnlocked4)) StartEvilChapter(4); y += bh + g;      // GameApp.Evil4.cs
-                if (Button(new Rect(x, y, bw, bh), EvilUnlocked5 ? Evil5Title : Evil5Title + "（未解锁）", EvilUnlocked5)) StartEvilChapter(5); y += bh + g;      // GameApp.Evil5.cs
+                // 所有关卡默认全开放; 通关记录(EvilUnlocked* 键 = 前一章已通关)只用来标「已通关」
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked ? "第一章 · 山道截杀（已通关）" : "第一章 · 山道截杀")) StartEvilChapter(1); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked3 ? "第二章 · 夜袭灵光寺（已通关）" : "第二章 · 夜袭灵光寺")) StartEvilChapter(2); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked4 ? "第三章 · 古修洞府（已通关）" : "第三章 · 古修洞府")) StartEvilChapter(3); y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), EvilUnlocked5 ? Evil4Title + "（已通关）" : Evil4Title)) StartEvilChapter(4); y += bh + g;      // GameApp.Evil4.cs
+                if (Button(new Rect(x, y, bw, bh), Evil5Title)) StartEvilChapter(5); y += bh + g;      // GameApp.Evil5.cs
                 if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
                 y += bh + g * 2;
                 var ws = Hud.Sized(Hud.Small, Mathf.RoundToInt(14 * s), true);
-                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，雾都风雨楼的杀手。\n打赢一章，开下一章。", ws, new Color(.85f, .78f, .76f));
+                Hud.Text(new Rect(x, y, bw, 120 * s), "你是墨寒，雾都风雨楼的杀手。\n各章都可直接挑选。", ws, new Color(.85f, .78f, .76f));
             }
             else
             {
@@ -93,6 +95,32 @@ namespace Qingyun.Game
             var P = Sim.Player; P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 0;
             P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };      // 主角自会破雾/破雾掌
             Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P); EnterSite("plaza");
+        }
+
+        /// <summary>标题「第一章」: 新开旅程, 跳过广场报名, 直接进试剑选拔(青云心法1, 筑基初期)。</summary>
+        public void StartChapter1Entry()
+        {
+            Dev.Open = false; Ctl.InputBlocked = false; Hud.BigMessage = ""; Hud.TopText = "";
+            Journey = new JourneyState(Npcs); Journey.NewGame(); Journey.Site = "plaza"; Journey.SetFlagTrue("exam_started"); Journey.Stage = "exam";
+            Sim.Sandbox = false; Runner = MakeRunner();
+            var P = Sim.Player; P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 1) }; P.Realm = Tuning.R_JIDI; P.Stage = 0;
+            P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };      // 主角自会破雾/破雾掌
+            Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P);
+            FadeThen(() => { foreach (var n in _npcs) if (n.View != null) n.View.Destroy(); _npcs.Clear(); Phase = Phase.Story; Runner.StartChapter1(S1); });
+        }
+
+        /// <summary>标题「第二章」: 按第一章打完、林霜调令已到的进度开旅程, 直接进云海群战(筑基后期, 青云心法2 + 观微诀1)。</summary>
+        public void StartChapter2Entry()
+        {
+            Dev.Open = false; Ctl.InputBlocked = false; Hud.BigMessage = "";
+            Journey = new JourneyState(Npcs); Journey.NewGame(); Journey.Site = "duel";
+            foreach (var f in new[] { "exam_started", "exam_done", "lin_invitation_ready" }) Journey.SetFlagTrue(f);
+            Journey.GongfaLevels["qingyun"] = 2; Journey.GongfaLevels["guanwei"] = 1;
+            Sim.Sandbox = false; Runner = MakeRunner();
+            var P = Sim.Player; P.Gongfa = new List<GongfaLv> { new GongfaLv("qingyun", 2), new GongfaLv("guanwei", 1) };
+            P.Loadout = new Loadout { Swords = 3, Guard = true, Jade = true, Blink = true, Wave = true, Pofog = 2, Palm = true };
+            P.Realm = Tuning.R_JIDI; P.Stage = 2; Sim.EnsurePools(P); Sim.ResetActor(P); Sim.ApplyRealm(P);
+            StartCh2();
         }
 
         public void StartChapter3Entry()
@@ -186,6 +214,8 @@ namespace Qingyun.Game
             else if (c == "ch2") StartCh2();
             else if (c == "evil") StartEvilChapter(int.Parse(a[2]));
             else if (c == "arena") { RestoreQingyunHero(); StartArena(a[2]); }      // 同标题「演武场」按钮
+            else if (c == "ch1e") { RestoreQingyunHero(); StartChapter1Entry(); }      // 同标题「第一章」按钮
+            else if (c == "ch2e") { RestoreQingyunHero(); StartChapter2Entry(); }      // 同标题「第二章」按钮
             else if (c == "ch3e") { RestoreQingyunHero(); StartChapter3Entry(); }      // 同标题「第三章」按钮
             else if (c == "ch4e") { RestoreQingyunHero(); StartChapter4Entry(); }      // 同标题「第四章」按钮
             else if (c == "ch5e") { RestoreQingyunHero(); StartChapter5Entry(); }      // 同标题「第五章」按钮(GameApp.Rescue.cs)

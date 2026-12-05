@@ -4,20 +4,20 @@ using System.Collections.Generic;
 namespace Qingyun.Core
 {
     // 邪道 · 雾都线第四章 evil_hunt「断云谷 · 趁火打劫」(场景 beast_valley, 设计见 Docs/SETTINGS_邪道第四章.md, 数值见 E4)。
-    // 三方混战: 撼山兕(Team.Wild, 谁都打) / 青云围猎队(林霜 + 六名筑基, Team.Enemy, 复用正道第四章的兽与 AI) / 墨寒 + 屠九 + 血羽鸦(Team.Player)。
+    // 三方混战: 撼山兕(Team.Wild, 谁都打) / 青云围猎队(裴云舒 + 六名筑基, Team.Enemy, 复用正道第四章的兽与 AI) / 墨寒 + 屠九 + 血羽鸦(Team.Player)。
     // 开局即收官: 撼山兕玄甲尽碎、困在阵中只剩一口气(START_HP_K), 正道七人围着它收割(不再破围奔逃); 墨寒一行伏在谷西的岚气里。
     // 潜伏: 正道的神识/肉眼按距离、雾、蛰伏累积"察觉"(Suspicion), 满了即暴露(Exposed), 此前正道看不见他们(Evil4Masked)。
     // 动旗(可选): 墨寒落地站在困兽旗座上 TAINT_T 秒 → 血煞印污旗座, 困兽阵破 —— 正道收割变慢, 但正道起了警觉。
     // 主目标: 兽死后妖丹出体 → 墨寒站到丹旁读条 PLAYER_CHAN_T 秒(挨打减半)取丹 → 携丹飞到西岭垭口(Exit), 在垭口撑住 EXIT_HOLD 秒等雾都接应开雾门即胜。
     // 携丹不减速; 追兵(E4.Chasers / Evil4Chaser, 现为全队)吞丹回灵、腾空疾追; 在垭口每挨一下, 雾门进度倒退 HOLD_HIT_LOSS 秒。
-    // 失败: 墨寒战死 / 林霜(或接替的正道弟子)先读完 RIGHT_CHAN_T 秒收走妖丹。
+    // 失败: 墨寒战死 / 裴云舒(或接替的正道弟子)先读完 RIGHT_CHAN_T 秒收走妖丹。
     // 钩子: UpdateHunt 末尾(UpdateEvil4) / CanSee(Evil4Masked) / HookIncomingDamage(Evil4Damage) / AiFlee(AiEvil4 → Evil4Think) / StartEvilFight(StartEvil4)。
 
     /// <summary>邪道第四章数值(静态字段: 离线模拟可改)。</summary>
     public static class E4
     {
-        // 平衡(2026-12-04 二次, Evil4BalanceTests, 普通玩家机器人技能 .7, 160 种子): 胜率 57%(91/160); 败因: 林霜封丹 32、夺丹时战死 20、携丹途中战死 17。
-        // 同境界白板一致(2026-12-04 二次调整): 已删正道打兽伤害倍率 PARTY_DMG_K(.35) 与开局气血灵力比例 PARTY_HP_K, 林霜不再升到结丹圆满(与正道第四章同一场围猎: 结丹中期);
+        // 平衡(2026-12-04 二次, Evil4BalanceTests, 普通玩家机器人技能 .7, 160 种子): 胜率 57%(91/160); 败因: 裴云舒封丹 32、夺丹时战死 20、携丹途中战死 17。
+        // 同境界白板一致(2026-12-04 二次调整): 已删正道打兽伤害倍率 PARTY_DMG_K(.35) 与开局气血灵力比例 PARTY_HP_K, 裴云舒不再升到结丹圆满(与正道第四章同一场围猎: 结丹中期);
         // 撼山兕(妖兽, 非修士)与正道第四章同一气血上限(旧 BEAST_HP_K .62 已删), 濒死程度改由 START_HP_K 表达。
         /// <summary>开局兽身余血比例(濒死; 正道约 8~13 秒收割完) / 兽招伤害倍率(血快流干了; 妖兽, 非修士)。</summary>
         public static float START_HP_K = .32f, BEAST_DMG_K = .6f;
@@ -43,7 +43,7 @@ namespace Qingyun.Core
         // ---- 动旗 ----
         public static float TAINT_T = 2.5f, TAINT_REACH = 4.6f, TAINT_NOISE = .25f, TAINT_NOISE_R = 55f;
         // ---- 妖丹 ----
-        public static float DAN_REACH = 4.5f, PLAYER_CHAN_T = 3.5f, RIGHT_CHAN_T = 3.5f, CHAN_HIT_K = .5f;      // 林霜就在兽旁, 封丹与墨寒取丹一样快: 得先打断她
+        public static float DAN_REACH = 4.5f, PLAYER_CHAN_T = 3.5f, RIGHT_CHAN_T = 3.5f, CHAN_HIT_K = .5f;      // 裴云舒就在兽旁, 封丹与墨寒取丹一样快: 得先打断她
         // ---- 同伴 ----
         /// <summary>墨寒对兽造成的仇恨超过此值 = 动手了, 同伴跟着出手。</summary>
         public static float ENGAGE_THREAT = 25f;
@@ -51,6 +51,15 @@ namespace Qingyun.Core
         public static float FOCUS_R = 18f;
         /// <summary>兽死后冲着墨寒来 / 夺丹后追出谷的正道(Kind; 不在名单上的守尸救伤)。现为全队七人。</summary>
         public static string[] Chasers = { "lin", "liaochen", "liaoyin", "chengyao", "wenxu", "junior", "duheng" };
+        /// <summary>
+        /// 本章围猎队的显示名(按 Kind; 不同剧情线不重名): 复用正道第四章的编成与 AI, 但人换成另一队青云 / 心灯庙弟子。
+        /// 领队 LeadName(结丹中期, 取丹人) + 青云四名筑基 + 心灯庙两名筑基僧。
+        /// </summary>
+        public const string LeadName = "裴云舒";
+        public static readonly Dictionary<string, string> PartyNames = new Dictionary<string, string>
+        {
+            ["lin"] = LeadName, ["junior"] = "孟启", ["wenxu"] = "钟岩", ["chengyao"] = "唐蓁", ["duheng"] = "邵平", ["liaochen"] = "净海", ["liaoyin"] = "净山",
+        };
         /// <summary>追兵离墨寒超过这么远(米)就只顾腾空疾追(不出手), 追近了再交回战斗 AI。</summary>
         public static float CHASE_R = 30f;
         /// <summary>妖丹被夺时追兵吞丹回灵到的灵力比例(否则苦战一场的筑基灵力见底, 遁不起来)。</summary>
@@ -127,6 +136,7 @@ namespace Qingyun.Core
 
             var H = SetupHuntBeast(new HuntState { BeastTeam = Team.Wild, PartyTeam = Team.Enemy, Rival = true, DmgK = E4.BEAST_DMG_K, EnrageK = E4.NO_BREAKOUT });
             SpawnHuntParty(H);
+            foreach (var a in H.Party) if (E4.PartyNames.TryGetValue(a.Kind, out var nm)) a.Name = nm;      // 换成本章自己的围猎队(与正道线不重名)
             Evil4EndGame(H);
             H.OnPartHit = Evil4PartHit;
             var E = Evil4 = new Evil4State();
@@ -230,7 +240,7 @@ namespace Qingyun.Core
                 E.DanOut = true; E.DanOutT = Time;
                 var dp = BeastLocal(9f, 0, 4f); dp.Y = GroundY(dp) + 1.4f; E.DanPos = dp;
                 Burst(dp, 0xffd060, 50, 9, 1.4f, 1f); Sfx("cue");
-                foreach (var a in H.Party) if (!a.Dead && a.Ai != null) a.Ai.Prefer = Evil4Chaser(a) ? "player" : null;      // 兽已死: 林霜、了尘冲着抢丹的人来(未暴露前仍看不见), 筑基弟子收拢伤者
+                foreach (var a in H.Party) if (!a.Dead && a.Ai != null) a.Ai.Prefer = Evil4Chaser(a) ? "player" : null;      // 兽已死: 裴云舒、净海冲着抢丹的人来(未暴露前仍看不见), 筑基弟子收拢伤者
                 E4Say("dan_out"); E4Hint("妖丹出体！落地站到旁边取丹，挨打会打断", 6f);
             }
             if (E.DanOut && !E.DanTaken && !E.DanLost) DanTick(P, dt);
@@ -298,11 +308,11 @@ namespace Qingyun.Core
             var E = Evil4; if (E == null || E.Exposed) return;
             E.Exposed = true; E.ExposedT = Time; E.ExposedBy = why; E.Suspicion = 1;
             Sfx("cue"); DoShake(.25f);
-            if (!E4Say("noticed")) Bark("林霜", "雾里有人！雾都的！", true);
+            if (!E4Say("noticed")) Bark(E4.LeadName, "雾里有人！雾都的！", true);
             Script?.Add(new ScriptedBark { T = FightT + 2.6f, Who = "墨寒", Text = E.DanTaken ? "东西到手，不陪你们玩了。" : "啧，露了。那就不藏了。" });
-            // 兽还活着: 林霜与了尘分身来对付墨寒, 余者仍在收割; 兽已死: 追兵(林霜 / 了尘 / 了因)全冲着墨寒来
+            // 兽还活着: 裴云舒与净海分身来对付墨寒, 余者仍在收割; 兽已死: 追兵(裴云舒 / 净海 / 净山)全冲着墨寒来
             foreach (var a in Hunt.Party) if (!a.Dead && a.Ai != null && (Hunt.Dead ? Evil4Chaser(a) : a.Kind == "liaochen" || a.Kind == "lin")) a.Ai.Prefer = "player";
-            if (!E.DanTaken) E4Hint(why + (Hunt.Dead ? "——正道冲你们来了" : "——林霜和了尘冲你们来了"), 5f);
+            if (!E.DanTaken) E4Hint(why + (Hunt.Dead ? "——正道冲你们来了" : "——" + E4.LeadName + "和" + E4.PartyNames["liaochen"] + "冲你们来了"), 5f);
         }
 
         // —— 动旗 ——
@@ -453,7 +463,7 @@ namespace Qingyun.Core
 
         /// <summary>
         /// AI 每帧(AiFlee 之前): 返回 true = 本帧由这里接管移动。
-        /// 林霜(取丹人): 兽死后奔到妖丹旁站定封丹; 屠九 / 血羽鸦: 未动手时跟在墨寒身侧(屠九见正道靠近就起聚云遮掩), 动手后无目标也回到墨寒身边。
+        /// 裴云舒(取丹人): 兽死后奔到妖丹旁站定封丹; 屠九 / 血羽鸦: 未动手时跟在墨寒身侧(屠九见正道靠近就起聚云遮掩), 动手后无目标也回到墨寒身边。
         /// </summary>
         internal bool Evil4Think(Actor A, float dt, IActorActions act, ref InputFrame fr)
         {

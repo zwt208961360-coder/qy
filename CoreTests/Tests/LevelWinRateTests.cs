@@ -69,7 +69,7 @@ namespace Qingyun.Core.Tests
         }
 
         static readonly object TownLock = new object();
-        static WorldEnv MakeEnv(string kind)
+        internal static WorldEnv MakeEnv(string kind)
         {
             switch (kind)
             {

@@ -7,7 +7,7 @@ namespace Qingyun.Game
 {
     /// <summary>
     /// 邪道 · 雾都线 第四章「断云谷 · 夺丹」: 入口(第三章胜利后解锁)、开场对白、战斗 HUD(行迹 / 目标 / 困兽旗与污旗 / 妖丹读条 / 垭口距离 / 两方名单)、
-    /// 按结局拼接的尾声(是否露脸 / 林霜生死 / 正道折损 / 污旗 / 亲手所杀 / 同伴阵亡)、胜负面板、AutoShot 指令。玩法见 Core/Sim/Sim.Evil4.cs。
+    /// 按结局拼接的尾声(是否露脸 / 裴云舒生死 / 正道折损 / 污旗 / 亲手所杀 / 同伴阵亡)、胜负面板、AutoShot 指令。玩法见 Core/Sim/Sim.Evil4.cs。
     /// </summary>
     public partial class GameApp
     {
@@ -60,7 +60,7 @@ namespace Qingyun.Game
             var outro = Evil4Outro();
             var p = E4.Exit; _cineCenter = U.V(new Vec3(p.X, BeastValley.Height(p.X, p.Z) + 4f, p.Z));
             Sim.Mode = GameMode.Dialogue; Ctl.SetCursor(false);
-            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); PlayerPrefs.SetInt(Sim.EvilUnlock5Key, 1); PlayerPrefs.Save(); _e4Sub += "\n已解锁：第五章 · 皇城"; });
+            Hud.StartDialogue(outro, () => { _e4For = E; _e4Result = "win"; _e4Sub = Evil4WinText(); Sim.Mode = GameMode.Wait; Ctl.SetCursor(false); PlayerPrefs.SetInt(Sim.EvilUnlock5Key, 1); PlayerPrefs.Save(); });
         }
 
         void OnEvil4Failed(string text) { _e4For = Sim.Evil4; _e4Result = "fail"; _e4Sub = text ?? ""; Ctl.SetCursor(false); }
@@ -69,13 +69,13 @@ namespace Qingyun.Game
         {
             var E = Sim.Evil4; var Hs = Sim.Hunt; if (E == null || Hs == null) return "撼山兕的妖丹，揣进了你怀里。";
             string s = "撼山兕的妖丹，揣进了你怀里。" + (E.SeenBeforeGrab ? "" : "\n正道到最后也没看清你的脸。");
-            s += "\n林霜" + (Hs.Fallen.Contains("林霜") ? "殒命谷中" : "生还") + "　· 正道殒命 " + Hs.Fallen.Count + " 人" + (E.KilledByUs.Count > 0 ? "（死于你手：" + string.Join("、", E.KilledByUs.ToArray()) + "）" : "");
+            s += "\n" + Qingyun.Core.E4.LeadName + (Hs.Fallen.Contains(Qingyun.Core.E4.LeadName) ? "殒命谷中" : "生还") + "　· 正道殒命 " + Hs.Fallen.Count + " 人" + (E.KilledByUs.Count > 0 ? "（死于你手：" + string.Join("、", E.KilledByUs.ToArray()) + "）" : "");
             if (E.Taints > 0) s += "　· 污旗 " + E.Taints + " 面";
             if (E.AlliesLost.Count > 0) s += "\n折了：" + string.Join("、", E.AlliesLost.ToArray());
             return s;
         }
 
-        /// <summary>尾声: 收尾 → (屠九阵亡) → 是否露脸 → 林霜生死 → 折损过半 → 污旗 → 亲手所杀 → 血羽鸦 → 结语。屠九死了, 他的台词改由雾都接应来说。</summary>
+        /// <summary>尾声: 收尾 → (屠九阵亡) → 是否露脸 → 裴云舒生死 → 折损过半 → 污旗 → 亲手所杀 → 血羽鸦 → 结语。屠九死了, 他的台词改由雾都接应来说。</summary>
         List<DialogueLine> Evil4Outro()
         {
             var L = SE4; var E = Sim.Evil4; var Hs = Sim.Hunt; var outl = new List<DialogueLine>();
@@ -94,10 +94,10 @@ namespace Qingyun.Game
             {
                 if (tuDead) Add("end_tujiu_dead");
                 Add(E.SeenBeforeGrab ? "end_seen" : "end_unseen");
-                Add(Hs.Fallen.Contains("林霜") ? "end_lin_dead" : "end_lin_alive");
+                Add(Hs.Fallen.Contains(Qingyun.Core.E4.LeadName) ? "end_lin_dead" : "end_lin_alive");
                 if (Hs.Fallen.Count >= 3) Add("end_heavy");
                 if (E.Taints > 0) Add("end_taint");
-                var mine = E.KilledByUs.FindAll(n => n != "林霜");      // 林霜之死已在上面单说
+                var mine = E.KilledByUs.FindAll(n => n != Qingyun.Core.E4.LeadName);      // 裴云舒之死已在上面单说
                 if (mine.Count > 0) Add("end_killed", string.Join("、", mine.ToArray()));
                 if (E.AlliesLost.Contains("血羽鸦")) Add("end_crow_dead");
             }

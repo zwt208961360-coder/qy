@@ -44,7 +44,7 @@ namespace Qingyun.Game
                 if (on) Hud.Frame(r, new Color(1f, .85f, .4f), 2);
             }
             y += 2 * (bh + g) + g;
-            Hud.Text(new Rect(x, y, bw, 90 * s), "以" + Sects.Name(_towerSect) + "弟子「" + Sim.TowerHeroName(_towerSect) + "」入塔。\n塔中都是幻身，死了重来便是。过一层，开一层。\n最高：第 " + P.Highest + " 层", ws, new Color(.85f, .82f, .76f));
+            Hud.Text(new Rect(x, y, bw, 90 * s), "以" + Sects.Name(_towerSect) + "弟子「" + Sim.TowerHeroName(_towerSect) + "」入塔。\n塔中都是幻身，死了重来便是。十二层任选一层挑战。\n最高：第 " + P.Highest + " 层", ws, new Color(.85f, .82f, .76f));
             y += 96 * s;
             if (Button(new Rect(x, y, bw, bh), "返回")) _titleMenu = "";
 
@@ -58,7 +58,7 @@ namespace Qingyun.Game
             {
                 var F = Sim.TowerFloors[n]; int i = n - 1;
                 var r = new Rect(gx + (i % 3) * (cw + cg), gy + (i / 3) * (ch + cg), cw, ch);
-                bool open = P.Unlocked(n), clear = P.Highest >= n; float best = P.BestOf(n);
+                bool open = P.Unlocked(n), clear = P.ClearedFloor(n); float best = P.BestOf(n);      // 全层默认开放; clear 只标已通关
                 if (Button(r, "", open)) StartTowerFloor(n);
                 Hud.Frame(r, clear ? new Color(.86f, .7f, .3f, .9f) : open ? new Color(.6f, .7f, .85f, .7f) : new Color(.3f, .3f, .3f, .6f), clear ? 2 : 1);
                 Hud.Text(new Rect(r.x + 12 * s, r.y + 8 * s, r.width - 24 * s, 30 * s), "第" + Sim.TowerNum(n) + "层 · " + F.Name, Hud.Title, open ? new Color(1f, .9f, .62f) : new Color(.55f, .55f, .55f), TextAnchor.MiddleLeft);
@@ -94,7 +94,7 @@ namespace Qingyun.Game
             PlayerPrefs.SetString(TowerProgress.SaveKey, TowerProg.Save()); PlayerPrefs.Save();
             _towerResult = "win";
             _towerSub = "用时 " + t.ToString("0.0") + " 秒" + (rec ? (old >= 0 ? "　·　新纪录（原 " + old.ToString("0.0") + " 秒）" : "　·　首次通关") : "　·　最快 " + old.ToString("0.0") + " 秒")
-                + (F.N < Sim.TowerFloorCount ? "\n第" + Sim.TowerNum(F.N + 1) + "层已开放。" : "\n十二层全过了。再往上，没有层了。");
+                + (F.N < Sim.TowerFloorCount ? "\n可接着挑战第" + Sim.TowerNum(F.N + 1) + "层。" : "\n十二层全过了。再往上，没有层了。");
             Ctl.SetCursor(false);
         }
 
@@ -128,8 +128,8 @@ namespace Qingyun.Game
                 else clock = "用时 " + Sim.FightT.ToString("0") + " 秒";
                 Hud.Text(new Rect(px + 14 * s, py + 4 * s, pw - 28 * s, 28 * s), clock + "　余敌 " + Sim.TowerFoesAlive, Hud.Title, cc, TextAnchor.MiddleRight);
                 Hud.Text(new Rect(px + 14 * s, py + 34 * s, pw - 28 * s, 24 * s), F.Goal, Hud.Sized(Hud.Small, Mathf.RoundToInt(13 * s), false), new Color(.82f, .85f, .88f), TextAnchor.MiddleLeft);
-                float by = Mathf.Max(py + 70 * s, 70 * s + 34 + 22 * s);      // 护法/塔主血条放到 Hud 提示行(y = 70*s, 高 30)之下, 否则"守护沈砚…/最后一相…"提示压在血条标签上
-                if (Sim.TowerWard != null) { TowerBar(new Rect(px, by, pw, 14 * s), "沈砚 · 冲关中", Sim.TowerWard.Hp / Mathf.Max(1, Sim.TowerWard.MaxHp), new Color(.35f, .7f, .95f), s); by += 34 * s; }
+                float by = Mathf.Max(py + 70 * s, 70 * s + 34 + 22 * s);      // 护法/塔主血条放到 Hud 提示行(y = 70*s, 高 30)之下, 否则"守护周牧…/最后一相…"提示压在血条标签上
+                if (Sim.TowerWard != null) { TowerBar(new Rect(px, by, pw, 14 * s), "周牧 · 冲关中", Sim.TowerWard.Hp / Mathf.Max(1, Sim.TowerWard.MaxHp), new Color(.35f, .7f, .95f), s); by += 34 * s; }
                 var B = Sim.TowerBoss;
                 if (B != null && !B.Dead)
                 {

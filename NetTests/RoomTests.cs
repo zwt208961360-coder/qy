@@ -149,14 +149,14 @@ namespace Qingyun.Net.Tests
         {
             RoomCmd c = new RoomCmd();
             c.Kind = RoomCmdKind.SetSeatConfig; c.Seat = 4; c.Arg = 1;
-            c.HasCfg = true; c.Cfg.Loadout.CopyFrom(LoadoutTable.Get(1, 1, 2, 2)); c.Cfg.AiSkill = 95; c.Cfg.AiName = "魇雾";
+            c.HasCfg = true; c.Cfg.Loadout.CopyFrom(LoadoutTable.Get(1, 1, 2, 2)); c.Cfg.AiSkill = 95; c.Cfg.AiName = "幽昙";
             c.HasOptions = true; c.Options.Name = "测试房"; c.Options.Map = 2; c.Options.RoundSeconds = 600; c.Options.FriendlyFire = true;
             RoomCmd d = new RoomCmd();
             Assert.True(RoomCodec.TryDecodeCmd(RoomCodec.EncodeCmd(c), d));
             Assert.Equal(RoomCmdKind.SetSeatConfig, d.Kind);
             Assert.Equal((byte)4, d.Seat);
             Assert.True(d.Cfg.Loadout.SameAs(c.Cfg.Loadout));
-            Assert.Equal("魇雾", d.Cfg.AiName);
+            Assert.Equal("幽昙", d.Cfg.AiName);
             Assert.Equal("测试房", d.Options.Name);
             Assert.Equal((ushort)600, d.Options.RoundSeconds);
             Assert.True(d.Options.FriendlyFire);

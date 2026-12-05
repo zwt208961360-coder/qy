@@ -26,11 +26,10 @@ namespace Qingyun.Game
         public void StartEvilChapter(int ch)
         {
             if (Phase == Phase.Net) return;
-            if (ch == 4) { if (EvilUnlocked4) StartEvil4Chapter(); return; }      // 第四章·断云谷夺丹(GameApp.Evil4.cs)
-            if (ch == 5) { if (EvilUnlocked5) StartEvil5Chapter(); return; }      // 第五章·皇城(GameApp.Evil5.cs)
+            // 所有关卡默认全开放: 各章直接可进, EvilUnlock*Key 只记通关
+            if (ch == 4) { StartEvil4Chapter(); return; }      // 第四章·断云谷夺丹(GameApp.Evil4.cs)
+            if (ch == 5) { StartEvil5Chapter(); return; }      // 第五章·皇城(GameApp.Evil5.cs)
             if (ch < 1 || ch > 3) return;
-            if (ch == 2 && !EvilUnlocked) return;
-            if (ch == 3 && !EvilUnlocked3) return;
             Dev.Open = false; Ctl.InputBlocked = false; Hud.BigMessage = ""; Hud.TopText = ""; _evilResult = ""; _evilSub = "";
             FadeThen(() =>
             {
@@ -48,19 +47,19 @@ namespace Qingyun.Game
             if (Sim.FightKind == "evil_ambush")
             {
                 PlayerPrefs.SetInt(Sim.EvilUnlockKey, 1); PlayerPrefs.Save();
-                _evilSub = "韩松、苏芷死在山道上，信没送到青云。\n已解锁：第二章 · 夜袭灵光寺";
+                _evilSub = "韩松、苏芷死在山道上，信没送到青云。";
             }
             else if (Sim.FightKind == "evil_temple")
             {
                 PlayerPrefs.SetInt(Sim.EvilUnlock3Key, 1); PlayerPrefs.Save();
                 _evilSub = (Sim.Ward != null && Sim.Ward.On ? "护寺金光还亮着，里头的人已经死绝了。" : "灯塔全倒，明灯禅师圆寂。")
-                    + "\n照夜尊者赶到时，寺里没剩一个喘气的。\n已解锁：第三章 · 古修洞府";
+                    + "\n照夜尊者赶到时，寺里没剩一个喘气的。";
             }
             else
             {
                 if (PalaceScene.Treasure != null) PalaceScene.Treasure.SetActive(false);
                 _evilSub = (Sim.PalaceBossDown ? "顾长风败亡，三名正道结丹也没能拦住你。" : "顾长风与三名正道结丹一路追杀，也没能拦住你。") + "\n太虚真人的遗宝，让你带出了洞府。";
-                PlayerPrefs.SetInt(Sim.EvilUnlock4Key, 1); PlayerPrefs.Save(); _evilSub += "\n已解锁：第四章 · 断云谷夺丹";
+                PlayerPrefs.SetInt(Sim.EvilUnlock4Key, 1); PlayerPrefs.Save();
             }
         }
 
