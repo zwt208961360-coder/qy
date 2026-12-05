@@ -128,19 +128,21 @@ function doorLeaves(cx, cz, w, h, leafH, rows, cols, plaqueKey, bars) {
     if (plaqueKey) { put(plaqueKey, new THREE.PlaneGeometry(3.3, 1.2), cx, (h + leafH) / 2 + .05, cz + .5, 0, .12); put('gold', box(3.5, 1.4, .08), cx, (h + leafH) / 2 + .05, cz + .44, 0, .12); }
   }
 }
-/** 木梯(一层一架, 转角两跑): 踏板 + 两根楼梯帮 + 外侧扶手望柱 + 转角平台(四根立柱托着)。尺寸全取自平面常数, 与 Core 的踏步碰撞盒逐级对应。 */
+/** 木梯(一层一架, 转角两跑, 宽 3.6 米的主楼梯): 踏板 + 每跑三根楼梯帮 + 外侧栏杆与中间扶手 + 转角平台(四根立柱托着)。尺寸全取自平面常数, 与 Core 的踏步碰撞盒逐级对应。 */
 function stairPart(s) {
-  const y0 = min0(s) + P.stairT - P.stairRise, N = P.stairN, R = P.stairRise, G = P.stairRun, xm = (P.stairX0 + P.stairX1) / 2, zm = (P.wellZ0 + P.wellZ1) / 2, W = P.stairW, ym = y0 + N * R;
-  for (let k = 0; k < N - 1; k++) put('woodDark', box(W - .08, .08, G + .04), xm, y0 + (k + 1) * R - .04, P.stairZ0 + (k + .5) * G);      // 第一跑: 贴西墙, 向南上
-  for (let k = 0; k < N - 1; k++) put('woodDark', box(G + .04, .08, W - .08), P.wellX0 + (k + .5) * G, ym + (k + 1) * R - .04, zm);      // 第二跑: 贴南墙, 向东上
-  put('woodDark', box(W, .12, W), xm, ym - .06, zm); for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('woodDark', box(.2, ym - y0 - .12, .2), xm + dx * (W / 2 - .12), (y0 + ym - .12) / 2, zm + dz * (W / 2 - .12));
-  const z0 = P.stairZ0 - G * .5, x1 = P.wellX1 + G * .5;
-  for (const sx of [-1, 1]) bar('woodDark', [xm + sx * (W / 2 - .06), y0 - .2, z0], [xm + sx * (W / 2 - .06), ym - .2 - R, P.wellZ0], .1, .36);      // 楼梯帮
-  for (const sz of [-1, 1]) bar('woodDark', [P.wellX0, ym - .2, zm + sz * (W / 2 - .06)], [x1, ym + N * R - .2 - R, zm + sz * (W / 2 - .06)], .1, .36);
-  const xe = P.stairX1 - .05, zn = P.wellZ0 + .05;      // 扶手: 第一跑东侧, 第二跑北侧, 平台两个外边
-  bar('wood', [xe, y0 + 1.0, P.stairZ0], [xe, ym + 1.0, P.wellZ0], .08, .1); bar('wood', [P.wellX0, ym + 1.0, zn], [P.wellX1, ym + N * R + 1.0 - R, zn], .08, .1);
-  for (let k = 0; k < N - 1; k += 3) { put('wood', box(.08, 1.0, .08), xe, y0 + (k + 1) * R + .5, P.stairZ0 + (k + .5) * G); put('wood', box(.08, 1.0, .08), P.wellX0 + (k + .5) * G, ym + (k + 1) * R + .5, zn); }
-  put('wood', box(.12, 1.15, .12), xe, ym + .57, zn);
+  const y0 = min0(s) + P.stairT - P.stairRise, N = P.stairN, R = P.stairRise, G = P.stairRun, W = P.stairW, xm = (P.stairX0 + P.stairX1) / 2, zm = (P.stairSZ0 + P.stairSZ1) / 2, ym = y0 + N * R, fx = P.stairFootX;
+  for (let k = 0; k < N - 1; k++) put('woodDark', box(G + .04, .08, W - .1), fx - (k + .5) * G, y0 + (k + 1) * R - .04, zm);      // 第一跑: 贴南墙, 向西上
+  for (let k = 0; k < N - 1; k++) put('woodDark', box(W - .1, .08, G + .04), xm, ym + (k + 1) * R - .04, P.wellZ1 - (k + .5) * G);      // 第二跑: 贴西墙, 向北上
+  put('woodDark', box(W, .12, W), xm, ym - .06, zm); for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('woodDark', box(.24, ym - y0 - .12, .24), xm + dx * (W / 2 - .14), (y0 + ym - .12) / 2, zm + dz * (W / 2 - .14));
+  for (const o of [-1, 0, 1]) {      // 楼梯帮
+    bar('woodDark', [fx + G * .5, y0 - .2, zm + o * (W / 2 - .08)], [P.stairX1, ym - .2 - R, zm + o * (W / 2 - .08)], .12, .36);
+    bar('woodDark', [xm + o * (W / 2 - .08), ym - .2, P.wellZ1], [xm + o * (W / 2 - .08), ym + N * R - .2 - R, P.wellZ0 - G * .5], .12, .36);
+  }
+  const zn = P.stairSZ0 + .06, xe = P.stairX1 - .06;      // 栏杆: 第一跑北侧 + 中间扶手; 第二跑东侧 + 中间扶手
+  for (const zz of [zn, zm]) bar('wood', [fx, y0 + 1.0, zz], [P.stairX1, ym + 1.0, zz], .08, .1);
+  for (const xx of [xe, xm]) bar('wood', [xx, ym + 1.0, P.wellZ1], [xx, ym + N * R + 1.0 - R, P.wellZ0], .08, .1);
+  for (let k = 0; k < N - 1; k += 2) { for (const zz of [zn, zm]) put('wood', box(.08, 1.0, .08), fx - (k + .5) * G, y0 + (k + 1) * R + .5, zz); for (const xx of [xe, xm]) put('wood', box(.08, 1.0, .08), xx, ym + (k + 1) * R + .5, P.wellZ1 - (k + .5) * G); }
+  put('wood', box(.14, 1.2, .14), xe, ym + .6, zn);
 }
 /** 拒马: 一根横木上交叉穿着削尖的木桩。 */
 function barricade(s) {
@@ -163,14 +165,16 @@ function ballista(s) {
 }
 
 // ---------------- 不可破坏的结构 ----------------
-/** 楼板: 木地板(材质 12) + 底下的楞木; 观星台台面是方砖。 */
-function slab(s) {
-  const top = s.name == '观星台';
+/** 一块楼板(按柱网分格的可破坏部件): 木地板(材质 12) + 底下的楞木; 观星台台面是方砖。 */
+function slabTile(s) {
+  const top = s.name.startsWith('台面');
   for (const [x, z, hw, hd, , y0, y1] of s.boxes) {
     put(top ? 'deck' : 'floor', box(hw * 2, y1 - y0, hd * 2), x, (y0 + y1) / 2, z);
-    if (hw > 3 && hd > 3) for (let u = -hw + 1.5; u <= hw - 1.4; u += 3) put('woodDark', box(.3, .4, hd * 2), x + u, y0 - .2, z);      // 楞木
+    if (hw > 1.5 && hd > 1.5) for (let u = -hw + 1.2; u <= hw - 1.1; u += 2.4) put('woodDark', box(.3, .4, hd * 2), x + u, y0 - .2, z);      // 楞木
   }
 }
+/** 梁架上不可破坏的小块: 柱脚、梯口(楼板块打掉以后它们还在, 柱子和梯口不悬空)。 */
+function slabFrame(s) { const top = s.name == '观星台'; for (const [x, z, hw, hd, , y0, y1] of s.boxes) put(top ? 'deck' : 'floor', box(hw * 2 + .02, y1 - y0 + .02, hd * 2 + .02), x, (y0 + y1) / 2, z); }
 /** 观星台台沿: 砖砌女墙 + 压面石。 */
 function parapet(s) { for (const [x, z, hw, hd, , y0, y1] of s.boxes) { put('brick', box(hw * 2, y1 - y0 - .2, hd * 2), x, (y0 + y1 - .2) / 2, z); put('stone', box(hw * 2 + .16, .2, hd * 2 + .16), x, y1 - .1, z); } }
 /** 门楼: 观星门上方的砖过梁 + 墙顶一座三间城门楼(石台明、六柱、额枋斗拱、庑殿顶、匾)。 */
@@ -215,6 +219,7 @@ function ruin(s, type) {
   const flats = (n, cx, cz, rx, rz, yb, key, a, b) => { for (let i = 0; i < n; i++) put(key, box(a * (.6 + rnd() * .8), .04, b * (.6 + rnd() * .8)), cx + (rnd() - .5) * rx, yb + .03 + rnd() * .22, cz + (rnd() - .5) * rz, rnd() * 3.1, (rnd() - .5) * .5, (rnd() - .5) * .5); };
   const stump = (x, y, z) => { put('stone', box(1.3, .3, 1.3), x, y + .15, z); put('wood', cyl(.5, .56, .7, 14), x, y + .65, z); put('woodDark', cyl(.16, .5, .28, 7), x, y + 1.06, z);      // 残桩: 柱础 + 一截柱身 + 劈裂的断口
     put('wood', cyl(.5, .5, 1.2, 12), x + .95, y + .5, z + .5, rnd() * 3.1, 0, PI / 2); put('wood', cyl(.5, .5, .8, 12), x - .7, y + .5, z - 1.0, rnd() * 3.1, 0, PI / 2); };      // 滚落的柱段
+  if (type == 'slab') { const yb = Math.floor(y0 / SH) * SH, key = s.name.startsWith('台面') ? 'deck' : 'floor'; flats(12, s.x, s.z, s.w * .55, s.d * .55, yb, key, 2.0, .34); sticks(6, s.x, s.z, s.w * .5, s.d * .5, yb, 'woodDark', 3.2); return; }      // 楼板块: 断板和楞木落在下一层
   if (ground) {
     placed(s.x, 0, s.z, s.yaw || 0, () => {
       const w = s.w * .84, d = s.d * .84, ax = s.w >= s.d;
@@ -250,7 +255,8 @@ for (const s of D.parts) {
   else if (n == '观星门') { doorLeaves(s.x, s.z, P.gateW, P.gateH, P.gateH, 9, 7, null, [1.3, 2.7]); part(s.id, true); ruin(s, 'door'); }
   else if (n == '楼门') { doorLeaves(s.x, s.z + .3, P.doorW, P.doorH, 5.9, 7, 6, 'plaque2', [1.3]); part(s.id, true); ruin(s, 'door'); }
   else if (n == '门楼') gateTower(s);
-  else if (n.startsWith('楼板') || n == '观星台') slab(s);
+  else if (n.startsWith('楼面·') || n.startsWith('台面·')) { slabTile(s); part(s.id, true); ruin(s, 'slab'); }
+  else if (n.startsWith('楼板') || n == '观星台') slabFrame(s);
   else if (n == '台沿') parapet(s);
   else if (n == '浑天仪') armillary(s);
 }
@@ -272,8 +278,8 @@ for (const sx of [-1, 1]) for (const sz of [0, 1]) {      // 院墙四角的角�
 put('pave2', box(TH * 2 - WT * 2, .12, TH * 2 - WT * 2), tx, -.03, tz);
 for (let lv = 1; lv <= P.storeys; lv++) {
   const y = lv * SH, yb = y - P.slabT - .4;
-  for (const c of [-21, -10.5, 10.5, 21]) {      // 柱网上的大梁(柱列都在天井之外); 西边那根到梯井口为止, 不挡木梯
-    const z0 = tz - TH + 1.7, z1 = c == -21 ? P.wellZ0 - .4 : tz + TH - 1.7; put('woodDark', box(.5, .6, z1 - z0), tx + c, yb - .3, (z0 + z1) / 2);
+  for (const c of [-21, -10.5, 10.5, 21]) {      // 柱网上的大梁(柱列都在天井之外; 楼板块打掉以后梁架还在)
+    const z0 = tz - TH + 1.7, z1 = tz + TH - 1.7; put('woodDark', box(.5, .6, z1 - z0), tx + c, yb - .3, (z0 + z1) / 2);
     put('woodDark', box(TH * 2 - 3.4, .6, .5), tx, yb - .3, tz + c);
   }
   put('woodDark', box(AH * 2 + .5, .5, .25), tx, y - .45, tz + AH + .12); put('woodDark', box(AH * 2 + .5, .5, .25), tx, y - .45, tz - AH - .12); put('woodDark', box(.25, .5, AH * 2 + .5), tx + AH + .12, y - .45, tz); put('woodDark', box(.25, .5, AH * 2 + .5), tx - AH - .12, y - .45, tz);      // 天井口的封边枋
@@ -283,11 +289,11 @@ for (let lv = 1; lv <= P.storeys; lv++) {
     put('wood', box(w + (w > 1 ? .1 : 0), .1, d + (d > 1 ? .1 : 0)), tx + sx, y + 1.05, tz + sz); put('wood', box(w, .08, d), tx + sx, y + .6, tz + sz); put('wood', box(w, .12, d), tx + sx, y + .12, tz + sz);
     for (let u = -a; u <= a + .01; u += 1.66) put('wood', box(.14, 1.2, .14), tx + (w > 1 ? u : sx), y + .6, tz + (w > 1 ? sz : u));
   }
-  // 梯井口: 北沿、西沿栏杆(东头是梯口)
-  const wz = P.wellZ0 - .08, wx = P.wellX0 - .08, wl = P.wellX1 - P.wellX0;
-  for (const yy of [1.05, .6, .12]) { put('wood', box(wl, .09, .09), (P.wellX0 + P.wellX1) / 2, y + yy, wz); put('wood', box(.09, .09, P.stairW), wx, y + yy, (P.wellZ0 + P.wellZ1) / 2); }
-  for (let u = 0; u <= wl + .01; u += wl / 4) put('wood', box(.13, 1.2, .13), P.wellX0 + u, y + .6, wz);
-  put('wood', box(.13, 1.2, .13), wx, y + .6, P.wellZ1 - .1);
+  // 梯井口: 东沿、南沿栏杆(北头是梯口, 西边是墙)
+  const wx = P.wellX1 + .08, wz = P.wellZ1 + .08, wl = P.wellZ1 - P.wellZ0;
+  for (const yy of [1.05, .6, .12]) { put('wood', box(.09, .09, wl), wx, y + yy, (P.wellZ0 + P.wellZ1) / 2); put('wood', box(P.stairW, .09, .09), (P.wellX0 + P.wellX1) / 2, y + yy, wz); }
+  for (let u = 0; u <= wl + .01; u += wl / 4) put('wood', box(.13, 1.2, .13), wx, y + .6, P.wellZ0 + u);
+  put('wood', box(.13, 1.2, .13), P.wellX0 + .1, y + .6, wz);
 }
 // 观星台陈设: 圭表(北 - 南向的石圭 + 铜表)、日晷
 { const y = P.summitY, gx = -17, gz = -4; put('stone', box(1.1, .5, 6.4), gx, y + .25, gz); put('stone', box(.7, .12, 6.0), gx, y + .56, gz); put('bronze', box(.26, 2.8, .12), gx, y + 1.9, gz + 2.9); put('bronze', box(.5, .1, .2), gx, y + 3.3, gz + 2.9);

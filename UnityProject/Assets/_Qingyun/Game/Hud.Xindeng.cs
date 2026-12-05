@@ -16,9 +16,9 @@ namespace Qingyun.Game
             if (L.Seal || L.Roar || L.Vajra)
             {
                 float sw = 70 * s, sh = 46 * s, gap = 6 * s, total = 3 * sw + 2 * gap, x = (W0 - total) * .5f, y = H0 - 90 * s - sh - 10 * s;
-                XdSlot(new Rect(x, y, sw, sh), "6", "镇心印", L.Seal, P.SealCastT > 0, P.SealCastT > 0 ? "结印" : "", P.SealCd, X.SEAL_CD, s); x += sw + gap;
-                XdSlot(new Rect(x, y, sw, sh), "7", "狮子吼", L.Roar, false, "", P.RoarCd, X.ROAR_CD, s); x += sw + gap;
-                XdSlot(new Rect(x, y, sw, sh), "8", "金刚定", L.Vajra, P.VajraT > 0, P.VajraT > 0 ? P.VajraT.ToString("0.0") + "秒" : "", P.VajraCd, X.VAJRA_CD, s);
+                XdSlot(new Rect(x, y, sw, sh), KeyBinds.Label("seal"), "镇心印", L.Seal, P.SealCastT > 0, P.SealCastT > 0 ? "结印" : "", P.SealCd, X.SEAL_CD, s); x += sw + gap;
+                XdSlot(new Rect(x, y, sw, sh), KeyBinds.Label("roar"), "狮子吼", L.Roar, false, "", P.RoarCd, X.ROAR_CD, s); x += sw + gap;
+                XdSlot(new Rect(x, y, sw, sh), KeyBinds.Label("vajra"), "金刚定", L.Vajra, P.VajraT > 0, P.VajraT > 0 ? P.VajraT.ToString("0.0") + "秒" : "", P.VajraCd, X.VAJRA_CD, s);
             }
             // —— 玩家自身: 身法被镇 / 心灯熄灭 ——
             float cy = 172 * s;

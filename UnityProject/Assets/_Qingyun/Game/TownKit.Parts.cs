@@ -178,12 +178,20 @@ namespace Qingyun.Game
             {
                 if (b.Y1 > L + .01f) continue; Vector3 p; Quaternion r; Vector3 sz; BoxLocal(s, b, out p, out r, out sz);
                 k.Push(new Vector3(p.x, b.Y0, p.z), r);
-                if (b.Y0 < .5f) k.BoxT(Vector3.zero, sz.x * .5f, sz.z * .5f, sz.x * .5f - .2f, sz.z * .5f - .2f, sz.y, Mul(Brick, c.FV(.95f, 1.05f)));
+                if (b.Y0 < .5f)
+                {
+                    k.BoxT(Vector3.zero, sz.x * .5f, sz.z * .5f, sz.x * .5f - .2f, sz.z * .5f - .2f, sz.y, Mul(Brick, c.FV(.95f, 1.05f)));
+                    // 砖缝线: 只画在墩台自己的两面上, 跟着收分(墩台上窄下宽)贴面 —— 原先按整座门宽横拉一条, 横穿门洞、又从收分的墙面里戳出来, 看着像门后一道道横杠
+                    for (int i = 1; i * 1.8f < sz.y - .3f; i++)
+                    {
+                        float y = i * 1.8f, tin = .2f * y / sz.y;
+                        for (int sd = -1; sd <= 1; sd += 2) k.Box(new Vector3(0, y, sd * (sz.z * .5f - tin + .02f)), new Vector3(sz.x - 2 * tin, .1f, .05f), Mul(Brick, .78f));
+                    }
+                }
                 else { k.Box(new Vector3(0, sz.y * .5f, 0), sz, Mul(Brick, .95f)); lintelY = Mathf.Min(lintelY, b.Y0); for (int q = 0; q < 9; q++) { float a = Mathf.PI * q / 8f; k.Box(new Vector3(Mathf.Cos(a) * sz.x * .48f, -.15f + Mathf.Sin(a) * .5f, 0), new Vector3(.5f, .35f, sz.z + .06f), Mul(Brick, .8f), Quaternion.Euler(0, 0, a * Mathf.Rad2Deg - 90)); } }
                 k.Pop();
                 front = Mathf.Min(front, p.z - sz.z * .5f); back = Mathf.Max(back, p.z + sz.z * .5f);
             }
-            for (int i = 1; i <= Mathf.FloorToInt(L / 1.8f); i++) k.Box(new Vector3(0, i * 1.8f, front + .06f), new Vector3(s.W, .1f, .05f), Mul(Brick, .78f));
             k.Box(new Vector3(0, L + .05f, 0), new Vector3(s.W, .1f, s.D), Cl(.44f, .43f, .42f));
             // 台顶垛口(空壳之外的边)
             float hw = s.W * .5f, hd = s.D * .5f; int nm = Mathf.Max(2, Mathf.RoundToInt(s.W / 1.7f));

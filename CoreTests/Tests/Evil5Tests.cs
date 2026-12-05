@@ -190,7 +190,113 @@ namespace Qingyun.Core.Tests
             var sim = Start(); BreakGate(sim); Assert.Equal(2, sim.Evil5.Phase);
             sim.StartFight(Sim.Evil5Kind); sim.Ready = 0;
             var E = sim.Evil5; Assert.Equal(0, E.Phase); Assert.True(E.DomeOn); Assert.Equal(3, E.EyesAlive); Assert.Equal(StructState.Intact, E.Door.State);
-            Assert.Equal(E5.ATK_JD + E5.ATK_ZJ + 2 + 1, sim.Actors.Count(a => a.Team == Team.Player));
+            Assert.Equal(E5.ATK_JD + E5.ATK_ZJ + 2, E.Attackers.Count);
+            Assert.Equal(E5.ATK_JD + E5.ATK_ZJ + 2 + 1, sim.Actors.Count(a => a.Team == Team.Player && a.Realm > 0 && a.Kind != "blood_bird"));      // 只数修士(凡人兵 / 妖禽另算)
+            Assert.Empty(E.ShockWarn); Assert.Empty(E.Fogs);
+        }
+
+        // ================= 远空斗法与余波(Sim.Evil5.Sky.cs) =================
+        static E5Shock Shock(Sim sim, int kind, Vec3 at)
+        {
+            var s = new E5Shock { Kind = kind, Src = kind == 0 ? 0 : kind == 1 ? 2 : 4, Pos = new Vec3(at.X, sim.Env.TerrainH(at.X, at.Z), at.Z), Dir = new Vec3(1, 0, 0), WarnT = E5Sky.WARN, WarnMax = E5Sky.WARN };
+            s.R = kind == 0 ? E5Sky.FOG_R : kind == 1 ? E5Sky.FIST_R : E5Sky.BOLT_W * .5f; s.Len = kind == 2 ? E5Sky.BOLT_LEN : 0;
+            return s;
+        }
+
+        [Fact] public void Five_yuanying_three_attack_two_defend_and_stay_far_away()
+        {
+            Assert.Equal(5, E5Sky.Five.Length); Assert.Equal(3, E5Sky.Five.Count(y => y.Atk)); Assert.Equal(2, E5Sky.Five.Count(y => !y.Atk));
+            Assert.Equal(new[] { "wudu", "mingyue", "xiuluo" }, E5Sky.Five.Where(y => y.Atk).Select(y => y.Sect));
+            Assert.Contains(E5Sky.Five, y => !y.Atk && y.Sect == "tianyan");
+            var sim = Start(); var E = sim.Evil5;
+            Assert.DoesNotContain(sim.Actors, a => a.Realm >= 3);      // 元婴不下场
+            for (int i = 0; i < 5; i++) for (float t = 0; t < 60; t += 7.3f)
+                {
+                    var p = sim.Evil5SkyPos(i, t);
+                    Assert.True(p.Y > 150 && p.Z < CityPlan.MinZ - 200, "far sky " + p);      // 远在可达范围之外
+                }
+            // 阵眼碎 → 交锋线向守方(东)推
+            float x0 = sim.Evil5SkyPos(0, 0).X; BreakEyes(sim); RunFight(sim, 8f); Assert.True(E.SkyTilt > .9f, "tilt " + E.SkyTilt);
+            Assert.True(sim.Evil5SkyPos(0, 0).X > x0 + 40, "attackers pushed east");
+        }
+
+        [Fact] public void Aftershock_warns_first_then_lands_and_hurts_but_does_not_one_shot()
+        {
+            var sim = Start(); var E = sim.Evil5; var P = sim.Player;
+            foreach (var a in sim.Actors.Where(x => x.Team == Team.Enemy).ToList()) sim.KillActor(a);
+            E.NextShockT = 1e9f; E.NextReinT = 1e9f; foreach (var m in E.Machines) m.Cd = 1e9f;
+            Put(sim, P, 0, 150); P.Qi = 0; float hp0 = P.Hp;
+            var s = Shock(sim, 1, P.Pos); E.ShockWarn.Add(s);
+            RunFight(sim, E5Sky.WARN * .6f);
+            Assert.Single(E.ShockWarn); Assert.Equal(hp0, P.Hp);      // 预警期间不伤人
+            Put(sim, P, 0, 150); P.Qi = 0; RunFight(sim, E5Sky.WARN * .5f);
+            Assert.Empty(E.ShockWarn); Assert.True(E.LastShockT > 0);
+            float lost = hp0 - P.Hp;
+            Assert.True(lost >= 45f, "hurts at least like a heavy blow: " + lost);
+            // 墨寒修听雨诀(气血减半, 112): 按「气血 + 护体真气」计不超过四成; 护体真气打空时一下约掉六成多气血, 也不会被秒
+            Assert.True(lost <= (P.MaxHp + P.MaxQi) * .4f, "no more than 40% of hp+qi: " + lost + "/" + P.MaxHp + "+" + P.MaxQi);
+            Assert.False(P.Dead);
+        }
+
+        [Fact] public void Aftershock_hits_both_sides_drops_mortals_and_damages_the_gate()
+        {
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true;
+            BreakEyes(sim);
+            var at = new Vec3(0, 0, CityPlan.InnerS + 3);
+            var atk = E.Attackers.First(); var def = E.Defenders.First(a => !a.Dead);
+            Put(sim, atk, at.X + 2, at.Z + 2); Put(sim, def, at.X - 2, at.Z + 2); atk.Qi = def.Qi = 0;
+            var mortal = sim.CreateActor(new ActorSpec { Kind = "test_mortal", Name = "凡人", Team = Team.Enemy, Realm = 0, X = at.X, Y = 0, Z = at.Z + 4, Ai = new AiState() });
+            Put(sim, mortal, at.X, at.Z + 4);
+            float ha = atk.Hp, hd = def.Hp, door = E.Door.Hp;
+            sim.ResolveShock(Shock(sim, 1, at));
+            Assert.True(atk.Hp < ha && def.Hp < hd, "both sides hurt");
+            Assert.True(atk.Kb.LengthSq > 1 && def.Kb.LengthSq > 1, "knocked away");
+            Assert.True(mortal.Dead, "mortal drops");
+            Assert.True(E.Door.Hp < door, "gate takes a hit");
+            // 雷光: 一道直线, 线外不伤
+            var far = E.Attackers.Skip(1).First(); Put(sim, far, at.X, at.Z + 30); float hf = far.Hp; float hb = def.Hp;
+            sim.ResolveShock(Shock(sim, 2, def.Pos));
+            Assert.Equal(hf, far.Hp); Assert.True(def.Hp < hb || def.Dead);
+            // 血雾: 留一团雾持续掉血
+            sim.ResolveShock(Shock(sim, 0, new Vec3(0, 0, 150)));
+            Assert.Single(E.Fogs);
+        }
+
+        [Fact] public void Aftershock_points_stay_on_the_field_and_repeat_with_the_seed()
+        {
+            string Seq(int seed)
+            {
+                var sim = Start(seed); var E = sim.Evil5; var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < 30; i++)
+                {
+                    var s = sim.PickShock();
+                    Assert.InRange(s.Pos.X, -E5Sky.AREA_X, E5Sky.AREA_X); Assert.InRange(s.Pos.Z, E5Sky.AREA_Z0, E5Sky.AREA_Z1);
+                    Assert.True(CityPlan.Walkable(s.Pos.X, s.Pos.Z));
+                    sb.Append(s.Kind).Append(':').Append(s.Pos.X.ToString("0.0")).Append(',').Append(s.Pos.Z.ToString("0.0")).Append(';');
+                }
+                return sb.ToString();
+            }
+            var a = Seq(31); Assert.Equal(a, Seq(31)); Assert.NotEqual(a, Seq(32));
+            Assert.Contains("0:", a); Assert.Contains("1:", a); Assert.Contains("2:", a);
+        }
+
+        [Fact] public void Aftershocks_come_every_twenty_to_thirty_five_seconds()
+        {
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true;
+            RunFight(sim, E5Sky.FIRST - 1); Assert.Equal(0, E.ShockCount);
+            RunFight(sim, 2f); Assert.Equal(1, E.ShockCount); float gap = E.NextShockT - sim.FightT;
+            Assert.InRange(gap, E5Sky.GAP_LO - E5Sky.GAP_LATE - 2.1f, E5Sky.GAP_HI);
+            RunFight(sim, 3f); Assert.Empty(E.ShockWarn);
+        }
+
+        [Fact] public void Ai_runs_out_of_the_warning_circle()
+        {
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true;
+            E.NextShockT = 1e9f;
+            var d = E.Defenders.First(a => a.SiegeRole == 4); Put(sim, d, 0, -12);
+            var c = new Vec3(d.Pos.X + .5f, 0, d.Pos.Z); var s = Shock(sim, 1, c); E.ShockWarn.Add(s);
+            for (int i = 0; i < (int)(E5Sky.WARN * 30) - 2; i++) sim.Step(1 / 30f);
+            Assert.False(s.Covers(d.Pos, 0), "defender still inside at " + d.Pos);
         }
     }
 }

@@ -38,8 +38,31 @@ namespace Qingyun.Game
                 v.Root.transform.rotation = Quaternion.LookRotation(Quaternion.Euler(0, turn, 0) * -fw, Vector3.up);
                 var nm = v.Root.transform.Find("name"); if (nm != null) nm.gameObject.SetActive(false);
                 foreach (var nmChild in new[] { "jade", "qiShell", "puff", "bind", "carrySword" }) { var t = v.Root.transform.Find(nmChild); if (t != null) t.gameObject.SetActive(false); }
+                var rp = v.Root.transform.position; var rf = v.Root.transform.forward;
+                specs[i].Pos = new Vec3(rp.x, rp.y, -rp.z); specs[i].Yaw = Mathf.Atan2(rf.x, -rf.z); specs[i].OnGround = true;
             }
             CharModels.Enabled = keep;
+        }
+
+        /// <summary>charrun 速度 相位(弧度) [纵深]: 让这一排人物原地「跑」并定格在步态某一相位(-1 = 自然循环); charrun off 停。</summary>
+        public static float RunSpd = -1f, RunPh = -1f;
+        public static void Run(string[] a)
+        {
+            if (a.Length < 2 || a[1] == "off") { RunSpd = -1f; foreach (var v in _views) v.DebugPhase = -1f; return; }
+            RunSpd = float.Parse(a[1]); RunPh = a.Length > 2 ? float.Parse(a[2]) : -1f;
+        }
+        public static void Tick()
+        {
+            if (RunSpd < 0 || _views.Count == 0 || GameApp.I == null || GameApp.I.Sim == null) return;
+            var cam = Camera.main;
+            foreach (var v in _views)
+            {
+                var A = v.A; if (A.Def == null) A.Def = new DefSet { Shield = new DefObj(), Jade = new DefObj(), Qi = new DefObj() };
+                A.Hspeed = RunSpd; A.OnGround = true; A.Fly = false;
+                A.Vel = new Vec3(Mathf.Sin(A.Yaw) * RunSpd, 0, Mathf.Cos(A.Yaw) * RunSpd);
+                v.DebugPhase = RunPh;
+                try { v.Update(GameApp.I.Sim, Time.deltaTime, cam, null, false); } catch (System.Exception e) { Debug.LogWarning("[charrun] " + A.Name + ": " + e.Message); }
+            }
         }
     }
 }

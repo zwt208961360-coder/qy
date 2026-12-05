@@ -50,13 +50,8 @@ namespace Qingyun.Core
             if (s.Realm < 0 || s.Realm >= T.REALMS.Count) r.Errors.Add(who + ": 境界越界");
             if (s.Stage < 0 || s.Stage >= T.STAGES.Count) r.Errors.Add(who + ": 小境界越界");
             var L = s.Loadout;
-            if (L.Swords < 0 || L.Orb < 0 || L.Pofog < 0 || L.Pofog > 2) r.Errors.Add(who + ": 法宝数量非法");
-            if (L.Swords + L.Orb > T.SLOTS.Sword) r.Errors.Add(who + ": 攻击法宝(飞剑+控水珠)超过 " + T.SLOTS.Sword);
-            int def = (L.Guard ? 1 : 0) + (L.Jade ? 1 : 0) + (L.Qi ? 1 : 0);
-            if (def > T.SLOTS.Defense) r.Errors.Add(who + ": 防御法宝超过 " + T.SLOTS.Defense);
-            int spell = (L.Wave ? 1 : 0) + (L.Mist ? 1 : 0) + (L.Pofog > 0 ? 1 : 0) + (L.Palm ? 1 : 0);
-            if (spell > T.SLOTS.Spell) r.Errors.Add(who + ": 神通超过 " + T.SLOTS.Spell);
-            if (s.Gongfa.Count > T.SLOTS.Gongfa) r.Errors.Add(who + ": 功法超过 " + T.SLOTS.Gongfa);
+            Gear.SlotErrors(L, s.Gongfa.Count, T, r.Errors, who);      // 槽位规则与玩家背包共用(Core/Data/Gear.cs)
+            int def = Gear.Use(L, GearSlot.Defense);
             var seen = new HashSet<string>();
             foreach (var g in s.Gongfa)
             {

@@ -38,9 +38,11 @@ namespace Qingyun.Core
         /// 凡人建筑(民居 ~180、商铺 ~250、酒楼 ~420) 结丹 2~3 剑倒; 寺庙大殿/宝塔(~1000~1260) 元婴 3~4 剑倒, 剑气一下。
         /// </summary>
         public const float HpK = .3f;
+        /// <summary>倒塌后瓦砾堆的底高 / 高度 / 占地系数(默认: 落在地面、高 1.2 米、占地 84%)。楼上的楼板块这类部件改成落在下一层、矮到能跨过去。</summary>
+        public float RubbleY = 0, RubbleH = 1.2f, RubbleK = .42f;
         public void SetDestroyedBox()
         {
-            Boxes.Clear(); Boxes.Add(new BoxCol(X,Z,MathF.Max(.5f,W*.42f),MathF.Max(.5f,D*.42f),Yaw,0,1.2f));
+            Boxes.Clear(); Boxes.Add(new BoxCol(X,Z,MathF.Max(.5f,W*RubbleK),MathF.Max(.5f,D*RubbleK),Yaw,RubbleY,RubbleY+RubbleH));
         }
     }
 

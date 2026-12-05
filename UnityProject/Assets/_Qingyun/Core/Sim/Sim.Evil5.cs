@@ -67,6 +67,17 @@ namespace Qingyun.Core
         public int DefFallen, AtkFallen, MachinesDown, EyesDown;
         public float GateOpenT = -99, WonT = -99;
         public bool Won; public string Fail = "";
+        // —— 远空斗法与余波(Sim.Evil5.Sky.cs) ——
+        /// <summary>远空局面向攻方倾斜的程度(0..1): 阵眼每碎一座 +1/3, 大阵破了 = 1。</summary>
+        public float SkyTilt;
+        /// <summary>预警中的余波(公开: 凡人兵据此散开)。</summary>
+        public readonly List<E5Shock> ShockWarn = new List<E5Shock>();
+        public readonly List<E5Fog> Fogs = new List<E5Fog>();
+        /// <summary>最近结算的余波(画面用, [0] 最新)。</summary>
+        public readonly E5ShockFx[] ShockFx = new E5ShockFx[6];
+        public float NextShockT, LastShockT = -99; public int ShockCount; public bool ShockHinted;
+        /// <summary>余波专用随机源(开局从关卡随机源分出: 同一种子可复现)。</summary>
+        public Rng ShockRng = new Rng(1);
         public Evil5State() { for (int i = 0; i < Shots.Length; i++) Shots[i] = new SiegeShot(); }
         public int EyesAlive { get { int n = 0; foreach (var e in Eyes) if (e != null && e.State != StructState.Destroyed) n++; return n; } }
         public int AttackersAlive { get { int n = 0; foreach (var a in Attackers) if (!a.Dead && !a.Gone) n++; return n; } }
@@ -155,11 +166,14 @@ namespace Qingyun.Core
             P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.06f; UpdateBoxes(P);
             P.SiegeRole = 1; P.SiegePost = 1;
             E.NextReinT = E5.REIN_FIRST;
+            SkyStart();      // 远空五位元婴 / 余波计时(Sim.Evil5.Sky.cs)
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;      // 结算由 Evil5Win 放行
             Mode = GameMode.Fight; Ready = 3f; FightT = 0; BarkLast = -99;
             var sc = new List<ScriptedBark>(); var st = StoryE5?.Bark("start");
             if (st != null) for (int i = 0; i < st.Count; i++) sc.Add(new ScriptedBark { T = .3f + i * 2.8f, Who = st[i].Who, Text = st[i].Text });
             Script = sc;      // 开场目标只在 HUD 目标栏显示一行, 不再另弹提示
+            Evil5RidersStart();      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
+            Evil5ArmyStart();      // 两边的凡人军队: 墙头守军 / 门内预备队 / 攻城军阵 / 撞车 / 云梯(Sim.Evil5.Army.cs)
             return true;
         }
 
@@ -208,8 +222,10 @@ namespace Qingyun.Core
             if (!E.Won) EndT = MathF.Max(EndT, 99f);
             E.DomeFlash = MathF.Max(0, E.DomeFlash - dt * 2.5f);
             UpdateShots(dt);
+            SkyTick(dt);      // 远空局面 / 余波预警与结算 / 血雾(Sim.Evil5.Sky.cs)
             if (Mode != GameMode.Fight || Ready > 0 || EvilFailed || E.Won) return;
             var P = Player; if (P == null || P.Dead) return;
+            Evil5ArmyTick(dt);      // 两边的凡人军队作战(Sim.Evil5.Army.cs / Sim.Mortal.cs)
             // —— 阵亡统计 ——
             foreach (var a in E.Defenders) if (a.Dead && _e5Dead.Add(a)) { E.DefFallen++; if (a == E.Boss) E5Say("boss_down"); }
             foreach (var a in E.Attackers) if (a.Dead && _e5Dead.Add(a)) { E.AtkFallen++; if (a == E.Tujiu) { if (!E5Say("tujiu_down")) Bark("墨寒", "屠九……", true); } else if (a == E.Commander) E5Say("commander_down"); }
@@ -235,6 +251,7 @@ namespace Qingyun.Core
             if (E.Phase == 1 && E.Door != null && E.Door.State == StructState.Destroyed) GateBreak();
             if (E.Phase == 2) HoldTick(P, dt);
             ReinTick(dt);
+            Evil5RidersTick(dt);      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
             // —— 失败线 ——
             if (E.AttackersAlive < E5.ROUT_N) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的人折了大半，剩下的四散出城。皇城没破。"); return; }
             if (FightT > E5.TIME_LIMIT) { E.Fail = "time"; E5Say("yuanying_return"); EvilFail("远空一声长啸，正道元婴斩了对手，掉头回来了。这城攻不下了。"); return; }
@@ -440,6 +457,7 @@ namespace Qingyun.Core
                 AiBrain.Think(A, tdt, this, this);
             }
             SiegeSteer(A, dt);
+            SkyDodge(A);      // 躲余波预警圈 / 血雾(Sim.Evil5.Sky.cs)
             AiUnstick(A, dt);
             MoveActor(A, A.Mv, A.WantDash, dt);
             return true;

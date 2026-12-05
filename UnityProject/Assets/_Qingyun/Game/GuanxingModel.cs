@@ -147,18 +147,25 @@ namespace Qingyun.Game
         }
         static void StairPart(Structure s)
         {
-            int N = P.StairN; float R = P.StairRise, G = P.StairRun, W = P.StairW, y0 = Min0(s) + P.StairT - R, xm = (P.StairX0 + P.StairX1) / 2, zm = (P.WellZ0 + P.WellZ1) / 2, ym = y0 + N * R;
-            for (int k = 0; k < N - 1; k++) Put("woodDark", Box(W - .08f, .08f, G + .04f), xm, y0 + (k + 1) * R - .04f, P.StairZ0 + (k + .5f) * G);
-            for (int k = 0; k < N - 1; k++) Put("woodDark", Box(G + .04f, .08f, W - .08f), P.WellX0 + (k + .5f) * G, ym + (k + 1) * R - .04f, zm);
+            int N = P.StairN; float R = P.StairRise, G = P.StairRun, W = P.StairW, y0 = Min0(s) + P.StairT - R, xm = (P.StairX0 + P.StairX1) / 2, zm = (P.StairSZ0 + P.StairSZ1) / 2, ym = y0 + N * R, fx = P.StairFootX;
+            for (int k = 0; k < N - 1; k++) Put("woodDark", Box(G + .04f, .08f, W - .1f), fx - (k + .5f) * G, y0 + (k + 1) * R - .04f, zm);
+            for (int k = 0; k < N - 1; k++) Put("woodDark", Box(W - .1f, .08f, G + .04f), xm, ym + (k + 1) * R - .04f, P.WellZ1 - (k + .5f) * G);
             Put("woodDark", Box(W, .12f, W), xm, ym - .06f, zm);
-            foreach (var d in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) }) Put("woodDark", Box(.2f, ym - y0 - .12f, .2f), xm + d.x * (W / 2 - .12f), (y0 + ym - .12f) / 2, zm + d.y * (W / 2 - .12f));
-            float z0 = P.StairZ0 - G * .5f, x1 = P.WellX1 + G * .5f;
-            foreach (int sx in new[] { -1, 1 }) Bar("woodDark", new Vector3(xm + sx * (W / 2 - .06f), y0 - .2f, z0), new Vector3(xm + sx * (W / 2 - .06f), ym - .2f - R, P.WellZ0), .1f, .36f);
-            foreach (int sz in new[] { -1, 1 }) Bar("woodDark", new Vector3(P.WellX0, ym - .2f, zm + sz * (W / 2 - .06f)), new Vector3(x1, ym + N * R - .2f - R, zm + sz * (W / 2 - .06f)), .1f, .36f);
-            float xe = P.StairX1 - .05f, zn = P.WellZ0 + .05f;
-            Bar("wood", new Vector3(xe, y0 + 1.0f, P.StairZ0), new Vector3(xe, ym + 1.0f, P.WellZ0), .08f, .1f); Bar("wood", new Vector3(P.WellX0, ym + 1.0f, zn), new Vector3(P.WellX1, ym + N * R + 1.0f - R, zn), .08f, .1f);
-            for (int k = 0; k < N - 1; k += 3) { Put("wood", Box(.08f, 1.0f, .08f), xe, y0 + (k + 1) * R + .5f, P.StairZ0 + (k + .5f) * G); Put("wood", Box(.08f, 1.0f, .08f), P.WellX0 + (k + .5f) * G, ym + (k + 1) * R + .5f, zn); }
-            Put("wood", Box(.12f, 1.15f, .12f), xe, ym + .57f, zn);
+            foreach (var d in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) }) Put("woodDark", Box(.24f, ym - y0 - .12f, .24f), xm + d.x * (W / 2 - .14f), (y0 + ym - .12f) / 2, zm + d.y * (W / 2 - .14f));
+            foreach (int o in new[] { -1, 0, 1 })
+            {
+                Bar("woodDark", new Vector3(fx + G * .5f, y0 - .2f, zm + o * (W / 2 - .08f)), new Vector3(P.StairX1, ym - .2f - R, zm + o * (W / 2 - .08f)), .12f, .36f);
+                Bar("woodDark", new Vector3(xm + o * (W / 2 - .08f), ym - .2f, P.WellZ1), new Vector3(xm + o * (W / 2 - .08f), ym + N * R - .2f - R, P.WellZ0 - G * .5f), .12f, .36f);
+            }
+            float zn = P.StairSZ0 + .06f, xe = P.StairX1 - .06f;
+            foreach (float zz in new[] { zn, zm }) Bar("wood", new Vector3(fx, y0 + 1.0f, zz), new Vector3(P.StairX1, ym + 1.0f, zz), .08f, .1f);
+            foreach (float xx in new[] { xe, xm }) Bar("wood", new Vector3(xx, ym + 1.0f, P.WellZ1), new Vector3(xx, ym + N * R + 1.0f - R, P.WellZ0), .08f, .1f);
+            for (int k = 0; k < N - 1; k += 2)
+            {
+                foreach (float zz in new[] { zn, zm }) Put("wood", Box(.08f, 1.0f, .08f), fx - (k + .5f) * G, y0 + (k + 1) * R + .5f, zz);
+                foreach (float xx in new[] { xe, xm }) Put("wood", Box(.08f, 1.0f, .08f), xx, ym + (k + 1) * R + .5f, P.WellZ1 - (k + .5f) * G);
+            }
+            Put("wood", Box(.14f, 1.2f, .14f), xe, ym + .6f, zn);
         }
         static void Barricade(Structure s)
         {
@@ -183,15 +190,16 @@ namespace Qingyun.Game
         }
 
         // ---------------- 不可破坏的结构 ----------------
-        static void Slab(Structure s)
+        static void SlabTile(Structure s)
         {
-            bool top = s.Name == "观星台";
+            bool top = s.Name.StartsWith("台面");
             foreach (var b in s.Boxes)
             {
                 Put(top ? "deck" : "floor", Box(b.HW * 2, b.Y1 - b.Y0, b.HD * 2), b.X, (b.Y0 + b.Y1) / 2, b.Z);
-                if (b.HW > 3 && b.HD > 3) for (double u = -b.HW + 1.5; u <= b.HW - 1.4; u += 3) Put("woodDark", Box(.3f, .4f, b.HD * 2), b.X + (float)u, b.Y0 - .2f, b.Z);
+                if (b.HW > 1.5f && b.HD > 1.5f) for (double u = -b.HW + 1.2; u <= b.HW - 1.1; u += 2.4) Put("woodDark", Box(.3f, .4f, b.HD * 2), b.X + (float)u, b.Y0 - .2f, b.Z);
             }
         }
+        static void SlabFrame(Structure s) { bool top = s.Name == "观星台"; foreach (var b in s.Boxes) Put(top ? "deck" : "floor", Box(b.HW * 2 + .02f, b.Y1 - b.Y0 + .02f, b.HD * 2 + .02f), b.X, (b.Y0 + b.Y1) / 2, b.Z); }
         static void Parapet(Structure s) { foreach (var b in s.Boxes) { Put("brick", Box(b.HW * 2, b.Y1 - b.Y0 - .2f, b.HD * 2), b.X, (b.Y0 + b.Y1 - .2f) / 2, b.Z); Put("stone", Box(b.HW * 2 + .16f, .2f, b.HD * 2 + .16f), b.X, b.Y1 - .1f, b.Z); } }
         static void GateTower(Structure s)
         {
@@ -247,6 +255,7 @@ namespace Qingyun.Game
         static void Ruin(Structure s, string type)
         {
             Reseed(1000 + s.Id); float y0 = Min0(s), fy = (float)Math.Floor((y0 + .5f) / SH) * SH; bool ground = fy < 1, alongX = s.W >= s.D; float L = Mathf.Max(s.W, s.D);
+            if (type == "slab") { float yb = (float)Math.Floor(y0 / SH) * SH; string key = s.Name.StartsWith("台面") ? "deck" : "floor"; Flats(12, s.X, s.Z, s.W * .55f, s.D * .55f, yb, key, 2.0f, .34f); Sticks(6, s.X, s.Z, s.W * .5f, s.D * .5f, yb, "woodDark", 3.2f); return; }
             if (ground)
             {
                 Placed(s.X, 0, s.Z, s.Yaw, () =>
@@ -292,7 +301,8 @@ namespace Qingyun.Game
                 else if (n == "观星门") { DoorLeaves(s.X, s.Z, P.GateW, P.GateH, P.GateH, 9, 7, null, new[] { 1.3f, 2.7f }); SetPart(ix, true); Ruin(s, "door"); }
                 else if (n == "楼门") { DoorLeaves(s.X, s.Z + .3f, P.DoorW, P.DoorH, 5.9f, 7, 6, "plaque2", new[] { 1.3f }); SetPart(ix, true); Ruin(s, "door"); }
                 else if (n == "门楼") GateTower(s);
-                else if (n.StartsWith("楼板") || n == "观星台") Slab(s);
+                else if (n.StartsWith("楼面·") || n.StartsWith("台面·")) { SlabTile(s); SetPart(ix, true); Ruin(s, "slab"); }
+                else if (n.StartsWith("楼板") || n == "观星台") SlabFrame(s);
                 else if (n == "台沿") Parapet(s);
                 else if (n == "浑天仪") Armillary(s);
             }
@@ -320,7 +330,7 @@ namespace Qingyun.Game
                 float y = lv * SH, yb = y - P.SlabT - .4f;
                 foreach (float c in new[] { -21f, -10.5f, 10.5f, 21f })
                 {
-                    float z0 = tz - TH + 1.7f, z1 = c == -21f ? P.WellZ0 - .4f : tz + TH - 1.7f; Put("woodDark", Box(.5f, .6f, z1 - z0), tx + c, yb - .3f, (z0 + z1) / 2);
+                    float z0 = tz - TH + 1.7f, z1 = tz + TH - 1.7f; Put("woodDark", Box(.5f, .6f, z1 - z0), tx + c, yb - .3f, (z0 + z1) / 2);
                     Put("woodDark", Box(TH * 2 - 3.4f, .6f, .5f), tx, yb - .3f, tz + c);
                 }
                 Put("woodDark", Box(AH * 2 + .5f, .5f, .25f), tx, y - .45f, tz + AH + .12f); Put("woodDark", Box(AH * 2 + .5f, .5f, .25f), tx, y - .45f, tz - AH - .12f); Put("woodDark", Box(.25f, .5f, AH * 2 + .5f), tx + AH + .12f, y - .45f, tz); Put("woodDark", Box(.25f, .5f, AH * 2 + .5f), tx - AH - .12f, y - .45f, tz);
@@ -332,10 +342,10 @@ namespace Qingyun.Game
                     Put("wood", Box(w + (w > 1 ? .1f : 0), .1f, d + (d > 1 ? .1f : 0)), tx + sx, y + 1.05f, tz + sz); Put("wood", Box(w, .08f, d), tx + sx, y + .6f, tz + sz); Put("wood", Box(w, .12f, d), tx + sx, y + .12f, tz + sz);
                     for (double u = -a; u <= a + .01; u += 1.66) Put("wood", Box(.14f, 1.2f, .14f), tx + (w > 1 ? (float)u : sx), y + .6f, tz + (w > 1 ? sz : (float)u));
                 }
-                float wz = P.WellZ0 - .08f, wx = P.WellX0 - .08f, wl = P.WellX1 - P.WellX0;
-                foreach (float yy in new[] { 1.05f, .6f, .12f }) { Put("wood", Box(wl, .09f, .09f), (P.WellX0 + P.WellX1) / 2, y + yy, wz); Put("wood", Box(.09f, .09f, P.StairW), wx, y + yy, (P.WellZ0 + P.WellZ1) / 2); }
-                for (double u = 0; u <= wl + .01; u += wl / 4) Put("wood", Box(.13f, 1.2f, .13f), P.WellX0 + (float)u, y + .6f, wz);
-                Put("wood", Box(.13f, 1.2f, .13f), wx, y + .6f, P.WellZ1 - .1f);
+                float wx = P.WellX1 + .08f, wz = P.WellZ1 + .08f, wl = P.WellZ1 - P.WellZ0;
+                foreach (float yy in new[] { 1.05f, .6f, .12f }) { Put("wood", Box(.09f, .09f, wl), wx, y + yy, (P.WellZ0 + P.WellZ1) / 2); Put("wood", Box(P.StairW, .09f, .09f), (P.WellX0 + P.WellX1) / 2, y + yy, wz); }
+                for (double u = 0; u <= wl + .01; u += wl / 4) Put("wood", Box(.13f, 1.2f, .13f), wx, y + .6f, P.WellZ0 + (float)u);
+                Put("wood", Box(.13f, 1.2f, .13f), P.WellX0 + .1f, y + .6f, wz);
             }
             { float y = P.SummitY, gx = -17, gz = -4; Put("stone", Box(1.1f, .5f, 6.4f), gx, y + .25f, gz); Put("stone", Box(.7f, .12f, 6.0f), gx, y + .56f, gz); Put("bronze", Box(.26f, 2.8f, .12f), gx, y + 1.9f, gz + 2.9f); Put("bronze", Box(.5f, .1f, .2f), gx, y + 3.3f, gz + 2.9f);
               float sx = 17, sz = -4; Put("stone", Box(1.6f, .3f, 1.6f), sx, y + .15f, sz); Put("stone", Cyl(.34f, .44f, 1.0f, 12), sx, y + .8f, sz); Put("stone", Cyl(.95f, .95f, .12f, 32), sx, y + 1.75f, sz, 0, .87f); Put("bronze", Cyl(.03f, .03f, 1.3f, 6), sx, y + 1.75f, sz, 0, .87f); }

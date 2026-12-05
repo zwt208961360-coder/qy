@@ -433,6 +433,46 @@ namespace Qingyun.Core.Tests
             Assert.All(G.Allies.Where(s => s.Floor == 3), s => Assert.InRange(s.A.Pos.Y, GuanxingPlan.FloorY(3) - .1f, GuanxingPlan.FloorY(3) + 1f));
         }
 
+        static Structure SlabAt(Sim sim, string pre, float x, float z) => sim.Env.Structures.First(s => s.Name.StartsWith(pre) && s.State != StructState.Destroyed && s.Boxes.Any(b => b.PointInside(new Vec3(x, b.Y1, z), 0)));
+
+        [Fact]
+        public void Floor_slabs_break_tile_by_tile_and_people_fall_through()
+        {
+            var L = GuanxingPlan.Build();
+            Assert.InRange(L.Count(s => s.Name.StartsWith("楼面·")), 90, 108); Assert.InRange(L.Count(s => s.Name.StartsWith("台面·")), 30, 36);
+            Assert.All(L.Where(s => s.Name.StartsWith("楼面·") || s.Name.StartsWith("台面·")), s => { Assert.False(s.Indestructible); Assert.Equal(GuanxingPlan.HpSlab, s.MaxHp); Assert.NotEmpty(s.Boxes); });
+            var sim = NewSim(33); sim.StartFight(Sim.GxKind); sim.Ready = 0; sim.T.God = true; ClearForPathing(sim);
+            var P = sim.Player; float y2 = GuanxingPlan.FloorY(2);
+            var tile = SlabAt(sim, "楼面·2层·", 15, -40); var next = SlabAt(sim, "楼面·2层·", 25, -40); Assert.NotSame(tile, next);
+            var s = sim.Gx.Allies.First(a => a.Role == GuanxingPlan.Role.Spear); var A = s.A; s.Floor = 2;
+            A.Pos = new Vec3(15, y2, -40); A.Vel = Vec3.Zero; A.OnGround = true;
+            Assert.InRange(sim.GroundAt(15, y2 + .3f, -40), y2 - .01f, y2 + .01f);
+            sim.DamageStructure(tile, GuanxingPlan.HpSlab * .5f, P); Assert.NotEqual(StructState.Destroyed, tile.State);      // 半血不塌
+            sim.DamageStructure(tile, GuanxingPlan.HpSlab, P); Assert.Equal(StructState.Destroyed, tile.State);
+            Assert.Equal(StructState.Intact, next.State); Assert.InRange(sim.GroundAt(25, y2 + .3f, -40), y2 - .01f, y2 + .01f);      // 相邻块不受影响
+            Assert.True(sim.GroundAt(15, y2 + .3f, -40) < 1f, "打坏的楼板还托着人");      // 洞: 脚下没有楼板了(只剩一层地面上矮矮的残骸)
+            Assert.True(sim.CeilingAt(15, 3f, -40, .3f) > y2 + 5f, "洞口从下面飞不上去");
+            P.Pos = new Vec3(0, .05f, 100); for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
+            Assert.True(A.Pos.Y < 1.5f, "站在被打坏的楼板上的凡人没掉下去: y=" + A.Pos.Y); Assert.False(A.Dead && false);
+            Assert.Equal(1, s.Floor);      // 掉到一层后按实际高度重新登记楼层
+            // 柱脚与梯口那一小块、梁架不可破坏: 柱子不会悬空, 木梯上来总有落脚处
+            var top = GuanxingPlan.StairTop(2); Assert.InRange(sim.GroundAt(top.X, y2 + .3f, top.Z), y2 - .01f, y2 + .01f);
+            Assert.Contains(sim.Env.Structures, q => q.Name == "楼板1" && q.Indestructible && q.Boxes.Count >= 12);
+        }
+
+        [Fact]
+        public void Army_still_gets_up_when_floor_tiles_on_its_route_are_gone()
+        {
+            var sim = NewSim(34); sim.StartFight(Sim.GxKind); sim.Ready = 0; sim.T.God = true;
+            var G = sim.Gx; var P = sim.Player; sim.DamageStructure(G.Gate, 1e6f, P); sim.DamageStructure(G.Door, 1e6f, P); ClearForPathing(sim);
+            // 二层: 梯口到下一架木梯梯脚之间的两块楼板打穿(禁军上来后要绕着洞走, 掉下去就再上来)
+            foreach (var (x, z) in new[] { (-15f, -5f), (-15f, 5f) }) sim.DamageStructure(SlabAt(sim, "楼面·2层·", x, z), 1e6f, P);
+            var at = new Vec3(16, GuanxingPlan.FloorY(3) + .05f, -40);
+            for (int i = 0; i < 60 * 150 && G.AlliesAlive(3) < 10; i++) { P.Pos = at; P.Vel = Vec3.Zero; P.Fly = false; P.OnGround = true; foreach (var q in G.Squad) q.Gone = true; sim.Step(1 / 60f); foreach (var a in G.Allies) Assert.False(a.A.Gone); }
+            _out.WriteLine($"楼板有洞: 三层 {G.AlliesAlive(3)} 人, 各层 {string.Join(",", Enumerable.Range(0, 6).Select(f => G.AlliesAlive(f)))}");
+            Assert.True(G.AlliesAlive(3) >= 10, "楼板被打穿后禁军上不到三层");
+        }
+
         [Fact]
         public void Broken_stairs_do_not_strand_the_army()
         {

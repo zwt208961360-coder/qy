@@ -77,6 +77,11 @@ class Char:
             self.arm[s] = (S, E, W, d)
             hip = (s * .095 * w, 0, Z(.93)); knee = (s * .10 * w, -.01, Z(.5))
             B.bone('leg' + nm, 'body', hip); B.bone('shin' + nm, 'leg' + nm, knee)
+        # 袍摆前/后片(精致人物): 运行时前片随「最靠前的大腿」前顶, 后片随「最靠后的大腿 + 小腿后踢」后扬(ActorView.CharModel.cs HemUpdate)。
+        # 凡人群众(lod=crowd)保持 15 根骨(烘焙动画贴图的骨数固定), 不加。
+        self.hem = self.P.get('lod') != 'crowd'
+        if self.hem:
+            B.bone('hemF', 'body', (0, 0, Z(.93))); B.bone('hemB', 'body', (0, 0, Z(.93)))
         f = self.sex == 'f'
         self.head_c = (0, -.004, Z(1.665) if not f else Z(1.665) + .004)
         self.head_s = .965 if f else 1.0
@@ -86,8 +91,18 @@ class Char:
         x, y, z = co; Z = self.Z
         t = G.smooth(Z(.97), Z(.40), z) * .88
         wl = 1 / (1 + math.exp(-x / .035))
-        d = {'body': 1 - t}
-        if t > 0: d['legL'] = t * wl; d['legR'] = t * (1 - wl)
+        if getattr(self, 'hem', False):
+            # 前片/后片挂 hemF/hemB(按方位角 cos² 分配), 两侧仍跟各自的腿。前后片在大腿中段(Z .62)就全权跟随,
+            # 否则前腿抬起时大腿会顶穿袍子前面(袍面只转了一部分角度)。
+            r2 = x * x + y * y + 1e-9; cf = y * y / r2 if y < 0 else 0.0; cb = y * y / r2 if y > 0 else 0.0      # 面朝 -Y
+            th = G.smooth(Z(1.0), Z(.62), z); sd = (1 - cf - cb) * t
+            d = {'body': max(0.0, 1 - th * (cf + cb) - sd)}
+            if th * cf > 0: d['hemF'] = th * cf
+            if th * cb > 0: d['hemB'] = th * cb
+            if sd > 0: d['legL'] = sd * wl; d['legR'] = sd * (1 - wl)
+        else:
+            d = {'body': 1 - t}
+            if t > 0: d['legL'] = t * wl; d['legR'] = t * (1 - wl)
         top = G.smooth(Z(1.0), Z(1.12), z)
         if top > 0: d['chest'] = top * d.pop('body')
         return d

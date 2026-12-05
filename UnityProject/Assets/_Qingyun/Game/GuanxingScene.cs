@@ -72,7 +72,7 @@ namespace Qingyun.Game
             var drv = root.GetComponent<DuskDriver>(); if (drv == null) drv = root.gameObject.AddComponent<DuskDriver>();
             // URP 的主光(投影的那盏)取 RenderSettings.sun; 编辑器场景里自带的 "Directional Light"(正午角度)若占着这个位置, 影子就会是正午的短影、与着色器里的夕阳方向对不上(实测)
             if (sun != null && RenderSettings.sun != sun) { if (!drv.SunSet) { drv.SavedSun = RenderSettings.sun; drv.SunSet = true; } RenderSettings.sun = sun; }
-            if (drv.Sky == null) { drv.SavedSky = RenderSettings.skybox; drv.Sky = MeadowKit.SkyMat(); }
+            if (drv.Sky == null) { drv.SavedSky = RenderSettings.skybox; drv.Sky = BuildKit.KitSky(new Color(1.25f, 0.62f, 0.40f), new Color(0.24f, 0.19f, 0.30f), -0.03f) ?? MeadowKit.SkyMat(); }
             if (drv.Sky != null) RenderSettings.skybox = drv.Sky;
         }
 

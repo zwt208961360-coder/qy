@@ -8,7 +8,7 @@ namespace Qingyun.Game
     /// <summary>
     /// 邪道第五章「皇城」的动态外观(只读 Sim.Evil5): 护城大阵罩(受击闪光 / 崩碎)、三座阵眼(光柱连阵罩, 碎了倾倒下沉)、
     /// 守城器械(床弩 / 符箭塔 / 法炮: 转向瞄准, 红色瞄准线 / 落点红圈, 拆毁后焦黑歪倒冒烟)、器械射出的弩箭 / 符箭 / 炮弹(对象池)、
-    /// 正阳门门扇(受击震动, 破门时向城内倒下)、破口光圈(守住进度)、北面天际飞来的援兵剑光、远空两位元婴斗法(青光 vs 血光, 交击闪光后隔几息才传来闷雷)。
+    /// 正阳门门扇(受击震动, 破门时向城内倒下)、破口光圈(守住进度)、北面天际飞来的援兵剑光。远空五位元婴斗法与余波见 Evil5Sky.cs。
     /// 挂在 GameApp 下常驻; 每局(Sim.Evil5 换了实例)重建一次。玩法见 Core/Sim/Sim.Evil5.cs。
     /// </summary>
     public sealed class Evil5View : MonoBehaviour
@@ -36,12 +36,7 @@ namespace Qingyun.Game
         Transform _hold, _holdPillar; Material _holdMat, _pillarMat;
         // 援兵剑光
         readonly Transform[] _rein = new Transform[8]; readonly Vector3[] _reinA = new Vector3[8], _reinB = new Vector3[8]; float _reinSeen = -99, _reinT0 = -99;
-        // 远空斗法
-        Transform _orbG, _orbR, _clash, _skyGlow; Material _orbRMat, _clashMat, _skyMat;
-        readonly Transform[] _trailG = new Transform[10], _trailR = new Transform[10]; readonly Vector3[] _histG = new Vector3[10], _histR = new Vector3[10];
-        float _histT, _clashT = -99, _rumbleT = -1; int _cycle = -1; float _deadRT = -1;
 
-        static Vector3 DuelCenter => W(0, 215, -560);
 
         // ================================================================ 资源
         static void Res()
@@ -100,7 +95,7 @@ namespace Qingyun.Game
             Res();
             if (_root != null) Destroy(_root.gameObject);
             _root = Prim.Empty("e5_view", transform).transform; var t = _root;
-            var E = sim.Evil5; _for = E; _mach.Clear(); _domeWas = true; _domeFallT = -1; _doorFallT = -1; _reinSeen = E.LastReinT; _reinT0 = -99; _cycle = -1; _deadRT = -1; _rumbleT = -1;
+            var E = sim.Evil5; _for = E; _mach.Clear(); _domeWas = true; _domeFallT = -1; _doorFallT = -1; _reinSeen = E.LastReinT; _reinT0 = -99;
 
             // —— 护城大阵罩 ——
             _domeMat = Art.GlowTex(HexTex, new Color(1f, .78f, .38f, .12f)); _domeMat.mainTextureScale = new Vector2(20, 9);
@@ -158,18 +153,7 @@ namespace Qingyun.Game
             // —— 援兵剑光 ——
             for (int i = 0; i < _rein.Length; i++) { _rein[i] = Part("rein" + i, t, _cyl, _cyan, Vector3.zero, Vector3.zero); _rein[i].gameObject.SetActive(false); }
 
-            // —— 远空斗法 ——
-            var duel = Prim.Empty("duel", t).transform;
-            _skyMat = Mats.Glow(new Color(1f, .7f, .5f, .12f), 1.2f); _skyGlow = Part("skyGlow", duel, _quad, _skyMat, DuelCenter, Vector3.one * 220);
-            _orbG = Part("qing", duel, _quad, _cyan, DuelCenter, Vector3.one * 16);
-            _orbRMat = Mats.Glow(new Color(1f, .16f, .1f), 3f); _orbR = Part("xue", duel, _quad, _orbRMat, DuelCenter, Vector3.one * 16);
-            _clashMat = Mats.Glow(new Color(1f, .95f, .8f), 4f); _clash = Part("clash", duel, _quad, _clashMat, DuelCenter, Vector3.zero);
-            for (int i = 0; i < _trailG.Length; i++)
-            {
-                float k = 1f - i / (float)_trailG.Length;
-                _trailG[i] = Part("tq", duel, _quad, _cyan, DuelCenter, Vector3.one * 11 * k); _trailR[i] = Part("tr", duel, _quad, _orbRMat, DuelCenter, Vector3.one * 11 * k);
-                _histG[i] = _histR[i] = DuelCenter;
-            }
+            // —— 远空斗法: 五位元婴与余波改由 Evil5Sky.cs 画 ——
 
             // —— 飞矢对象池 ——
             _shots = new Shot[E.Shots.Length];
@@ -279,7 +263,6 @@ namespace Qingyun.Game
             Door(E, t);
             Hold(E, t);
             Rein(E, st, t);
-            Duel(sim, E, t, camRot);
         }
 
         void Dome(Evil5State E, float t)
@@ -447,39 +430,6 @@ namespace Qingyun.Game
                 var pa = Vector3.Lerp(_reinA[i], _reinB[i], a * (2 - a)); var pb = Vector3.Lerp(_reinA[i], _reinB[i], b * (2 - b));
                 Stretch(_rein[i], pb, pa, ki > 1 ? .5f * (1.15f - ki) / .15f : .5f);
             }
-        }
-
-        void Duel(Sim sim, Evil5State E, float t, Quaternion camRot)
-        {
-            var C = DuelCenter;
-            const float cyc = 6.8f; int cycle = Mathf.FloorToInt(t / cyc); float u = t / cyc - cycle;
-            float sep = 1f; if (u > .78f && u < .92f) sep = 1f - Mathf.SmoothStep(0, 1, (u - .78f) / .1f); else if (u >= .92f) sep = Mathf.SmoothStep(0, 1, (u - .92f) / .08f);
-            float a = t * .55f;
-            var off = new Vector3(Mathf.Cos(a) * 70, Mathf.Sin(t * 1.1f) * 22, Mathf.Sin(a) * 24) * sep;
-            var g = C + off + new Vector3(0, Mathf.Sin(t * 2.3f) * 6, 0); var r = C - off + new Vector3(0, Mathf.Cos(t * 2.1f) * 6, 0);
-            bool redDead = E.Fail == "time";
-            if (redDead) { if (_deadRT < 0) _deadRT = t; float k = Mathf.Clamp01((t - _deadRT) / 3.5f); g = Vector3.Lerp(C, U.V(new Vec3(0, 70, -90)), k * k); }
-            _orbG.position = g; _orbR.position = r;
-            _orbG.rotation = _orbR.rotation = _clash.rotation = _skyGlow.rotation = camRot;
-            // 尾迹
-            if (t - _histT > .06f)
-            {
-                _histT = t;
-                for (int i = _histG.Length - 1; i > 0; i--) { _histG[i] = _histG[i - 1]; _histR[i] = _histR[i - 1]; }
-                _histG[0] = g; _histR[0] = r;
-            }
-            for (int i = 0; i < _trailG.Length; i++) { _trailG[i].position = _histG[i]; _trailR[i].position = _histR[i]; _trailG[i].rotation = _trailR[i].rotation = camRot; _trailR[i].gameObject.SetActive(!redDead); }
-            // 时限将至: 血光忽明忽暗; 超时: 血光熄灭
-            float left = E5.TIME_LIMIT - sim.FightT;
-            if (redDead) _orbR.gameObject.SetActive(false);
-            else { _orbR.gameObject.SetActive(true); float dim = left < 60 ? .45f + .55f * Mathf.Abs(Mathf.Sin(t * 5f)) : 1f; SetC(_orbRMat, new Color(1f, .16f, .1f) * 3f * dim); _orbR.localScale = Vector3.one * (14f + 3f * Mathf.Sin(t * 7)) * (left < 60 ? .8f : 1f); }
-            _orbG.localScale = Vector3.one * (14f + 3f * Mathf.Sin(t * 6.3f));
-            // 交击: 闪光 + 天幕泛白, 几息后闷雷
-            if (!redDead && cycle != _cycle && u > .86f) { _cycle = cycle; _clashT = t; _rumbleT = t + 3.2f; }
-            float f = Mathf.Clamp01(1 - (t - _clashT) / .7f);
-            _clash.position = (g + r) * .5f; _clash.localScale = Vector3.one * (f * f * 75f);
-            SetC(_skyMat, new Color(1f, .75f, .55f, .07f + f * .35f));
-            if (_rumbleT > 0 && t >= _rumbleT) { _rumbleT = -1; if (GameAudio.Instance != null) GameAudio.Instance.Play("wave", .22f); }
         }
     }
 }
