@@ -75,7 +75,7 @@ namespace Qingyun.Game
             Rig = new CameraRig(Cam, Ctl);
             World = new WorldView(_viewRoot); Ev.World = World;
             Dev = new DevPanel { Hud = Hud, StartArena = k => StartArena(k) };
-            Ctl.OnToggleGongfa = () => Hud.ShowGongfa = !Hud.ShowGongfa;
+            Ctl.OnToggleGongfa = BagToggle;      // B 原为功法面板, 现为背包(Backpack.cs, 含心法栏); 按键由 BagTick 读
             Ctl.OnToggleCultivation = ToggleCultivation;
             Ctl.OnToggleDev = () => { Dev.Open = !Dev.Open; Ctl.InputBlocked = Dev.Open; if (Dev.Open) Ctl.SetCursor(false); };
             Ctl.OnInteract = OnInteract; Ctl.OnSpar = TrySpar;
@@ -150,7 +150,7 @@ namespace Qingyun.Game
         void Update()
         {
             if (Sim == null) return; float dt = Mathf.Min(Time.deltaTime, .1f);
-            if (Phase == Phase.Map && Keyboard.current != null && Keyboard.current[Key.I].wasPressedThisFrame) ToggleCultivation();
+            if (Phase == Phase.Map && !_bagOpen && KeyBinds.Pressed("cultivation")) ToggleCultivation();
             var P = Local;
             bool fighting = Sim.Mode == GameMode.Fight && (Phase == Phase.Arena || Phase == Phase.Story || Phase == Phase.Net || Phase == Phase.Town);
             if (Audio != null) Audio.SetBattle(fighting && Sim.Ready <= 0 && !(Local != null && Local.Dead), Sim.FightKind);      // 战斗才放 BGM, 平时无 BGM; 第一首按战斗种类(GameAudio.FightFirst)
@@ -160,6 +160,7 @@ namespace Qingyun.Game
             NpcCommandKeyUpdate();      // Enter 打开战斗指令框(NpcCommandBehavior.cs), 打字期间 Ctl.Typing 屏蔽游戏键
             if (Phase != Phase.Title && Phase != Phase.Map) Ctl.Poll(dt, fighting, town);
             NpcCommandKeyFlush();
+            BagTick(dt);      // 背包: 开关/换装/改键捕获(Backpack.cs)
             Hud.Sim = Sim; Hud.Tick(dt);
             if (Sim.Mode != _lastMode) { OnModeChanged(_lastMode, Sim.Mode); _lastMode = Sim.Mode; }
             if (Sim.Mode == GameMode.Dead && Phase != Phase.Net && Keyboard.current != null && Keyboard.current[Key.R].wasPressedThisFrame) Retry();
@@ -208,6 +209,7 @@ namespace Qingyun.Game
             DrawTowerHud();     // 试剑塔(GameApp.Tower.cs)
             DrawEvil4Hud();     // 邪道第四章 断云谷夺丹(GameApp.Evil4.cs)
             DrawEvil5Hud();     // 邪道第五章 皇城(GameApp.Evil5.cs)
+            DrawBag();          // 背包(Backpack.cs), 画在最上层
         }
 
         // ------------------------------------------------------------ 开局 / 演武场

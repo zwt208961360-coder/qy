@@ -200,10 +200,10 @@ namespace Qingyun.Game
             switch ((ActionKind)e.Kind)
             {
                 case ActionKind.Sword: if (!ctl) sim.PressAct(A, "sword"); break;
-                case ActionKind.Wave: if (!ctl) sim.KeyWave(A); break;
+                case ActionKind.Wave: if (e.Arg == 1) { if (!ctl) sim.BeginSkillCharge(A, false); } else if (e.Arg == 2) sim.ReleaseSkillCharge(A, false); else if (!ctl) sim.KeyWave(A); break;      // 1/2 = 按下/松开(蓄力), 0 = 旧客户端直接发
                 case ActionKind.Blood: if (!ctl) sim.KeyBlood(A); break;
                 case ActionKind.Blink: if (!ctl) sim.KeyBlink(A); break;
-                case ActionKind.Mist: if (!ctl) { if (e.Arg == 0) sim.KeyMist(A); else sim.KeyCastSpell(A, e.Arg == 2); } break;
+                case ActionKind.Mist: if (e.Arg == 3) { if (!ctl) sim.BeginSkillCharge(A, true); } else if (e.Arg == 4) sim.ReleaseSkillCharge(A, true); else if (!ctl) { if (e.Arg == 0) sim.KeyMist(A); else sim.KeyCastSpell(A, e.Arg == 2); } break;      // 3/4 = 破雾掌按下/松开(蓄力)
                 case ActionKind.CloudCast: if (!ctl) { if (e.Arg == 1) sim.KeyFly(A); else sim.KeyJump(A); } break;
                 case ActionKind.Jade: if (!ctl) { if (e.Arg == 1) sim.GuardDown(A, DefKind.Jade); else sim.GuardUp(A, DefKind.Jade); } break;
                 case ActionKind.Qi: if (!ctl) { if (e.Arg == 1) sim.GuardDown(A, DefKind.Qi); else sim.GuardUp(A, DefKind.Qi); } break;
@@ -362,6 +362,9 @@ namespace Qingyun.Game
                 switch (a)
                 {
                     case "blood": ev.Kind = (byte)ActionKind.Blood; break; case "sword": ev.Kind = (byte)ActionKind.Sword; break; case "wave": ev.Kind = (byte)ActionKind.Wave; break; case "blink": ev.Kind = (byte)ActionKind.Blink; break;
+                    // 剑气/破雾掌是按住蓄力(Control.cs 发 wave+/wave-、spell2+/spell2-), 原来这里只认 "wave"/"spell2", 房间里玩家这两个神通一直发不出去
+                    case "wave+": ev.Kind = (byte)ActionKind.Wave; ev.Arg = 1; break; case "wave-": ev.Kind = (byte)ActionKind.Wave; ev.Arg = 2; break;
+                    case "spell2+": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 3; break; case "spell2-": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 4; break;
                     case "mist": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 0; break; case "spell1": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 1; break; case "spell2": ev.Kind = (byte)ActionKind.Mist; ev.Arg = 2; break;
                     case "jump": ev.Kind = (byte)ActionKind.CloudCast; ev.Arg = 0; break; case "fly": ev.Kind = (byte)ActionKind.CloudCast; ev.Arg = 1; break;
                     case "gd+Q": ev.Kind = (byte)ActionKind.Jade; ev.Arg = 1; break; case "gd-Q": ev.Kind = (byte)ActionKind.Jade; ev.Arg = 0; break;

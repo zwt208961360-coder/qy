@@ -80,11 +80,9 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) { RestoreQingyunHero(); OpenNet(); } y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
             }
-            string keys = _titleMenu == "tower" ? TowerKeys(_towerSect)      // 试剑塔: 按所选门派(GameApp.Tower.cs)
-                : _titleMenu == "evil"
-                ? "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 聚云  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角"
-                : "WASD 移动  空格 跳  F 腾云/落云  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  Z 黑煞  E 以身合剑  R 剑气  X 调息  G 神识  V 视角  B 功法  Enter 下令队友  F2 开发面板";
-            Hud.Text(new Rect(20, H - 54 * s, W * .36f, 50), keys, Hud.Small, new Color(.75f, .78f, .8f));
+            // 键位说明改到背包里查看和修改(Backpack.cs), 标题页只留一句指引
+            string keys = "进入游戏后按 " + KeyBinds.Label("bag") + " 打开背包：搭配法宝神通，查看和修改每一个按键";
+            Hud.Text(new Rect(20, H - 54 * s, W * .5f, 50), keys, Hud.Small, new Color(.75f, .78f, .8f));
         }
 
         // ------------------------------------------------------------ 旅程
@@ -148,7 +146,7 @@ namespace Qingyun.Game
             };
             r.OnEnd2 = () =>
             {
-                var lines = Journey.OnCh2End(); var P = Sim.Player; Journey.GongfaLevels["qingyun"] = Sim.GongfaLv(P, "qingyun"); Sim.Mode = GameMode.Dialogue;
+                var lines = Journey.OnCh2End(); var P = Sim.Player; { var qg = BagAllGongfa(P).Find(x => x.Id == "qingyun"); Journey.GongfaLevels["qingyun"] = qg.Id != null ? qg.Lv : 0; } /* 背包卸下青云心法也不丢层数 */ Sim.Mode = GameMode.Dialogue;
                 lines.Add(new DialogueLine("林霜", "宗门赏了你一本《聚云诀》，闭关时自己琢磨。三十日后丹成，再去广场找试剑执事。"));
                 Hud.StartDialogue(lines, () => { SaveJourney(); GoMap(); });
             };
@@ -242,7 +240,7 @@ namespace Qingyun.Game
                 + " stage=" + (Journey != null ? Journey.Stage + " site=" + Journey.Site + " day=" + Journey.Day + " realm=" + Sim.Player.Realm + " flags=" + fl : "-") + " ev=" + _evilResult + " tw=" + _towerResult + " e4=" + _e4Result + " hf=" + _huntFail + " npcs=" + string.Join(",", _npcs.ConvertAll(x => x.Def != null ? x.Def.Name : "?").ToArray()) + " | ";
         }
 
-        void SaveJourney() { try { var P = Sim.Player; string j = Journey != null ? Journey.Save(P) : null; if (j != null) { PlayerPrefs.SetString(JourneyState.SaveKey, j); PlayerPrefs.Save(); } } catch (Exception e) { Debug.LogWarning("[Qingyun] save: " + e.Message); } }
+        void SaveJourney() { try { var P = Sim.Player; var gfKeep = P.Gongfa; P.Gongfa = BagAllGongfa(P); string j; try { j = Journey != null ? Journey.Save(P) : null; } finally { P.Gongfa = gfKeep; } /* 背包卸下的心法照样存档 */ if (j != null) { PlayerPrefs.SetString(JourneyState.SaveKey, j); PlayerPrefs.Save(); } } catch (Exception e) { Debug.LogWarning("[Qingyun] save: " + e.Message); } }
 
         public void ContinueJourney()
         {
@@ -477,7 +475,7 @@ namespace Qingyun.Game
             {
                 P.Pos = new Vec3(0, 0, 3.2f); P.Yaw = Mathf.PI; P.Input.CamYaw = Mathf.PI; Ctl.Yaw = Mathf.PI; Rig.Snap = true; _deaconWelcomePositioned = true;
             }
-            var n = NearestNpc(P, 3.4f); if (n != null) _prompt = "E 交谈：" + n.Def.Name;
+            var n = NearestNpc(P, 3.4f); if (n != null) _prompt = KeyBinds.Label("interact") + " 交谈：" + n.Def.Name;
             else if (deaconPending) _prompt = "试剑执事在广场中央";
             float ex = P.Pos.X - _town.ExitX, ez = P.Pos.Z - _town.ExitZ;
             if (Journey.Stage != "await_deacon" && ex * ex + ez * ez < _town.ExitR * _town.ExitR && Hud.FadeTarget < .5f) { Journey.Busy = true; GoMap(); }
@@ -488,7 +486,8 @@ namespace Qingyun.Game
             if (_town == null) return; float W = Screen.width, H = Screen.height;
             Hud.Text(new Rect(20, 16, 300, 30), _town.Name, Hud.Title, new Color(1f, .9f, .55f));
             if (_prompt.Length > 0 && !Hud.InDialogue) Hud.Text(new Rect(0, H * .72f, W, 30), _prompt, Hud.Title, new Color(1f, .95f, .8f), TextAnchor.MiddleCenter);
-            Hud.Text(new Rect(20, H - 30, 1000, 24), Sim.Spar ? "切磋中 · H / Y 认输" : "F 腾云  Shift 疾行  E 交谈  I 修行  H 切磋木傀儡  Y 切磋赵凌  光柱为出口", Hud.Small, new Color(.85f, .88f, .9f));
+            // 原底部常驻按键说明行已删(键位在背包里看/改); 只保留切磋中的状态提示
+            if (Sim.Spar) Hud.Text(new Rect(20, H - 30, 1000, 24), "切磋中 · " + KeyBinds.Label("spar1") + " / " + KeyBinds.Label("spar2") + " 认输", Hud.Small, new Color(.85f, .88f, .9f));
         }
 
         void OnInteract()
