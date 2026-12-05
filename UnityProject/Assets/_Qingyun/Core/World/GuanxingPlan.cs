@@ -8,7 +8,8 @@ namespace Qingyun.Core
     /// Core 坐标(北 = -z)。由南向北: 门前广场(出生点) → 外院南墙·观星门 → 外院(床弩/盾阵/骑兵) → 楼门 → 四层楼(天井贯通) → 楼顶观星台(浑天仪)。
     /// 没有禁制: 天井上下贯通直通楼顶, 楼外空域不设高度限制, 会飞的人可以直接飞上观星台。
     /// 楼体分部件耐久: 院墙每段、楼墙每段(窗间墙墩/窗槛)、每扇窗、每根大柱、两道门各自有耐久, 打坏哪块哪块消失(碰撞随之去掉), 其余照旧; 不做承重坍塌。
-    /// 楼板、观星台台面、台沿(凡人的栏杆)、浑天仪不可破坏。
+    /// 楼板按柱网分格可破坏; 观星台台沿(凡人的栏杆)、浑天仪、梁架不可破坏。开局已破损(魔道先前强攻过一轮, Sim.Guanxing GxWreck)。
+    /// 阁内(各层室内, Indoor)不能飞; 四层有一根浑天仪机关柱(MarkedPillar)。
     /// 纯数据 + 纯函数, Core 与外观层共用。
     /// </summary>
     public static class GuanxingPlan
@@ -215,7 +216,8 @@ namespace Qingyun.Core
                 foreach (var (px, pz) in new[] { (-10.5f, -10.5f), (10.5f, -10.5f), (-10.5f, 10.5f), (10.5f, 10.5f), (-10.5f, 0f), (10.5f, 0f), (0f, -10.5f), (0f, 10.5f), (-21f, -21f), (21f, -21f), (-21f, 21f), (21f, 21f) })
                 {
                     if (st == 0 && pz > 0 && MathF.Abs(px) < 1) continue;      // 一层楼门正对的中柱让开
-                    var s = S(StructureKind.Wall, "大柱·" + (st + 1) + "层" + (++k), tx + px, tz + pz, 1.6f, 1.6f, y1, HpPillar); s.Boxes.Add(B(tx + px, tz + pz, .8f, .8f, y0, y1)); L.Add(s);
+                    string pn = "大柱·" + (st + 1) + "层" + (++k); if (pn + MarkTag == MarkedPillar) pn = MarkedPillar;      // 浑天仪机关柱: 名字带标记(外观层据此画记号), 耐久同普通大柱
+                    var s = S(StructureKind.Wall, pn, tx + px, tz + pz, 1.6f, 1.6f, y1, HpPillar); s.Boxes.Add(B(tx + px, tz + pz, .8f, .8f, y0, y1)); L.Add(s);
                 }
             }
             // —— 木梯(每层西南角一架, 一~四层; 四层的通到观星台): 实体踏步, 凡人一级级走上去 ——
@@ -234,6 +236,32 @@ namespace Qingyun.Core
             }
             return L;
         }
+
+        /// <summary>
+        /// 浑天仪机关柱(策划定): 顶层的下一层(四层)南侧正中、紧贴天井的那根大柱, 部件名带标记「·机关」(外观层据此画记号)。
+        /// 打坏它 → 观星台的浑天仪炸开, 台上所有敌人震荡(Sim.Guanxing GxArmillaryBlast)。耐久同普通大柱(HpPillar), 不加厚; 开局破损不碰它。
+        /// </summary>
+        public const string MarkTag = "·机关", MarkedPillar = "大柱·4层8" + MarkTag;
+        public static bool IsMarked(Structure s) => s != null && s.Name == MarkedPillar;
+
+        /// <summary>
+        /// 开局破损(魔道先前强攻过一轮)可以塌掉的楼板: 只在二、三层楼面(四层是守军集结处), 且只取北排 / 东列的外圈格(木梯、梯井在西南角, 绕天井的路线在内圈,
+        /// 三层南窗进来的落脚处在南排: 都不碰), 格子里有开场岗位的也不塌。保证禁军上楼、守军上撤的路线都走得通。
+        /// </summary>
+        public static bool WreckableSlab(Structure s)
+        {
+            const string pre = "楼面·";
+            if (s == null || !s.Name.StartsWith(pre, StringComparison.Ordinal)) return false;
+            int f = s.Name[pre.Length] - '0'; if (f < 2 || f > 3) return false;
+            int dot = s.Name.LastIndexOf('·'); if (!int.TryParse(s.Name.Substring(dot + 1), out int idx)) return false;
+            int i = (idx - 1) % 6, j = (idx - 1) / 6;
+            if (!((j == 0 && i >= 1) || (i == 5 && j <= 4))) return false;
+            foreach (var p in Posts()) if (p.Floor == f && MathF.Abs(p.X - s.X) < s.W * .5f + 1.5f && MathF.Abs(p.Z - s.Z) < s.D * .5f + 1.5f) return false;
+            return true;
+        }
+
+        /// <summary>阁内(各层室内, 不含天井、观星台与楼外): 不能飞(策划定, 敌我同规则; Sim.Guanxing GxIndoorRule)。天井上下贯通、露天, 不算室内。</summary>
+        public static bool Indoor(Vec3 p) => p.Y > -1 && p.Y < SummitY - .3f && InTower(p.X, p.Z, WallT * .5f + .2f) && !InAtrium(p.X, p.Z);
 
         /// <summary>柱位(相对楼心): 天井四角 + 四边中点 + 外圈四根。</summary>
         static bool IsPillarSpot(float gx, float gz)

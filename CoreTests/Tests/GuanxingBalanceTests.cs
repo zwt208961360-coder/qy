@@ -37,7 +37,7 @@ namespace Qingyun.Core.Tests
                 var r = rs[i];
                 sb.AppendLine($"seed {s0 + i}: {(r.Win ? "WIN " : "LOSS")} t={r.T,5:0}s stage={r.Stage} maxFloor={r.MaxFloor} squadLeft={r.SquadAlive} arrows={r.ArrowHits} melee={r.MeleeHits} stars={r.Stars}/{r.StarHits}");
             }
-            sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg time {rs.Average(r => r.T):0}s; loss stages {string.Join(",", rs.Where(r => !r.Win).GroupBy(r => r.Stage).OrderBy(g => g.Key).Select(g => g.Key + "x" + g.Count()))}; arrows hit avg {rs.Average(r => r.ArrowHits):0}, melee {rs.Average(r => r.MeleeHits):0}");
+            sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg time {rs.Average(r => r.T):0}s; loss stages {string.Join(",", rs.Where(r => !r.Win).GroupBy(r => r.Stage).OrderBy(g => g.Key).Select(g => g.Key + "x" + g.Count()))}; arrows hit avg {rs.Average(r => r.ArrowHits):0}, melee {rs.Average(r => r.MeleeHits):0}; armillary blasted {rs.Count(r => r.Blasted)}/{n} (avg t {rs.Where(r => r.Blasted).Select(r => r.BlastT).DefaultIfEmpty(0).Average():0}s, wins with blast {rs.Count(r => r.Blasted && r.Win)})");
             _out.WriteLine(sb.ToString());
             // 实测 17.5%(7/40, N=40, 种子 101-140, 默认打法"破门带禁军逐层打"), 待用户决定; 断言 = 实测 ±15 个百分点。
             // 2026-12-05 楼板改成分块可破坏 + 木梯加宽之后(主线同日还合了门派平衡三项): 实测 35%(14/40, 同一批种子; 种子 101-220 是 30/120 = 25%), 断言随之改为 20%~50%。没有为此调任何数值。
@@ -45,6 +45,7 @@ namespace Qingyun.Core.Tests
             // 2026-12-05 去掉楼层触发(楼外开打即报警, 黑甲兵走真楼梯上撤、每层留殿后)+ 两边十人一队配筑基队正之后: 理想打法实测 0%(0/40, 种子 101-140),
             // 慢打法(GX_SIM_PLAN=slow)实测 3%(1/40), 不断言; fly 未重测。主要输在敌方筑基队正成片杀禁军, 杠杆待用户决定。断言 = 理想打法实测 ±15 个百分点。
             // 2026-12-05 同日再改: 队正 AI 敌我同一套(MortalCadreAi) + 修士先打修士(MortalTune.CultFirstR 40 米) + 弓手被挡住就去找射界: 理想打法实测 5%(2/40), 断言改为 0%~20%。
+            // 2026-12-05 再加策划三条(开局已破损 / 阁内不能飞 / 浑天仪机关, 代打到四层先打断机关柱): 理想打法实测 5%(2/40; 机关炸了 7 局, 赢的 2 局都炸了), 断言仍为 0%~20%(实测 ±15)。
             if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp && !GuanxingTests.WinRate.Slow) Assert.InRange(rate, 0f, .20f);
         }
     }

@@ -73,6 +73,14 @@ namespace Qingyun.Core
         public static float CavChargeK = 3.6f;
         /// <summary>血星引: 间隔 / 预警 / 半径。</summary>
         public static float StarT = 15f, StarWarn = 2.2f, StarR = 4.5f;
+        /// <summary>
+        /// 开局破损(魔道先前强攻过一轮; 用关卡种子随机, 同一种子可复现, GxWreck): 各类部件直接塌掉的比例 —— 院墙段 / 楼墙段(含窗间槛墙) / 木窗棂 / 大柱 / 楼板(只在 GuanxingPlan.WreckableSlab 允许的格子里抽);
+        /// 没塌的部件有 WreckHurt 的比例带伤, 剩 WreckHpMin~WreckHpMax 的耐久。观星门、楼门只带伤(剩 WreckGateMin~WreckGateMax), 不塌(禁军要劈门)。
+        /// 不碰: 木梯、拒马、床弩、观星台台面、南院墙(墙头有弓手)、三层南窗(理想打法的入口)、浑天仪机关柱。
+        /// </summary>
+        public static float WreckWall = .12f, WreckWindow = .35f, WreckPillar = .12f, WreckSlab = .3f, WreckHurt = .5f, WreckHpMin = .35f, WreckHpMax = .85f, WreckGateMin = .5f, WreckGateMax = .8f;
+        /// <summary>浑天仪机关(打坏四层标记大柱 → 浑天仪炸开): 观星台上所有敌人震荡秒数(不能行动, 只触发一次)。</summary>
+        public static float ArmillaryStunT = 5f;
     }
 
     public enum GxAct { Idle, Move, Aim, Wind, Jump, Charge, Wheel }
@@ -123,6 +131,10 @@ namespace Qingyun.Core
         public List<GxShot> Shots => M.Shots;
         public readonly List<Actor> Squad = new List<Actor>();
         public Structure Gate, Door; public readonly Structure[] Ballistae = new Structure[3];
+        /// <summary>开局破损: 观星门开场剩的耐久(挨打判警报用)、开局塌掉 / 带伤的部件数。</summary>
+        public float GateHp0 = -1; public int Wrecked, Hurt;
+        /// <summary>浑天仪机关: 标记柱、已炸(只一次)、炸开的时刻、被震荡的人与剩余秒数、开场提示已给。</summary>
+        public Structure Marked; public bool Blasted, SwitchTold; public float BlastT = -1, ShockLeft; public readonly List<Actor> Shocked = new List<Actor>();
         /// <summary>各层木梯(下标 1..4 = 从该层往上的那架)。StairGateT = 该梯最近一次放人上梯的时刻(梯上两人并行、前后隔开, 不挤成一团); StairUsed = 累计从该梯走上去的人数。</summary>
         public readonly Structure[] Stairs = new Structure[6]; public readonly float[] StairGateT = new float[6]; public readonly int[] StairUsed = new int[6], StairEntered = new int[6], RopeUsed = new int[6];
         /// <summary>主角到过的层(只为第一次到时喊一句); 各层校尉(按开场所在层)。</summary>
@@ -182,7 +194,10 @@ namespace Qingyun.Core
                 if (n == "观星门") G.Gate = s; else if (n == "楼门") G.Door = s;
                 else if (n.StartsWith("床弩", StringComparison.Ordinal)) G.Ballistae[n[n.Length - 1] - '1'] = s;
                 else if (n.StartsWith("木梯·", StringComparison.Ordinal)) G.Stairs[n[3] - '0'] = s;
+                else if (GuanxingPlan.IsMarked(s)) G.Marked = s;
             }
+            GxWreck();      // 开局已破损: 魔道先前强攻过一轮
+            _gxIndoor.Clear(); _gxAiFly.Clear();
 
             var P = Player; G.Hero = P;
             GxSetupHero(P);
@@ -205,6 +220,102 @@ namespace Qingyun.Core
             return true;
         }
 
+        /// <summary>开场提示(主角开局就被告知的浑天仪机关; 开打 8 秒后给, 主角第一次到四层再提一次)。</summary>
+        public const string GxSwitchHint = "钦天监密报：四层司天监有一根做了记号的大柱，打断它，楼顶浑天仪会炸开，震住台上所有敌人五秒";
+
+        /// <summary>
+        /// 开局破损(魔道先前强攻过一轮): 用关卡种子(由本局随机数派生, 同一种子可复现)按 GxTune.Wreck* 给部件扣耐久、一部分直接塌掉(沿用部件的 Destroyed 状态, 外观层照常读)。
+        /// 不碰木梯、拒马、床弩、观星台台面、南院墙、三层南窗、机关柱; 楼板只塌 GuanxingPlan.WreckableSlab 允许的格子(路线走得通)。直接改状态, 不走 DamageStructure(不砸人、不触发警报)。
+        /// </summary>
+        void GxWreck()
+        {
+            var G = Gx; var r = new Rng(1 + (int)(Rng.Next() * 999983)); bool any = false;
+            foreach (var s in Env.Structures)
+            {
+                if (s.Indestructible || s.State == StructState.Destroyed) continue;
+                string n = s.Name; bool gate = s == G.Gate || s == G.Door; float pBreak;
+                if (gate) pBreak = 0;
+                else if (n.StartsWith("院墙·南", StringComparison.Ordinal)) pBreak = 0;      // 墙头有弓手: 只伤不塌
+                else if (n.StartsWith("院墙", StringComparison.Ordinal) || n.StartsWith("楼墙", StringComparison.Ordinal)) pBreak = n == "楼墙·3层南·窗2" ? -1 : GxTune.WreckWall;
+                else if (n.StartsWith("窗·", StringComparison.Ordinal)) pBreak = n == "窗·3层南·2" ? -1 : GxTune.WreckWindow;
+                else if (n.StartsWith("大柱·", StringComparison.Ordinal)) pBreak = GuanxingPlan.IsMarked(s) ? -1 : GxTune.WreckPillar;
+                else if (n.StartsWith("楼面·", StringComparison.Ordinal)) pBreak = GuanxingPlan.WreckableSlab(s) ? GxTune.WreckSlab : -1;
+                else continue;
+                if (pBreak < 0) continue;      // 不碰
+                float a = r.Next(), b = r.Next(), c = r.Next();
+                if (a < pBreak) { s.Hp = 0; s.State = StructState.Destroyed; s.SetDestroyedBox(); G.Wrecked++; any = true; Events.StructureChanged(s); continue; }
+                if (gate || b < GxTune.WreckHurt)
+                {
+                    float k = gate ? GxTune.WreckGateMin + (GxTune.WreckGateMax - GxTune.WreckGateMin) * c : GxTune.WreckHpMin + (GxTune.WreckHpMax - GxTune.WreckHpMin) * c;
+                    s.Hp = s.MaxHp * k; var st = s.Hp < s.MaxHp * .6f ? StructState.Damaged : StructState.Intact;
+                    if (st != s.State) { s.State = st; Events.StructureChanged(s); }
+                    G.Hurt++; any = true;
+                }
+            }
+            if (any) { _sBound.Clear(); Grid.Rebuild(Env); }
+            G.GateHp0 = G.Gate != null ? G.Gate.Hp : -1;
+        }
+
+        // ================= 阁内不能飞(策划定; 敌我同规则) =================
+        readonly Dictionary<Actor, bool> _gxIndoor = new Dictionary<Actor, bool>(), _gxAiFly = new Dictionary<Actor, bool>();
+
+        /// <summary>把楼体部件恢复成完好(测试 / 开发指令用: 量"几剑打穿"这类数值时去掉开局破损)。</summary>
+        public void GxRestoreParts() { if (Gx == null) return; GxResetStructures(); Gx.GateHp0 = Gx.Gate != null ? Gx.Gate.Hp : -1; Gx.Wrecked = Gx.Hurt = 0; }
+        float _gxNoFlyHintT = -99;
+        /// <summary>某处是否阁内(各层室内; 天井、观星台、楼外不算)。</summary>
+        public bool GxNoFly(Vec3 p) => GxOn && GuanxingPlan.Indoor(p);
+
+        /// <summary>
+        /// 阁内不能飞: 会飞的人(主角、队友、敌方修士一律)在室内 → 驾云/御剑飞行压下来落地、以身合剑收招、梯云纵停住; AI 的驾云意愿在室内关掉(出了室内恢复)。
+        /// 在室内起飞(上一帧已在室内、这一帧又飞起来) → 退还驾云的法力(按不出来)。从窗外飞进来那一下照常, 进屋后落地。
+        /// </summary>
+        void GxIndoorRule()
+        {
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var A = Actors[i]; if (A.Dead || A.Gone || A.Kind == GxSoldierKind) continue;
+                bool inn = GuanxingPlan.Indoor(A.Pos); _gxIndoor.TryGetValue(A, out bool was); _gxIndoor[A] = inn;
+                if (A.Ai != null)
+                {
+                    if (inn) { if (!_gxAiFly.ContainsKey(A)) _gxAiFly[A] = A.Ai.CanFly; A.Ai.CanFly = false; }
+                    else if (_gxAiFly.TryGetValue(A, out bool cf)) { A.Ai.CanFly = cf; _gxAiFly.Remove(A); }
+                }
+                if (!inn) continue;
+                bool flew = A.Fly || A.MergeT > 0 || A.TiyunT > 0;
+                if (A.Fly && was && !A.CloudBroken) A.Ling = MathF.Min(A.MaxLing, A.Ling + T.CloudRide.Cost);      // 室内按了驾云: 按不出来, 法力退还
+                if (A.MergeT > 0) { A.MergeT = 0; A.BlinkCd = MathF.Max(A.BlinkCd, MergeCd); }
+                A.TiyunT = 0;
+                if (A.Fly) { A.Fly = false; A.OnGround = false; A.WantLand = true; if (A.Vel.Y > 0) A.Vel.Y = 0; if (A.Vy > 0) A.Vy = 0; }
+                if (flew && was && A.IsPlayer && Time - _gxNoFlyHintT > 4) { _gxNoFlyHintT = Time; Events.Hint("阁内无法飞行", 2); }
+            }
+        }
+
+        // ================= 浑天仪机关 =================
+        /// <summary>标记柱塌了: 观星台的浑天仪炸开, 台上(含台上空)所有敌人震荡 ArmillaryStunT 秒(不能行动)。只触发一次; 谁打的都算。</summary>
+        void GxArmillaryBlast()
+        {
+            var G = Gx; if (G == null || G.Blasted) return;
+            G.Blasted = true; G.BlastT = G.Elapsed; G.ShockLeft = GxTune.ArmillaryStunT; G.Shocked.Clear();
+            foreach (var A in Actors) if (!A.Dead && !A.Gone && A.Team == Team.Enemy && GuanxingPlan.FloorOf(A.Pos) == 5) { G.Shocked.Add(A); Text(A.Chest, "震荡", "stun"); }
+            var c = GuanxingPlan.Armillary + new Vec3(0, 3, 0); Burst(c, 0xffd27a, 60, 16, 1.4f, 2.6f); Burst(c, 0x9a7a40, 30, 9, 1.8f, 3.2f); Sfx("shatter"); DoShake(.6f);
+            Events.Hint("浑天仪炸开了！观星台上的敌人被震住了", 4);
+            GxShockTick(0);
+        }
+
+        /// <summary>震荡: 不能行动(硬直 + 定身 + 禁身法), 每帧按剩余秒数设, 到时清零(凡人兵站定时不走 MoveActor, 硬直不会自己衰减)。</summary>
+        void GxShockTick(float dt)
+        {
+            var G = Gx; if (G.Shocked.Count == 0) return;
+            G.ShockLeft -= dt; float left = MathF.Max(0, G.ShockLeft);
+            foreach (var A in G.Shocked)
+            {
+                if (A.Dead) continue;
+                A.Stagger = left; A.RootT = left; A.MoveLockT = left;
+                if (left > 0) { A.Mv = Vec3.Zero; A.WantDash = false; A.MergeT = 0; A.CastT = MathF.Max(A.CastT, MathF.Min(left, .2f)); }
+            }
+            if (left <= 0) G.Shocked.Clear();
+        }
+
         /// <summary>主角: 结丹圆满 + 青云心法 4 层(高级) + 观微诀 2 层, 全套法宝。</summary>
         public void GxSetupHero(Actor P)
         {
@@ -220,7 +331,8 @@ namespace Qingyun.Core
         public void ExitGuanxing()
         {
             if (_gxStories) { Story1 = _gxS1; Story2 = _gxS2; Story3 = _gxS3; _gxStories = false; }
-            Gx = null; _gxOf.Clear(); _gxLeadOf.Clear(); _gxJam.Clear(); MortalReset();
+            foreach (var kv in _gxAiFly) if (kv.Key.Ai != null) kv.Key.Ai.CanFly = kv.Value;
+            Gx = null; _gxOf.Clear(); _gxLeadOf.Clear(); _gxJam.Clear(); _gxIndoor.Clear(); _gxAiFly.Clear(); MortalReset();
         }
 
         /// <summary>重来: 不重建场景, 按 id 把结构耐久/状态/盒子复原(外观层按状态刷新)。</summary>
@@ -367,6 +479,7 @@ namespace Qingyun.Core
                 if (G.Seen[f] || hf != f) continue;
                 G.Seen[f] = true;
                 if (f <= 4) GxSay("gx_floor" + f, true);
+                if (f == 4 && G.Marked != null && G.Marked.State != StructState.Destroyed) Events.Hint("标了记号的大柱就在这一层：打断它，震住楼顶的人", 6);
                 if (f == 3 && G.Ambush.Exists(a => !a.Dead && !a.Gone)) GxSay("gx_ambush", true);
             }
             // —— 警报: 外面一开打, 楼里所有人立刻行动(不看主角到了哪一层) ——
@@ -392,6 +505,9 @@ namespace Qingyun.Core
                 GxConfine(A);
             }
             GxRail();
+            GxIndoorRule();      // 阁内不能飞(敌我同规则)
+            GxShockTick(dt);     // 浑天仪机关的震荡
+            if (!G.SwitchTold && G.Elapsed > 8f) { G.SwitchTold = true; Events.Hint(GxSwitchHint, 9); }
             // —— 凡人: 按任务派岗位(上撤/断后/守高层/突击/守地面/走楼梯/劈门), 再交给通用凡人逻辑打仗 ——
             if (!H.Dead) { GxTasks(dt); MortalStep(G.M, dt); }      // 胜后黑甲兵已 Gone, 禁军照常走(收尾 / 测试里接着上楼)
             // —— 血星引 ——
@@ -442,6 +558,7 @@ namespace Qingyun.Core
         void GxStructureFell(Structure st)
         {
             if (Gx == null || FightKind != GxKind || st.Boxes.Count == 0) return;
+            if (GuanxingPlan.IsMarked(st)) GxArmillaryBlast();      // 浑天仪机关柱塌了
             float y0 = float.MaxValue, y1 = 0; foreach (var b in st.Boxes) { y0 = MathF.Min(y0, b.Y0); y1 = MathF.Max(y1, b.Y1); }
             for (int pass = 0; pass < 2; pass++)
                 foreach (var s in pass == 0 ? Gx.Soldiers : Gx.Allies)
@@ -467,7 +584,11 @@ namespace Qingyun.Core
         /// </summary>
         bool GxDrive(Actor A, float dt)
         {
-            if (A.Kind != GxSoldierKind) return GxSquadNav(A, dt) || GxLeaderNav(A, dt);
+            if (A.Kind != GxSoldierKind)
+            {
+                if (Gx != null && FightKind == GxKind && Gx.ShockLeft > 0 && Gx.Shocked.Contains(A)) { A.Mv = Vec3.Zero; MoveActor(A, Vec3.Zero, false, dt); return true; }      // 浑天仪震荡: 不能行动
+                return GxSquadNav(A, dt) || GxLeaderNav(A, dt);
+            }
             if (Gx != null && FightKind == GxKind && A.Mv.LengthSq < 1e-4f && A.OnGround && !A.Fly && A.Kb.LengthSq < .0025f && A.Vel.X * A.Vel.X + A.Vel.Z * A.Vel.Z < .0025f && MathF.Abs(A.Vel.Y) < .05f && MathF.Abs(A.Vy) < .05f)
             { A.Vel.X = 0; A.Vel.Z = 0; A.Hspeed = 0; return true; }
             MoveActor(A, Vec3.Zero, false, dt); return true;
@@ -583,8 +704,10 @@ namespace Qingyun.Core
                 _gxNavStuck[A] = A.Pos;
             }
             _gxNavSide[A] = side;
-            if (!A.Fly && A.St.CanFly) { A.Fly = true; A.OnGround = false; }
-            A.WantLand = false; A.WantDash = false;
+            bool inn = GuanxingPlan.Indoor(A.Pos);      // 阁内不能飞: 走到天井再起飞
+            if (!A.Fly && A.St.CanFly && !inn) { A.Fly = true; A.OnGround = false; }
+            if (inn) mv.Y = 0;
+            A.WantLand = inn; A.WantDash = false;
             if (mv.X * mv.X + mv.Z * mv.Z > .01f) A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(mv.X, mv.Z), 1 - MathF.Exp(-dt * 6));
             A.Mv = mv; MoveActor(A, mv, false, dt);
             return true;
@@ -631,7 +754,7 @@ namespace Qingyun.Core
         {
             var G = Gx;
             if (hf >= 1 || H.Pos.Z < GuanxingPlan.CZ1 - 1) return true;
-            if (G.Gate != null && G.Gate.Hp < G.Gate.MaxHp - .5f) return true;
+            if (G.Gate != null && G.Gate.Hp < (G.GateHp0 >= 0 ? G.GateHp0 : G.Gate.MaxHp) - .5f) return true;      // 开局带伤的门: 比开场时再少才算挨打
             foreach (var s in G.Soldiers) if (s.A.Dead || s.A.Hp < s.A.MaxHp - .01f || s.ShotT > -50f) return true;
             foreach (var q in G.Squad) if (!q.Dead && !_gxHold.Contains(q) && !_gxCover.Contains(q)) return true;
             return false;
