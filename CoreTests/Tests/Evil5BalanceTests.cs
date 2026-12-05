@@ -78,7 +78,8 @@ namespace Qingyun.Core.Tests
                     if (E.Phase == 0) { var dir = new Vec3(0, 0, 1); goal = obj + dir * 15f; h = 3; }
                     else if (E.Phase == 1) { goal = new Vec3(4, 0, 38); h = 4; }
                     else { goal = CityPlan.Breach; h = 0; }
-                    if (near != null && nd < 12 && E.Phase < 2) Steer(sim, P, P.Pos + (P.Pos - near.Pos).Flat(), h, false);      // 被缠上: 边打边退一点
+                    if (sim.Evil5ShockFlee(P.Pos, P.HbR + 1.5f, .35f, out var flee)) Steer(sim, P, P.Pos + flee * 12f, MathF.Max(h, 1), true, .5f);      // 余波预警圈 / 血雾: 先跑出去
+                    else if (near != null && nd < 12 && E.Phase < 2) Steer(sim, P, P.Pos + (P.Pos - near.Pos).Flat(), h, false);      // 被缠上: 边打边退一点
                     else Steer(sim, P, goal, h, true, 2.5f);
                     fireT -= dt;
                     if (near == null && E.Phase < 2 && HD(P.Pos, obj) < 45 && fireT <= 0)
@@ -123,8 +124,8 @@ namespace Qingyun.Core.Tests
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; outcomes {string.Join(", ", how.Select(kv => kv.Key + "=" + kv.Value))}; mean step {rs.Average(x => x.StepMs):0.00}ms (parallel runs)");
             _out.WriteLine(sb.ToString());
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "evil5_balance.txt"), sb.ToString());
-            // 实测 55%(N=40), 射程翻倍后, 待用户决定; 断言 = 实测 ±15 个百分点
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .40f, .70f);
+            // 实测 55%(N=40), 射程翻倍后, 待用户决定; 断言 = 实测 ±15 个百分点。加入余波后未重量(凡人军队与骑禽队合入后由主会话统一量)
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .20f, .50f);      // 实测 35%(14/40), 加入余波、凡人军团(含带队修士)、骑妖禽之后, 待用户决定
         }
 
         /// <summary>单线程测一局的 Sim.Step 耗时(开局 90 秒, 约 85+ 角色同场)。</summary>

@@ -20,7 +20,7 @@ namespace Qingyun.Game
         void EnsureEvil5View()
         {
             if (_e5View != null) return;
-            var g = new GameObject("QY_Evil5View"); g.transform.SetParent(transform, false); _e5View = g.AddComponent<Evil5View>();
+            var g = new GameObject("QY_Evil5View"); g.transform.SetParent(transform, false); _e5View = g.AddComponent<Evil5View>(); g.AddComponent<Evil5Sky>();      // 远空五位元婴斗法 + 余波预警/落地(Evil5Sky.cs)
         }
 
         // ------------------------------------------------------------ 入口
@@ -49,6 +49,8 @@ namespace Qingyun.Game
         void BeginEvil5Fight()
         {
             EnsureEvil5View();
+            CityRiders.Ensure(transform);      // 骑妖禽的凡人: 鸟背上的骑手 / 箭 / 火罐 / 器械着火(CityRiders.cs)
+            CityCrowd.Ensure(transform);      // 两边的凡人军队: 禁军 / 黑甲军批量画, 旗、箭、撞车、云梯(CityCrowd.cs)
             Sim.StoryE5 = SE5;
             Sim.OnFightWon = OnEvil5Won; Sim.OnEvilFailed = OnEvil5Failed; Sim.OnHuntFailed = null;
             Sim.StartFight(Sim.Evil5Kind);
@@ -310,6 +312,15 @@ namespace Qingyun.Game
                         float x = float.Parse(a[1]), z = float.Parse(a[2]), h = a.Length > 3 ? float.Parse(a[3]) : 0, g = CityPlan.Height(x, z);
                         P.Pos = new Vec3(x, g + h, z); P.Fly = h > .5f; P.OnGround = !P.Fly; P.Vel = Vec3.Zero; Rig.Snap = true; return "";
                     }
+                case "ev5shock":
+                    {   // ev5shock kind [x z] [warn]: 立刻起一道余波预警(0 血雾 / 1 拳罡 / 2 雷光), 缺省落在墨寒前方 10 米; warn = 预警秒数(截预警画面时可拉长)
+                        int k = a.Length > 1 ? int.Parse(a[1]) : 1; float x, z;
+                        if (a.Length > 3) { x = float.Parse(a[2]); z = float.Parse(a[3]); } else { x = P.Pos.X + MathF.Sin(P.Yaw) * 10; z = P.Pos.Z + MathF.Cos(P.Yaw) * 10; }
+                        float w = a.Length > 4 ? float.Parse(a[4]) : E5Sky.WARN;
+                        var s = new E5Shock { Kind = k, Src = k == 0 ? 0 : k == 1 ? 2 : 4, Pos = new Vec3(x, MathF.Max(0, Sim.Env.TerrainH(x, z)), z), Dir = new Vec3(1, 0, 0), WarnT = w, WarnMax = w };
+                        s.R = k == 0 ? E5Sky.FOG_R : k == 1 ? E5Sky.FIST_R : E5Sky.BOLT_W * .5f; s.Len = k == 2 ? E5Sky.BOLT_LEN : 0;
+                        E.ShockWarn.Add(s); return "";
+                    }
                 case "ev5cam":
                     {
                         // 预设镜头: 把墨寒放到取景点(悬空), 朝向目标; 截图用
@@ -321,6 +332,7 @@ namespace Qingyun.Game
                             case "breach": at = new Vec3(-14, 10, 40); look = CityPlan.Breach + new Vec3(0, 3, 0); break;
                             case "wall": at = new Vec3(-30, 22, 46); look = new Vec3(-34, 15, 10); break;
                             case "duel": at = new Vec3(0, 30, 80); look = new Vec3(0, 215, -560); break;
+                            case "gateback": at = new Vec3(3, 5, -16); look = new Vec3(0, 5, 10); break;      // 正阳门背面(城内)
                             case "skirmish": at = new Vec3(-150, 9, 128); look = new Vec3(-150, 1, 100); break;
                             case "palace": at = new Vec3(0, 40, 30); look = new Vec3(0, 6, -110); break;
                             default: at = new Vec3(0, 90, 300); look = new Vec3(0, 0, -40); break;

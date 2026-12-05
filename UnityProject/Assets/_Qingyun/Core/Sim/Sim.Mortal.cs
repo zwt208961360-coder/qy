@@ -1,0 +1,540 @@
+using System;
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    // 与关卡无关的凡人兵作战逻辑(先给邪道第五章皇城用, 见 Sim.Evil5.Army.cs; 观星楼 Sim.Guanxing.cs 的 GxSoldierTick 以后应改为引用这一份)。
+    // · 兵种数值: 一律直接读 GxTune(Sim.Guanxing.cs 第 54~68 行 —— 箭/短剑/剑盾/枪/骑兵伤害, 弓箭冷却/射程/箭速/散布, 气血倍率, 盾的耐久/减伤/正面锥/破盾,
+    //   纵跳初速, 骑兵冲锋倍率), 不另抄一份: 改一处各处同变, 同一兵种在各处一致。
+    //   动作时序与 GxSoldierTick(第 477~610 行)逐项相同: 拉弓 .55 秒、剑盾前摇 .35 / 枪 .45 秒、出手间隔 1.4 / 1.6 秒、出手距离 1.9 / 3.0 米、
+    //   修士低空悬停在头顶 → 纵跳刺击、骑兵冲锋(≤3.4 秒) → 拨马(1.7 秒)。表现层 GuanxingCrowd 按同一套时序出帧。
+    // · 凡人是普通 Actor: Kind = GxSoldierKind, Realm 0(境界决定不会飞: St.CanFly = false), 无护体真气、无法宝, Ai = null(不走 AiBrain; SiegeDrive 等按 Ai == null 跳过)。
+    //   修士的飞剑/剑气、守城器械、余波都照常打得到(HurtActor)。
+    // · 驱动: Sim.UpdateEnemies 里 GxDrive 对"不在观星楼"的 GxSoldierKind 只做一次零输入 MoveActor(重力/碰撞/击退/惯性);
+    //   MortalStep 在关卡每帧 Tick 里做决策, 把想走的速度预写进 Vel(下一帧那次 MoveActor 的惯性收敛正好落在它上面), 不重复积分。
+    // · 作战优先级(用户定): ① 感知范围内有敌方凡人 → 只打凡人(弓手对射, 盾/枪接战, 骑兵冲阵; 近战够不着就守住阵位);
+    //   ② 附近没有敌方凡人 → 协助己方修士: 先打"正与己方修士缠斗"的敌修(弓弩齐射, 盾/枪围上去, 悬在头顶就纵跳刺);
+    //   保命: 关卡给的危险圈(余波预警 / 法炮落点) → 散开(盾兵面朝来处后撤)。两边用同一套。
+
+    /// <summary>凡人作战的通用参数(兵种数值见 GxTune)。</summary>
+    public static class MortalTune
+    {
+        /// <summary>感知敌方凡人的半径(米; = 弓箭射程 GxTune.ArcherRange)。</summary>
+        public static float Sense = 55f;
+        /// <summary>敌修与"它正在打的己方修士"相距此距离内, 算被缠住(协助的首选)。</summary>
+        public static float EngagedR = 25f;
+        /// <summary>没被缠住的敌修: 弓手只射这么近的(自卫), 近战只打这么近的。</summary>
+        public static float SelfDefR = 30f, SelfDefMelee = 8f;
+        /// <summary>近战接敌距离: 打凡人时盾/枪冲上去的距离; 协助修士时盾 / 枪围上去的距离(观星楼原值: 盾 18、枪 7)。</summary>
+        public static float ChargeMortal = 40f, HelpShield = 18f, HelpSpear = 12f;
+        /// <summary>刀枪砍中修士: 打断(硬直秒); 同一个修士每 StaggerGap 秒最多被凡人打断一次(十几人围着也不会被锁死)。</summary>
+        public static float MeleeStagger = .25f, StaggerGap = 1.5f;
+        /// <summary>危险圈检查: 每 ThinkK 帧轮到一次(按 Id 错开); 散开持续秒数。</summary>
+        public static int ThinkK = 3; public static float FleeT = .7f;
+        /// <summary>编制(用户定): 十人队一名筑基(什长), 每满百人一名结丹(百夫长), 万人一名本阵营元婴。</summary>
+        public static int SquadSize = 10, CaptainPer = 100, MarshalPer = 10000;
+        /// <summary>带队修士离本队(锚点)超过 LeadR 米就回队; 护队: 只打离本队 GuardR 米内的敌人(或正在打自己的); 百夫长同理(CaptainR)。</summary>
+        public static float LeadR = 22f, GuardR = 40f, CaptainR = 35f;
+        /// <summary>什长阵亡: 本队士气受挫, 散开后撤 RoutT 秒, 之后并入邻队。</summary>
+        public static float RoutT = 5f;
+    }
+
+    /// <summary>十人队: 什长(筑基修士, 普通 AI)与兵。</summary>
+    public sealed class MortalSquad
+    {
+        public int Id; public bool Def, Broken; public Actor Leader;
+        public readonly List<MortalUnit> Men = new List<MortalUnit>();
+        public Vec3 Center { get { Vec3 c = Vec3.Zero; int n = 0; foreach (var u in Men) if (!u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; } return n > 0 ? c / n : Vec3.Zero; } }
+        public int Alive { get { int n = 0; foreach (var u in Men) if (!u.A.Dead && !u.A.Gone) n++; return n; } }
+    }
+
+    /// <summary>一名凡人兵在关卡里的编制与岗位(GxSoldier 是作战状态, 外观层 GuanxingCrowd 直接画它)。</summary>
+    public sealed class MortalUnit
+    {
+        public GxSoldier S;
+        public Actor A => S.A;
+        /// <summary>守城一方(禁军配色; S.Ally 同步为 true 只为表现层挑配色, 作战逻辑不看 S.Ally)。</summary>
+        public bool Def;
+        /// <summary>关卡任务: 0 野战 / 1 墙头 / 2 撞车 / 3 云梯 / 4 预备队。</summary>
+        public int Task;
+        /// <summary>在墙顶 / 旗手(画旗) / 关卡接管中(推撞车、爬云梯: 不接战, 位置与速度由关卡给)。</summary>
+        public bool Wall, Flag, Busy, Climbing;
+        /// <summary>岗位(阵位)、朝向、离岗多远就不再追。</summary>
+        public Vec3 Post; public float PostYaw, Leash = 20f;
+        /// <summary>活动范围(墙头不掉下去): X0..X1 × Z0..Z1。</summary>
+        public float X0 = -1e9f, X1 = 1e9f, Z0 = -1e9f, Z1 = 1e9f;
+        /// <summary>当前对手的来由: 0 无 / 1 敌方凡人 / 2 协助修士(敌修正被缠住) / 3 自卫(敌修就在身边); 4 正在躲。</summary>
+        public int Why;
+        public float FleeT; public Vec3 Away;
+        /// <summary>关卡编组 / 组内序号(按阶段换阵位用); 云梯号。</summary>
+        public int Group, Slot, Ladder = -1;
+        /// <summary>所属十人队; 士气受挫(什长阵亡)后撤的剩余秒数。</summary>
+        public MortalSquad Squad; public float RoutT;
+    }
+
+    public delegate bool MortalDanger(Actor A, out Vec3 away);
+
+    /// <summary>一支(两边合在一起的)凡人军队: 兵、箭、关卡给的地形判断。</summary>
+    public sealed class MortalArmy
+    {
+        public readonly List<MortalUnit> Units = new List<MortalUnit>();
+        public readonly List<GxShot> Shots = new List<GxShot>();
+        public int Frame;
+        /// <summary>两点之间隔着走不过去、也看不穿的东西(例如城门没破时的城墙内外)。null = 都连通。</summary>
+        public Func<Vec3, Vec3, bool> Apart;
+        /// <summary>从 from 走向 to 的下一个路点(例如绕到城门洞)。null = 直线。</summary>
+        public Func<Vec3, Vec3, Vec3> Route;
+        /// <summary>某一方射出的箭在此处被挡下(例如护城大阵只挡邪道)。</summary>
+        public Func<Vec3, Team, bool> Blocked;
+        /// <summary>危险圈(余波预警 / 法炮落点): 在圈里 → true + 逃离方向。</summary>
+        public MortalDanger Danger;
+        /// <summary>士气受挫时往哪退(兵 → 后撤点)。null = 退离最近的敌方凡人。</summary>
+        public Func<MortalUnit, Vec3> Rear;
+        /// <summary>十人队与百夫长(下标 0 攻 / 1 守, 按 MortalUnit.Def)。</summary>
+        public readonly List<MortalSquad> Squads = new List<MortalSquad>();
+        public readonly Actor[] Captain = new Actor[2];
+        /// <summary>什长该待的位置(默认 = 本队重心; 例如墙下的队, 什长在墙头督阵)。</summary>
+        public Func<MortalSquad, Vec3> Anchor;
+        /// <summary>统计: 射出的箭 / 凡人打中修士的次数 / 凡人打断修士的次数 / 凡人杀敌(含凡人)。</summary>
+        public int Arrows, HitsOnCultivators, Staggers, Kills;
+        public int Alive(bool def) { int n = 0; foreach (var u in Units) if (u.Def == def && !u.A.Dead && !u.A.Gone) n++; return n; }
+    }
+
+    public partial class Sim
+    {
+        readonly Dictionary<Actor, MortalUnit> _mortalOf = new Dictionary<Actor, MortalUnit>();
+        readonly Dictionary<Actor, float> _mortalStagT = new Dictionary<Actor, float>();
+        public MortalUnit MortalOf(Actor a) => a != null && _mortalOf.TryGetValue(a, out var u) ? u : null;
+        public static bool IsMortalSoldier(Actor a) => a != null && a.Kind == GxSoldierKind;
+        void MortalReset() { _mortalOf.Clear(); _mortalStagT.Clear(); }
+
+        /// <summary>凡人气血倍率(与 GxSpawnSoldier 第 235 行同一张表)。</summary>
+        public static float MortalHpK(GuanxingPlan.Role r)
+            => r == GuanxingPlan.Role.Shield ? GxTune.ShieldHpK : r == GuanxingPlan.Role.Spear ? GxTune.SpearHpK : r == GuanxingPlan.Role.Cavalry ? GxTune.CavHpK
+             : r == GuanxingPlan.Role.Officer ? GxTune.OfficerHpK : r == GuanxingPlan.Role.Ballista ? GxTune.CrewHpK : GxTune.ArcherHpK;
+
+        static bool MortalRanged(GuanxingPlan.Role r) => r == GuanxingPlan.Role.Archer || r == GuanxingPlan.Role.Officer || r == GuanxingPlan.Role.Ballista;
+
+        /// <summary>
+        /// 生成一名凡人兵(建法与 GxSpawnSoldier 相同: Realm 0、无法宝、无护体真气、气血 = 凡人基础 × 兵种倍率, 盾兵带 ShieldGuard 盾耐久)。
+        /// def = 表现层配色(true 禁军 / false 黑甲); team = 阵营。
+        /// </summary>
+        public MortalUnit MortalSpawn(MortalArmy M, GuanxingPlan.Role role, bool def, Team team, string name, float x, float y, float z, float yaw)
+        {
+            bool cav = role == GuanxingPlan.Role.Cavalry;
+            var spec = new ActorSpec
+            {
+                Kind = GxSoldierKind, Name = name, Team = team, Realm = 0, Stage = 0, HbR = cav ? .85f : .42f, Look = (def ? "gx_ally_" : "gx_") + role.ToString().ToLowerInvariant(),
+                Loadout = new Loadout { Swords = 0, Guard = false, Jade = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
+                Ai = new AiState { Skill = .5f, Sense = false, CanFly = false }, X = x, Y = y, Z = z,
+            };
+            var A = CreateActor(spec); A.Ai = null;      // 不走 AiBrain
+            A.Pos = new Vec3(x, GroundAt(x, y + .3f, z), z); A.Yaw = yaw; A.MaxQi = 0; A.Qi = 0; A.OnGround = true; A.Fly = false; UpdateBoxes(A);
+            StoryScaleHp(A, MortalHpK(role));
+            var s = new GxSoldier { A = A, Role = role, Home = A.Pos, HomeYaw = yaw, Guard = role == GuanxingPlan.Role.Shield ? GxTune.ShieldGuard : 0, Active = true, Cd = Rng.Range(.5f, 2.5f), Ally = def, PickT = Rng.Range(0f, .5f) };
+            var u = new MortalUnit { S = s, Def = def, Post = A.Pos, PostYaw = yaw };
+            M.Units.Add(u); _mortalOf[A] = u;
+            return u;
+        }
+
+        // ================= 编制: 十人队 / 百夫长 =================
+        /// <summary>按人数算带队修士(用户定的编制): 十人一队一名筑基什长(人数按 10 取整, 至少一队), 每满百人一名结丹百夫长, 每满万人一名本阵营元婴。</summary>
+        public static void MortalCadre(int n, out int zhuji, out int jiedan, out int yuanying)
+        {
+            zhuji = n <= 0 ? 0 : Math.Max(1, (int)MathF.Round(n / (float)MortalTune.SquadSize));
+            jiedan = n / MortalTune.CaptainPer; yuanying = n / MortalTune.MarshalPer;
+        }
+
+        /// <summary>
+        /// 把挑中的兵(按 Group、Slot 的阵列顺序, 相邻的人进同一队)分成十人队, 每队配一名什长(从 leaders 里挑离本队最近的); captain 统领这一边。
+        /// 队数 = MortalCadre 的筑基数(带队修士不够就少分几队、每队人多些)。返回新建的队。
+        /// </summary>
+        public List<MortalSquad> MortalOrganize(MortalArmy M, Func<MortalUnit, bool> pick, IList<Actor> leaders, Actor captain)
+        {
+            var men = new List<MortalUnit>(); foreach (var u in M.Units) if (pick(u)) men.Add(u);
+            men.Sort((a, b) => a.Group != b.Group ? a.Group.CompareTo(b.Group) : a.Slot.CompareTo(b.Slot));
+            var made = new List<MortalSquad>(); if (men.Count == 0) return made;
+            MortalCadre(men.Count, out int ns, out _, out _); ns = Math.Max(1, Math.Min(ns, leaders.Count));
+            var free = new List<Actor>(leaders);
+            for (int k = 0; k < ns; k++)
+            {
+                var sq = new MortalSquad { Id = M.Squads.Count, Def = men[0].Def };
+                for (int i = k * men.Count / ns; i < (k + 1) * men.Count / ns; i++) { sq.Men.Add(men[i]); men[i].Squad = sq; }
+                var c = sq.Center; Actor best = null; float bd = 1e9f;
+                foreach (var a in free) { float d = FlatDist(a.Pos, c); if (d < bd) { bd = d; best = a; } }
+                if (best != null) { free.Remove(best); sq.Leader = best; }
+                M.Squads.Add(sq); made.Add(sq);
+            }
+            if (captain != null) M.Captain[men[0].Def ? 1 : 0] = captain;
+            return made;
+        }
+
+        /// <summary>什长阵亡后受挫的兵: 并入最近的、什长还活着的同侧队(同在墙头 / 同在地面), 换到那一队的阵位附近。</summary>
+        void MortalJoinSquad(MortalArmy M, MortalUnit u)
+        {
+            MortalSquad best = null; float bd = 1e9f;
+            foreach (var sq in M.Squads)
+            {
+                if (sq.Def != u.Def || sq.Broken || sq.Leader == null || sq.Leader.Dead || sq.Leader.Gone || sq.Alive == 0) continue;
+                bool wall = false; foreach (var m in sq.Men) if (!m.A.Dead) { wall = m.Wall; break; }
+                if (wall != u.Wall) continue;
+                float d = FlatDist(sq.Center, u.A.Pos); if (d < bd) { bd = d; best = sq; }
+            }
+            if (u.Squad != null) u.Squad.Men.Remove(u);
+            u.Squad = best; if (best == null) { u.Post = u.A.Pos; return; }
+            var c = best.Center; best.Men.Add(u);
+            if (!u.Wall) u.Post = c + new Vec3(Rng.Range(-3f, 3f), 0, Rng.Range(-3f, 3f));
+            else u.Post = new Vec3(MathUtil.Clamp(c.X + Rng.Range(-3f, 3f), u.X0, u.X1), u.A.Pos.Y, MathUtil.Clamp(c.Z, u.Z0, u.Z1));
+        }
+
+        /// <summary>
+        /// 带队修士每帧: 什长阵亡 → 本队受挫后撤(RoutT 秒)再并入邻队; 什长活着 → 护队(AiState.Leader = 队里离重心最近的兵, 只打队伍 GuardR 米内或正在打自己的敌人),
+        /// 离锚点(默认本队重心)超过 LeadR 就下"回队"令(AiState.OrderMove)。百夫长跟着整边军队的重心。修士本身仍走正常 AI。
+        /// </summary>
+        public void MortalLeadTick(MortalArmy M, float dt)
+        {
+            foreach (var sq in M.Squads)
+            {
+                var L = sq.Leader; if (L == null || sq.Broken) continue;
+                if (L.Dead || L.Gone)
+                {
+                    sq.Broken = true;
+                    foreach (var u in sq.Men) if (!u.A.Dead && !u.A.Gone && !u.Busy) { u.RoutT = MortalTune.RoutT * Rng.Range(.8f, 1.2f); u.FleeT = 0; }
+                    continue;
+                }
+                if (L.Ai == null || L.IsPlayer) continue;
+                var c = sq.Center; if (sq.Alive == 0) { if (L.Ai.Leader != null && MortalOf(L.Ai.Leader) != null) L.Ai.Leader = null; continue; }
+                MortalGuard(L, c, M.Anchor != null ? M.Anchor(sq) : c, MortalTune.GuardR, MortalTune.LeadR, sq.Men);
+            }
+            for (int s = 0; s < 2; s++)
+            {
+                var C = M.Captain[s]; if (C == null || C.Dead || C.Gone || C.Ai == null) continue;
+                Vec3 c = Vec3.Zero; int n = 0; foreach (var u in M.Units) if ((u.Def ? 1 : 0) == s && !u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; }
+                if (n == 0) { if (C.Ai.Leader != null && MortalOf(C.Ai.Leader) != null) C.Ai.Leader = null; continue; }
+                c /= n; MortalGuard(C, c, c, MortalTune.GuardR + 15, MortalTune.CaptainR, M.Units);
+            }
+        }
+
+        void MortalGuard(Actor L, Vec3 c, Vec3 anchor, float guard, float lead, List<MortalUnit> men)
+        {
+            MortalUnit near = null; float bd = 1e9f;
+            foreach (var u in men) if (!u.A.Dead && !u.A.Gone && u.A.Team == L.Team) { float d = FlatDist(u.A.Pos, c); if (d < bd) { bd = d; near = u; } }
+            if (near != null) { L.Ai.Leader = near.A; L.Ai.LeashR = guard; }
+            var d2 = anchor - L.Pos; d2.Y = 0; float dl = d2.Length;
+            if (dl > lead)
+            {
+                var dir = d2 / dl; var mv = dir * .9f; if (L.Fly) mv.Y = MathUtil.Clamp((anchor.Y + 4 - L.Pos.Y) * .2f, -.4f, .4f); L.Ai.OrderMove = mv; L.Ai.OrderT = .3f;
+                // 回队令会被门派走位(雾都雾阵占位等)盖掉: 离得太远、手上又没有本队附近的对手时, 再往回带一把(速度偏置, 由 MoveActor 照常积分、照常碰撞)
+                var tg = L.Target; bool busy = tg != null && !tg.Dead && FlatDist(tg.Pos, c) < guard;
+                if (!busy) { float k = MathF.Min(1, (dl - lead) / 6f) * T.MISC.BASE_RUN * .7f; L.Vel.X += dir.X * k; L.Vel.Z += dir.Z * k; }
+            }
+        }
+
+        // ================= 每帧 =================
+        /// <summary>整支凡人军队走一帧(关卡每帧 Tick 里调用): 箭矢 → 每个兵(决策 + 出手 + 预写速度)。</summary>
+        public void MortalStep(MortalArmy M, float dt)
+        {
+            M.Frame++;
+            MortalLeadTick(M, dt);
+            MortalShots(M, dt);
+            int K = Math.Max(1, MortalTune.ThinkK);
+            for (int i = 0; i < M.Units.Count; i++)
+            {
+                var u = M.Units[i]; if (u.A.Dead || u.A.Gone) continue;
+                MortalTick(M, u, dt, (M.Frame + u.A.Id) % K == 0);
+            }
+        }
+
+        /// <summary>把"想走的方向 × 跑速"预写进 Vel: 下一帧 GxDrive 的零输入 MoveActor 按惯性 Vel ← Vel·(1−k) 正好收敛到它(只积分一次)。</summary>
+        public void MortalDrive(Actor A, Vec3 mv, float dt)
+        {
+            A.Mv = mv;
+            float spd = T.MISC.BASE_RUN * A.St.Spd; if (A.Stagger > 0) spd *= .3f;
+            float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4)), inv = 1f / MathF.Max(.05f, 1 - k);
+            A.Vel.X = mv.X * spd * inv; A.Vel.Z = mv.Z * spd * inv;
+        }
+
+        Vec3 MortalToward(MortalArmy M, Vec3 from, Vec3 to)
+        {
+            var g = M.Route != null ? M.Route(from, to) : to;
+            var d = g - from; d.Y = 0; float l = d.Length; return l > .01f ? d / l : Vec3.Zero;
+        }
+
+        /// <summary>近战够得着(同一层面、没有隔着墙)。</summary>
+        bool MortalReach(MortalArmy M, Actor A, Actor B) => MathF.Abs(B.Pos.Y - A.Pos.Y) < 3.2f && (M.Apart == null || !M.Apart(A.Pos, B.Pos));
+
+        void MortalTick(MortalArmy M, MortalUnit u, float dt, bool think)
+        {
+            var s = u.S; var A = s.A; var R = s.Role;
+            s.ActT += dt; s.Cd -= dt / GxTune.FireK; s.MeleeCd -= dt; s.PickT -= dt;
+            if (u.Busy) return;      // 推撞车 / 爬云梯: 关卡接管
+            if (A.Stagger > 0) { MortalDrive(A, Vec3.Zero, dt); return; }
+            // —— 什长阵亡: 散开后撤, 之后并入邻队 ——
+            if (u.RoutT > 0)
+            {
+                u.RoutT -= dt; u.Why = 5; s.Act = GxAct.Idle; s.Tgt = null;
+                if (u.RoutT <= 0) { MortalJoinSquad(M, u); return; }
+                Vec3 goal = M.Rear != null ? M.Rear(u) : A.Pos; var rd = goal - A.Pos; rd.Y = 0; float rl = rd.Length;
+                var rm = MortalKeepIn(u, rl > 1f ? MortalToward(M, A.Pos, goal) : Vec3.Zero);
+                if (rm.LengthSq > .01f) A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(rm.X, rm.Z), 1 - MathF.Exp(-dt * 6));
+                MortalDrive(A, rm, dt); return;
+            }
+            // —— 保命: 危险圈 → 散开 ——
+            if (think && M.Danger != null && s.Act != GxAct.Jump && s.Act != GxAct.Charge && M.Danger(A, out var away)) { u.FleeT = MortalTune.FleeT; u.Away = away; }
+            if (u.FleeT > 0)
+            {
+                u.FleeT -= dt; u.Why = 4; if (s.Act == GxAct.Aim || s.Act == GxAct.Wind) s.Act = GxAct.Idle;
+                var fm = MortalKeepIn(u, u.Away);
+                float fy = R == GuanxingPlan.Role.Shield && s.Guard > 0 ? MathUtil.LookYaw(-u.Away.X, -u.Away.Z) : MathUtil.LookYaw(fm.X, fm.Z);      // 盾兵面朝来处后撤
+                A.Yaw = MathUtil.AngLerp(A.Yaw, fy, 1 - MathF.Exp(-dt * 8)); MortalDrive(A, fm, dt); return;
+            }
+            // —— 选对手(每半秒; 出手动作中不换人) ——
+            if (s.Tgt != null && (s.Tgt.Dead || s.Tgt.Gone)) { s.Tgt = null; if (s.Act == GxAct.Aim || s.Act == GxAct.Wind) s.Act = GxAct.Idle; }
+            if (s.PickT <= 0 && (s.Act == GxAct.Idle || s.Tgt == null)) { s.PickT = .5f; s.Tgt = MortalPick(M, u, out u.Why); }
+            var H = s.Tgt;
+            if (H == null)
+            {   // 没有对手: 回岗位、按岗位朝向站定
+                u.Why = 0; Vec3 mv0 = Vec3.Zero; float face0 = u.PostYaw;
+                var hd0 = u.Post - A.Pos; hd0.Y = 0; if (hd0.Length > 1.2f) { mv0 = MortalToward(M, A.Pos, u.Post) * .8f; face0 = MathUtil.LookYaw(mv0.X, mv0.Z); }
+                if (s.Act != GxAct.Jump) s.Act = GxAct.Idle;
+                mv0 = MortalKeepIn(u, mv0);
+                A.Yaw = MathUtil.AngLerp(A.Yaw, face0, 1 - MathF.Exp(-dt * 6)); MortalDrive(A, mv0, dt); return;
+            }
+            Vec3 to = H.Pos - A.Pos; float dxz = MathF.Sqrt(to.X * to.X + to.Z * to.Z), dy = H.Pos.Y - A.Pos.Y;
+            Vec3 dir = dxz > .01f ? new Vec3(to.X / dxz, 0, to.Z / dxz) : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
+            bool reach = MortalReach(M, A, H), level = reach && MathF.Abs(dy) < 3.2f;
+            Vec3 mv = Vec3.Zero; float face = MathUtil.LookYaw(to.X, to.Z);
+            bool archer = MortalRanged(R);
+            float dmgOf = R == GuanxingPlan.Role.Spear ? GxTune.SpearDmg : R == GuanxingPlan.Role.Shield ? GxTune.ShieldDmg : GxTune.SwordDmg;
+
+            if (s.Act == GxAct.Jump)
+            {   // 纵跳刺击(修士低空悬停在头顶)
+                if (!s.Struck && s.ActT > .4f && A.Chest.DistanceTo(H.Chest) < 2.7f) { s.Struck = true; MortalMelee(M, u, H, dmgOf, 2.9f); }
+                if (A.OnGround && s.ActT > .2f) s.Act = GxAct.Idle;
+                mv = dir * (dxz > 1 ? .8f : 0);
+            }
+            else if (R == GuanxingPlan.Role.Cavalry) mv = MortalCavalry(M, u, dt, dir, dxz, level, H);
+            else if (s.Act == GxAct.Wind)
+            {   // 近身出手前摇
+                float wind = R == GuanxingPlan.Role.Spear ? .45f : .35f;
+                if (s.ActT >= wind)
+                {
+                    s.Act = GxAct.Idle; s.StrikeT = Time; s.MeleeCd = R == GuanxingPlan.Role.Spear ? 1.6f : 1.4f;
+                    MortalMelee(M, u, H, dmgOf, R == GuanxingPlan.Role.Spear ? 3.5f : 2.5f);
+                }
+            }
+            else if (s.Act == GxAct.Aim)
+            {
+                s.Aim = H.Chest + H.Vel * .25f;
+                if (s.ActT >= .55f) { MortalFire(M, s); s.Act = GxAct.Idle; s.ShotT = Time; s.Cd = GxTune.ArrowCd * Rng.Range(.8f, 1.2f); }
+            }
+            else
+            {
+                // —— 近身: 拔剑 / 挺枪 / 盾墙前压 ——
+                float engage = archer ? 6 : u.Why == 1 ? MortalTune.ChargeMortal : R == GuanxingPlan.Role.Shield ? MortalTune.HelpShield : MortalTune.HelpSpear;
+                bool homeOk = FlatDist(A.Pos, u.Post) < u.Leash;
+                bool hover = reach && dy > 1.6f && dy < 5.8f && dxz < 3.4f;
+                if (hover && A.OnGround && s.MeleeCd <= 0)
+                {
+                    s.Act = GxAct.Jump; s.ActT = 0; s.Struck = false; A.OnGround = false; A.Vy = GxTune.JumpV; s.MeleeCd = 2.2f; Sfx("swish");
+                }
+                else if (level && dxz < engage && (homeOk || dxz < 3))
+                {
+                    float rch = R == GuanxingPlan.Role.Spear ? 3.0f : 1.9f;
+                    if (dxz > rch) mv = (dxz > 8 ? MortalToward(M, A.Pos, H.Pos) : dir) * (R == GuanxingPlan.Role.Spear ? .8f : 1f);
+                    else if (s.MeleeCd <= 0) { s.Act = GxAct.Wind; s.ActT = 0; }
+                }
+                else
+                {   // 够不着 / 离岗太远: 守住阵位(盾墙护着后面的弓手), 面朝对手
+                    var hd = u.Post - A.Pos; hd.Y = 0; float hl = hd.Length; if (hl > 1.2f) mv = MortalToward(M, A.Pos, u.Post) * .8f;
+                    if (hl < 1.2f && dxz > 30) face = u.PostYaw;
+                }
+                // —— 放箭 ——
+                if (archer && s.Act == GxAct.Idle && s.Cd <= 0 && mv.LengthSq < .01f)
+                {
+                    var eye = A.Chest + new Vec3(0, .4f, 0);
+                    if (eye.DistanceTo(H.Chest) < GxTune.ArcherRange && GxLos(eye, H.Chest)) { s.Act = GxAct.Aim; s.ActT = 0; s.Aim = H.Chest; }
+                    else s.Cd = .6f;      // 看不见: 过会儿再看
+                }
+            }
+            mv = MortalKeepIn(u, mv);
+            if (R != GuanxingPlan.Role.Cavalry || s.Act != GxAct.Charge) A.Yaw = MathUtil.AngLerp(A.Yaw, mv.LengthSq > .01f && s.Act == GxAct.Idle && dxz > 8 ? MathUtil.LookYaw(mv.X, mv.Z) : face, 1 - MathF.Exp(-dt * 7));
+            MortalDrive(A, mv, dt);
+        }
+
+        /// <summary>活动范围(墙顶): 要出界的分量清零。</summary>
+        static Vec3 MortalKeepIn(MortalUnit u, Vec3 mv)
+        {
+            var p = u.A.Pos;
+            if ((p.X <= u.X0 && mv.X < 0) || (p.X >= u.X1 && mv.X > 0)) mv.X = 0;
+            if ((p.Z <= u.Z0 && mv.Z < 0) || (p.Z >= u.Z1 && mv.Z > 0)) mv.Z = 0;
+            return mv;
+        }
+
+        /// <summary>
+        /// 选对手。① 感知范围内有敌方凡人(没隔着墙) → 只在凡人里挑(近战够不着的排后面, 但仍不去打修士);
+        /// ② 没有 → 敌修: 正与己方修士缠斗的优先(距离 ×.5), 没被缠住的只在自卫距离内; 近战只挑够得着的(或低空悬在头顶的)。
+        /// </summary>
+        Actor MortalPick(MortalArmy M, MortalUnit u, out int why)
+        {
+            var A = u.A; bool ranged = MortalRanged(u.S.Role); Actor best = null; float bd = 1e9f, sense = MortalTune.Sense;
+            for (int i = 0; i < M.Units.Count; i++)
+            {
+                var e = M.Units[i]; if (e.Def == u.Def) continue; var B = e.A; if (B.Dead || B.Gone) continue;
+                float d = B.Pos.DistanceTo(A.Pos); if (d > sense) continue;
+                if (M.Apart != null && M.Apart(A.Pos, B.Pos)) continue;
+                if (!ranged && !MortalReach(M, A, B)) d += 60;
+                if (B == u.S.Tgt) d *= .8f;
+                if (d < bd) { bd = d; best = B; }
+            }
+            if (best != null) { why = 1; return best; }
+            why = 0; float er2 = MortalTune.EngagedR * MortalTune.EngagedR;
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var B = Actors[i]; if (B.Team == A.Team || B.Dead || B.Gone || B.Phantom || IsMortalSoldier(B)) continue;
+                float d = B.Pos.DistanceTo(A.Pos); if (d > sense) continue;
+                if (M.Apart != null && M.Apart(A.Pos, B.Pos)) continue;
+                var T2 = B.Target; bool engaged = T2 != null && !T2.Dead && T2.Team == A.Team && !IsMortalSoldier(T2) && T2.Chest.DistanceSq(B.Chest) < er2;
+                if (!ranged)
+                {
+                    float dy = B.Pos.Y - A.Pos.Y; bool can = MortalReach(M, A, B) || (dy > 1.6f && dy < 5.8f);
+                    if (!can || (!engaged && d > MortalTune.SelfDefMelee)) continue;
+                }
+                else if (!engaged && d > MortalTune.SelfDefR) continue;
+                float sc = d * (engaged ? .5f : 1f); if (B == u.S.Tgt) sc *= .8f;
+                if (sc < bd) { bd = sc; best = B; why = engaged ? 2 : 3; }
+            }
+            return best;
+        }
+
+        Vec3 MortalCavalry(MortalArmy M, MortalUnit u, float dt, Vec3 dir, float dxz, bool level, Actor H)
+        {
+            var s = u.S; var A = s.A; bool reachable = level && H.Pos.Y - A.Pos.Y < 3f;
+            if (s.Act == GxAct.Charge)
+            {
+                s.ChargeT += dt;
+                if (!s.ChargeHit && A.Chest.DistanceTo(H.Chest) < 2.1f + A.HbR)
+                {
+                    s.ChargeHit = true; s.StrikeT = Time;
+                    if (MortalStrike(M, H, GxTune.CavDmg, A, A.Chest, true)) { H.Kb += s.ChargeDir * 11f; H.Stagger = MathF.Max(H.Stagger, .35f); }
+                }
+                var rel = H.Pos - A.Pos; float along = rel.X * s.ChargeDir.X + rel.Z * s.ChargeDir.Z;
+                bool stuck = s.ChargeT > .8f && A.Hspeed < 4f;
+                if (s.ChargeT > 3.4f || along < -9f || stuck) { s.Act = GxAct.Wheel; s.ActT = 0; }
+                return s.ChargeDir * GxTune.CavChargeK;
+            }
+            if (s.Act == GxAct.Wheel)
+            {
+                A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(dir.X, dir.Z), 1 - MathF.Exp(-dt * 2.5f));
+                if (s.ActT > 1.7f) { s.Act = GxAct.Idle; s.Cd = 1.2f; }
+                return MortalKeepIn(u, new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)) * 1.5f);
+            }
+            if (reachable && dxz < 50 && dxz > 6 && s.Cd <= 0 && FlatDist(A.Pos, u.Post) < u.Leash + 20)
+            {
+                s.Act = GxAct.Charge; s.ActT = 0; s.ChargeT = 0; s.ChargeHit = false; s.ChargeDir = dir; A.Yaw = MathUtil.LookYaw(dir.X, dir.Z); Sfx("swish");
+                return dir * GxTune.CavChargeK;
+            }
+            if (reachable && dxz <= 6) { A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(-dir.X, -dir.Z), 1 - MathF.Exp(-dt * 4)); return -dir * 1.6f; }      // 太近: 拨马拉开再冲
+            var hd = u.Post - A.Pos; hd.Y = 0; float hl = hd.Length;
+            var back = hl > 1.5f ? MortalToward(M, A.Pos, u.Post) : Vec3.Zero;
+            A.Yaw = MathUtil.AngLerp(A.Yaw, hl > 1.5f ? MathUtil.LookYaw(back.X, back.Z) : MathUtil.LookYaw(dir.X, dir.Z), 1 - MathF.Exp(-dt * 3));
+            return back;
+        }
+
+        // ================= 出手 / 箭矢 =================
+        void MortalMelee(MortalArmy M, MortalUnit u, Actor H, float dmg, float reach)
+        {
+            var A = u.A; if (H == null || H.Dead || H.Gone || H.Chest.DistanceTo(A.Chest) > reach + H.HbR) return;
+            if (MortalStrike(M, H, dmg, A, A.Chest, true) && !IsMortalSoldier(H) && !H.Dead)
+            {   // 刀枪砍中修士: 打断(同一修士 StaggerGap 秒内只打断一次)
+                if (!_mortalStagT.TryGetValue(H, out float t0) || Time - t0 > MortalTune.StaggerGap)
+                { _mortalStagT[H] = Time; H.Stagger = MathF.Max(H.Stagger, MortalTune.MeleeStagger); M.Staggers++; }
+            }
+        }
+
+        void MortalFire(MortalArmy M, GxSoldier s)
+        {
+            var A = s.A; var fwd = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
+            var from = A.Chest + new Vec3(0, .35f, 0) + fwd * .5f;
+            float spd = GxTune.ArrowSpeed; var tgt = s.Aim; float dist = from.DistanceTo(tgt);
+            float sp = GxTune.ArrowSpread * dist / 30f;
+            tgt += new Vec3(Rng.Range(-sp, sp), Rng.Range(-sp, sp) * .6f, Rng.Range(-sp, sp));
+            tgt.Y += .5f * 3f * (dist / spd) * (dist / spd);      // 抬高补偿下坠
+            var v = (tgt - from).Normalized() * spd;
+            M.Shots.Add(new GxShot { Kind = 0, Pos = from, Vel = v, Dmg = GxTune.ArrowDmg, Src = A, Team = A.Team }); M.Arrows++;
+            if (s.Tgt != null && s.Tgt.IsPlayer) Sfx("swish");
+        }
+
+        /// <summary>箭: 与 GxShots 同一套飞行与命中(打对面阵营的第一个人; 撞墙/落地/3.5 秒消失), 另加关卡的挡箭(护城大阵)。</summary>
+        void MortalShots(MortalArmy M, float dt)
+        {
+            var list = M.Shots;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var s = list[i]; s.Age += dt; s.Vel.Y -= 3f * dt;
+                var np = s.Pos + s.Vel * dt; bool kill = s.Age > 3.5f || np.Y < -1;
+                if (!kill && M.Blocked != null && M.Blocked(np, s.Team)) kill = true;
+                if (!kill)
+                {
+                    float mx = MathF.Min(s.Pos.X, np.X) - 2.5f, Mx = MathF.Max(s.Pos.X, np.X) + 2.5f, mz = MathF.Min(s.Pos.Z, np.Z) - 2.5f, Mz = MathF.Max(s.Pos.Z, np.Z) + 2.5f;
+                    for (int j = 0; j < Actors.Count; j++)
+                    {
+                        var B = Actors[j]; if (B.Team == s.Team || B.Dead || B.Gone || B.Phantom) continue;
+                        if (B.Pos.X < mx || B.Pos.X > Mx || B.Pos.Z < mz || B.Pos.Z > Mz) continue;
+                        if (MathUtil.SegSegDist2(s.Pos, np, B.HbA, B.HbB) >= (B.HbR + .25f) * (B.HbR + .25f)) continue;
+                        MortalStrike(M, B, s.Dmg, s.Src, s.Pos, true);
+                        kill = true; break;
+                    }
+                }
+                if (!kill && StructureAt(np, .02f) != null) kill = true;
+                if (kill) { list.RemoveAt(i); continue; }
+                s.Pos = np;
+            }
+        }
+
+        /// <summary>凡人一击(箭/刀/枪/马; 同 GxStrike): 修士举着防御法宝且朝向来处 → 挡下(扣法力); 凡人盾兵正面也挡; 其余先扣护体真气再扣气血(GxHurt)。</summary>
+        bool MortalStrike(MortalArmy M, Actor H, float dmg, Actor src, Vec3 from, bool blockable)
+        {
+            if (H.Dead || H.Invuln > 0 || (H.IsPlayer && T.God) || H.MergeT > 0) return false;
+            if (blockable && H.ShieldUp && src != null && GuardCovers(H, src) && H.Ling > dmg * .5f)
+            {
+                H.Ling -= dmg * .5f; Text((H.Chest + from) * .5f, "挡", "clash"); Burst(H.Chest, 0xdff4ff, 6, 5, .25f, .35f); Sfx("ting"); return false;
+            }
+            bool hm = IsMortalSoldier(H), quiet = hm && (src == null || IsMortalSoldier(src));      // 凡人对砍: 不飘字
+            if (blockable && hm) { dmg = MortalShieldBlock(H, dmg, from, quiet); if (dmg <= 1e-3f) return false; }
+            if (hm) MortalHurt(H, dmg, from, quiet); else GxHurt(H, dmg, from, quiet);
+            if (src != null && IsMortalSoldier(src)) { if (!hm) M.HitsOnCultivators++; if (H.Dead) M.Kills++; }
+            return true;
+        }
+
+        /// <summary>凡人挨凡人的刀箭: 同 GxHurt(凡人没有护体真气), 但倒下时不走 KillActor —— 几百人对砍, 每倒一个都顿帧/震屏/喊"又倒一个"不合适。</summary>
+        void MortalHurt(Actor B, float dmg, Vec3 from, bool quiet)
+        {
+            B.QiHitT = Time; B.Hp -= dmg;
+            if (!quiet) { Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, dmg))).ToString(), "dmg"); Burst(B.Chest, 0xff6060, 8, 5, .3f, .35f); }
+            var d = B.Pos - from; d.Y = 0; if (d.LengthSq > 1e-4f) B.Kb += d.Normalized() * 2f;
+            if (B.Hp <= 0) { B.Hp = 0; B.Dead = true; B.ShieldUp = false; Events.ActorKilled(B); }
+        }
+
+        /// <summary>凡人盾兵正面挡(同 GxShieldBlock: 盾耐久 ShieldGuard, 正面锥内只吃 ShieldBlockK, 一击 ≥ ShieldBreakDmg 破盾)。</summary>
+        float MortalShieldBlock(Actor B, float dmg, Vec3 from, bool quiet)
+        {
+            var u = MortalOf(B); var s = u?.S; if (s == null || s.Role != GuanxingPlan.Role.Shield || s.Guard <= 0 || B.Stagger > 0 || s.Act == GxAct.Jump) return dmg;
+            var f = new Vec3(MathF.Sin(B.Yaw), 0, MathF.Cos(B.Yaw)); var d = from - B.Pos; d.Y = 0; float l = d.Length; if (l < .05f || f.Dot(d / l) < GxTune.ShieldCone) return dmg;
+            if (dmg >= GxTune.ShieldBreakDmg) { s.Guard = 0; B.Stagger = .8f; Text(B.Chest, "破盾", "crit"); Sfx("shatter"); return dmg * .5f; }
+            s.Guard -= dmg; if (!quiet) { Text(B.Chest, "盾挡", "clash"); Sfx("ting"); }
+            if (s.Guard <= 0) { s.Guard = 0; B.Stagger = .6f; if (!quiet) Text(B.Chest, "盾裂", "stun"); }
+            return dmg * GxTune.ShieldBlockK;
+        }
+
+        /// <summary>
+        /// 修士的飞剑/剑气/器械/余波打凡人盾兵: 正面挡(同观星楼 GuanxingDamage)。对接点: 需要在 Sim.Hooks.cs 的 HookIncomingDamage 里加一行
+        /// <c>dmg = MortalDamage(B, dmg, from);</c> 才生效(本文件不改别人的钩子表); 没接上时盾兵只挡凡人的刀箭。
+        /// </summary>
+        public float MortalDamage(Actor B, float dmg, Vec3 from)
+        {
+            if (FightKind == GxKind || !IsMortalSoldier(B) || MortalOf(B) == null) return dmg;
+            return MortalShieldBlock(B, dmg, from, false);
+        }
+    }
+}
