@@ -12,7 +12,7 @@ namespace Qingyun.Game
             if (L.Xuefu)
             {
                 var F = T.FABAO["xuefu"];
-                slots.Add(new Slot { Key = KeyBinds.Label("xuefu"), Name = "血蝠 ×" + P.XuefuN, Has = true, Cd = P.XuefuCd, CdMax = F.Cd, Dur = 1, Sub = P.XuefuNoHealT > 0 ? "禁汲血" + Mathf.CeilToInt(P.XuefuNoHealT) : "滚轮调数" });
+                slots.Add(new Slot { Key = KeyBinds.Label("xuefu"), Name = "血蝠契 ×" + P.XuefuN, Has = true, Cd = P.XuefuCd, CdMax = F.Cd, Dur = 1, Sub = P.XuefuNoHealT > 0 ? "回血减半" + Mathf.CeilToInt(P.XuefuNoHealT) : "滚轮调数" });
             }
             if (L.Panshu) slots.Add(new Slot { Key = KeyBinds.Label("panshu"), Name = "判书", Has = true, Active = P.PanshuT > 0, Cd = P.PanshuT > 0 ? 0 : P.PanshuCd, CdMax = T.FABAO["panshu"].Cd, Dur = P.PanshuT > 0 ? P.PanshuT / T.FABAO["panshu"].Dur : 1, Sub = P.PanshuT > 0 ? Mathf.CeilToInt(P.PanshuT) + "秒" : "" });
             if (L.Tiyun) slots.Add(new Slot { Key = KeyBinds.Label("tiyun"), Name = "梯云纵", Has = true, Active = P.TiyunT > 0, Cd = P.TiyunCd, CdMax = T.FABAO["tiyun"].Cd, Dur = 1, Sub = "按" + KeyBinds.Label("down") + "向下" });
