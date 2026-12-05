@@ -355,6 +355,15 @@ namespace Qingyun.Game
                             case "palace": at = new Vec3(0, 40, 30); look = new Vec3(0, 6, -110); break;
                             default: at = new Vec3(0, 90, 300); look = new Vec3(0, 0, -40); break;
                         }
+                        // weak / core: 固定机位(AutoShot.CamAt)看目标, 墨寒放到机位身后, 不挡镜头; 其余预设照旧跟着墨寒
+                        AutoShot.CamAt = false;
+                        if (pr == "weak" || pr == "core")
+                        {
+                            if (pr == "weak") { at = new Vec3(9, 7, 90); look = new Vec3(0, 4.8f, 70); }      // 南薄弱处: 罩外斜前方, 平视罩面那块暗斑
+                            else { at = new Vec3(9, 9, -98); look = CityPlan.CorePos + new Vec3(0, 2.6f, 0); }      // 阵法核心: 殿前斜上方(殿塌后露出)
+                            AutoShot.CamAt = true; AutoShot.CamAtP = U.V(at); AutoShot.CamAtT = U.V(look); AutoShot.CamAtFov = 0;
+                            var back = (at - look).Normalized(); at = at + back * 6f + new Vec3(0, 1, 0);      // 墨寒在机位身后
+                        }
                         P.Pos = at; P.Fly = true; P.OnGround = false; P.Vel = Vec3.Zero;
                         var d = look - at; P.Yaw = MathUtil.LookYaw(d.X, d.Z); P.Input.CamYaw = P.Yaw + MathF.PI; P.Input.CamPitch = MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z));
                         Rig.Snap = true; return "";

@@ -114,7 +114,7 @@ namespace Qingyun.Game
                 var b = W(s.X, 0, s.Z); e.Base = b;
                 var nU = U.V(CityPlan.DomeOut(new Vec3(s.X, 0, s.Z))) - U.V(Vec3.Zero); nU.y = 0; nU.Normalize();
                 e.Root = Prim.Empty("weak" + i, t).transform; e.Root.position = b + nU * .3f + new Vector3(0, CityPlan.EyeH * .55f, 0); e.Root.rotation = Quaternion.LookRotation(nU);
-                e.PatchMat = Mats.Glow(new Color(.3f, .13f, .05f, .55f), 1.1f);
+                e.PatchMat = Mats.Glass(new Color(.1f, .05f, .03f, .6f));      // 暗斑要真的压暗罩面: 用透明混合(加色发光只会更亮, 截图里看不出来)
                 e.Patch = Part("patch", e.Root, _sphere, e.PatchMat, Vector3.zero, new Vector3(12f, 11f, 1.2f));
                 e.CrackMat = Mats.Glow(new Color(1f, .75f, .3f), 2.6f);
                 e.Cracks = Prim.Empty("cracks", e.Root).transform; e.Cracks.localPosition = new Vector3(0, 0, .64f);
@@ -358,7 +358,7 @@ namespace Qingyun.Game
             float hp = Mathf.Clamp01(s.Hp / Mathf.Max(1, s.MaxHp)), hit = Mathf.Clamp01(1 - (t - e.HitT) / .25f);
             bool on = E.DomeOn; e.Patch.gameObject.SetActive(on); e.Cracks.gameObject.SetActive(on); if (!on) return;
             // 罩面发暗(比别处的金光弱), 越打越暗、裂纹越大越亮; 受击白闪
-            SetC(e.PatchMat, new Color(.32f + hit * .6f, .14f + hit * .5f, .05f + hit * .3f, .45f + .25f * (1 - hp) + .08f * Mathf.Sin(t * 2.3f + e.Base.x)));
+            SetC(e.PatchMat, Color.Lerp(new Color(.09f, .045f, .03f, .5f + .25f * (1 - hp) + .06f * Mathf.Sin(t * 2.3f + e.Base.x)), new Color(1f, .85f, .6f, .7f), hit));
             float fl = .5f + .5f * Mathf.Sin(t * 7f + e.Base.x * .3f) * Mathf.Sin(t * 2.1f);
             SetC(e.CrackMat, Color.Lerp(new Color(1f, .75f, .3f), new Color(1f, .3f, .12f), 1 - hp) * (1.4f + .8f * fl * (1 - hp)) + Color.white * hit * 2f);
             e.Cracks.localScale = Vector3.one * (.55f + .75f * (1 - hp));

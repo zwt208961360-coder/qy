@@ -92,11 +92,22 @@ namespace Qingyun.Game
                     else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
                     else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // camat px py pz tx ty tz [fov]: 固定机位(Unity 坐标, 可选竖直视角); camat 关闭
                     else if (c == "gorgefx") RescueScene.GorgeFx.Skip = a.Length > 1 && a[1] == "off";
+                    else if (c == "dressfx") NatureDress.Fx.Skip = a.Length > 1 && a[1] == "off";      // dressfx off|on: 各关换装的草 / 树冠 / 落叶开关(NatureDress.cs, 测帧对照)
+                    else if (c == "hide" && a.Length > 1)
+                    {      // hide 名字前缀 [on]: 关掉(on = 打开)名字以此开头的网格渲染器, 测帧时间时找贵的那一项
+                        int nh = 0; bool show = a.Length > 2 && a[2] == "on";
+                        foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (r.gameObject.name.StartsWith(a[1])) { r.enabled = show; nh++; }
+                        log += "hide " + a[1] + " " + nh + " | ";
+                    }
                     else if (c == "vsync") { QualitySettings.vSyncCount = a.Length > 1 ? int.Parse(a[1]) : 1; Application.targetFrameRate = -1; log += "vsync " + QualitySettings.vSyncCount + " | "; }      // vsync 0: 测帧时间时不被刷新率卡住(只改运行时, 不存盘)
                     else if (c == "webcam") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), -float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), -float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // webcam px py pz tx ty tz [fov]: 同 camat, 但用网页调试台(WebLab)/Sim 坐标(z 取反), 对齐 shanmen.js 的 VIEWS
                     else if (c == "flylean") { ForceLean = a.Length >= 3; if (ForceLean) { ForceVf = float.Parse(a[1]); ForceVr = float.Parse(a[2]); } }      // flylean vf vr: 本机角色按此速度(前/右, m/s)算倾斜(飞行前冲/转弯姿势); flylean off
                     else if (c == "slashat") log += SlashAt(G, float.Parse(a[1]));      // slashat u: 主角贴近最近的敌人起一次随身剑近身斩, 挥到相位 u 时冻结时间(u&gt;1 = 收招, 1+r); 之后用 rwait / shot / unfreeze
                     else if (c == "unfreeze") { Time.timeScale = 1; FreezeU = -1; }
+                    else if (c == "freeze") Time.timeScale = 0;
+                    else if (c == "nosense") G.Sim.Assist = false;      // nosense: 关神识(截图时不挂满姓名条)      // freeze: 冻结时间(之后用 rwait / shot / unfreeze)
+                    else if (c == "markgx") log += GxMarkCam(G, a);      // markgx [距离] [侧偏]: 主角站到四层机关柱朝天井一侧, 固定机位从主角身后看柱子; markgx break = 打断它(浑天仪炸开)
+                    else if (c == "wx") log += WxCmd(G, a);      // wx give 行 [化] [次数] [量] | draw | cast | imbue | aim | st 状态 秒 [self|foe|名字] | info: 基础五行诀(WuxingFx.cs / Hud.Wuxing.cs)
                     else if (c == "camrel") { CamRel = a.Length >= 4; if (CamRel) { CamRelD = float.Parse(a[1]); CamRelH = float.Parse(a[2]); CamRelYaw = float.Parse(a[3]); } }      // camrel 距离 高度 方位角: 镜头绕主角(0 = 正前方), 看胸口; camrel 关闭
                     else if (c == "lookgx") log += GxLook(G, a);      // lookgx ally|foe 兵种|序号 [距离 高度 方位角 第几个]: 镜头对准观星楼某个凡人兵
                     else if (c == "posegx") log += GxPose(G, a);      // posegx ally|foe 兵种 第几个 wind|strike|aim 秒: 把该兵的动作摆到某一刻并冻结时间(调试凡人挥砍/拉弓)
@@ -177,6 +188,85 @@ namespace Qingyun.Game
         public static bool HandCam, HandCamR = true; public static float HandCamD = .45f, HandCamYaw, HandCamPitch;
         // ---- 挥剑/凡人动作截图(冻结在某一相位)
         public static float FreezeU = -1; static float _recT; public static bool CamRel; public static float CamRelD, CamRelH, CamRelYaw;
+        /// <summary>
+        /// 基础五行诀截图: wx give metal|wood|water|fire|earth [plain|jianmang|wind|rain|fog|lamp] [次数] [量]: 主角身前直接悬一团(满法力);
+        /// wx draw / cast / imbue: 按键同一入口(摄取 / 放 / 附); wx aim: 准星对着的来源; wx st burn|wet|root|bind|lit|wind|heal|rain 秒 [self|foe|名字]: 给人挂状态;
+        /// wx zone rain|lamp [距离]: 主角前方起一片雨幕/灯火; wx info。
+        /// </summary>
+        static string WxCmd(GameApp G, string[] a)
+        {
+            var S = G.Sim; var P = G.Local; string sub = a.Length > 1 ? a[1] : "info";
+            Wx El(string n) => n == "metal" ? Wx.Metal : n == "wood" ? Wx.Wood : n == "water" ? Wx.Water : n == "fire" ? Wx.Fire : n == "earth" ? Wx.Earth : Wx.None;
+            WxForm Fm(string n) => n == "jianmang" ? WxForm.Jianmang : n == "wind" ? WxForm.Wind : n == "rain" ? WxForm.Rain : n == "fog" ? WxForm.Fog : n == "lamp" ? WxForm.Lamp : WxForm.Plain;
+            Actor Who(string n)
+            {
+                if (n == null || n == "self") return P;
+                Actor best = null; float bd = 1e9f;
+                foreach (var A in S.Actors) { if (A == P || A.Dead || A.Gone) continue; if (n == "foe" ? A.Team == P.Team : A.Name != n) continue; float d = A.Pos.DistanceTo(P.Pos); if (d < bd) { bd = d; best = A; } }
+                return best;
+            }
+            switch (sub)
+            {
+                case "give":
+                    P.WxEl = El(a[2]); P.WxForm = a.Length > 3 ? Fm(a[3]) : WxForm.Plain; P.WxN = a.Length > 4 ? int.Parse(a[4]) : 2; P.WxAmt = a.Length > 5 ? float.Parse(a[5]) : 1f; P.WxHoldT = 15f; P.Ling = P.MaxLing;
+                    return "wx give " + P.WxEl + "/" + P.WxForm + " | ";
+                case "draw": P.Ling = P.MaxLing; S.KeyWxDraw(P); return "wx draw src=" + (P.WxSrc != null ? P.WxSrc.Kind + "/" + P.WxSrc.El : "-") + " | ";
+                case "cast": P.Ling = P.MaxLing; { int n0 = P.WxCasts; S.KeyWxCast(P); return "wx cast ok=" + (P.WxCasts > n0) + " | "; }
+                case "imbue": S.KeyWxImbue(P); return "wx imbue pend=" + P.WxPend + " | ";
+                case "aim": { var s = S.WxAimSource(P); return "wx aim " + (s != null ? s.Kind + "/" + s.El + " at " + s.Point : "-") + " | "; }
+                case "st":
+                    {
+                        var B = Who(a.Length > 4 ? a[4] : "self"); if (B == null) return "wx st: nobody | "; float t = a.Length > 3 ? float.Parse(a[3]) : 6f;
+                        switch (a[2]) { case "burn": B.WxBurnT = t; break; case "wet": B.WxWetT = t; break; case "root": B.RootT = t; break; case "bind": B.Bind = t; B.BindMax = t; break; case "lit": B.WxLitT = t; break; case "wind": B.WxWindT = t; break; case "heal": B.WxHealT = t; break; case "rain": B.WxRainT = t; break; }
+                        return "wx st " + a[2] + " on " + B.Name + " | ";
+                    }
+                case "skill":
+                    {   // wx skill beam|palm: 五行妙诀 / 五行掌诀(吃身前那团)
+                        bool palm = a.Length > 2 && a[2] == "palm"; P.Ling = P.MaxLing;
+                        if (palm) { P.Loadout.Palm = true; P.PalmCd = 0; } else { if (P.Loadout.Pofog <= 0) P.Loadout.Pofog = 1; P.Loadout.Nianhua = false; P.BeamCd = 0; }
+                        S.KeyCastSpell(P, palm); return "wx skill " + (palm ? "palm" : "beam") + " fires=" + P.WxSkillFires + " | ";
+                    }
+                case "bats":
+                    {   // wx bats [只数]: 主角带上血蝠契放一次(看几只是否分得开)
+                        P.Loadout.Xuefu = true; P.XuefuN = a.Length > 2 ? int.Parse(a[2]) : 5; P.XuefuCd = 0; P.Ling = P.MaxLing; P.Hp = P.MaxHp;
+                        S.KeyXuefu(P); int n = 0; foreach (var w in S.Weapons) if (w.Bat && w.Owner == P && w.State == WState.Fly) n++;
+                        return "wx bats flying=" + n + " | ";
+                    }
+                case "hitwall":
+                    {   // wx hitwall 比例: 把最近一道土墙打掉这么多耐久(看裂损)
+                        float k = a.Length > 2 ? float.Parse(a[2]) : .5f; int n = 0;
+                        foreach (var s in S.Env.Structures.ToArray()) if (s.Name == Wuxing.WallName && s.State != StructState.Destroyed) { S.DamageStructure(s, s.MaxHp * k, P); n++; }
+                        return "wx hitwall " + n + " | ";
+                    }
+                case "zone":
+                    {
+                        float d = a.Length > 3 ? float.Parse(a[3]) : 8f; var f = new Vec3(MathF.Sin(P.Yaw), 0, MathF.Cos(P.Yaw)); var c = P.Pos + f * d;
+                        S.WxZones.Add(new WxZone { Kind = a.Length > 2 && a[2] == "lamp" ? WxForm.Lamp : WxForm.Rain, C = c, R = 7f, Life = 30f, Max = 30f, Team = P.Team, Owner = P });
+                        return "wx zone at " + c + " | ";
+                    }
+            }
+            return "wx el=" + P.WxEl + "/" + P.WxForm + " n=" + P.WxN + " amt=" + P.WxAmt + " draw=" + P.WxDrawT + " pend=" + P.WxPend + " casts=" + P.WxCasts + " canUse=" + S.WxCanUse(P) + " | ";
+        }
+
+        static string GxMarkCam(GameApp G, string[] a)
+        {
+            var S = G.Sim; var gx = S.Gx; if (gx == null || gx.Marked == null) return "markgx: no marked pillar | ";
+            var m = gx.Marked; var P = G.Local;
+            if (a.Length > 1 && a[1] == "break")
+            {   // 打断机关柱, 固定机位改看观星台(浑天仪 + 台面)
+                if (m.State != StructState.Destroyed) S.DamageStructure(m, m.Hp + 1, P);
+                var ar = GuanxingPlan.Armillary; CamAt = true; CamAtP = U.V(ar + new Vec3(17, 11, 20)); CamAtT = U.V(ar + new Vec3(0, 2.5f, 4)); CamAtFov = 0;
+                return "markgx break blasted=" + gx.Blasted + " shocked=" + gx.Shocked.Count + " | ";
+            }
+            var b = m.Boxes[0]; float dist = a.Length > 1 ? float.Parse(a[1]) : 6f, side = a.Length > 2 ? float.Parse(a[2]) : 1.5f;
+            var dir = new Vec3(GuanxingPlan.TC.X - b.X, 0, GuanxingPlan.TC.Z - b.Z); if (dir.LengthSq < .01f) dir = new Vec3(0, 0, 1); dir = dir.Normalized(); var sd = new Vec3(dir.Z, 0, -dir.X);
+            dir = -dir;      // 站在背向天井的回廊一侧(天井一侧是空的, 站上去会掉下去)
+            var foot = new Vec3(b.X, b.Y0, b.Z) + dir * dist + sd * side; P.Pos = foot; P.Vel = Vec3.Zero; P.Fly = false; P.OnGround = true; P.Yaw = MathUtil.LookYaw(-dir.X, -dir.Z);
+            var eye = new Vec3(b.X, b.Y0, b.Z) + dir * (dist + 3f) + sd * (side * .2f) + new Vec3(0, 2.4f, 0); var look = new Vec3(b.X, b.Y0 + 2.6f, b.Z);
+            CamAt = true; CamAtP = U.V(eye); CamAtT = U.V(look); CamAtFov = 0; G.Rig.Snap = true;
+            return "markgx at " + new Vec3(b.X, b.Y0, b.Z) + " h=" + (b.Y1 - b.Y0) + " | ";
+        }
+
         static string SlashAt(GameApp G, float u)
         {
             var P = G.Local; Actor tg = null; float best = 1e9f;

@@ -226,6 +226,9 @@ namespace Qingyun.Game
                         case SectAct.Nizhong: if (!ctl) sim.KeyNizhong(A); break;
                         case SectAct.XuefuUp: if (A.Loadout.Xuefu) sim.KeyXuefuCount(A, 1); break;
                         case SectAct.XuefuDown: if (A.Loadout.Xuefu) sim.KeyXuefuCount(A, -1); break;
+                        case SectAct.WxDraw: if (!ctl) sim.KeyWxDraw(A); break;
+                        case SectAct.WxCast: if (!ctl) sim.KeyWxCast(A); break;
+                        case SectAct.WxImbue: if (!ctl) sim.KeyWxImbue(A); break;
                     }
                     break;
                 case ActionKind.Melee:

@@ -535,7 +535,10 @@ namespace Qingyun.Game
             W = w; Root = new GameObject("W_" + w.Name); Root.transform.SetParent(parent, false);
             bool ours = w.Team == Team.Player;
             Color tint = ours ? new Color(.7f, .9f, 1f) : new Color(.85f, .6f, 1f);
-            if (w.Bat)
+            _wxShot = w.Kind == WeaponKind.Sword && (w.Name == "金针" || w.Name == "剑芒" || w.Name == "藤蔓" || w.Name == "火");
+            if (w.Bat) { _batK = _batSeq++; }
+            if (_wxShot) { tint = BuildWxShot(w); }
+            else if (w.Bat)
             {
                 // 血蝠: 暗红小蝙蝠(BatArt, NewFabaoFx.cs), 翼在 Update 里扑动
                 var root = Prim.Empty("bat", Root.transform); _core = root.transform; BatArt.Build(root.transform, out _batL, out _batR); _m = Mats.Glow(new Color(.5f, .03f, .06f), .8f, false);
@@ -639,7 +642,73 @@ namespace Qingyun.Game
                 _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.Bat ? .06f * w.VisualScale : w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
                 if (w.Bat) tint = new Color(.8f, .05f, .08f);      // 血蝠拖细细的血丝
                 _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
-                if (!w.Bat && FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
+                if (_wxShot) { _trailM = Mats.Glow(new Color(tint.r, tint.g, tint.b, .8f), 1.8f, false); _trail.sharedMaterial = _trailM; _trail.time = w.Name == "剑芒" ? .3f : w.Name == "火" ? .35f : .25f; _trail.startWidth = w.Name == "火" ? .45f : w.Name == "藤蔓" ? .16f : w.Name == "剑芒" ? .14f : .06f; }
+                else if (!w.Bat && FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
+            }
+            if (_m != null) _m0 = _m.HasProperty("_Color") ? _m.GetColor("_Color") : _m.HasProperty(IdBase) ? _m.GetColor(IdBase) : Color.white;
+            if (_trailM != null) _trail0 = _trailM.HasProperty("_Color") ? _trailM.GetColor("_Color") : Color.white;
+        }
+
+        // ---- 基础五行诀(WuxingFx.cs 画包裹与碎光; 这里画飞行物本体、拖尾颜色, 附了五行的法宝/妙诀/掌诀换色) ----
+        bool _wxShot; WxTag _wxTag; Color _m0 = Color.white, _trail0 = Color.white; int _batK; static int _batSeq; Material _wxTrailM, _trailShared0;
+        /// <summary>金针(白金细针) / 剑芒(亮白细长光刃) / 藤蔓(青绿藤条带叶) / 火(橙红火团)。返回拖尾颜色。</summary>
+        Color BuildWxShot(Weapon w)
+        {
+            var root = Prim.Empty("wxShot", Root.transform); _core = root.transform;
+            if (w.Name == "金针")
+            {
+                var c = WuxingFx.Col(Wx.Metal); _m = Mats.Glow(c, 2.4f, false);
+                var n = Prim.Make(PrimitiveType.Cylinder, _core, _m, Vector3.zero, new Vector3(.05f, .4f, .05f), "needle"); n.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                var tip = MeshLib.MakeCone(_core, _m, new Vector3(0, 0, .45f), new Vector3(.05f, .12f, .05f)); tip.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                return c;
+            }
+            if (w.Name == "剑芒")
+            {
+                var c = WuxingFx.Col(Wx.Metal, WxForm.Jianmang); _m = Mats.Glow(c, 3.2f, false);
+                Prim.Make(PrimitiveType.Cube, _core, _m, Vector3.zero, new Vector3(.12f, .03f, 1.7f), "blade");
+                var tip = MeshLib.MakeCone(_core, _m, new Vector3(0, 0, .95f), new Vector3(.12f, .25f, .03f)); tip.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                var halo = Prim.Make(PrimitiveType.Cube, _core, Mats.Glow(c, 1.2f, true), Vector3.zero, new Vector3(.4f, .12f, 2.2f), "halo");
+                return c;
+            }
+            if (w.Name == "藤蔓")
+            {
+                var c = WuxingFx.Col(Wx.Wood); _m = Mats.Toon(new Color(.2f, .55f, .25f), 0f, new Color(.05f, .3f, .12f), .4f); var leaf = Mats.Glow(c, 1.4f, false);
+                for (int i = 0; i < 4; i++)
+                {   // 一截扭着的藤条: 四段错开的细柱 + 两侧小叶
+                    float z = .3f - i * .28f, a = i * 1.6f;
+                    var seg = Prim.Make(PrimitiveType.Cylinder, _core, _m, new Vector3(Mathf.Cos(a) * .05f, Mathf.Sin(a) * .05f, z), new Vector3(.08f - i * .01f, .16f, .08f - i * .01f), "vine"); seg.transform.localRotation = Quaternion.Euler(90 + Mathf.Sin(a) * 15f, Mathf.Cos(a) * 15f, 0);
+                    var lf = Prim.Make(PrimitiveType.Cube, _core, leaf, new Vector3((i % 2 == 0 ? 1 : -1) * .1f, 0, z), new Vector3(.14f, .015f, .08f), "leaf"); lf.transform.localRotation = Quaternion.Euler(0, (i % 2 == 0 ? 35 : -35), 20);
+                }
+                return c;
+            }
+            {
+                var c = WuxingFx.Col(Wx.Fire); _m = Mats.Glow(new Color(1f, .75f, .35f), 2.6f, false);
+                Prim.Make(PrimitiveType.Sphere, _core, _m, Vector3.zero, Vector3.one * .32f, "fire core");
+                var halo = Prim.Make(PrimitiveType.Quad, _core, Art.GlowTex(Art.SoftPuffTex, new Color(c.r * 2f, c.g * 2f, c.b * 2f, .85f)), Vector3.zero, Vector3.one * 1.3f, "fire halo"); halo.AddComponent<Billboard>();
+                return c;
+            }
+        }
+
+        /// <summary>附了五行的法宝: 拖尾换成该行颜色、加粗; 五行妙诀(光束)/掌诀(掌)本体染成所耗元素的颜色。没附时还原。</summary>
+        void WxTintTag(Sim sim)
+        {
+            if (_wxShot) return;
+            var tg = W.State == WState.Fly ? sim.WxTagOf(W) : null; if (tg == _wxTag) return; _wxTag = tg;
+            if (tg != null)
+            {
+                var c = WuxingFx.Col(tg.El, tg.Form);
+                if (_trail != null)
+                {
+                    if (_trailShared0 == null) _trailShared0 = _trail.sharedMaterial;
+                    if (_wxTrailM == null) { _wxTrailM = Mats.Glow(Color.white, 1f, true); }
+                    _wxTrailM.color = new Color(c.r * 1.8f, c.g * 1.8f, c.b * 1.8f, 1f); _trail.sharedMaterial = _wxTrailM; _trail.widthMultiplier = 1.8f;
+                }
+                if (tg.Skill && _m != null && (W.IsBeam || W.IsPalm)) { var k = W.IsPalm ? 1.3f : 1.6f; var tc = new Color(c.r * k, c.g * k, c.b * k, _m0.a); _m.color = tc; if (_m.HasProperty(IdBase)) _m.SetColor(IdBase, tc); }
+            }
+            else
+            {
+                if (_trail != null && _trailShared0 != null) { _trail.sharedMaterial = _trailShared0; _trail.widthMultiplier = 1f; }
+                if (_m != null && (W.IsBeam || W.IsPalm)) { _m.color = _m0; if (_m.HasProperty(IdBase)) _m.SetColor(IdBase, _m0); }
             }
         }
 
@@ -670,8 +739,20 @@ namespace Qingyun.Game
                 if (_core != null) _core.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.time * 9f) * 4f) * Quaternion.Euler(-90, 0, 0);
             }
             else if (w.Kind == WeaponKind.Wave && !w.IsPalm) _core.localScale = new Vector3(2.8f, .07f, .7f) * w.VisualScale;
-            if (w.Bat) { Root.transform.localScale = Vector3.one * Mathf.Max(.5f, w.VisualScale) * 1.1f; BatArt.Flap(_batL, _batR, Time.time, (w.GetHashCode() & 7) * .7f); }
+            if (w.Bat)
+            {
+                float vs = Mathf.Max(.5f, w.VisualScale); Root.transform.localScale = Vector3.one * vs * 1.1f; BatArt.Flap(_batL, _batR, Time.time, _batK * 1.3f);
+                // 几只同追一个目标时会叠成一团: 每只绕飞行方向画一个小圈(纯外观, 判定点不变), 相位按生成顺序错开, 扑翼相位也错开
+                if (w.State == WState.Fly && d.sqrMagnitude > 1e-4f)
+                {
+                    var fw = d.normalized; var sd = Vector3.Cross(fw, Vector3.up); if (sd.sqrMagnitude < 1e-4f) sd = Vector3.right; sd.Normalize(); var up = Vector3.Cross(sd, fw);
+                    float ph = _batK * 2.39996f + Time.time * 4.2f, rad = .8f + .3f * vs, ramp = Mathf.Clamp01(w.Age * 4f);
+                    Root.transform.position += (sd * Mathf.Cos(ph) + up * Mathf.Sin(ph) * .7f) * rad * ramp;
+                }
+            }
+            else if (_wxShot) { if (w.Name == "火") _core.localRotation = Quaternion.Euler(0, 0, Time.time * 400f); else if (w.Name == "藤蔓") _core.localRotation = Quaternion.Euler(0, 0, Time.time * 240f); }
             else if (w.Kind == WeaponKind.Sword && !w.IsOrb && !w.IsBeam && !w.IsFinger) Root.transform.localScale = Vector3.one * (w.State == WState.Orbit ? .32f : .67f);
+            WxTintTag(sim);
             if (w.Broken || w.State == WState.Down || w.Tint)
             {
                 Color c = w.Broken || w.State == WState.Down ? new Color(.35f, .35f, .4f, .9f) : new Color(1f, .8f, .4f, 1f);
@@ -679,7 +760,7 @@ namespace Qingyun.Game
             }
             if (_trail != null) { bool em = w.State == WState.Fly; if (_trail.emitting && !em) _trail.Clear(); _trail.emitting = em; }
         }
-        public void Destroy() { var ms = new HashSet<Material> { _m, _trailM }; ViewMats.Collect(Root, ms); if (Root != null) UnityEngine.Object.Destroy(Root); ViewMats.DestroyAll(ms); }
+        public void Destroy() { var ms = new HashSet<Material> { _m, _trailM }; if (_wxTrailM != null) ms.Add(_wxTrailM); if (_trail != null && _trailShared0 != null) _trail.sharedMaterial = _trailShared0; ViewMats.Collect(Root, ms); if (Root != null) UnityEngine.Object.Destroy(Root); ViewMats.DestroyAll(ms); }
     }
 
     /// <summary>聚云: 邪道功法, 以血红雾区分。多团柔云公告牌 + 暗红内核, 缓慢翻涌。</summary>
@@ -777,6 +858,7 @@ namespace Qingyun.Game
             foreach (var kv in Actors) kv.Value.Update(sim, dt, cam, observer, HideLocalBody && kv.Key == observer);
             foreach (var kv in _weapons) kv.Value.Update(sim, observer);
             foreach(var kv in _mortals) { var m=kv.Key; var g=kv.Value; bool visible=m.State!=MortalState.Hide&&m.State!=MortalState.Rescued; if(g.activeSelf!=visible) g.SetActive(visible); if(visible){g.transform.position=U.V(m.Pos+new Vec3(0,m.State==MortalState.Dead?.15f:.82f,0));g.transform.rotation=Quaternion.Euler(m.State==MortalState.Dead?90:0,0,0);} }
+            if (sim.T.WX.On) WuxingFx.Ensure();      // 基础五行诀的画面(WuxingFx.cs, 自己每帧读 Sim)
             while (_mists.Count < sim.Mists.Length) _mists.Add(new MistView(_root));
             for (int i = 0; i < sim.Mists.Length; i++) _mists[i].Update(sim.Mists[i]);
         }

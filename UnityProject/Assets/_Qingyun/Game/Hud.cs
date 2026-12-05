@@ -189,6 +189,11 @@ namespace Qingyun.Game
             Chip(ref cx, y, "迟滞", P.RecallSlow > 0, new Color(.8f, .6f, 1f));
             Chip(ref cx, y, "枯竭", P.Dry, new Color(.7f, .7f, .7f));
             Chip(ref cx, y, "硬直", P.Stagger > 0, new Color(1f, .7f, .5f));
+            Chip(ref cx, y, "着火", P.WxBurnT > 0, new Color(1f, .45f, .15f));
+            Chip(ref cx, y, "湿", P.WxWetT > 0, new Color(.4f, .7f, 1f));
+            Chip(ref cx, y, "定身", P.RootT > 0, new Color(.35f, .9f, .45f));
+            Chip(ref cx, y, "照见", P.WxLitT > 0, new Color(1f, .82f, .38f));
+            Chip(ref cx, y, "禁飞", GxNoFly(P), new Color(1f, .75f, .45f));      // 观星楼阁内不能飞(Hud.Wuxing.cs)
             if (Sim.Assist && !P.Dis) Text(new Rect(x, y + 26, bw, 18), "神识范围 " + Mathf.RoundToInt(Sim.SenseRange(P)) + " 米", _small, new Color(.55f, 1f, .7f));
             // 高度
             string zone = Sim.T.SKY.Zone(P.Pos.Y); var lay = Sim.T.SKY.LayerAt(P.Pos.Y);
@@ -200,6 +205,7 @@ namespace Qingyun.Game
             DrawXindeng(P, W0, H0, s);      // 心灯庙: 神通冷却 / 身法被镇(Hud.Xindeng.cs)
             DrawNewFabao(P, W0, H0, s);     // 新法宝: 被判书指向的箭头 / 提示(Hud.NewFabao.cs)
             DrawFengyu(P, W0, H0, s);       // 风雨楼: 飘摇 / 幽冥刺蓄力环 / 羽灯 / 听雨蓄势(Hud.Fengyu.cs)
+            DrawWuxing(P, W0, H0, s);       // 五行: 准星旁的「土/木/金/水/火」; 观星楼: 阁内禁飞 / 机关柱提示(Hud.Wuxing.cs)
             if (Sim.Mode == GameMode.Dead || P.Dead) { Text(new Rect(0, H0 * .4f, W0, 100), "败", _big, new Color(.9f, .2f, .2f), TextAnchor.MiddleCenter); Text(new Rect(0, H0 * .4f + 90, W0, 30), "按 R 重来", _title, Color.white, TextAnchor.MiddleCenter); }
             if (Sim.Ready > 0) Text(new Rect(0, H0 * .3f, W0, 80), Mathf.CeilToInt(Sim.Ready).ToString(), _big, new Color(1f, .9f, .6f, .8f), TextAnchor.MiddleCenter);
             if (P.CtlW != null) Text(new Rect(0, H0 - 120 * s, W0, 26), "御剑 · 速度 ×" + (P.CtlW.Ctl != null ? P.CtlW.Ctl.Wh.ToString("0.00") : "1") + "  滚轮调速 · " + KeyBinds.Label("rmb") + "收剑", _lbl, new Color(.8f, .95f, 1f), TextAnchor.MiddleCenter);
@@ -217,7 +223,7 @@ namespace Qingyun.Game
             if (!on) return; var r = new Rect(x, y, 46, 22); Box(r, new Color(c.r * .3f, c.g * .3f, c.b * .3f, .85f)); Frame(r, c, 1); Text(r, t, _small, c, TextAnchor.MiddleCenter); x += 50;
         }
 
-        struct Slot { public string Key, Name; public float Cd, CdMax, Dur; public bool Has, Active; public string Sub; }
+        struct Slot { public string Key, Name; public float Cd, CdMax, Dur; public bool Has, Active; public string Sub; public Color Tint; }      // Tint.a &gt; 0: 名字与底条用这个颜色(五行格)
 
         readonly List<Slot> _slots = new List<Slot>(12);
         void DrawSkillBar(Actor P, float W0, float H0, float s)
@@ -239,16 +245,19 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = KeyBinds.Label("spell2"), Name = "五行掌诀", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = KeyBinds.Label("blood"), Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
             AddNewFabaoSlots(P, L, T);      // 新法宝六件(Hud.NewFabao.cs)
+            AddWuxingSlot(P);               // 基础五行诀(Hud.Wuxing.cs)
             slots.Add(new Slot { Key = KeyBinds.Label("qichan"), Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
             float sw = Mathf.Min(62 * s, (W0 - 24) / slots.Count - 6 * s), gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;
             foreach (var sl in slots)
             {
                 var r = new Rect(x, y, sw, 70 * s); Box(r, sl.Has ? new Color(.05f, .05f, .08f, .8f) : new Color(.05f, .05f, .05f, .4f)); Frame(r, sl.Active ? new Color(1f, .95f, .5f) : sl.Has ? Gold : new Color(.4f, .4f, .4f), sl.Active ? 3 : 1.2f);
                 Text(new Rect(r.x + 3, r.y + 2, r.width, 16), sl.Key, _small, new Color(.7f, .85f, 1f));
-                Text(new Rect(r.x, r.y + 20 * s, r.width, 22), sl.Name, _small, sl.Has ? new Color(1f, .95f, .8f) : new Color(.5f, .5f, .5f), TextAnchor.MiddleCenter);
-                if (!string.IsNullOrEmpty(sl.Sub)) Text(new Rect(r.x, r.y + 38 * s, r.width, 16), sl.Sub, _small, new Color(.85f, .85f, .85f), TextAnchor.MiddleCenter);
+                bool tinted = sl.Tint.a > 0;
+                Text(new Rect(r.x, r.y + 20 * s, r.width, 22), sl.Name, tinted ? _lbl : _small, tinted ? sl.Tint : sl.Has ? new Color(1f, .95f, .8f) : new Color(.5f, .5f, .5f), TextAnchor.MiddleCenter);
+                if (!string.IsNullOrEmpty(sl.Sub)) Text(new Rect(r.x - 6 * s, r.y + 40 * s, r.width + 12 * s, 16), sl.Sub, _small, new Color(.85f, .85f, .85f), TextAnchor.MiddleCenter);
                 if (sl.Has && sl.CdMax > 0 && sl.Cd > 0) Box(new Rect(r.x, r.y + r.height * (1 - Mathf.Clamp01(sl.Cd / sl.CdMax)), r.width, r.height * Mathf.Clamp01(sl.Cd / sl.CdMax)), new Color(0, 0, 0, .55f));
-                if (sl.Has) { Box(new Rect(r.x + 4, r.yMax - 8, r.width - 8, 4), new Color(0, 0, 0, .6f)); Box(new Rect(r.x + 4, r.yMax - 8, (r.width - 8) * Mathf.Clamp01(sl.Dur), 4), Color.Lerp(new Color(1f, .3f, .2f), new Color(.5f, 1f, .6f), sl.Dur)); }
+                if (sl.Has && tinted) { Box(new Rect(r.x + 4, r.yMax - 10, r.width - 8, 6), new Color(0, 0, 0, .6f)); Box(new Rect(r.x + 4, r.yMax - 10, (r.width - 8) * Mathf.Clamp01(sl.Dur), 6), sl.Tint); }      // 五行格: 能量量填充条
+                else if (sl.Has) { Box(new Rect(r.x + 4, r.yMax - 8, r.width - 8, 4), new Color(0, 0, 0, .6f)); Box(new Rect(r.x + 4, r.yMax - 8, (r.width - 8) * Mathf.Clamp01(sl.Dur), 4), Color.Lerp(new Color(1f, .3f, .2f), new Color(.5f, 1f, .6f), sl.Dur)); }
                 x += sw + gap;
             }
         }

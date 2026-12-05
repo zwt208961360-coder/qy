@@ -13,7 +13,7 @@ namespace Qingyun.Game
     /// (楼体全部部件 —— 墙、窗、柱、木梯、门、拒马、床弩 —— 的建模在 GuanxingModel, 打坏后的显隐在 GuanxingParts)
     /// · 过场镜头(GameApp.GuanxingCam: 1 开场远景推近, 2 尾声绕观星台)。
     /// </summary>
-    public class GuanxingView : MonoBehaviour
+    public partial class GuanxingView : MonoBehaviour
     {
         // ============================================================ 实例网格
         enum M { ArcherIdle, ArcherAim, ArcherSword, ShieldIdle, ShieldStrike, SwordIdle, SpearBrace, SpearThrust, Cav, CavCharge, OfficerIdle, OfficerAim, OfficerStrike, Crew, Arrow, Bolt, Count }
@@ -227,6 +227,10 @@ namespace Qingyun.Game
             var sim = app.Sim; if (!(sim.Env is GuanxingEnv)) return;
             float t = Time.time; var G = sim.Gx;
             Armillary(sim, G, t);
+            Blast(sim, G, t);       // 浑天仪炸开: 顶层冲击波 + 内环碎飞(GuanxingView.Fx.cs)
+            MarkedPillar(sim, G, t);      // 四层机关柱: 符带 + 铜盘
+            Cracks(sim);            // 带伤部件的裂纹
+            Shocked(sim, G, t);     // 被震荡的人头顶转星
             Star(sim, G, t);
             Soldiers(sim, G, t);
             Cine(app, sim, t);
