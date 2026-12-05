@@ -11,6 +11,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SURF_NAT, natU } from './surf_nature.js';
 
 export { THREE, mergeGeometries };
 export const W = 1280, H = 720;
@@ -24,6 +25,7 @@ export const camera = new THREE.PerspectiveCamera(50, W / H, 0.2, 4000);
 // ---------------- 共享参数(默认值 = 山门白昼, 与 ShanmenDay.Params 对应; 其它场景在搭建前用 setU 改) ----------------
 // ---------------- 共享参数(与 ShanmenDay.Params 对应) ----------------
 export const U = {
+  ...natU(THREE),      // 路 / 滩参数(surf_nature.js)
   uTime: { value: 0 },
   uSunDir: { value: new THREE.Vector3(-0.78, 0.42, 0.3).normalize() },
   uSunCol: { value: new THREE.Color(1.6, 1.36, 1.04) },
@@ -71,6 +73,7 @@ vec3 qyApplyFog(vec3 c, vec3 wp){ return mix(c, qyFogColor(normalize(wp - camera
 // ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
 // ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
 // uKind: 0 素面石 1 广场环形铺地 2 条石/砖砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
+//        19 石板路 20 泥土小径 21 卵石滩 22 山石崖壁 23 溪谷地表(山岩+崖壁+路+滩) 24 河石(surf_nature.js)
 //        11 青绿彩画枋(沿 x) 14 青绿彩画枋(沿 x 或 z) 15 筒瓦(远处淡出, 釉面风化) 16 抹灰墙 17 城砖墙 18 墁地 12 木地板 13 槅扇窗(uv 米制, 窗纸透光 uEmit)。Unity 侧: QYSurf.shader 的 _Kind(另有 9 贴图 / 10 自发光)
 export const SURF = /* glsl */`
 uniform int uKind; uniform vec2 uBlk; uniform float uBump, uCloudShade, uEmit;
@@ -105,6 +108,9 @@ vec3 qyLamps(vec3 p, vec3 n){
   return uLampCol * (sum * uLampY.w);
 }
 float qyJoint(float d, float w){ return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
+#ifdef QY_NAT
+${SURF_NAT}
+#endif
 QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
   QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0; s.emit = vec3(0.0);
   float mott = qyFbm(p * 1.7), fine = qyNoise(p * 23.0), big = qyFbm(p * 0.13 + 3.1);
@@ -229,7 +235,11 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     s.alb = mix(mix(base * 0.24, vec3(0.3, 0.26, 0.2), dust), slab, jm * (1.0 - crack));
     s.rough = mix(0.96, clamp(0.7 + 0.2 * hs - 0.25 * damp + 0.15 * dust - 0.3 * blood, 0.2, 1.0), jm);
     s.h = jm * 0.014 + ((hs - 0.5) * 0.008 + (hb - 0.5) * 0.006) * jm * (1.0 - lod) + fine * 0.0015 + mott * 0.003 - crack * 0.01;
-  } else if (uKind == 5) {
+#ifdef QY_NAT
+  } else if (uKind >= 19 && uKind != 23) {      // 19 石板路 20 泥土小径 21 卵石滩 22 山石崖壁 24 河石(见 surf_nature.js)
+    s = qyNatKind(uKind, base, p, uv, n);
+#endif
+  } else if (uKind == 5 || uKind == 23) {
     float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(vec3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
     vec3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = mix(rock, rock * vec3(1.12, 0.97, 0.8), big);
     float wall = 1.0 - smoothstep(0.3, 0.7, n.y);      // 陡壁: 竖向水痕 + 发黑
@@ -242,6 +252,10 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     rock = mix(rock, vec3(0.2, 0.21, 0.1) * (0.6 + 0.8 * fine), smoothstep(0.55, 0.75, qyFbm(p * 0.35 + 9.0)) * (0.25 + 0.5 * (1.0 - wall)));      // 苔与地衣
     rock = mix(rock, vec3(0.05, 0.085, 0.04), wall * smoothstep(0.6, 0.72, qyFbm(p * 0.16 + 21.0)) * 0.85);      // 崖壁上挂着的灌木丛
     s.alb = mix(rock, grass, g); s.rough = mix(0.9, 1.0, g); s.h = (ridged * 0.3 + bed * 0.12 + fine * 0.02 + mott * 0.08) * (1.0 - g * 0.75);
+#ifdef QY_NAT
+    if (uKind == 23) qyNatGround(s, p, n);
+#endif
+         // 23 溪谷地表 = 山岩 + 崖壁 + 路 + 滩
   } else if (uKind == 6) {
     float pat = smoothstep(0.42, 0.7, qyFbm(p * 3.0));
     s.alb = mix(base, vec3(0.16, 0.34, 0.28), pat * 0.6); s.rough = mix(0.36, 0.82, pat); s.metal = 1.0 - pat * 0.65; s.h = mott * 0.002;
@@ -259,7 +273,7 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
 }`;
 
 export function surfMat(kind, color, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 1, side: o.side ?? THREE.FrontSide });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 1, side: o.side ?? THREE.FrontSide }); if (kind >= 19) m.defines = { QY_NAT: 1 };      // 19+ 的花纹代码很长, 只编进用到它的材质
   const own = { uKind: { value: kind }, uBlk: { value: new THREE.Vector2(...(o.blk ?? [1.2, 0.4])) }, uBump: { value: o.bump ?? 1.5 }, uEmit: { value: o.emit ?? 0 } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, own);
