@@ -41,6 +41,7 @@ namespace Qingyun.Core
             if (!merging && !bloodDashing) { if (A.ShieldUp) spd *= FabOf(A).Slow; if (A.Stagger > 0) spd *= .3f; if (A.Mslow) spd *= .85f; if (A.QiConv > 0) spd *= T.MISC.QI_MOVE; if (A.Bind > 0) spd *= T.Orb.Slow; if (A.ZhefuT > 0) spd *= ZhefuSpd; if (A.RootT > 0 || A.TiaoxiT > 0) spd = 0; }      // 定身(金刚杵/狮子吼): 走不动, 击退照常
             float k = 1 - MathF.Exp(-dt * (A.OnGround ? 10 : A.Fly ? 3.6f : 4));        // 有惯性: 起步/收步有缓冲, 腾空更明显
             A.Vel.X = MathUtil.Lerp(A.Vel.X, mv.X * spd, k); A.Vel.Z = MathUtil.Lerp(A.Vel.Z, mv.Z * spd, k); A.Vel.Y = A.Fly ? MathUtil.Lerp(A.Vel.Y, mv.Y * spd, k) : 0;
+            if (A.TiyunT > 0 && A.Fly) A.Vel.Y = A.TiyunV;      // 梯云纵: 竖直速度直接给定(Sim.NewFabao.cs)
             float nx = A.Pos.X + (A.Vel.X + A.Kb.X) * dt, nz = A.Pos.Z + (A.Vel.Z + A.Kb.Z) * dt;
             if (A.Fly) { A.Pos.X = nx; A.Pos.Z = nz; float rr = MathF.Sqrt(nx * nx + nz * nz); if (rr > Env.FlyRadius) { A.Pos.X *= Env.FlyRadius / rr; A.Pos.Z *= Env.FlyRadius / rr; } }
             else if (Env.Walkable(nx, nz)) { A.Pos.X = nx; A.Pos.Z = nz; }

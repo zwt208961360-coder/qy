@@ -235,6 +235,46 @@ namespace Qingyun.Core
         }
         public void RmbRelease(Actor P) => GuardUp(P, DefKind.Sword);
         public void KeyWave(Actor P) => PressAct(P, "wave");
+
+        // ---- 新法宝(Sim.NewFabao.cs; 默认键见 KeyBindTable: 血蝠 U / 判书 P / 梯云纵 L / 护体剑罡 0 / 匿众纱 -) ----
+        /// <summary>血蝠: 追杀锁定的敌人; 未锁定则取准星对准的敌人, 都没有就飞向准星。</summary>
+        public void KeyXuefu(Actor P)
+        {
+            if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null) return;
+            if (!P.Loadout.Xuefu) { Text(P.Chest, "未装备血蝠", "hurt"); return; }
+            var ap = AimPoint(P); Actor t = P.Lock != null && !P.Lock.Dead ? P.Lock : ap.Act;
+            StartXuefu(P, t, t != null ? t.Chest : ap.P);
+        }
+        /// <summary>血蝠分化数 +delta(画面层接鼠标滚轮; 1–9, 总伤害不变)。返回新值。</summary>
+        public int KeyXuefuCount(Actor P, int delta) { int n = SetXuefuCount(P, P.XuefuN + delta); if (P.Loadout.Xuefu) Events.Hint("血蝠分化 " + n + " 只", .8f); return n; }
+        /// <summary>判书: 标记锁定 / 准星对准的敌人。</summary>
+        public void KeyPanshu(Actor P)
+        {
+            if (Mode != GameMode.Fight || Ready > 0 || P.Dead) return;
+            if (!P.Loadout.Panshu) { Text(P.Chest, "未装备判书", "hurt"); return; }
+            StartPanshu(P, P.Lock != null && !P.Lock.Dead ? P.Lock : AimPoint(P).Act);
+        }
+        /// <summary>梯云纵: 向上; 按住下降键时向下。</summary>
+        public void KeyTiyun(Actor P)
+        {
+            if (Mode != GameMode.Fight || P.Dead || P.CtlW != null) return;
+            if (!P.Loadout.Tiyun) { Text(P.Chest, "未装备梯云纵", "hurt"); return; }
+            StartTiyun(P, P.Input != null && P.Input.Down ? -1 : 1);
+        }
+        /// <summary>护体剑罡: 开 / 关。</summary>
+        public void KeyJiangang(Actor P)
+        {
+            if (Mode != GameMode.Fight || P.Dead) return;
+            if (!P.Loadout.Jiangang) { Text(P.Chest, "未装备护体剑罡", "hurt"); return; }
+            SetJiangang(P, !P.JgOn);
+        }
+        /// <summary>匿众纱: 分出影子。</summary>
+        public void KeyNizhong(Actor P)
+        {
+            if (Mode != GameMode.Fight || Ready > 0 || P.Dead) return;
+            if (!P.Loadout.Nizhong) { Text(P.Chest, "未装备匿众纱", "hurt"); return; }
+            StartNizhong(P);
+        }
         /// <summary>丢失焦点: 清空所有按住状态</summary>
         public void ReleaseAll(Actor P) { P.LmbDown = false; P.LmbHandled = false; P.ShieldHeld = false; P.JadeHeld = false; P.QiHeld = false; CancelSkillCharge(P); }
 

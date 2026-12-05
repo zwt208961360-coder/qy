@@ -83,6 +83,8 @@ namespace Qingyun.Core
         public bool Aimed;                    // 这次追踪中剑曾正对过目标(之后目标落到身后 = 飞过头, 不再回头追; Sim.Weapons Home)
         public CtlState Ctl;
         public WStyle Style;
+        /// <summary>血蝠(Sim.NewFabao.cs): 一次性飞行物, 离开飞行状态即消散。</summary>
+        public bool Bat;
         public bool IsBeam => Style == WStyle.Beam;
         public bool IsOrb => Style == WStyle.Orb;
         public bool IsPalm => Style == WStyle.Palm;

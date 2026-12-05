@@ -55,7 +55,7 @@ namespace Qingyun.Core.Tests
         static readonly HashSet<string> RoomErrors = new HashSet<string>();
 
         // ------------------------------------------------------------ 一局
-        public static Res Fight(string[] s0, string[] s1, string map, int realm, int stage, int seed, bool oldRange = false, float skill = .7f)
+        public static Res Fight(string[] s0, string[] s1, string map, int realm, int stage, int seed, bool oldRange = false, float skill = .7f, Func<string, Loadout> lo = null, Action<List<Actor>> onStep = null)
         {
             var sim = new Sim(null, null, new SimEvents(), new Rng(seed));
             if (oldRange) { sim.T.MISC.SWORD_RANGE = 30; sim.T.MISC.WAVE_RANGE = 40; sim.T.MISC.AIM_R = 50; sim.T.MISC.HOME_T_K = 1; }
@@ -71,7 +71,7 @@ namespace Qingyun.Core.Tests
                 var ss = t == 0 ? s0 : s1;
                 for (int i = 0; i < ss.Length; i++)
                 {
-                    var sc = new SeatConfig { Seat = t * 3 + i, Team = t, Name = Nm(ss[i]) + (t == 0 ? "A" : "B") + i, IsAi = true, AiSkill = skill, Loadout = Sects.LoadoutOf(ss[i]), Gongfa = Sects.GongfaOf(ss[i], GfLv(realm)) };
+                    var sc = new SeatConfig { Seat = t * 3 + i, Team = t, Name = Nm(ss[i]) + (t == 0 ? "A" : "B") + i, IsAi = true, AiSkill = skill, Loadout = lo != null ? lo(ss[i]) : WI("newfb") ? Sects.WithNewFabao(ss[i]) : Sects.LoadoutOf(ss[i]), Gongfa = Sects.GongfaOf(ss[i], GfLv(realm)) };
                     cfg.Seats.Add(sc); sectOf[sc.Seat] = ss[i]; seat++;
                 }
             }
@@ -88,7 +88,7 @@ namespace Qingyun.Core.Tests
                 float k = sc.AiSkill;
                 spec.Ai = new AiState { Skill = k, Sense = sc.AiSense && cfg.Options.SenseAllowed, CanFly = true, Want = 10 + k * 4, AtkMin = 1.8f - k * .6f, AtkMax = 3.4f - k, Aggr = 1, WaveP = .18f, DefP = MathUtil.Clamp(.5f + k * .5f, 0, 1), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? (evil ? .9f : .4f) : 0, PalmP = cl.Palm ? .35f : 0 };
                 var A = sim.CreateActor(spec); Sects.Apply(A, sect, GfLv(A.Realm)); sim.EnsurePools(A);
-                Place(sim, A, sc.Team, idx[sc.Team]++); A.Ling = A.MaxLing; A.Hp = A.MaxHp; ApplyWhatIfActor(sim, A);
+                Place(sim, A, sc.Team, idx[sc.Team]++); A.Ling = A.MaxLing; A.Hp = A.MaxHp; ApplyWhatIfActor(sim, A); if (lo != null) A.Loadout = lo(A.Sect);
                 F.Add(A);
             }
             var rules = new MatchRules(sim, cfg.Options, F);
@@ -99,9 +99,9 @@ namespace Qingyun.Core.Tests
             float time = 0;
             while (!rules.Result.Over && time < cfg.Options.TimeLimit + 5)
             {
-                var snap = Snapshot(sim); var preDash = F.Select(a => a.BloodDashT).ToArray(); var preWind = F.Select(a => a.WindT).ToArray();
+                var snap = Snapshot(sim); var preDash = F.Select(a => a.BloodDashT).ToArray(); var prePaid = F.Select(a => a.XuefuPaid).ToArray(); var preWind = F.Select(a => a.WindT).ToArray();
                 var preLing = F.Select(a => a.Ling).ToArray(); var preBlock = F.Select(a => a.NBlock).ToArray(); var preFly = F.Select(a => FlyingOf(sim, a)).ToArray();
-                sim.Step(Dt); time += Dt; rules.Tick(Dt);
+                sim.Step(Dt); time += Dt; rules.Tick(Dt); onStep?.Invoke(F);
                 for (int i = 0; i < F.Count; i++)
                 {
                     var a = F[i]; var s = res.S[i];
@@ -114,7 +114,7 @@ namespace Qingyun.Core.Tests
                     }
                     if (WI("mheal1") && a.Mheal && !a.Dead && a.Hp < a.MaxHp && a.Hp > a.MaxHp * .01f * Dt) { a.Hp -= a.MaxHp * .01f * Dt; prevHp[i] = MathF.Min(prevHp[i], a.Hp); pool[i] -= a.MaxHp * .01f * Dt; }      // 近似: 化雾回血 2%/秒→1%/秒
                     float p = MathF.Max(0, a.Hp) + a.Qi;
-                    bool self = a.BloodDashT > preDash[i] + .5f || a.WindT < preWind[i] - 1e-5f;      // 血遁自付气血 / 罡风: 不算敌方伤害
+                    bool self = a.BloodDashT > preDash[i] + .5f || a.WindT < preWind[i] - 1e-5f || a.XuefuPaid > prePaid[i] + 1e-4f;      // 血遁自付气血 / 罡风 / 血蝠献祭: 不算敌方伤害
                     if (p < pool[i] - 1e-4f && self) { s.SelfHp += pool[i] - p; }
                     else if (p < pool[i] - 1e-4f)
                     {
@@ -152,6 +152,7 @@ namespace Qingyun.Core.Tests
         /// 只在本测试里的“假如”改动(QY_WHATIF, 逗号分隔), 用来验证平衡建议; 不改仓库里的数值。
         ///   fyhp70 = 听雨诀气血代价 ×0.5→×0.7 | jiuyou4 = 九幽雾诀气血 (.08,.08)→(.04,.04) | pofog19 = 破雾伤害 22→19
         ///   pestle7 = 金刚杵法力 9→7 | root08 = 金刚杵定身 1.2→0.8 秒 | xdqi = 心灯录护体真气每层 +25%→+35%
+        ///   newfb = 各派带上新法宝(Sects.WithNewFabao: 青云 梯云纵+护体剑罡, 雾都 血蝠, 风雨楼 判书+匿众纱+蝉蜕衣)
         ///   mheal1 = 化雾回血 2%/秒→1%/秒 | mfog20 = 化雾减伤 35%→20% | xdnostyle = 心灯庙改用通用 AI(这两个数值项是写死在 Sim 里的常数, 测试里按帧补扣近似)
         ///   xdback=米 / xdside=米 / xdlow=米 = 佛门护队友站位(AiBrain.StyXdBackD / StyXdSideD / StyXdLowBackD, 跑完恢复)
         ///   (邪道己方雾内回法力 ×2.2→×1.4 已于 2026-12-05 落实为 Sim.MistLingK, 原 mling14 去掉)
@@ -176,7 +177,8 @@ namespace Qingyun.Core.Tests
         }
         static void ApplyWhatIfActor(Sim sim, Actor A)
         {
-            if (WI("xdnostyle") && A.Sect == "xindeng" && A.Ai != null) A.Ai.NoStyle = true;      // 佛门不用门派打法(护队友站位), 改用通用 AI
+            if (WI("xdnostyle") && A.Sect == "xindeng" && A.Ai != null) A.Ai.NoStyle = true;
+            if (WI("newfb")) A.Loadout = Sects.WithNewFabao(A.Sect);      // 各派带上新法宝(Sects.WithNewFabao; 新增的件不需要法宝池)      // 佛门不用门派打法(护队友站位), 改用通用 AI
             if (WI("fyhp70") && sim.GongfaLv(A, "tingyu") > 0) { A.MaxHp = MathUtil.JsRound(A.MaxHp / Sim.TingyuHpK * .7f); A.Hp = A.MaxHp; }
         }
 
@@ -196,6 +198,7 @@ namespace Qingyun.Core.Tests
 
         static string StyleName(Weapon w)
         {
+            if (w.Bat) return "血蝠";
             if (w.Kind == WeaponKind.Wave) return w.Style == WStyle.Palm ? "破雾掌" : "剑气";
             switch (w.Style) { case WStyle.Beam: return "破雾束"; case WStyle.Orb: return "控水珠"; case WStyle.Palm: return "破雾掌"; case WStyle.Pestle: return "金刚杵"; case WStyle.Finger: return "拈花指"; default: return "飞剑"; }
         }

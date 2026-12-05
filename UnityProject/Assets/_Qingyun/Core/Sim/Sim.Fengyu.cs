@@ -313,7 +313,7 @@ namespace Qingyun.Core
             w.Dmg = T.REALMS[A.Realm].Hp * YoumingDmgK; w.AtkPow = A.St.Pow;      // Dmg 只给 AI 判断"重击"与打建筑用; 打人按目标最大气血结算
             w.HomeT = 0; w.Smart = false; w.Steer = 0; w.Target = null; w.TgtAct = null; w.HasTgtPos = false; w.Reflected = false; w.Passed = false; w.Hit.Clear();
             A.FyYoumingW = w; A.YoumingSt = 0; A.YoumingT = 0; A.YoumingCd = YoumingCooldown; A.CastT = .4f;
-            A.FyYoumingTgt = YoumingLockOk(A, A.Lock) ? A.Lock : null;
+            A.FyYoumingTgt = PanshuOn(A, A.PanshuTgt) ? A.PanshuTgt : YoumingLockOk(A, A.Lock) ? A.Lock : null;      // 判书: 认准被标记的人(Sim.NewFabao.cs)
             A.FyYoumingQi = 0;
             if (GongfaAdv(A, "tingyu") && A.Qi > 0) { A.FyYoumingQi = A.Qi; A.Qi = 0; Burst(A.Chest, 0x9a6acb, 14, 7, .4f, .6f); }      // 高级听雨诀: 护体真气随刺射出
             if (A.IsPlayer) DoShake(.35f);
@@ -328,11 +328,13 @@ namespace Qingyun.Core
         void YoumingSteer(Actor A, Weapon w, float dt)
         {
             var B = A.FyYoumingTgt; if (B == null) return;
-            if (A.Lock != B || !YoumingLockOk(A, B)) { A.FyYoumingTgt = null; return; }
+            bool mark = PanshuOn(A, B);      // 判书: 不看锁定、不限射程, 掉头也追(Sim.NewFabao.cs)
+            if (!mark && (A.Lock != B || !YoumingLockOk(A, B))) { A.FyYoumingTgt = null; return; }
+            if (mark) w.Life = MathF.Max(w.Life, YoumingRange * .5f);
             Vec3 to = B.Chest - w.Pos; float d = to.Length; if (d < 1e-3f) return;
             Vec3 tp = to / d, dir = w.Dir; float c = MathUtil.Clamp(dir.Dot(tp), -1, 1);
-            if (c < 0) { A.FyYoumingTgt = null; return; }      // 已擦身而过: 不回头
-            float ang = MathF.Acos(c), max = YoumingTurn * dt;
+            if (c < 0 && !mark) { A.FyYoumingTgt = null; return; }      // 已擦身而过: 不回头
+            float ang = MathF.Acos(c), max = (mark ? T.FABAO["panshu"].Turn : YoumingTurn) * dt;
             if (ang <= max) { w.Dir = tp; return; }
             Vec3 perp = tp - dir * c; float pl = perp.Length; if (pl < 1e-5f) return;
             perp = perp / pl;
@@ -573,7 +575,8 @@ namespace Qingyun.Core
                 {
                     ai.AtkT = MathF.Max(ai.AtkT, .4f); ai.BurstN = 0; A.FyAiFireT -= dt;
                     bool ok = T2 != null && !T2.Dead && !T2.Hid; float d = ok ? A.Chest.DistanceTo(T2.Chest) : 999;
-                    if (ok && d < 32 && (A.FyAiFireT <= 0 || A.YoumingT > Sim.YoumingHoverT - .7f))
+                    bool mk = ok && S.PanshuOn(A, T2);      // 判书: 被标记的目标远也打
+                    if (ok && d < (mk ? 90 : 32) && (A.FyAiFireT <= 0 || A.YoumingT > Sim.YoumingHoverT - .7f))
                     {
                         float tt = d / (Sim.YoumingSpeed * A.St.Wspd);
                         Vec3 lead = T2.Chest + T2.Vel * (tt * (.5f + .5f * sk));
@@ -588,7 +591,7 @@ namespace Qingyun.Core
                     if (A.FyAiYoumingT <= 0)
                     {
                         A.FyAiYoumingT = .8f; float d = A.Chest.DistanceTo(T2.Chest);
-                        if (d >= 8 && d <= 25 && T2.Hp >= T2.MaxHp * .5f && A.Ling >= A.MaxLing * (Sim.YoumingCostK + .12f) && rng.Next() < .5f)
+                        if (d >= 8 && d <= (S.PanshuOn(A, T2) ? 70 : 25) && T2.Hp >= T2.MaxHp * .5f && A.Ling >= A.MaxLing * (Sim.YoumingCostK + .12f) && rng.Next() < .5f)
                             if (S.StartYoumingCharge(A)) A.FyAiFireT = rng.Range(.15f, 1.2f);
                     }
                 }

@@ -19,11 +19,12 @@ namespace Qingyun.Core
             var list = w.Actors;
             for (int i = 0; i < list.Count; i++)
             {
-                var B = list[i]; if (B.Dead || B.Gone || B.Team == A.Team || !w.CanSee(A, B)) continue;
+                var B = list[i]; bool exposed = B.PanshuTgt == A && B.PanshuT > 0;      // 判书: 被标记的人看得见下判书的人(Sim.NewFabao.cs)
+                if (B.Dead || B.Gone || B.Team == A.Team || !(exposed || w.CanSee(A, B))) continue;
                 if (lead != null && B.Target != A && B.Chest.DistanceSq(lead.Chest) > leash2) continue;
                 if (B.Phantom && B.Chest.DistanceSq(A.Chest) > 36) continue;      // 羽灯鸟妖: 只有扑到身边(6 米内)才会被当作目标(吸引火力)
                 float s = B.Chest.DistanceTo(A.Chest);
-                if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f;
+                if (pref != null && B.Kind == pref) s *= .45f; if (B == A.Target) s *= .8f; if (exposed) s *= .6f;
                 if (A.Ai.Sty != StyNone) s *= StyleTargetK(A, B);      // 门派风格: 佛门优先打正在打队友的敌人(AiBrain.Style.cs)
                 if (s < bs) { bs = s; best = B; }
             }

@@ -51,10 +51,17 @@ namespace Qingyun.Core
             B("nianhua", "nianhua", GearSlot.Spell, "spell1", L => L.Nianhua, (L, v) => { L.Nianhua = v; if (v) L.Pofog = 0; }, "1"),
             B("palm", "palm", GearSlot.Spell, "spell2", L => L.Palm, (L, v) => L.Palm = v),
             B("blood", null, GearSlot.Free, "blood", L => L.Blood, (L, v) => L.Blood = v),
-            B("yudeng", null, GearSlot.Free, "yudeng", L => L.Yudeng, (L, v) => L.Yudeng = v),
+            B("yudeng", null, GearSlot.Free, "yudeng", L => L.Yudeng, (L, v) => { L.Yudeng = v; if (v) L.Nizhong = false; }, "yd"),
             B("seal", null, GearSlot.Free, "seal", L => L.Seal, (L, v) => L.Seal = v),
             B("roar", null, GearSlot.Free, "roar", L => L.Roar, (L, v) => L.Roar = v),
             B("vajra", null, GearSlot.Free, "vajra", L => L.Vajra, (L, v) => L.Vajra = v),
+            // 新法宝(Sim.NewFabao.cs; 门派默认不带, 从 Sects.PoolOf 的「门派可用法宝」装上)
+            B("xuefu", "xuefu", GearSlot.Spell, "xuefu", L => L.Xuefu, (L, v) => L.Xuefu = v),
+            B("panshu", "panshu", GearSlot.Free, "panshu", L => L.Panshu, (L, v) => L.Panshu = v),      // 只配合幽冥刺, 不单独出手: 不占位
+            B("tiyun", "tiyun", GearSlot.Func, "tiyun", L => L.Tiyun, (L, v) => { L.Tiyun = v; if (v) { L.Blink = false; L.Piaoyao = false; } }, "E"),      // 身法位只有 1: 替以身合剑/飘摇
+            B("jiangang", "jiangang", GearSlot.Defense, "jiangang", L => L.Jiangang, (L, v) => L.Jiangang = v),
+            B("chantui", "chantui", GearSlot.Defense, "chantui", L => L.Chantui, (L, v) => L.Chantui = v),
+            B("nizhong", "nizhong", GearSlot.Free, "nizhong", L => L.Nizhong, (L, v) => { L.Nizhong = v; if (v) L.Yudeng = false; }, "yd"),      // 替羽灯
         };
 
         /// <summary>FABAO 表里没有的件的名字(飘摇/幽冥刺/汲血/羽灯/心灯庙三神通在各自的 Sim.*.cs 里定数值)。</summary>
@@ -88,6 +95,7 @@ namespace Qingyun.Core
         {
             var r = new Dictionary<string, int>();
             foreach (var L in ls) if (L != null) foreach (var it in Items) { int n = it.Get(L); if (n > 0) r[it.Id] = Math.Max(n, Have(r, it.Id)); }
+            foreach (var L in ls) if (L != null && L.Pool != null) foreach (var it in Items) { int n = it.Get(Sects.PoolOf(L.Pool)); if (n > 0) r[it.Id] = Math.Max(n, Have(r, it.Id)); }      // 门派可用法宝(新法宝): 同门派都算已有
             return r;
         }
         public static int Have(Dictionary<string, int> owned, string id) => owned != null && owned.TryGetValue(id, out var n) ? n : 0;

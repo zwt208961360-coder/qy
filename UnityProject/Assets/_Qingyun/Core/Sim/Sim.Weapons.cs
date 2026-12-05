@@ -410,6 +410,7 @@ namespace Qingyun.Core
             if (w.State != WState.Fly) return;
             SegOf(w);
             if (w.Pos.Y < Env.TerrainH(w.Pos.X, w.Pos.Z) + .12f || HitsCollider(w) || MathF.Sqrt(w.Pos.X * w.Pos.X + w.Pos.Z * w.Pos.Z) > Env.FlyRadius) { Burst(w.Pos, 0xcfd8e8, 8, 5, .3f, .4f); EndFly(w); return; }
+            if (JiangangHit(w) && w.State != WState.Fly) return;      // 0) 护体剑罡(Sim.NewFabao.cs): 有形法宝被弹开, 无形的削弱后继续
             // 1) 对方的防御法宝
             for (int i = 0; i < Actors.Count; i++) { var B = Actors[i]; if (B.Dead || B.Team == w.Team || !B.ShieldUp) continue; if (GuardHit(B, w)) { if (HookGuardHit(B, w)) return; ShieldHit(B, w); return; } }
             // 2) 与对方飞行法宝相撞(先做距离粗筛)
@@ -423,7 +424,7 @@ namespace Qingyun.Core
             // 3) 命中对方身体
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == w.Team || w.Hit.Contains(B) || B.Invuln > 0) continue;      // Gone: 藏起来的师弟等不在场的人
+                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == w.Team || w.Hit.Contains(B) || (B.Invuln > 0 && !BatPierce(B, w))) continue;      // 血蝠: 同一群蝙蝠不吃彼此造成的受击无敌(Sim.NewFabao.cs) | Gone: 藏起来的师弟等不在场的人
                 float rr = w.R + B.HbR;
                 if (MathUtil.SegSegDist2(w.A, w.B, B.HbA, B.HbB) < rr * rr)
                 {

@@ -55,6 +55,13 @@ namespace Qingyun.Core
             A("seal", "镇心印", Fab, BindCtx.Fight, "Digit6"),
             A("roar", "狮子吼", Fab, BindCtx.Fight, "Digit7"),
             A("vajra", "金刚定", Fab, BindCtx.Fight, "Digit8"),
+            // 新法宝(Sim.Player.cs 的 KeyXuefu/KeyPanshu/KeyTiyun/KeyJiangang/KeyNizhong; 血蝠分化数由画面层接鼠标滚轮调 Sim.KeyXuefuCount)
+            A("xuefu", "血蝠", Fab, BindCtx.Fight, "U"),
+            A("panshu", "判书", Fab, BindCtx.Fight, "P"),
+            A("tiyun", "梯云纵(按住下降键=急降)", Fab, BindCtx.Fight, "L"),
+            A("jiangang", "护体剑罡(开/关)", Fab, BindCtx.Fight, "Digit0"),
+            A("chantui", "蝉蜕衣(被动, 不用按键)", Fab, BindCtx.Fight),
+            A("nizhong", "匿众纱", Fab, BindCtx.Fight, "Minus"),
         };
 
         /// <summary>不能绑定的键: Esc(取消/菜单)、F2(开发面板)、Tab(跳过剧情/观战切换)。</summary>
@@ -140,7 +147,7 @@ namespace Qingyun.Core
                 case "WheelUp": return "滚轮上"; case "WheelDown": return "滚轮下";
                 case "Space": return "空格"; case "LeftShift": return "Shift"; case "RightShift": return "右Shift";
                 case "LeftCtrl": return "Ctrl"; case "RightCtrl": return "右Ctrl"; case "LeftAlt": return "Alt"; case "RightAlt": return "右Alt";
-                case "Enter": return "回车"; case "Backspace": return "退格"; case "Backquote": return "`";
+                case "Enter": return "回车"; case "Backspace": return "退格"; case "Backquote": return "`"; case "Minus": return "-"; case "Equals": return "=";
                 case "LeftArrow": return "←"; case "RightArrow": return "→"; case "UpArrow": return "↑"; case "DownArrow": return "↓";
             }
             if (code.Length == 6 && code.StartsWith("Digit")) return code.Substring(5);

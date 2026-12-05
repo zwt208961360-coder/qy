@@ -11,7 +11,32 @@ namespace Qingyun.Core
         public static string Name(string id) => Names[Index(id)];
         public static bool IsEvil(string id) => id == "wudu" || id == "fengyu";
 
-        public static Loadout LoadoutOf(string id)
+        public static Loadout LoadoutOf(string id) { var L = DefaultOf(id); L.Pool = id == "xindeng" || id == "wudu" || id == "fengyu" ? id : "qingyun"; return L; }
+
+        /// <summary>
+        /// 门派可用法宝: 不在门派默认配置里(避免一下改变所有关卡的平衡), 但同门派的玩家在背包里都算「已有」, 可以自己装上(Gear.Owned 经 Loadout.Pool 读取)。
+        /// 青云: 梯云纵(身法, 替以身合剑)、护体剑罡(防御); 雾都: 血蝠(神通); 风雨楼: 判书、匿众纱(不占位神通)、蝉蜕衣(防御)。心灯庙这一批没有。
+        /// </summary>
+        public static Loadout PoolOf(string id)
+        {
+            var L = Gear.Empty();
+            if (id == "qingyun") { L.Tiyun = true; L.Jiangang = true; }
+            else if (id == "wudu") L.Xuefu = true;
+            else if (id == "fengyu") { L.Panshu = true; L.Nizhong = true; L.Chantui = true; }
+            return L;
+        }
+
+        /// <summary>「带上新法宝」的一套(平衡测量 QY_WHATIF=newfb 与测试用): 青云 梯云纵替以身合剑、护体剑罡替玉盾; 雾都 加血蝠; 风雨楼 加判书、匿众纱替羽灯、蝉蜕衣替黑煞真气。</summary>
+        public static Loadout WithNewFabao(string id)
+        {
+            var L = LoadoutOf(id);
+            if (id == "qingyun") { L.Blink = false; L.Tiyun = true; L.Jade = false; L.Jiangang = true; }
+            else if (id == "wudu") L.Xuefu = true;
+            else if (id == "fengyu") { L.Panshu = true; L.Yudeng = false; L.Nizhong = true; L.Qi = false; L.Chantui = true; }
+            return L;
+        }
+
+        static Loadout DefaultOf(string id)
         {
             switch (id)
             {

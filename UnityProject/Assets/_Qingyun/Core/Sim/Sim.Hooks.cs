@@ -9,6 +9,7 @@ namespace Qingyun.Core
     {
         float HookIncomingDamage(Actor B, float dmg, Vec3 from)
         {
+            dmg = DecoyDamage(B, dmg); if (dmg <= 0) return 0;      // 匿众纱影子: 一碰就散(Sim.NewFabao.cs)
             dmg = HuntDamage(B, dmg, from); if (dmg <= 0) return 0;      // 第四章撼山兕: 兽身/玄甲自行结算(Sim.Hunt.cs)
             dmg = RescueDamage(B, dmg, from); if (dmg <= 0) return 0;      // 正道第五章: 阵眼护阵减伤(Sim.Rescue.cs)
             dmg = Evil4Damage(B, dmg, from);      // 邪道第四章: 偷袭暴露 / 取丹读条被打断(Sim.Evil4.cs)
@@ -17,6 +18,7 @@ namespace Qingyun.Core
             dmg = ChandingAbsorb(B, dmg, from);      // 禅定罩先吸收(Sim.XSkill.cs)
             dmg = XindengDamage(B, dmg, from);
             dmg = FengyuDamage(B, dmg, from);
+            dmg = ChantuiDamage(B, dmg, from);      // 蝉蜕衣: 重击由衣服代受(Sim.NewFabao.cs)
             return dmg;
         }
         void HookTick(Actor A, float dt)
@@ -24,11 +26,12 @@ namespace Qingyun.Core
             if (A.MoveLockT > 0) A.MoveLockT -= dt;
             FengyuTick(A, dt);
             XindengTick(A, dt);
+            NewFabaoTick(A, dt);        // 血蝠/判书/梯云纵/护体剑罡/蝉蜕衣/匿众纱(Sim.NewFabao.cs)
             EvilPalaceTick(A, dt);      // 邪道第三章: 夺宝结算(Sim.Evil3.cs)
         }
-        bool HookGuardHit(Actor B, Weapon w) => FengyuGuardHit(B, w) || XindengGuardHit(B, w);
+        bool HookGuardHit(Actor B, Weapon w) => BatGuardHit(B, w) || FengyuGuardHit(B, w) || XindengGuardHit(B, w);
         bool HookClash(Weapon w, Weapon o) => FengyuClash(w, o);
-        bool HookBodyHit(Actor B, Weapon w) => FengyuBodyHit(B, w) || XindengBodyHit(B, w);
+        bool HookBodyHit(Actor B, Weapon w) => FengyuBodyHit(B, w) || XindengBodyHit(B, w) || BatBodyHit(B, w);
 
         float _moveLockTextT = -99;
         void MoveLockedText(Actor A) { if (Time - _moveLockTextT > 1) { Text(A.Chest, "身法被镇", "hurt"); _moveLockTextT = Time; } }
@@ -37,6 +40,6 @@ namespace Qingyun.Core
     public static partial class AiBrain
     {
         static bool HookThink(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
-            => AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
+            => AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
     }
 }

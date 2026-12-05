@@ -21,6 +21,8 @@ namespace Qingyun.Core
             if (A.BloodCd > 0) return false;
             if (tgt == null || tgt.Dead || tgt.Gone || tgt.Team == A.Team) { if (A.IsPlayer) Events.Hint("汲血需先锁定敌人(中键锁定, 或准星对准)", 2.5f); return false; }
             if (tgt.Phantom) { if (A.IsPlayer) Events.Hint("幻影无血可汲", 1.5f); return false; }      // 羽灯鸟妖不能被汲血
+            if (tgt.DecoyOf != null) { DispelDecoy(tgt, true); A.BloodCd = MathF.Max(A.BloodCd, .5f); return false; }      // 匿众纱影子: 血线一碰就散
+            if (A.XuefuNoHealT > 0) { if (A.IsPlayer) Events.Hint("献祭未久, 暂不能汲血", 1.5f); return false; }      // 血蝠的代价
             if (A.Chest.DistanceTo(tgt.Chest) > BloodRange) { if (A.IsPlayer) Events.Hint("目标太远", 1.5f); return false; }
             if (A.Ling < BloodCost) { NoMana(A); return false; }
             A.Ling -= BloodCost; A.BloodT = BloodDuration; A.BloodTgt = tgt; A.BloodCd = BloodCooldown; A.CastT = .5f; A.BloodFxT = 0;
@@ -61,7 +63,7 @@ namespace Qingyun.Core
             A.BloodT -= dt; A.Ling -= BloodUpkeep * dt;
             float amt = B.MaxHp * BloodRate * A.St.Pow * dt * (B.MFog ? .65f : 1f);
             float before = B.Hp; BloodHit(B, amt); float got = MathF.Max(0, before - MathF.Max(B.Hp, 0));
-            A.Hp = MathF.Min(A.MaxHp, A.Hp + got * BloodHeal);
+            if (A.XuefuNoHealT <= 0) A.Hp = MathF.Min(A.MaxHp, A.Hp + got * BloodHeal);      // 血蝠献祭后一段时间不回血
             B.BloodVictimT = .35f;
             // 特效: 受害者身上持续爆血雾 + 一条血线流向施术者
             A.BloodFxT -= dt;

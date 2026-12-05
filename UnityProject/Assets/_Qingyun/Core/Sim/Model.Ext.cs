@@ -12,6 +12,10 @@ namespace Qingyun.Core
         public bool Yudeng;
         /// <summary>心灯庙神通: 镇心印(6)、狮子吼(7)、金刚定(8)。传灯手 = Palm + 功法 chuandeng。</summary>
         public bool Seal, Roar, Vajra;
+        /// <summary>新法宝(Sim.NewFabao.cs): 血蝠(雾都)、判书/蝉蜕衣/匿众纱(风雨楼)、梯云纵/护体剑罡(青云)。门派默认配置暂不带, 背包里从「门派可用法宝」(Sects.PoolOf)装上。</summary>
+        public bool Xuefu, Panshu, Tiyun, Jiangang, Chantui, Nizhong;
+        /// <summary>这套配置来自哪个门派的默认配置(Sects.LoadoutOf 填写; 只给背包算「已有」用: Gear.Owned 会把该门派的可用法宝也算进去)。不影响带了什么。</summary>
+        public string Pool;
     }
 
     public partial class Actor
