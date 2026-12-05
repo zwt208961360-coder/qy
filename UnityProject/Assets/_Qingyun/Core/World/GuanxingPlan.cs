@@ -43,6 +43,14 @@ namespace Qingyun.Core
             return Math.Max(1, Math.Min(Storeys, (int)MathF.Floor((p.Y + .5f) / SH) + 1));
         }
 
+        /// <summary>部件所在层(导出 / 外观用): 楼外 0; 楼内按最低的盒子底高 1..4(楼板算它上面那层的地面); 观星台台面及台上的东西 5。</summary>
+        public static int PartFloor(Structure s)
+        {
+            if (!InTower(s.X, s.Z, -.5f) || s.Boxes.Count == 0) return 0;
+            float y0 = float.MaxValue; foreach (var b in s.Boxes) y0 = MathF.Min(y0, b.Y0);
+            return Math.Max(1, Math.Min(Storeys + 1, (int)MathF.Floor((y0 + .9f) / SH) + 1));
+        }
+
         public static float Height(float x, float z) => 0;
         public static bool Walkable(float x, float z)
         {
@@ -72,6 +80,8 @@ namespace Qingyun.Core
         /// <summary>观星门、楼门: 十几剑或两三道剑气。</summary>
         public const float HpGate = 2600;
         public const float HpBarricade = 700, HpBallista = 900;
+        /// <summary>一层的木梯(两跑 + 转角平台 + 栏杆, 整架算一件): 约 6 剑。打坏了禁军改从梯井抛索攀上去(Sim.Guanxing GxAllyClimb)。</summary>
+        public const float HpStair = 1200;
         /// <summary>院墙分段长度(米)。</summary>
         public const float CourtSeg = 10;
         /// <summary>楼体墙面部件(院墙段 / 楼墙段 / 窗棂): 外观层逐件画、按状态显隐。大柱、门、拒马、床弩另画。</summary>
@@ -172,7 +182,11 @@ namespace Qingyun.Core
             {
                 float y = lv * SH, ya = y - SlabT, ring = (TH - AH) * .5f, rc = AH + ring;
                 var s = S(StructureKind.Pavilion, lv < Storeys ? "楼板" + lv : "观星台", tx, tz, TH * 2, TH * 2, y, 1, true);
-                s.Boxes.Add(B(tx, tz + rc, TH, ring, ya, y)); s.Boxes.Add(B(tx, tz - rc, TH, ring, ya, y));
+                // 南侧一条: 西南角留梯井口(下一层木梯的第二跑从这里上来), 其余照铺
+                float sz0 = tz + AH, sz1 = tz + TH;
+                void Rect(float x0, float x1, float z0, float z1) { if (x1 - x0 > .01f && z1 - z0 > .01f) s.Boxes.Add(B((x0 + x1) * .5f, (z0 + z1) * .5f, (x1 - x0) * .5f, (z1 - z0) * .5f, ya, y)); }
+                Rect(tx - TH, tx + TH, sz0, WellZ0); Rect(tx - TH, WellX0, WellZ0, sz1); Rect(WellX1, tx + TH, WellZ0, sz1); Rect(WellX0, WellX1, WellZ1, sz1);
+                s.Boxes.Add(B(tx, tz - rc, TH, ring, ya, y));
                 s.Boxes.Add(B(tx - rc, tz, ring, AH, ya, y)); s.Boxes.Add(B(tx + rc, tz, ring, AH, ya, y));
                 L.Add(s);
             }
@@ -193,6 +207,14 @@ namespace Qingyun.Core
                     if (st == 0 && pz > 0 && MathF.Abs(px) < 1) continue;      // 一层楼门正对的中柱让开
                     var s = S(StructureKind.Wall, "大柱·" + (st + 1) + "层" + (++k), tx + px, tz + pz, 1.6f, 1.6f, y1, HpPillar); s.Boxes.Add(B(tx + px, tz + pz, .8f, .8f, y0, y1)); L.Add(s);
                 }
+            }
+            // —— 木梯(每层西南角一架, 一~四层; 四层的通到观星台): 实体踏步, 凡人一级级走上去 ——
+            for (int f = 1; f <= Storeys; f++)
+            {
+                float y0 = FloorY(f);
+                var s = S(StructureKind.Stairs, "木梯·" + f + "层", (StairX0 + StairX1) * .5f, (WellZ0 + WellZ1) * .5f, StairW, StairW, y0 + SH, HpStair);      // 占地记在转角平台(残骸堆在墙角, 不挡路)
+                foreach (var b in StairBoxes(f)) s.Boxes.Add(b);
+                L.Add(s);
             }
             // —— 各层拒马 ——
             for (int f = 1; f <= Storeys; f++)
@@ -261,8 +283,53 @@ namespace Qingyun.Core
         }
 
         // ================= 禁军(陆沉带来的凡人军队) =================
-        /// <summary>楼内西南角的木梯(各层同一位置): 禁军(凡人, 不会飞)从这里一层层爬上来, 四层的梯子通到观星台。层 1..5(5 = 观星台)。</summary>
-        public static Vec3 Stair(int floor) => new Vec3(-25.5f, floor >= 5 ? SummitY : FloorY(floor), 6.5f);
+        // —— 木梯(楼内西南角, 各层同一位置, 一~四层各一架; 四层的通到观星台) ——
+        // 转角两跑: 第一跑贴西墙由北向南上 4.5 米 → 西南角休息平台 → 第二跑贴南墙由西向东再上 4.5 米, 从上一层楼板的梯井口(Well)出来。
+        // 每跑 18 级(17 块踏板 + 平台/楼面), 级高 .25、踏面 .36(坡度约 35°, 明清楼阁木梯的缓坡一档), 梯宽 1.8。贴的是两段实墙墩, 不挡窗也不占任何站位。
+        public const int StairN = 18;
+        public const float StairW = 1.8f, StairRise = SH / (StairN * 2), StairRun = .36f, StairT = .3f;
+        /// <summary>第一跑(贴西墙)的 x 范围; 第二跑(贴南墙)的 z 范围 = 梯井口的 z 范围。</summary>
+        public const float StairX0 = -TH + WallT, StairX1 = StairX0 + StairW, WellZ1 = -20 + TH - WallT, WellZ0 = WellZ1 - StairW;
+        /// <summary>梯井口(上一层楼板在第二跑上方留的洞): x 范围。</summary>
+        public const float WellX0 = StairX1, WellX1 = StairX1 + (StairN - 1) * StairRun;
+        /// <summary>第一跑第一级的北沿。</summary>
+        public const float StairZ0 = WellZ0 - (StairN - 1) * StairRun;
+
+        /// <summary>一架木梯的碰撞盒(薄踏板, 梯下是空的): 第一跑 17 级 + 转角平台 + 第二跑 17 级。floor 1..4 = 从这一层往上的那架。</summary>
+        public static List<BoxCol> StairBoxes(int floor)
+        {
+            var L = new List<BoxCol>(); float y0 = FloorY(floor), xm = (StairX0 + StairX1) * .5f, zm = (WellZ0 + WellZ1) * .5f, hw = StairW * .5f, hr = StairRun * .5f + .01f;
+            for (int k = 0; k < StairN - 1; k++) { float top = y0 + (k + 1) * StairRise; L.Add(B(xm, StairZ0 + (k + .5f) * StairRun, hw, hr, top - StairT, top)); }
+            { float top = y0 + StairN * StairRise; L.Add(B(xm, zm, hw, hw, top - StairT, top)); }
+            for (int k = 0; k < StairN - 1; k++) { float top = y0 + (StairN + k + 1) * StairRise; L.Add(B(WellX0 + (k + .5f) * StairRun, zm, hr, hw, top - StairT, top)); }
+            return L;
+        }
+
+        /// <summary>凡人上一层楼的路点(floor 1..4): 梯脚东侧 → 梯脚 → 转角平台 → 上一层梯口(梯井口东沿外)。</summary>
+        public static Vec3[] StairPath(int floor)
+        {
+            float y0 = FloorY(floor), xm = (StairX0 + StairX1) * .5f, zm = (WellZ0 + WellZ1) * .5f;
+            return new[] { new Vec3(StairX1 + 1.4f, y0, StairZ0 - 1f), new Vec3(xm, y0, StairZ0 - .5f), new Vec3(xm, y0 + SH * .5f, zm), new Vec3(WellX1 + .9f, y0 + SH, zm) };
+        }
+        /// <summary>木梯在 (x,z) 处的踏面高度(相对本层楼面; 不在梯上返回 -1)。Sim 用它判断"人是不是从梯上掉下去了"。</summary>
+        public static float StairHeightAt(float x, float z)
+        {
+            if (z >= WellZ0 - .3f && z <= WellZ1 + .3f && x >= WellX0 - .1f && x <= WellX1 + 2f) return SH * .5f + MathUtil.Clamp((x - WellX0) / StairRun, 0, StairN) * StairRise;
+            if (x >= StairX0 - .3f && x <= StairX1 + .3f && z >= StairZ0 - 1.5f && z <= WellZ1 + .3f) return MathUtil.Clamp((z - StairZ0) / StairRun + 1, 0, StairN) * StairRise;
+            return -1;
+        }
+        /// <summary>梯井口(floor 层楼面上的洞, floor 2..5)。pad &gt; 0 向外扩。</summary>
+        public static bool InWell(float x, float z, float pad = 0) => x > WellX0 - pad && x < WellX1 + pad && z > WellZ0 - pad && z < WellZ1 + pad;
+        /// <summary>梯脚(floor 1..4: 从这层上楼先走到这里)。</summary>
+        public static Vec3 StairFoot(int floor) => StairPath(Math.Max(1, Math.Min(Storeys, floor)))[1];
+        /// <summary>梯口(floor 2..5: 从下一层上来踏上本层楼面的地方; 5 = 观星台)。</summary>
+        public static Vec3 StairTop(int floor) => StairPath(Math.Max(1, Math.Min(Storeys, floor - 1)))[3];
+        /// <summary>楼梯绳索兜底: 木梯被打坏后, 禁军从梯井口正下方抛索攀上去(可见、可被打), 落在梯井北沿外。返回(起攀点, 上层落脚点)。</summary>
+        public static (Vec3 From, Vec3 To) StairRope(int floor)
+        {
+            float y0 = FloorY(floor), x = (WellX0 + WellX1) * .5f;
+            return (new Vec3(x, y0, WellZ0 + .5f), new Vec3(x, y0 + SH, WellZ0 - 1.1f));
+        }
         /// <summary>楼门内外两个路点(禁军进楼)。</summary>
         public static readonly Vec3 DoorOut = new Vec3(0, 0, TC.Z + TH + 5), DoorIn = new Vec3(0, 0, TC.Z + TH - 7);
 

@@ -204,6 +204,13 @@ namespace Qingyun.Game
                     Grade(new Color(.5f, .5f, .5f), new Color(.72f, .6f, .44f), 20f, new Color(1f, .97f, .92f), 4f);
                     break;
                 }
+                case GuanxingPlan.Scene:
+                {
+                    // 观星楼的黄昏(GuanxingScene.Dusk, 与网页 guanxing.js 同一组天光参数): 与山门同一套大气/光照; 调色: 暗部偏冷紫、亮部暖
+                    GuanxingScene.Dusk(root);
+                    Grade(new Color(.44f, .44f, .58f), new Color(.66f, .56f, .46f), 0f, new Color(1f, .98f, .97f), 12f);
+                    break;
+                }
                 case "imperial_city":      // 皇城战火之夜(CityScene.cs 已设天色雾带): 冷暗部 + 火光暖亮部
                     Grade(new Color(.4f, .42f, .58f), new Color(.95f, .58f, .36f), -6f, new Color(1f, .95f, .9f), -2f);
                     break;

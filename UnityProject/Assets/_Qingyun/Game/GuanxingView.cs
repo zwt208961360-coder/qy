@@ -9,8 +9,8 @@ namespace Qingyun.Game
     /// 正道第六章 观星楼的动态外观(挂在场景根上, 只读 Sim.Gx, 不改模拟):
     /// · 黑甲军: 不建 ActorView(WorldView.Skip), 按兵种 × 姿势(持弓/拉弓/拔短剑/举盾/出剑/挺枪/前刺/骑兵/冲锋/校尉/床弩手)批量画(GPU instancing, Qingyun/Crowd 静止材质), 阵亡者倒地;
     /// · 箭 / 床弩矢(instancing), 床弩瞄准时的红色瞄线;
-    /// · 会被打碎/打开的结构: 观星门、楼门、拒马、床弩、大柱, 按 State 显隐(院墙段/楼墙段/窗棂见 GuanxingParts);
-    /// · 浑天仪(倒转的星环, 霍蚀死后停转、胜利后归位发金光)、血星引落点红圈;
+    /// · 浑天仪内层的转环(倒转的星环, 霍蚀死后停转、胜利后归位发金光)、血星引落点红圈;
+    /// (楼体全部部件 —— 墙、窗、柱、木梯、门、拒马、床弩 —— 的建模在 GuanxingModel, 打坏后的显隐在 GuanxingParts)
     /// · 过场镜头(GameApp.GuanxingCam: 1 开场远景推近, 2 尾声绕观星台)。
     /// </summary>
     public class GuanxingView : MonoBehaviour
@@ -22,9 +22,6 @@ namespace Qingyun.Game
         GuanxingCrowd _crowd; WorldEnv _crowdEnv;
         readonly Matrix4x4[][] _buf = new Matrix4x4[Kinds][], _abuf = new Matrix4x4[Kinds][]; readonly int[] _n = new int[Kinds], _an = new int[Kinds];
 
-        sealed class Dyn { public Structure S; public GameObject Go, Ruin; public StructState Shown; public Material Glow; public Color GlowC; }
-        readonly List<Dyn> _dyn = new List<Dyn>();
-        WorldEnv _boundEnv;
         Transform _armRoot, _ring1, _ring2, _ring3; Material _armCore; Transform _armCoreT;
         Transform _star, _starFall; Material _starMat, _starFallMat;
         readonly LineRenderer[] _aim = new LineRenderer[3];
@@ -186,111 +183,27 @@ namespace Qingyun.Game
             Palette(false);
         }
 
-        // ============================================================ 结构(会碎/会开)
-        void Bind(Sim sim)
-        {
-            foreach (var d in _dyn) { if (d.Go != null) Destroy(d.Go); if (d.Ruin != null) Destroy(d.Ruin); }
-            _dyn.Clear(); _boundEnv = sim.Env;
-            Mesh pillar = null;
-            foreach (var s in sim.Env.Structures)
-            {
-                if (!GuanxingScene.IsDynamic(s) || s.Name == "浑天仪") continue;
-                var d = new Dyn { S = s, Shown = (StructState)(-1) };
-                var k = new KitMesh(); string n = s.Name;
-                if (n.StartsWith("大柱"))
-                {
-                    var b = s.Boxes[0];
-                    if (pillar == null)
-                    {
-                        k.Prism(Vector3.zero, .95f, .9f, .5f, 8, GuanxingScene.Marble); k.Prism(new Vector3(0, .5f, 0), .62f, .58f, b.Y1 - b.Y0 - 1.1f, 8, new Color(.55f, .1f, .07f));
-                        k.Box(new Vector3(0, b.Y1 - b.Y0 - .45f, 0), new Vector3(1.6f, .5f, 1.6f), GuanxingScene.Timber);
-                        var g0 = k.Build("pillarMesh", transform, TownKit.Body, TownKit.Warm); pillar = g0.GetComponent<MeshFilter>().sharedMesh; pillar.name = "gx_pillar"; Destroy(g0); k.Clear();
-                    }
-                    d.Go = Art.MeshObj(n, transform, pillar, TownKit.Body, new Vector3(b.X, b.Y0, -b.Z), Vector3.one);
-                }
-                else
-                {
-                    var b = s.Boxes[0]; var c = new Vector3(b.X, b.Y0, -b.Z); var rot = Quaternion.Euler(0, -b.Yaw * Mathf.Rad2Deg, 0); k.Push(c, rot);
-                    float w = b.HW * 2, dd = b.HD * 2, h = b.Y1 - b.Y0;
-                    if (n == "观星门" || n == "楼门")
-                    {
-                        Color lac = new Color(.48f, .1f, .07f), gold = new Color(.75f, .55f, .2f);
-                        for (int sd = -1; sd <= 1; sd += 2)
-                        {
-                            k.Box(new Vector3(sd * w * .25f, h * .5f, 0), new Vector3(w * .5f - .06f, h, dd), lac);
-                            for (int r = 0; r < 7; r++) for (int cc = 0; cc < 5; cc++) k.Box(new Vector3(sd * (w * .06f + cc * w * .085f), .7f + r * (h - 1.4f) / 6f, dd * .5f + .06f), new Vector3(.16f, .16f, .12f), gold);
-                            k.Box(new Vector3(sd * .45f, h * .48f, dd * .5f + .1f), new Vector3(.35f, .35f, .1f), gold);
-                        }
-                        k.Box(new Vector3(0, h * .52f, dd * .5f + .2f), new Vector3(w * .9f, .32f, .22f), new Color(.3f, .2f, .12f));      // 门闩
-                    }
-                    else if (n == "拒马")
-                    {
-                        k.Rod2(new Vector3(-w * .5f, .7f, 0), new Vector3(w * .5f, .7f, 0), .18f, GuanxingScene.Timber);
-                        for (float u = -w * .5f + .4f; u <= w * .5f - .3f; u += 1.1f)
-                        { k.Rod2(new Vector3(u, 0, -.9f), new Vector3(u, 1.6f, .9f), .12f, new Color(.4f, .28f, .16f)); k.Rod2(new Vector3(u, 0, .9f), new Vector3(u, 1.6f, -.9f), .12f, new Color(.4f, .28f, .16f)); }
-                    }
-                    else if (n.StartsWith("床弩"))
-                    {
-                        var wd = new Color(.36f, .24f, .14f);
-                        k.Box(new Vector3(0, .35f, 0), new Vector3(w, .3f, dd), wd); foreach (var (x, z) in new[] { (-.9f, -1.3f), (.9f, -1.3f), (-.9f, 1.3f), (.9f, 1.3f) }) k.Box(new Vector3(x, .2f, z), new Vector3(.25f, .4f, .25f), wd);
-                        k.Box(new Vector3(0, 1.0f, 0), new Vector3(.4f, .3f, dd + .6f), wd);
-                        k.Rod2(new Vector3(0, 1.15f, 1.2f), new Vector3(-1.9f, 1.25f, .4f), .16f, wd); k.Rod2(new Vector3(0, 1.15f, 1.2f), new Vector3(1.9f, 1.25f, .4f), .16f, wd);
-                        k.Rod2(new Vector3(-1.9f, 1.25f, .4f), new Vector3(0, 1.2f, -.9f), .03f, new Color(.8f, .78f, .7f)); k.Rod2(new Vector3(1.9f, 1.25f, .4f), new Vector3(0, 1.2f, -.9f), .03f, new Color(.8f, .78f, .7f));
-                        k.Rod2(new Vector3(0, 1.3f, -.9f), new Vector3(0, 1.3f, 1.9f), .09f, new Color(.45f, .32f, .2f)); k.Rod2(new Vector3(0, 1.3f, 1.9f), new Vector3(0, 1.3f, 2.3f), .16f, new Color(.62f, .64f, .68f));
-                    }
-                    k.Pop();
-                    d.Go = k.Build(n, transform, TownKit.Body, TownKit.Warm);
-                    // 碎后残骸(门: 碎木板; 其余: 散木)
-                    {
-                        var kr = new KitMesh(); var rnd = new System.Random(s.Id); kr.Push(c, rot);
-                        int pieces = n.EndsWith("门") ? 10 : 6;
-                        for (int i = 0; i < pieces; i++)
-                        {
-                            float px = ((float)rnd.NextDouble() - .5f) * (w + 2), pz = ((float)rnd.NextDouble() - .5f) * (dd + 3);
-                            kr.Box(new Vector3(px, .15f, pz), new Vector3(.4f + (float)rnd.NextDouble() * .8f, .25f, 1f + (float)rnd.NextDouble() * 1.6f), n.EndsWith("门") ? new Color(.4f, .09f, .06f) : new Color(.36f, .25f, .14f), Quaternion.Euler(0, (float)rnd.NextDouble() * 180, (float)rnd.NextDouble() * 20));
-                        }
-                        kr.Pop(); d.Ruin = kr.Build(n + "_ruin", transform, TownKit.Body, TownKit.Warm); d.Ruin.SetActive(false);
-                    }
-                }
-                _dyn.Add(d);
-            }
-        }
-
-        void Structures(Sim sim, float t)
-        {
-            foreach (var d in _dyn)
-            {
-                var s = d.S; bool gone = s.State == StructState.Destroyed;
-                if (d.Shown != s.State)
-                {
-                    d.Shown = s.State;
-                    if (d.Go != null && d.Go.activeSelf == gone) d.Go.SetActive(!gone);
-                    if (d.Ruin != null && d.Ruin.activeSelf != gone) d.Ruin.SetActive(gone);
-                }
-            }
-        }
-
         // ============================================================ 浑天仪 / 血星
+        /// <summary>浑天仪: 须弥座、龙柱、外层三道定环(六合仪)都在 GuanxingModel 的静态网格里; 这里只建内层会转的三道环(三辰仪 / 四游仪)、窥管与环心的光。</summary>
         void BuildArmillary()
         {
             var a = GuanxingPlan.Armillary; var c = new Vector3(a.X, a.Y, -a.Z);
             _armRoot = Prim.Empty("armillary", transform).transform; _armRoot.position = c;
-            var k = new KitMesh();
-            k.Box(new Vector3(0, .7f, 0), new Vector3(7, 1.4f, 7), GuanxingScene.Marble);
-            foreach (var (x, z) in new[] { (1f, 1f), (1f, -1f), (-1f, 1f), (-1f, -1f) }) k.Rod2(new Vector3(x * 2.6f, 1.4f, z * 2.6f), new Vector3(x * .4f, 3.6f, z * .4f), .28f, GuanxingScene.Bronze);      // 四龙柱
-            k.Build("base", _armRoot, TownKit.Body, TownKit.Warm);
-            Mesh Ring(float r, float w)
+            var hub = Prim.Empty("hub", _armRoot).transform; hub.localPosition = new Vector3(0, GuanxingModel.ArmHub, 0);
+            var rings = GuanxingModel.Rings(); var bronze = GuanxingModel.Mat("bronze");
+            Transform Ring(string n, Mesh m, Transform parent)
             {
-                var kr = new KitMesh(); const int n = 40;
-                for (int i = 0; i < n; i++) { float a0 = i * Mathf.PI * 2 / n, a1 = (i + 1) * Mathf.PI * 2 / n; kr.Rod2(new Vector3(Mathf.Cos(a0) * r, Mathf.Sin(a0) * r, 0), new Vector3(Mathf.Cos(a1) * r, Mathf.Sin(a1) * r, 0), w, GuanxingScene.Bronze); }
-                var g = kr.Build("ring", transform, TownKit.Body, TownKit.Warm); var mesh = g.GetComponent<MeshFilter>().sharedMesh; mesh.name = "gx_ring"; Destroy(g); return mesh;
+                var g = new GameObject(n); g.transform.SetParent(parent, false); g.AddComponent<MeshFilter>().sharedMesh = m;
+                var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = bronze; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return g.transform;
             }
-            var hub = Prim.Empty("hub", _armRoot).transform; hub.localPosition = new Vector3(0, 4.2f, 0);
-            _ring1 = Art.MeshObj("ring1", hub, Ring(2.6f, .22f), TownKit.Body, Vector3.zero, Vector3.one).transform;
-            _ring2 = Art.MeshObj("ring2", hub, Ring(2.2f, .2f), TownKit.Body, Vector3.zero, Vector3.one).transform;
-            _ring3 = Art.MeshObj("ring3", hub, Ring(1.8f, .18f), TownKit.Body, Vector3.zero, Vector3.one).transform;
+            if (rings != null && bronze != null)
+            {
+                _ring1 = Ring("ring1", rings[0], hub); _ring2 = Ring("ring2", rings[1], hub); _ring3 = Ring("ring3", rings[2], hub);
+                Ring("sight", rings[3], _ring3);      // 窥管: 装在最里面的四游环上, 跟着转
+            }
+            else { _ring1 = Prim.Empty("ring1", hub).transform; _ring2 = Prim.Empty("ring2", hub).transform; _ring3 = Prim.Empty("ring3", hub).transform; }
             _armCore = Mats.Glow(new Color(1f, .15f, .12f), 2.4f);
-            _armCoreT = Prim.Make(PrimitiveType.Quad, hub, _armCore, Vector3.zero, Vector3.one * 3.4f, "core").transform; _armCoreT.gameObject.AddComponent<Billboard>();
+            _armCoreT = Prim.Make(PrimitiveType.Quad, hub, _armCore, Vector3.zero, Vector3.one * 2.6f, "core").transform; _armCoreT.gameObject.AddComponent<Billboard>();
         }
 
         void BuildStar()
@@ -312,9 +225,7 @@ namespace Qingyun.Game
         {
             var app = GameApp.I; if (app == null || app.Sim == null) return;
             var sim = app.Sim; if (!(sim.Env is GuanxingEnv)) return;
-            if (sim.Env != _boundEnv) Bind(sim);
             float t = Time.time; var G = sim.Gx;
-            Structures(sim, t);
             Armillary(sim, G, t);
             Star(sim, G, t);
             Soldiers(sim, G, t);

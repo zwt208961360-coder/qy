@@ -24,7 +24,8 @@
 - **2026-12-05 晚的状态(断了从这里接)**:
   - 已完成并推送到 main:队友指令 Enter 快捷键;观星楼去阵法 + 楼体分部件耐久 + 禁军自己跟上(梯子还是抽象的);任务 C(凡人建模、挥剑);山门第 9 轮同步进 Unity;法宝自行锁定距离翻倍、御剑改为伤害 ×1.5;世界观总纲 `SETTINGS_世界观·青云界.md` 和门派谱 `SETTINGS_门派谱.md`。
   - **射程翻倍带出 5 个测试失败,还没修**:驰援站桩 12 局里 3 局同门自己破阵、邪五站桩不再必输、灵光寺守方离岗 47 米、`WuduAdvTests` 破雾射程旧数值、驰援胜率 55% 超出旧区间。修法:只动守方 AI 的应对距离和测试,不把射程改回去、不增减人。
-  - **进行中、没做完**:观星楼样板(「Core 部件清单 → 网页按真实构造建模 → 移植 Unity、打坏哪块隐藏哪块」的流水线 + 两边共用的建筑构件库 `Tools/WebLab/kit.js` / `Game/BuildKit.cs` + 实体楼梯 + `Docs/BUILD_KIT.md`)。半成品快照推在远端分支 `wip/guanxing-kit`(可能编译不过,只作备份);做完后再照样板做皇城、灵光寺、古修洞府、废城。
+  - **观星楼样板已做完(2026-12-05 夜,工作区未提交)**:流水线说明在 `Docs/BUILD_KIT.md`(下一座建筑照着做);Core 的 `GuanxingPlan.Build()` → `BuildExport.GuanxingJson()` → `Tools/WebLab/data/guanxing.json` → 网页 `guanxing.html/js` + 构件库 `kit.js`(山门 `shanmen.js` 已改为引用它,截图与拆分前一致)→ Unity `Game/BuildKit.cs` + `GuanxingModel.cs`;276 个可破坏部件合并成 23 个网格,打坏哪件由 `GuanxingParts` 改「已毁部件表」隐去并露出残骸。禁军上楼改成实体转角木梯(`GuanxingPlan.StairBoxes/StairPath`、`Sim.Guanxing.cs` 的 `GxAllyClimb`),木梯可破坏、坏了攀索兜底。对比图 `Tools/WebLab/shots/gx_cmp_*.jpg`(左网页右 Unity)。还差的见 `BUILD_KIT.md` 之外的汇报:Unity 无 AO、天空云与网页不同、远景仍是旧皇城布景、楼内无真实灯光。以下这条是做之前写的:
+  - **(旧)进行中、没做完**:观星楼样板(「Core 部件清单 → 网页按真实构造建模 → 移植 Unity、打坏哪块隐藏哪块」的流水线 + 两边共用的建筑构件库 `Tools/WebLab/kit.js` / `Game/BuildKit.cs` + 实体楼梯 + `Docs/BUILD_KIT.md`)。半成品快照推在远端分支 `wip/guanxing-kit`(可能编译不过,只作备份);做完后再照样板做皇城、灵光寺、古修洞府、废城。
   - 等用户定:观星楼胜率 17.5%、正三 13%、邪二 11%、邪三 3%、塔 12 层 13% 要不要调;门派谱里的名字和旧地。
 - 任务 C(凡人建模与挥剑)已完成(见上)。
 - Unity 图形界面启动时会弹「不要以管理员运行」的警告框(这台机器是内置管理员账户,选「以普通用户重启」会原样弹回),用户已同意点「Ignore Warning」。提交时排除 `ProjectSettings/*` 和 `UniversalRenderPipelineGlobalSettings.asset` 的改动(编辑器自己写的)。

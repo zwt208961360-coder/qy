@@ -3,6 +3,8 @@ Shader "Qingyun/Surf"
     // Tools/WebLab/shanmen.js 的 qySurf(程序化表面) + 光照的移植。花纹只依赖 web 空间世界坐标(Unity z 取反, 见 QYAtmo.hlsl qyW) / 米制 uv。
     // _Kind: 0 素面石 1 广场环形铺地 2 条石砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
     //        9 贴图(匾额)  10 自发光(灯窗, JS 的 glow = MeshBasicMaterial)  11 青绿彩画枋(沿世界 x 分段 + 金线 + 菱花)
+    //        12 木地板  13 槅扇窗(uv 米制, 窗纸透光 _Emit)  14 青绿彩画枋(沿 x 或 z)  15 筒瓦(远处淡出)  16 抹灰墙 —— 12 起是观星楼加的(kit.js 同号)
+    // 部件显隐: _Parts = 1 的材质, 网格 uv1 = (部件序号, 是否残骸), 按全局已毁部件表 _QYPartTex 把不该出现的顶点塌缩掉(BuildKit.PartTable; Docs/BUILD_KIT.md)。
     // 光照: 主光(_QYSunCol, 方向 _QYMoonDir, URP 主光阴影) + 天/地半球环境光(_QYAmbSky/_QYAmbGnd) + 天空反射近似 + GGX 高光 + 高度 S.h 的屏幕导数凹凸 + QYAtmo 高度雾。
     Properties
     {
@@ -14,23 +16,33 @@ Shader "Qingyun/Surf"
         _MainTex ("Texture (kind 9)", 2D) = "white" {}
         _Rough ("Roughness (kind 9)", Float) = 0.45
         _Metal ("Metalness (kind 9)", Float) = 0.2
+        _Emit ("Emit (kind 13)", Float) = 0
+        _Parts ("Parts (uv1 = part index, ruin)", Float) = 0
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "QYAtmo.hlsl"
     CBUFFER_START(UnityPerMaterial)
-    float _Kind; float4 _Base; float4 _Blk; float _Bump; float _Cull; float4 _MainTex_ST; float _Rough; float _Metal;
+    float _Kind; float4 _Base; float4 _Blk; float _Bump; float _Cull; float4 _MainTex_ST; float _Rough; float _Metal; float _Emit; float _Parts;
     CBUFFER_END
     TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+    TEXTURE2D(_QYPartTex);      // 已毁部件表(全局, BuildKit.PartTable)
 
-    struct A { float4 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; };
+    struct A { float4 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
     struct V { float4 cs : SV_POSITION; float3 wp : TEXCOORD0; float3 p : TEXCOORD1; float3 n : TEXCOORD2; float2 uv : TEXCOORD3; };
 
     float qyMod(float x, float y) { return x - y * floor(x / y); }      // GLSL mod(负数也取正余数)
     float qyH2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
     float qyJoint(float d, float w) { return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
-    struct QS { float3 alb; float rough; float metal; float h; };
+    struct QS { float3 alb; float rough; float metal; float h; float3 emit; };
+    // 部件显隐: 已毁部件的几何、未毁部件的残骸 → 顶点塌缩成同一点(三角形面积为零: 不出片元, 也不投影)
+    bool qyPartHidden(float2 uv1)
+    {
+        if (_Parts < 0.5) return false;
+        float dead = LOAD_TEXTURE2D_LOD(_QYPartTex, uint2((uint)(uv1.x + 0.5), 0), 0).r;
+        return (dead > 0.5) != (uv1.y > 0.5);
+    }
     // 大气透视(JS qyAerial): 蓝光先被散掉(远山发蓝), 散进来的光取该视线方向的天空色 → 远景融进天空。只用于本着色器, 公共雾函数不动
     float3 qyAerial(float3 c, float3 wp)
     {
@@ -43,7 +55,7 @@ Shader "Qingyun/Surf"
     // ---- JS qySurf(base, p, uv, n) 逐行 ----
     QS qySurf(int kind, float3 base, float3 p, float2 uv, float3 n, float3 cam)
     {
-        QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0;
+        QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0; s.emit = float3(0.0, 0.0, 0.0);
         float mott = qyFbm(p * 1.7), fine = qyNoise(p * 23.0), big = qyFbm(p * 0.13 + 3.1);
         float3 an = abs(n);
         if (kind == 1)
@@ -91,10 +103,12 @@ Shader "Qingyun/Surf"
             s.alb = lerp(lerp(base * 0.28, float3(0.15, 0.21, 0.07), moss), blk, jm);
             s.rough = lerp(0.96, 0.72 + 0.2 * hs, jm); s.h = jm * 0.014 + (hs - 0.5) * 0.006 * jm + fine * 0.0015 + mott * 0.003;
         }
-        else if (kind == 3)
-        {
+        else if (kind == 3 || kind == 15)
+        {      // 筒瓦; 15 = 远处(一垄瓦不足两三个像素)淡成平均色, 大片屋面不起摩尔纹
             float c = frac(uv.x / 0.26), cc = (c - 0.5) / 0.3, tube = sqrt(max(0.0, 1.0 - cc * cc)), lap = frac(uv.y / 0.34);
+            if (kind == 15) { float far = smoothstep(0.07, 0.22, fwidth(uv.x)); tube = lerp(tube, 0.72, far); lap = lerp(lap, 0.5, smoothstep(0.09, 0.28, fwidth(uv.y))); }
             float tid = floor(uv.x / 0.26) * 13.0 + floor(uv.y / 0.34), hs = qyH2(float2(tid, tid * 0.71));
+            if (kind == 15) hs = lerp(hs, 0.5, smoothstep(0.07, 0.22, fwidth(uv.x)));
             float valley = 1.0 - smoothstep(0.0, 0.5, tube);
             float3 glaze = base * (0.72 + 0.56 * hs);
             s.alb = lerp(glaze, glaze * 0.42 + float3(0.03, 0.05, 0.02) * smoothstep(0.4, 0.7, mott), valley);
@@ -106,9 +120,9 @@ Shader "Qingyun/Surf"
             s.alb = base * (0.86 + 0.24 * grain); s.alb = lerp(s.alb, s.alb * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.55);
             s.rough = 0.42 + 0.38 * weather; s.h = grain * 0.0015;
         }
-        else if (kind == 11)
-        {      // 彩画: 沿枋身(世界 x)一段青一段绿, 段间金线, 段心一枚菱花
-            float u = p.x / 2.4, f = frac(u), seg = floor(u), e = min(f, 1.0 - f) * 2.4;
+        else if (kind == 11 || kind == 14)
+        {      // 彩画: 沿枋身一段青一段绿, 段间金线, 段心一枚菱花。11 = 枋沿世界 x(山门牌楼); 14 = 枋可沿 x 或 z(按面的朝向取)
+            float u = ((kind == 14 && an.x > an.z) ? p.z : p.x) / 2.4, f = frac(u), seg = floor(u), e = min(f, 1.0 - f) * 2.4;
             float3 alt = base.g > base.b ? float3(0.118, 0.2, 0.34) : float3(0.133, 0.283, 0.243);
             float3 col = qyMod(seg, 2.0) < 0.5 ? base : alt;
             float dia = abs(f - 0.5) * 2.4 / 0.34 + abs(frac(p.y * 1.1 + 0.25) - 0.5) / 0.2;
@@ -117,6 +131,41 @@ Shader "Qingyun/Surf"
             float grain = qyNoise(float3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
             col *= 0.86 + 0.24 * grain; col = lerp(col, col * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.5);
             s.alb = lerp(col, float3(0.78, 0.58, 0.2), gold * (1.0 - weather * 0.5)); s.rough = lerp(0.45 + 0.35 * weather, 0.34, gold); s.metal = gold * 0.85; s.h = grain * 0.0015 + gold * 0.002;
+        }
+        else if (kind == 12)
+        {      // 木地板: 长条木板(_Blk = 板长, 板宽)沿 x 铺, 各行随机错缝; 走得多的地方磨白
+            float2 q = an.y > 0.6 ? p.xz : (an.x > an.z ? float2(p.z, p.y) : float2(p.x, p.y));
+            float row = floor(q.y / _Blk.y), u = q.x / _Blk.x + qyH2(float2(row, 3.7)), id = row * 17.0 + floor(u);
+            float fv = frac(q.y / _Blk.y), dj = min(min(frac(u), 1.0 - frac(u)) * _Blk.x, min(fv, 1.0 - fv) * _Blk.y);
+            float lod = smoothstep(18.0, 70.0, length(p - cam));
+            float hs = qyH2(float2(id, id * 0.61 + 3.3)), jm = lerp(qyJoint(dj, 0.008), 0.95, lod);
+            float grain = qyNoise(float3(q.x * 2.2 + hs * 9.0, q.y * 46.0, hs * 5.0)), wear = smoothstep(0.4, 0.75, qyFbm(p * 0.35 + 2.0));
+            float3 wood = base * (0.78 + 0.34 * hs) * (0.84 + 0.26 * grain); wood = lerp(wood, wood * 1.25 + float3(0.03, 0.025, 0.02), wear * 0.45);
+            s.alb = lerp(base * 0.22, wood, jm); s.rough = lerp(0.95, 0.5 + 0.3 * wear + 0.1 * hs, jm); s.h = jm * 0.006 + grain * 0.0012 + (hs - 0.5) * 0.002 * jm;
+        }
+        else if (kind == 13)
+        {      // 槅扇窗: uv 米制(x 沿窗宽, y 自窗底), _Blk = (一扇宽, 窗高)。边梃抹头 + 裙板 + 绦环板 + 方格棂心; 棂间窗纸透着屋里的灯(_Emit)
+            float lw = _Blk.x, hh = _Blk.y, lx = qyMod(uv.x, lw), ex = min(lx, lw - lx), ey = min(uv.y, hh - uv.y);
+            float skirt = hh * 0.24, band = hh * 0.31, aa = fwidth(uv.x) + fwidth(uv.y);
+            float frame = 1.0 - smoothstep(0.075, 0.085 + aa, min(ex, ey));
+            frame = max(frame, 1.0 - smoothstep(0.035, 0.045 + aa, abs(uv.y - skirt))); frame = max(frame, 1.0 - smoothstep(0.035, 0.045 + aa, abs(uv.y - band)));
+            float2 gq = float2(lx - 0.08, uv.y - band) / 0.2; float2 gd = (0.5 - abs(frac(gq) - 0.5)) * 0.2;
+            float aw = max(aa * 0.75, 0.002), bar = 1.0 - smoothstep(0.02 - aw, 0.02 + aw, min(gd.x, gd.y)); bar = lerp(bar, 0.36, smoothstep(0.04, 0.16, aa));
+            float panel = step(uv.y, band), woodM = max(frame, lerp(bar, 1.0, panel));
+            float fld = panel * smoothstep(0.16, 0.2, ex) * smoothstep(0.05, 0.09, min(abs(uv.y - skirt), min(uv.y, abs(uv.y - band))));      // 裙板 / 绦环板的起鼓板心
+            float grain = qyNoise(float3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
+            float3 wood = base * (0.86 + 0.24 * grain) * (1.0 + 0.12 * fld); wood = lerp(wood, wood * 0.62 + float3(0.05, 0.04, 0.035), weather * 0.55);
+            float leaf = floor(uv.x / lw), lamp = 0.55 + 0.45 * qyNoise(float3(p.x * 0.23 + leaf, p.y * 0.31, p.z * 0.23)), soot = qyNoise(float3(uv.x * 1.3, uv.y * 0.9, 4.0));
+            float3 paper = float3(0.74, 0.66, 0.5) * (0.75 + 0.25 * soot);
+            s.alb = lerp(paper, wood, woodM); s.rough = lerp(0.9, 0.42 + 0.38 * weather, woodM); s.h = woodM * 0.012 + fld * 0.006 + grain * 0.0012;
+            s.emit = float3(1.0, 0.56, 0.24) * _Emit * lamp * (0.55 + 0.45 * soot) * (1.0 - woodM);
+        }
+        else if (kind == 16)
+        {      // 抹灰墙(红墙): 大片深浅不匀 + 细砂粒 + 淡淡的雨痕 + 局部褪色
+            float cloud = qyFbm(p * 0.45 + 7.0), streak = an.y < 0.6 ? smoothstep(0.62, 0.92, qyNoise(float3((p.x + p.z) * 1.7, p.y * 0.12, 3.0))) : 0.0;
+            s.alb = base * (0.8 + 0.34 * cloud) * (0.93 + 0.14 * fine) * (1.0 - 0.16 * streak);
+            s.alb = lerp(s.alb, s.alb * float3(1.06, 0.9, 0.86) + 0.025, smoothstep(0.55, 0.8, big) * 0.5);
+            s.rough = 0.84 + 0.12 * fine; s.h = mott * 0.002 + fine * 0.001;
         }
         else if (kind == 5)
         {
@@ -155,7 +204,9 @@ Shader "Qingyun/Surf"
     V vert(A i)
     {
         V o; float3 wp = TransformObjectToWorld(i.pos.xyz);
-        o.cs = TransformWorldToHClip(wp); o.wp = wp; o.p = qyW(wp); o.n = qyW(TransformObjectToWorldNormal(i.nrm)); o.uv = i.uv; return o;
+        o.cs = TransformWorldToHClip(wp); o.wp = wp; o.p = qyW(wp); o.n = qyW(TransformObjectToWorldNormal(i.nrm)); o.uv = i.uv;
+        if (qyPartHidden(i.uv1)) o.cs = float4(0.0, 0.0, 0.0, 0.0);
+        return o;
     }
     // 松针的碎边(JS: 视线掠过处按噪声挖掉)
     void needleClip(float3 p, float3 n, float3 cam)
@@ -188,7 +239,7 @@ Shader "Qingyun/Surf"
                 float3 n = normalize(i.n); if (!ff) n = -n;
                 if (kind == 7) needleClip(i.p, n, cam);
                 QS S;
-                if (kind == 9) { S.alb = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb; S.rough = _Rough; S.metal = _Metal; S.h = 0; }
+                if (kind == 9) { S.alb = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb; S.rough = _Rough; S.metal = _Metal; S.h = 0; S.emit = float3(0.0, 0.0, 0.0); }
                 else S = qySurf(kind, _Base.rgb, i.p, i.uv, n, cam);
 
                 // 凹凸: 高度 S.h 的屏幕导数扰动法线(JS normal_fragment_maps 那段; web 空间同为右手系)
@@ -217,6 +268,7 @@ Shader "Qingyun/Surf"
                 float3 Fe = F0 + (max(float3(1.0 - rough, 1.0 - rough, 1.0 - rough), F0) - F0) * pow(1.0 - NoV, 5.0);
                 col += env * Fe * (1.0 - 0.5 * rough) * 0.55;      // JS environmentIntensity = 0.55
                 // 网页版是 ACES + 调色(对比 1.14), 比 URP 的 Neutral 色调映射硬: 雾之后补中间调对比 + 暗部压缩(同网页"先雾后色调映射"的顺序)
+                col += S.emit;      // 窗纸透出的灯光(JS totalEmissiveRadiance)
                 col = qyAerial(col, i.wp);
                 col = 0.35 * pow(max(col, 0.0) / 0.35, 1.12); col *= float3(1.02, 1.08, 1.2) * col / (col + 0.02);      // 系数: 对齐参考图的平均亮度与冷暖(实测)
                 return half4(col, 1);
@@ -243,6 +295,7 @@ Shader "Qingyun/Surf"
                 float3 ld = _LightDirection;
                 #endif
                 float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, ld));
+                if (qyPartHidden(i.uv1)) return float4(0.0, 0.0, 0.0, 0.0);
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else

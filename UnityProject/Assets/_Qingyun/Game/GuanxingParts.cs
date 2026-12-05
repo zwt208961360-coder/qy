@@ -5,48 +5,31 @@ using Qingyun.Core;
 namespace Qingyun.Game
 {
     /// <summary>
-    /// 观星楼楼体部件的外观(挂在场景根上, 只读 Sim, 不改模拟): 院墙每段、楼墙每段(窗间墙墩 / 窗槛横墙 / 门楣)、每扇木窗棂各一个网格,
-    /// 与 Core 的部件按 id 一一对应(GuanxingPlan.Build 的 id 固定); 部件 Destroyed → 隐去网格, 换成一堆碎砖断木; 重来时复原。
-    /// 大柱、门、拒马、床弩仍由 GuanxingView 画。
+    /// 观星楼部件的显隐(挂在场景根上, 只读 Sim, 不改模拟): 院墙段、楼墙段、窗、大柱、木梯、门、拒马、床弩 —— Core 里每个可破坏部件一条。
+    /// 楼体画面是 GuanxingModel 合并好的少数几个网格, 每个顶点带着所属部件的序号; 这里每帧把 Core 里各部件的状态(Destroyed 与否)写进「已毁部件表」(BuildKit.PartTable),
+    /// 着色器据此隐去已毁部件、露出它的残骸。重来时 Core 把部件复原(GxResetStructures), 这里跟着复原。不建、不销毁任何 GameObject。
     /// </summary>
     public class GuanxingParts : MonoBehaviour
     {
-        sealed class Part { public Structure Shape, Live; public GameObject Go, Ruin; public StructState Shown = (StructState)(-1); }
-        readonly List<Part> _parts = new List<Part>();
-        WorldEnv _bound;
+        BuildKit.PartTable _table; WorldEnv _bound;
+        readonly List<(Structure S, int Ix)> _live = new List<(Structure, int)>();
+        /// <summary>当前已毁的部件数(AutoShot gxinfo / 调试用)。</summary>
+        public int DeadCount { get; private set; }
 
-        void Start()
-        {
-            foreach (var s in GuanxingPlan.Build())
-            {
-                if (!GuanxingScene.IsPart(s)) continue;
-                var k = new KitMesh(); GuanxingScene.DrawPart(k, s);
-                _parts.Add(new Part { Shape = s, Go = k.Build(s.Name, transform, TownKit.Body, TownKit.Warm) });
-            }
-        }
+        void Awake() { _table = new BuildKit.PartTable(); _table.Apply(); }
+        void OnDestroy() { if (_table != null) _table.Dispose(); }
 
         void LateUpdate()
         {
             var app = GameApp.I; var sim = app != null ? app.Sim : null;
-            if (sim == null || !(sim.Env is GuanxingEnv)) return;
-            if (sim.Env != _bound)
+            if (sim != null && sim.Env is GuanxingEnv && sim.Env != _bound)
             {   // 换了场景实例: 按 id 找到 Core 里活的部件
-                _bound = sim.Env; var byId = new Dictionary<int, Structure>();
-                foreach (var s in sim.Env.Structures) byId[s.Id] = s;
-                foreach (var p in _parts) { p.Live = byId.TryGetValue(p.Shape.Id, out var l) ? l : null; p.Shown = (StructState)(-1); }
+                _bound = sim.Env; _live.Clear();
+                foreach (var s in sim.Env.Structures) if (GuanxingModel.PartIx.TryGetValue(s.Id, out int ix)) _live.Add((s, ix));
             }
-            foreach (var p in _parts)
-            {
-                var st = p.Live != null ? p.Live.State : StructState.Intact; if (st == p.Shown) continue;
-                p.Shown = st; bool gone = st == StructState.Destroyed;
-                if (p.Go != null && p.Go.activeSelf == gone) p.Go.SetActive(!gone);
-                if (gone && p.Ruin == null)
-                {
-                    var k = new KitMesh(); GuanxingScene.DrawRuin(k, p.Shape, new System.Random(p.Shape.Id));
-                    p.Ruin = k.Build(p.Shape.Name + "_ruin", transform, TownKit.Body, TownKit.Warm);
-                }
-                if (p.Ruin != null && p.Ruin.activeSelf != gone) p.Ruin.SetActive(gone);
-            }
+            int dead = 0;
+            foreach (var (s, ix) in _live) { bool gone = s.State == StructState.Destroyed; if (gone) dead++; _table.Set(ix, gone); }
+            DeadCount = dead; _table.Apply();
         }
     }
 }

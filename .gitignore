@@ -28,3 +28,6 @@ Ref/
 _diag/bin/
 _diag/obj/
 Build/
+
+# 子代理的临时 worktree
+.claude/worktrees/

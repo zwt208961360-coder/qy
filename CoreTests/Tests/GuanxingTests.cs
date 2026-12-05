@@ -342,18 +342,113 @@ namespace Qingyun.Core.Tests
             Assert.True(yard(GuanxingPlan.DoorOut), "出生点到楼门外不通");
             Assert.True(yard(GuanxingPlan.DoorIn), "楼门进不去");
             Assert.False(Flood(sim, 0, GuanxingPlan.CX0, GuanxingPlan.CX1, GuanxingPlan.CZ0, GuanxingPlan.PlazaZ1, GuanxingPlan.Spawn, false)(GuanxingPlan.DoorOut), "门关着却走得进去: 院墙漏了");
-            // 一层: 楼门内 → 西南角木梯
-            Assert.True(Flood(sim, 0, lo, hi, zlo, zhi, GuanxingPlan.DoorIn, true)(GuanxingPlan.Stair(1)), "一层到木梯不通");
-            // 二~四层: 木梯口 → 本层四角与天井四边(主角可能站的地方); 观星台: 梯口 → 浑天仪前
+            // 一层: 楼门内 → 西南角木梯的梯脚(梯上那一段由 Stairs_are_real_steps… 走一遍)
+            Assert.True(Flood(sim, 0, lo, hi, zlo, zhi, GuanxingPlan.DoorIn, true)(GuanxingPlan.StairFoot(1)), "一层到木梯不通");
+            // 二~四层: 梯口(从下面上来的地方) → 本层四角与天井四边(主角可能站的地方) + 本层的梯脚; 观星台: 梯口 → 浑天仪前
             for (int f = 2; f <= 5; f++)
             {
                 float y = f >= 5 ? GuanxingPlan.SummitY : GuanxingPlan.FloorY(f);
-                var reach = Flood(sim, y, lo, hi, zlo, zhi, GuanxingPlan.Stair(f), true);
+                var reach = Flood(sim, y, lo, hi, zlo, zhi, GuanxingPlan.StairTop(f), true);
                 var goals = f >= 5 ? new[] { new Vec3(0, y, GuanxingPlan.Armillary.Z + 6), new Vec3(20, y, c.Z + 20), new Vec3(-20, y, c.Z - 20) }
                     : new[] { new Vec3(c.X + 25, y, c.Z + 25), new Vec3(c.X - 25, y, c.Z - 25), new Vec3(c.X + 25, y, c.Z - 25), new Vec3(c.X, y, c.Z + 13), new Vec3(c.X, y, c.Z - 13), new Vec3(c.X + 13, y, c.Z), new Vec3(c.X - 13, y, c.Z) };
                 foreach (var g in goals) Assert.True(reach(g), f + " 层从木梯走不到 " + g);
-                if (f <= 4) Assert.True(reach(GuanxingPlan.Stair(f)), f + " 层木梯口被堵");
+                if (f <= 4) Assert.True(reach(GuanxingPlan.StairFoot(f)), f + " 层梯口走不到梯脚");
             }
+        }
+
+        // ================= 实体木梯 =================
+        [Fact]
+        public void Stairs_are_real_steps_a_mortal_can_walk_from_ground_to_summit()
+        {
+            // 平面: 四架木梯都是可破坏部件; 每级 ≤ 跨步高度; 踏板连续; 上一层楼板在第二跑上方留了梯井口, 观星台也一样
+            var L = GuanxingPlan.Build();
+            for (int f = 1; f <= 4; f++)
+            {
+                var st = L.Single(s => s.Name == "木梯·" + f + "层");
+                Assert.Equal(StructureKind.Stairs, st.Kind); Assert.False(st.Indestructible); Assert.Equal(GuanxingPlan.HpStair, st.MaxHp);
+                Assert.Equal(2 * (GuanxingPlan.StairN - 1) + 1, st.Boxes.Count);
+                var tops = st.Boxes.Select(b => b.Y1).OrderBy(v => v).ToList();
+                Assert.Equal(GuanxingPlan.FloorY(f) + GuanxingPlan.StairRise, tops[0], 3);
+                for (int i = 1; i < tops.Count; i++) Assert.InRange(tops[i] - tops[i - 1], .01f, Sim.StepUp - .05f);
+                Assert.InRange(GuanxingPlan.FloorY(f) + GuanxingPlan.SH - tops[tops.Count - 1], .01f, Sim.StepUp - .05f);      // 最后一级踏上楼面
+            }
+            float slope = MathF.Atan2(GuanxingPlan.StairRise, GuanxingPlan.StairRun) * 180 / MathF.PI;
+            Assert.InRange(slope, 28f, 42f);      // 真实木梯的坡度
+            // 模拟: 一个凡人(禁军枪兵)只靠平地移动(MoveActor)沿路点从一层走到观星台, 途中脚高连续上升、人始终在梯上
+            var sim = NewSim(31); sim.StartFight(Sim.GxKind); sim.Ready = 0; ClearForPathing(sim);
+            var A = sim.Gx.Allies.First(s => s.Role == GuanxingPlan.Role.Spear).A;
+            for (int f = 1; f <= 4; f++)
+            {
+                var path = GuanxingPlan.StairPath(f); float y0 = GuanxingPlan.FloorY(f);
+                A.Pos = new Vec3(path[0].X, y0, path[0].Z); A.Vel = Vec3.Zero; A.OnGround = true; A.Fly = false;
+                float prevY = A.Pos.Y, maxStep = 0; int steps = 0;
+                for (int i = 1; i < path.Length; i++)
+                {
+                    for (int n = 0; n < 60 * 12; n++)
+                    {
+                        var d = path[i] - A.Pos; d.Y = 0; if (d.Length < .3f) break;
+                        sim.MoveActor(A, d.Normalized() * .6f, false, 1 / 60f); steps++;
+                        Assert.True(A.Pos.Y >= prevY - .01f, $"{f} 层木梯: 上楼途中脚高下降 {prevY:F2} → {A.Pos.Y:F2} @({A.Pos.X:F1},{A.Pos.Z:F1})");
+                        maxStep = MathF.Max(maxStep, A.Pos.Y - prevY); prevY = A.Pos.Y;
+                        if (i >= 2) Assert.True(GuanxingPlan.StairHeightAt(A.Pos.X, A.Pos.Z) >= 0, $"{f} 层: 人走出了木梯 @({A.Pos.X:F1},{A.Pos.Z:F1})");
+                    }
+                    var e = path[i] - A.Pos; e.Y = 0; Assert.True(e.Length < .35f, $"{f} 层木梯第 {i} 段走不到: 停在 ({A.Pos.X:F1},{A.Pos.Y:F1},{A.Pos.Z:F1})");
+                }
+                Assert.InRange(A.Pos.Y, y0 + GuanxingPlan.SH - .05f, y0 + GuanxingPlan.SH + .05f);      // 踏上了上一层楼面
+                Assert.InRange(maxStep, .2f, Sim.StepUp);      // 一级一级上去的(每帧最多抬一两级), 不是瞬移
+                _out.WriteLine($"{f} 层木梯: {steps / 60f:F1}s 走完(步速 ×.6), 坡度 {slope:F1}°");
+            }
+            Assert.True(GuanxingPlan.FloorOf(A.Pos) == 5, "四层的木梯通到观星台");
+        }
+
+        [Fact]
+        public void Allies_walk_up_the_stairs_visibly_and_never_vanish()
+        {
+            var sim = NewSim(15); sim.StartFight(Sim.GxKind); sim.Ready = 0; sim.T.God = true;
+            var G = sim.Gx; var P = sim.Player;
+            sim.DamageStructure(G.Gate, 1e6f, P); sim.DamageStructure(G.Door, 1e6f, P); ClearForPathing(sim);
+            var at = new Vec3(-16, GuanxingPlan.FloorY(3) + .05f, -40);      // 主角在三层: 禁军要连上两层楼
+            int onStair = 0, maxOnStair = 0; var seenMid = new HashSet<GxSoldier>(); var lastY = new Dictionary<GxSoldier, float>();
+            for (int i = 0; i < 60 * 90; i++)
+            {
+                P.Pos = at; P.Vel = Vec3.Zero; P.Fly = false; P.OnGround = true; foreach (var q in G.Squad) q.Gone = true;
+                sim.Step(1 / 60f); onStair = 0;
+                foreach (var s in G.Allies)
+                {
+                    Assert.False(s.A.Gone, "禁军上楼途中不该消失");
+                    if (!s.Climbing || s.StairI < 2 || s.Floor < 1) { lastY.Remove(s); continue; }
+                    onStair++; float h = s.A.Pos.Y - GuanxingPlan.FloorY(s.Floor);
+                    if (h > 1 && h < GuanxingPlan.SH - 1) { seenMid.Add(s); Assert.True(GuanxingPlan.StairHeightAt(s.A.Pos.X, s.A.Pos.Z) >= 0, "半空中的人不在木梯上"); }
+                    if (lastY.TryGetValue(s, out float ly)) Assert.True(s.A.Pos.Y - ly < Sim.StepUp + .05f, "一帧里蹿高了 " + (s.A.Pos.Y - ly) + " 米: 不是沿踏步走的");
+                    lastY[s] = s.A.Pos.Y;
+                }
+                maxOnStair = Math.Max(maxOnStair, onStair);
+            }
+            int up3 = G.AlliesAlive(3);
+            _out.WriteLine($"上到三层 {up3} 人; 同时在梯上最多 {maxOnStair} 人; 走过梯中段的 {seenMid.Count} 人; 各梯走上去 {string.Join(",", G.StairUsed.Skip(1).Take(4))} 人, 攀索 {G.RopeUsed.Sum()} 人");
+            Assert.True(up3 >= 20, "90 秒内上到三层的禁军太少: " + up3);
+            Assert.True(seenMid.Count >= 20, "没看见人在梯上走");
+            Assert.True(maxOnStair >= 4, "梯上应当是一串人");
+            Assert.Equal(0, G.RopeUsed.Sum());
+            Assert.All(G.Allies.Where(s => s.Floor == 3), s => Assert.InRange(s.A.Pos.Y, GuanxingPlan.FloorY(3) - .1f, GuanxingPlan.FloorY(3) + 1f));
+        }
+
+        [Fact]
+        public void Broken_stairs_do_not_strand_the_army()
+        {
+            var sim = NewSim(16); sim.StartFight(Sim.GxKind); sim.Ready = 0; sim.T.God = true;
+            var G = sim.Gx; var P = sim.Player;
+            sim.DamageStructure(G.Gate, 1e6f, P); sim.DamageStructure(G.Door, 1e6f, P); ClearForPathing(sim);
+            sim.DamageStructure(G.Stairs[1], 1e6f, P); Assert.Equal(StructState.Destroyed, G.Stairs[1].State);      // 一层的木梯被打坏
+            var at = new Vec3(-16, GuanxingPlan.FloorY(2) + .05f, -40); bool sawRope = false;
+            for (int i = 0; i < 60 * 80; i++)
+            {
+                P.Pos = at; P.Vel = Vec3.Zero; P.Fly = false; P.OnGround = true; foreach (var q in G.Squad) q.Gone = true;
+                sim.Step(1 / 60f);
+                foreach (var s in G.Allies) { Assert.False(s.A.Gone); if (s.ClimbT > 0 && s.A.Pos.Y > 2 && s.A.Pos.Y < 7) { sawRope = true; Assert.True(GuanxingPlan.InWell(s.A.Pos.X, s.A.Pos.Z, .3f), "攀索的人应当在梯井口里"); } }
+            }
+            _out.WriteLine($"木梯被毁: 攀索上到二层 {G.RopeUsed[1]} 人, 二层现有 {G.AlliesAlive(2)} 人");
+            Assert.True(sawRope, "没看见人攀索"); Assert.True(G.AlliesAlive(2) >= 10, "木梯坏了禁军就上不去了");
         }
 
         [Fact]
@@ -692,6 +787,7 @@ namespace Qingyun.Core.Tests
             static int EnvI(string k, int d) => int.TryParse(Environment.GetEnvironmentVariable(k), out var v) ? v : d;
             GxTune.AllyArchers = EnvI("QY_AA", GxTune.AllyArchers); GxTune.AllyShields = EnvI("QY_AS", GxTune.AllyShields); GxTune.AllySpears = EnvI("QY_AP", GxTune.AllySpears); GxTune.AllyCavalry = EnvI("QY_AC", GxTune.AllyCavalry);
             GxTune.AllyClimbT = Env("QY_CLIMB", GxTune.AllyClimbT); GxTune.SummitHoldT = Env("QY_HOLD", GxTune.SummitHoldT);
+            GxTune.AllyStairSpd = Env("QY_STAIRSPD", GxTune.AllyStairSpd); GxTune.AllyStairGap = Env("QY_STAIRGAP", GxTune.AllyStairGap);      // 实体木梯: 梯上步速倍率 / 放人间隔
             GxTune.AllyRally = EnvI("QY_RALLY", GxTune.AllyRally ? 1 : 0) != 0;
             GxTune.SquadPreferHero = EnvI("QY_PREF", GxTune.SquadPreferHero ? 1 : 0) != 0;
             for (int i = 0; i < GuanxingPlan.Squad.Length; i++)

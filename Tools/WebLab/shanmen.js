@@ -1,240 +1,8 @@
-// 青云 · 山门建模台: 纯代码建模 + 程序化材质, 在浏览器里调好再移植到 Unity。
-// 约定同 lab.js: 共享参数 uXxx 对应 QYAtmo.hlsl 的 _QYXxx; qyHash/qyNoise/qyFbm 与 QYAtmo.hlsl 完全一致。
+// 青云 · 山门建模台: 纯代码建模 + 程序化材质, 在浏览器里调好再移植到 Unity。通用的建模/材质/大气/后期在 kit.js(构件库), 这里只有山门自己的搭建。
 // 建模按真实营造逻辑: 圜丘式环形铺地(每环 9 的倍数) + 中轴御路 + 望柱栏板 + 垂带踏跺 + 四柱三间三楼牌楼(夹杆石/额枋/花板/斗拱/庑殿顶)。
-// 移植要点: (1) 几何全部由 box/cyl/lathe/hipRoof 这几个生成函数拼成 → C# 里一一对应; (2) 材质花纹全在 qySurf(世界坐标) 里 → 移到 QYToon 的细节路径。
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+// Unity 侧: Game/ShanmenModel.cs(逐函数对应本文件) + Game/BuildKit.cs(对应 kit.js)。
+import { THREE, scene, camera, U, COMMON, surfMat, put, scaled, limb, box, cyl, lathe, ball, lerp, sstep, n2, fbm2, rnd, roofAt, dougong, balustrade, lantern, finish, meshes, sky, makeLights, makePost, startLab } from './kit.js';
 
-const W = 1280, H = 720;
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, W / H, 0.2, 4000);
-
-// ---------------- 共享参数(与 ShanmenDay.Params 对应) ----------------
-const U = {
-  uTime: { value: 0 },
-  uSunDir: { value: new THREE.Vector3(-0.78, 0.42, 0.3).normalize() },
-  uSunCol: { value: new THREE.Color(1.6, 1.36, 1.04) },
-  uFogCol: { value: new THREE.Color(0.52, 0.63, 0.78) },
-  uFogScat: { value: new THREE.Color(1.0, 0.88, 0.7) },
-  uFog: { value: new THREE.Vector4(0.00042, -34.0, 0.045, 0.0045) },      // 均匀密度, 地雾基准高度, 高度衰减, 地雾密度
-  uFogMax: { value: 0.84 }, uFogScatPow: { value: 6.0 },
-  uCloudShade: { value: 0.5 },
-  uSkyTop: { value: new THREE.Color(0.13, 0.34, 0.74) }, uSkyHor: { value: new THREE.Color(0.62, 0.78, 0.95) },
-};
-const COMMON = /* glsl */`
-uniform float uTime; uniform vec3 uSunDir, uSunCol, uFogCol, uFogScat; uniform vec4 uFog; uniform float uFogMax, uFogScatPow; uniform vec3 uSkyTop, uSkyHor;
-float qyHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float qyNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(qyHash(i), qyHash(i + vec3(1,0,0)), f.x), mix(qyHash(i + vec3(0,1,0)), qyHash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(qyHash(i + vec3(0,0,1)), qyHash(i + vec3(1,0,1)), f.x), mix(qyHash(i + vec3(0,1,1)), qyHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float qyFbm(vec3 p){ return qyNoise(p) * 0.5 + qyNoise(p * 2.03 + 7.1) * 0.25 + qyNoise(p * 4.1 + 13.7) * 0.125 + qyNoise(p * 8.3 + 3.3) * 0.0625; }
-vec3 qyFogColor(vec3 dir){ float m = pow(clamp(dot(dir, uSunDir), 0.0, 1.0), uFogScatPow); return mix(uFogCol, uFogScat, m); }
-float qyFogAmt(vec3 cam, vec3 wp){ vec3 d = wp - cam; float L = length(d); float k = max(uFog.z, 1e-4);
-  float t = max(k * d.y, -40.0); float integ = abs(t) > 1e-3 ? (1.0 - exp(-t)) / t : 1.0;
-  float base = exp(min(-k * (cam.y - uFog.y), 4.0));
-  return min(1.0 - exp(-L * (uFog.x + uFog.w * base * integ)), uFogMax); }
-vec3 qyApplyFog(vec3 c, vec3 wp){ return mix(c, qyFogColor(normalize(wp - cameraPosition)), qyFogAmt(cameraPosition, wp)); }
-`;
-
-// ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
-// uKind: 0 素面石 1 广场环形铺地 2 条石砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
-const SURF = /* glsl */`
-uniform int uKind; uniform vec2 uBlk; uniform float uBump, uCloudShade;
-varying vec3 vWp; varying vec3 vNw; varying vec2 vUvQ;
-struct QS { vec3 alb; float rough; float metal; float h; };
-// 大气透视: 蓝光先被散掉(远山发蓝), 散进来的光取该视线方向的天空色 → 远景自然融进天空
-vec3 qyAerial(vec3 c, vec3 wp){ vec3 d = normalize(wp - cameraPosition); float a = qyFogAmt(cameraPosition, wp);
-  vec3 T = pow(vec3(1.0 - a), vec3(0.88, 1.0, 1.2));
-  vec3 sky = mix(mix(uSkyHor, uFogCol, 0.7), uFogScat, pow(clamp(dot(d, uSunDir), 0.0, 1.0), uFogScatPow));
-  return c * T + sky * (1.0 - T); }
-float qyH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float qyJoint(float d, float w){ return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
-QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
-  QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0;
-  float mott = qyFbm(p * 1.7), fine = qyNoise(p * 23.0), big = qyFbm(p * 0.13 + 3.1);
-  vec3 an = abs(n);
-  if (uKind == 1) {
-    float r = length(p.xz), ang = atan(p.z, p.x), ax = abs(p.x), id, dj;
-    if (ax < 2.4 && r > 1.3) {      // 中轴御路: 两侧牙子石 + 三路大条石错缝
-      if (ax > 2.05) { float v = p.z / 1.8; id = floor(v) + 91.0 * sign(p.x); dj = min(min(fract(v), 1.0 - fract(v)) * 1.8, min(ax - 2.05, 2.4 - ax)); }
-      else { float cx = (p.x + 2.05) / 1.3667, col = floor(cx), v = p.z / 2.4 + col * 0.5; id = floor(v) * 7.0 + col + 300.0;
-        dj = min(min(fract(cx), 1.0 - fract(cx)) * 1.3667, min(fract(v), 1.0 - fract(v)) * 2.4); }
-      dj = min(dj, r - 1.3);
-    } else if (r < 1.3) { id = 0.0; dj = 1.3 - r; }      // 天心石
-    else { float ri = floor((r - 1.3) / 1.2), n9 = 9.0 * (ri + 1.0), t = ang / 6.2831853 * n9 + ri * 0.5; id = ri * 131.0 + floor(t) + 900.0;
-      float f = fract((r - 1.3) / 1.2); dj = min(min(f, 1.0 - f) * 1.2, min(fract(t), 1.0 - fract(t)) * (6.2831853 * r / n9)); dj = min(dj, abs(ax - 2.4) + step(r, 1.3) * 9.0); }
-    float lod = smoothstep(22.0, 85.0, length(p - cameraPosition));
-    float hs = qyH2(vec2(id, id * 0.37 + 1.7)), jm = mix(qyJoint(dj, 0.014), 0.94, lod);
-    vec3 slab = base * (0.84 + 0.3 * hs) * (0.88 + 0.24 * mott);
-    slab = mix(slab, slab * vec3(1.07, 1.0, 0.9), step(0.6, qyH2(vec2(id * 1.3, 7.0))));      // 个别石料偏暖
-    float damp = smoothstep(0.52, 0.8, big); slab *= 1.0 - 0.2 * damp;      // 潮斑
-    float moss = (1.0 - jm) * smoothstep(0.35, 0.7, qyNoise(p * 0.9 + 11.0)) * smoothstep(10.0, 36.0, r);
-    s.alb = mix(mix(base * 0.26, vec3(0.15, 0.21, 0.07), moss), slab, jm);
-    float tread = 1.0 - smoothstep(0.8, 2.4, ax);      // 御路中间被脚步磨光
-    s.rough = mix(0.96, mix(0.66, 0.88, hs) - 0.16 * damp - 0.14 * tread, jm);
-    s.h = jm * 0.012 + (hs - 0.5) * 0.004 * jm + fine * 0.0012 + mott * 0.002;
-  } else if (uKind == 2 || uKind == 8) {
-    vec2 q = uKind == 8 ? uv : (an.y > 0.6 ? p.xz : (an.x > an.z ? vec2(p.z, p.y) : vec2(p.x, p.y)));
-    bool tread = uBlk.y > 50.0;      // 踏步: 每级一排条石, 只有横向接缝, 逐级错缝
-    float row = tread ? floor(p.y / 0.15 + 0.01) : floor(q.y / uBlk.y), u = q.x / uBlk.x + mod(row, 2.0) * 0.5, id = row * 17.0 + floor(u);
-    float fv = fract(q.y / uBlk.y), dj = min(fract(u), 1.0 - fract(u)) * uBlk.x; if (!tread) dj = min(dj, min(fv, 1.0 - fv) * uBlk.y);
-    float lod = smoothstep(22.0, 85.0, length(p - cameraPosition));
-    float hs = qyH2(vec2(id, id * 0.61 + 3.3)), jm = mix(qyJoint(dj, 0.012), 0.94, lod);
-    vec3 blk = base * (0.84 + 0.3 * hs) * (0.88 + 0.24 * mott) * (1.0 - 0.18 * smoothstep(0.52, 0.8, big));
-    float streak = an.y < 0.6 ? smoothstep(0.5, 0.82, qyNoise(vec3(q.x * 2.6, q.y * 0.22, 7.0))) : 0.0;      // 立面雨水挂痕
-    blk *= 1.0 - 0.28 * streak;
-    float moss = (1.0 - jm) * smoothstep(0.4, 0.7, qyNoise(p * 1.1 + 4.0));
-    s.alb = mix(mix(base * 0.28, vec3(0.15, 0.21, 0.07), moss), blk, jm);
-    s.rough = mix(0.96, 0.72 + 0.2 * hs, jm); s.h = jm * 0.014 + (hs - 0.5) * 0.006 * jm + fine * 0.0015 + mott * 0.003;
-  } else if (uKind == 3) {
-    float c = fract(uv.x / 0.26), tc = (c - 0.5) / 0.3, tube = sqrt(max(0.0, 1.0 - tc * tc)), lap = fract(uv.y / 0.34);
-    float tid = floor(uv.x / 0.26) * 13.0 + floor(uv.y / 0.34), hs = qyH2(vec2(tid, tid * 0.71));
-    float valley = 1.0 - smoothstep(0.0, 0.5, tube);
-    vec3 glaze = base * (0.72 + 0.56 * hs);
-    s.alb = mix(glaze, glaze * 0.42 + vec3(0.03, 0.05, 0.02) * smoothstep(0.4, 0.7, mott), valley);
-    s.rough = mix(0.26 + 0.25 * hs, 0.92, valley); s.h = tube * 0.045 + (1.0 - lap) * 0.014 + fine * 0.001;
-  } else if (uKind == 4) {
-    float grain = qyNoise(vec3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
-    s.alb = base * (0.86 + 0.24 * grain); s.alb = mix(s.alb, s.alb * 0.62 + vec3(0.05, 0.04, 0.035), weather * 0.55);
-    s.rough = 0.42 + 0.38 * weather; s.h = grain * 0.0015;
-  } else if (uKind == 11) {      // 彩画: 沿枋身(世界 x)一段青一段绿, 段间金线, 段心一枚菱花
-    float u = p.x / 2.4, f = fract(u), seg = floor(u), e = min(f, 1.0 - f) * 2.4;
-    vec3 alt = base.g > base.b ? vec3(0.118, 0.2, 0.34) : vec3(0.133, 0.283, 0.243);
-    vec3 col = mod(seg, 2.0) < 0.5 ? base : alt;
-    float dia = abs(f - 0.5) * 2.4 / 0.34 + abs(fract(p.y * 1.1 + 0.25) - 0.5) / 0.2;
-    col = mix(col, col * 1.3, smoothstep(1.0, 0.86, dia) * 0.5);
-    float gold = max(1.0 - smoothstep(0.035, 0.05, e), (1.0 - smoothstep(0.012, 0.02, abs(e - 0.11))) * 0.9); gold = max(gold, (1.0 - smoothstep(0.03, 0.06, abs(dia - 1.0))) * 0.7);
-    float grain = qyNoise(vec3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
-    col *= 0.86 + 0.24 * grain; col = mix(col, col * 0.62 + vec3(0.05, 0.04, 0.035), weather * 0.5);
-    s.alb = mix(col, vec3(0.78, 0.58, 0.2), gold * (1.0 - weather * 0.5)); s.rough = mix(0.45 + 0.35 * weather, 0.34, gold); s.metal = gold * 0.85; s.h = grain * 0.0015 + gold * 0.002;
-  } else if (uKind == 5) {
-    float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(vec3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
-    vec3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = mix(rock, rock * vec3(1.12, 0.97, 0.8), big);
-    float wall = 1.0 - smoothstep(0.3, 0.7, n.y);      // 陡壁: 竖向水痕 + 发黑
-    rock *= 1.0 - 0.38 * wall * smoothstep(0.42, 0.75, qyNoise(vec3(p.x * 0.5, p.y * 0.05, p.z * 0.5)));
-    float g = smoothstep(0.74, 0.9, n.y + (mott - 0.5) * 0.3);
-    vec3 grass = vec3(0.105, 0.155, 0.055) * (0.7 + 0.6 * qyNoise(p * 2.3)) * mix(vec3(1.0), vec3(1.3, 1.12, 0.72), big);
-    grass = mix(grass, vec3(0.045, 0.085, 0.04), smoothstep(0.42, 0.62, qyFbm(p * 0.07 + 2.0)));      // 成片的林子(远看的深色块)
-    float bed = qyNoise(vec3(3.1, (p.y + warp * 0.6) * 2.4, 5.7));      // 细层理: 一道道水平岩层
-    rock *= 0.8 + 0.4 * bed; rock *= 1.0 - 0.45 * smoothstep(0.55, 0.2, ridged) * wall;      // 岩缝压暗
-    rock = mix(rock, vec3(0.2, 0.21, 0.1) * (0.6 + 0.8 * fine), smoothstep(0.55, 0.75, qyFbm(p * 0.35 + 9.0)) * (0.25 + 0.5 * (1.0 - wall)));      // 苔与地衣
-    rock = mix(rock, vec3(0.05, 0.085, 0.04), wall * smoothstep(0.6, 0.72, qyFbm(p * 0.16 + 21.0)) * 0.85);      // 崖壁上挂着的灌木丛
-    s.alb = mix(rock, grass, g); s.rough = mix(0.9, 1.0, g); s.h = (ridged * 0.3 + bed * 0.12 + fine * 0.02 + mott * 0.08) * (1.0 - g * 0.75);
-  } else if (uKind == 6) {
-    float pat = smoothstep(0.42, 0.7, qyFbm(p * 3.0));
-    s.alb = mix(base, vec3(0.16, 0.34, 0.28), pat * 0.6); s.rough = mix(0.36, 0.82, pat); s.metal = 1.0 - pat * 0.65; s.h = mott * 0.002;
-  } else if (uKind == 7) {
-    float cl = qyNoise(p * 3.2), tip = qyNoise(p * 14.0);
-    s.alb = base * (0.35 + 0.8 * cl + 0.5 * tip * tip) * mix(0.4, 1.2, n.y * 0.5 + 0.5); s.alb = mix(s.alb, s.alb * vec3(1.35, 1.25, 0.6), smoothstep(0.6, 0.9, tip) * 0.5); s.rough = 0.95; s.h = cl * 0.12 + tip * 0.05;
-  } else {
-    float streak = an.y < 0.6 ? smoothstep(0.5, 0.82, qyNoise(vec3((p.x + p.z) * 2.6, p.y * 0.22, 7.0))) : 0.0;
-    s.alb = base * (0.84 + 0.32 * mott) * (1.0 - 0.18 * smoothstep(0.5, 0.8, big)) * (1.0 - 0.25 * streak); s.rough = 0.78 + 0.18 * fine; s.h = mott * 0.004 + fine * 0.0012;
-  }
-  s.alb *= 1.0 - uCloudShade * smoothstep(0.5, 0.74, qyFbm(vec3(p.xz * 0.0042 + uTime * 0.004, 9.0)));      // 云影
-  return s;
-}`;
-
-function surfMat(kind, color, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 1, side: o.side ?? THREE.FrontSide });
-  const own = { uKind: { value: kind }, uBlk: { value: new THREE.Vector2(...(o.blk ?? [1.2, 0.4])) }, uBump: { value: o.bump ?? 1.5 } };
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, own);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vNw; varying vec2 vUvQ;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
-        vec4 wpq = vec4(transformed, 1.0); vec3 nq = objectNormal;
-        #ifdef USE_INSTANCING
-          wpq = instanceMatrix * wpq; nq = mat3(instanceMatrix) * nq;
-        #endif
-        vWp = (modelMatrix * wpq).xyz; vNw = normalize(mat3(modelMatrix) * nq); vUvQ = uv;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + SURF)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n QS S = qySurf(diffuseColor.rgb, vWp, vUvQ, normalize(vNw)); diffuseColor.rgb = S.alb;\n if (uKind == 7) { float rim = 1.0 - abs(dot(normalize(vNw), normalize(cameraPosition - vWp))); if (qyNoise(vWp * 16.0) * 0.7 + qyNoise(vWp * 37.0) * 0.45 < rim * 1.2 - 0.22) discard; }')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(S.rough, 0.04, 1.0);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = S.metal;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float bf = uBump * (1.0 - smoothstep(50.0, 160.0, length(vViewPosition)));
-          vec2 dH = vec2(dFdx(S.h), dFdy(S.h)) * bf; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-          normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2)); }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb = qyAerial(gl_FragColor.rgb, vWp);');
-  };
-  return m;
-}
-
-// ---------------- 建模小工具(移植到 C# 时一一对应) ----------------
-const parts = {}; let XF = null;
-function put(key, g, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-  g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z));
-  if (XF) { g.applyMatrix4(XF.m); if (g.userData.uvM) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * XF.s, u.getY(i) * XF.s); } }
-  (parts[key] ||= []).push(g); return g;
-}
-/** 整体放大摆放: 在 fn 里按原点建模, 放大 S 倍后移到 (x,y,z)。米制 uv(瓦)跟着放大, 瓦的真实尺寸不变。 */
-function scaled(S, x, y, z, fn) { XF = { m: new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeScale(S, S, S)), s: S }; fn(); XF = null; }
-/** 两点之间的一段圆台(树干/枝)。 */
-function limb(key, a, b, ra, rb, seg = 6) {
-  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length(), g = new THREE.CylinderGeometry(rb, ra, len, seg);
-  g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).setPosition(A.add(B).multiplyScalar(.5)));
-  (parts[key] ||= []).push(g);
-}
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const cyl = (r1, r2, h, seg = 18) => new THREE.CylinderGeometry(r1, r2, h, seg);
-const lathe = (pts, seg = 24) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg);
-const ball = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
-const fr = (x) => x - Math.floor(x), lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function h2(x, y) { return fr(Math.sin(x * 127.1 + y * 311.7) * 43758.5453); }
-function n2(x, y) { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-  return lerp(lerp(h2(ix, iy), h2(ix + 1, iy), fx), lerp(h2(ix, iy + 1), h2(ix + 1, iy + 1), fx), fy); }
-const fbm2 = (x, y) => n2(x, y) * .5 + n2(x * 2.03 + 7.1, y * 2.03 + 3.3) * .25 + n2(x * 4.1 + 13.7, y * 4.1 + 1.9) * .125 + n2(x * 8.3 + 3.3, y * 8.3 + 5.1) * .0625;
-let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-
-/** 庑殿顶: 檐口矩形 W×D(y=0), 正脊长 L 高 H; 举折(k>1 上陡下缓) + 翼角起翘 lift / 出翘。uv = (沿檐口米数, 顺坡米数), 供筒瓦花纹。 */
-function hipRoof(Wd, D, Hh, L, lift = .5, k = 1.9, nu = 24, nv = 10) {
-  const a = Wd / 2, b = D / 2, l = L / 2, pos = [], uv = [], idx = [];
-  const pt = (R, E, s, tc) => { const out = 1 + .06 * tc ** 3 * s; return [lerp(R[0], E[0], s) * out, Hh * (1 - s) ** k + lift * tc ** 3 * s * s, lerp(R[1], E[1], s) * out]; };
-  const face = (R0, R1, E0, E1) => {
-    const base = pos.length / 3, alongX = Math.abs(E1[0] - E0[0]) > Math.abs(E1[1] - E0[1]);
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-      const t = i / nu, s = j / nv, R = [lerp(R0[0], R1[0], t), lerp(R0[1], R1[1], t)], E = [lerp(E0[0], E1[0], t), lerp(E0[1], E1[1], t)];
-      const p = pt(R, E, s, Math.abs(t * 2 - 1)); pos.push(...p); uv.push(alongX ? p[0] : p[2], s * Math.hypot(Hh, E[0] - R[0], E[1] - R[1]));
-    }
-    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const p = base + j * (nu + 1) + i, q = p + nu + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
-  };
-  face([-l, 0], [l, 0], [-a, b], [a, b]); face([l, 0], [-l, 0], [a, -b], [-a, -b]); face([l, 0], [l, 0], [a, b], [a, -b]); face([-l, 0], [-l, 0], [-a, -b], [-a, b]);
-  const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); g.userData.uvM = true;
-  g.userData.hips = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => { const c = []; for (let j = 0; j <= 8; j++) { const p = pt([sx * l, 0], [sx * a, sz * b], j / 8, 1); c.push(new THREE.Vector3(p[0], p[1] + .06, p[2])); } return c; });
-  return g;
-}
-/** 一座屋顶: 瓦面 + 正脊 + 鸱吻 + 四条垂脊 + 檐椽 + 望板。(x,y,z) 是檐口中心。 */
-function roofAt(x, y, z, Wd, D, Hh, L, lift) {
-  const g = hipRoof(Wd, D, Hh, L, lift); const hips = g.userData.hips; put('tile', g, x, y, z);
-  put('ridge', box(L + .5, .34, .24), x, y + Hh + .1, z);
-  for (const s of [-1, 1]) { put('ridge', box(.3, .8, .28), x + s * (L / 2 + .16), y + Hh + .42, z, 0, 0, -s * .28); put('ridge', box(.22, .34, .24), x + s * (L / 2 + .4), y + Hh + .86, z, 0, 0, -s * .9); }
-  for (const c of hips) { put('ridge', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), 12, .1, 6), x, y, z); const e = c[c.length - 1]; put('ridge', box(.2, .3, .2), x + e.x, y + e.y + .12, z + e.z); }
-  const a = Wd / 2, b = D / 2;
-  for (let px = -a + .25; px <= a - .25; px += .34) for (const s of [-1, 1]) put('wood', box(.1, .1, 1.0), x + px, y - .07, z + s * (b - .55));
-  for (let pz = -b + .25; pz <= b - .25; pz += .34) for (const s of [-1, 1]) put('wood', box(1.0, .1, .1), x + s * (a - .55), y - .07, z + pz);
-  put('ridge', box(Wd - 1.1, .1, D - 1.1), x, y - .16, z);      // 望板: 素色, 不画彩画
-}
-/** 一排斗拱(沿 x): 坐斗 → 拱/翘 → 三升 → 上层拱/翘。 */
-function dougong(x0, x1, y, z) {
-  const n = Math.max(2, Math.round((x1 - x0) / .86));
-  for (let i = 0; i <= n; i++) {
-    const x = lerp(x0, x1, i / n);
-    put('paintB', box(.34, .2, .34), x, y + .1, z); put('paintG', box(1.0, .14, .16), x, y + .27, z); put('paintG', box(.16, .14, 1.1), x, y + .27, z);
-    for (const d of [-.42, 0, .42]) put('paintB', box(.24, .13, .24), x + d, y + .41, z);
-    put('paintG', box(1.5, .14, .16), x, y + .55, z); put('paintG', box(.16, .14, 1.7), x, y + .55, z);
-  }
-}
 /** 四柱三间三楼牌楼, 立在 (0,y0,z0), 面朝 +z。 */
 function pailou(y0, z0) {
   const cx = [3.3, 8.0];
@@ -258,19 +26,6 @@ function pailou(y0, z0) {
   const yc = bay(-3.3, 3.3, 6.5, true); roofAt(0, y0 + yc, z0, 9.4, 3.8, 1.75, 5.6, .55);
   for (const s of [-1, 1]) { const ys = bay(s > 0 ? 3.3 : -8.0, s > 0 ? 8.0 : -3.3, 5.1, false); roofAt(s * 5.9, y0 + ys, z0, 7.0, 3.3, 1.35, 3.8, .5); }
   for (const f of [-1, 1]) { put('plaque', new THREE.PlaneGeometry(2.7, 1.25), 0, y0 + 7.42, z0 + f * .14, f < 0 ? Math.PI : 0, .1); put('gold', box(2.9, 1.45, .06), 0, y0 + 7.42, z0 + f * .1, 0, f * .1); }
-}
-/** 望柱 + 栏板一段, 从 A 到 B(水平), y 为地面。 */
-function balustrade(ax, az, bx, bz, y) {
-  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), ry = Math.atan2(-dz, dx), mx = (ax + bx) / 2, mz = (az + bz) / 2;
-  put('stone', box(.24, 1.25, .24), ax, y + .625, az, ry); put('stone', lathe([[0, 0], [.13, .02], [.15, .1], [.1, .2], [.13, .26], [.07, .36], [0, .4]], 10), ax, y + 1.25, az);
-  put('stone', box(len - .24, .16, .3), mx, y + .08, mz, ry); put('stone', box(len - .24, .5, .08), mx, y + .45, mz, ry); put('stone', box(len - .24, .1, .14), mx, y + 1.0, mz, ry);
-  put('stone', box(len - .24, .07, .13), mx, y + .7, mz, ry); put('stone', box(len - .5, .26, .12), mx, y + .43, mz, ry);      // 栏板: 上框 + 中间浮雕心
-  for (const t of [.25, .5, .75]) put('stone', cyl(.05, .07, .24, 8), lerp(ax, bx, t), y + .83, lerp(az, bz, t));
-}
-function lantern(x, z, y = 0) {
-  put('stone', box(.72, .24, .72), x, y + .12, z); put('stone', cyl(.15, .19, 1.1, 8), x, y + .79, z); put('stone', box(.62, .12, .62), x, y + 1.4, z);
-  put('stone', box(.44, .44, .44), x, y + 1.68, z); put('glow', box(.3, .26, .46), x, y + 1.68, z); put('glow', box(.46, .26, .3), x, y + 1.68, z);
-  put('stone', cyl(0, .56, .4, 4), x, y + 2.1, z, Math.PI / 4); put('stone', ball(.09, 8, 6), x, y + 2.34, z);
 }
 function pine(x, y, z, hgt) {      // 黄山松式: 弯干 + 平展的枝 + 扁平松针团(底平顶圆)
   const lean = rnd() * 6.28, bend = .08 + rnd() * .22, segs = 6, r0 = .12 + hgt * .022, P = [], near = Math.hypot(x, z) < 110;
@@ -391,23 +146,12 @@ const M = {
   rock: surfMat(5, 0x625c53, { bump: 1.3 }), bark: surfMat(0, 0x3a2a1e), needle: surfMat(7, 0x24471c, { bump: 1 }), plaque: plaqueMat,
   glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.0, .45) }),
 };
-const meshes = {};
-for (const k in parts) { const m = new THREE.Mesh(mergeGeometries(parts[k], false), M[k]); m.castShadow = k != 'glow'; m.receiveShadow = k != 'glow'; scene.add(m); meshes[k] = m; }
+finish(M);
 
 // 尺度参照: 1.75 米的人
 const man = new THREE.Mesh(new THREE.CapsuleGeometry(.24, 1.27, 4, 10), new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: .8 })); man.position.set(1.6, .875, 8); man.castShadow = true; scene.add(man);
 
-// 天空 / 云海
-const skyMat = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false,
-  vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: COMMON + /* glsl */`varying vec3 vDir;
-  void main(){ vec3 d = normalize(vDir); float t = clamp(d.y, 0.0, 1.0); vec3 c = mix(uSkyHor, uSkyTop, pow(t, 0.55));
-    float sd = max(dot(d, uSunDir), 0.0); c += uSunCol * (pow(sd, 900.0) * 8.0 + pow(sd, 40.0) * 0.25 + pow(sd, 6.0) * 0.1);
-    if (d.y > 0.01) { vec2 q = d.xz / (d.y + 0.12) * 1.4; float n = qyFbm(vec3(q * 1.3 + uTime * 0.004, 3.0)), n2 = qyFbm(vec3(q * 3.1, 7.0));
-      float cl = smoothstep(0.5, 0.74, n + n2 * 0.25 - 0.08), lit = smoothstep(0.3, 0.9, qyFbm(vec3(q * 1.3 + uSunDir.xz * 0.2, 3.0)));
-      c = mix(c, mix(vec3(1.0, 0.97, 0.92) * 1.15, vec3(0.6, 0.66, 0.77), lit * 0.75), cl * smoothstep(0.01, 0.2, d.y)); }
-    c = mix(qyFogColor(d), c, smoothstep(-0.02, 0.14, d.y)); gl_FragColor = vec4(c, 1.0); }` });
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), skyMat); sky.scale.setScalar(3000); sky.frustumCulled = false; scene.add(sky);
+// 云海
 const seaMat = new THREE.ShaderMaterial({ uniforms: U,
   vertexShader: COMMON + 'varying vec3 vWp; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); w.y += qyFbm(vec3(w.xz * 0.006 + uTime * 0.002, 1.0)) * 26.0 + qyFbm(vec3(w.xz * 0.03, 4.0)) * 5.0; vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: COMMON + /* glsl */`varying vec3 vWp; void main(){ float d = qyFbm(vec3(vWp.xz * 0.012 + uTime * 0.003, 1.0)) * 0.7 + qyFbm(vec3(vWp.xz * 0.06, 5.0)) * 0.3;
@@ -424,32 +168,8 @@ const mistMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depth
 for (const [x, y, z, w, hh] of [[-40, 22, -105, 420, 50], [60, 52, -170, 520, 70], [-80, 86, -250, 640, 90], [0, -18, 95, 700, 60], [170, 4, -40, 300, 60], [-170, 0, -30, 300, 60]]) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), mistMat); m.position.set(x, y, z); if (Math.abs(x) > 150) m.rotation.y = Math.PI / 2; m.renderOrder = 5; scene.add(m); }
 
-// 光
-const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.85, 0.64), 4.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 560 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
-sun.target.position.set(0, 4, -30); scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight(new THREE.Color(0.5, 0.66, 1.0), new THREE.Color(0.52, 0.42, 0.3), 0.72)      // 地面色偏暖: 受光石台把暖光反弹到檐下; scene.add(hemi);
-{ const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), s2 = new THREE.Mesh(sky.geometry, skyMat); s2.scale.setScalar(900); es.add(s2); scene.environment = pm.fromScene(es, 0, 1, 2000).texture; scene.environmentIntensity = 0.55; }
+makeLights();
+makePost();
 
-// 后处理: AO → 泛光 → 调色暗角 → 输出
-const composer = new EffectComposer(renderer); composer.setSize(W, H); composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, W, H); gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 16 }); composer.addPass(gtao);
-const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.3, 0.7, 0.95); composer.addPass(bloom);
-const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uVig: { value: 0.34 }, uSat: { value: 1.16 }, uCon: { value: 1.1 }, uLift: { value: new THREE.Vector3(0.0, 0.004, 0.01) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; uniform float uVig, uSat, uCon; uniform vec3 uLift; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, uSat) + uLift * (1.0 - smoothstep(0.0, 0.4, l)); c = 0.18 * pow(max(c, vec3(0.0)) / 0.18, vec3(uCon)) * mix(vec3(0.94, 0.99, 1.08), vec3(1.05, 1.0, 0.93), smoothstep(0.05, 0.8, l)); c *= 1.0 - uVig * smoothstep(0.35, 1.0, length(vUv - 0.5) * 1.3); gl_FragColor = vec4(c, 1.0); }' });
-composer.addPass(grade); composer.addPass(new OutputPass());
-
-// ---------------- 调试接口 ----------------
-let auto = true, tFixed = null;
-function frame(t) { U.uTime.value = t; sky.position.copy(camera.position); sun.position.copy(sun.target.position).addScaledVector(U.uSunDir.value, 260); composer.render(); }
-function loop(ms) { if (auto) frame(tFixed ?? ms / 1000); requestAnimationFrame(loop); }
-function cam(px, py, pz, tx, ty, tz, fov) { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); if (fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }
 const VIEWS = { a: [0, 1.7, 20, 0, 12, -63.6, 46], b: [-12, 1.0, 4, 3, 10, -63.6, 38], c: [-95, 60, 95, 0, 4, -50, 42], d: [-17, 6.2, -39, 2, 16, -63.6, 45], e: [5, 1.6, -2, -3, 0.4, -16, 45], f: [40, 9, 14, -8, 13, -75, 36], g: [120, 26, 60, -20, 20, -110, 40] };
-cam(...VIEWS.a); requestAnimationFrame(loop);
-window.LAB = {
-  U, THREE, scene, camera, renderer, composer, bloom, gtao, grade, sun, hemi, M, meshes, man, cam, VIEWS, hT,
-  view(k) { cam(...VIEWS[k]); },
-  set(o) { for (const k in o) { const u = U[k], v = o[k]; if (!u) continue; if (typeof v === 'number') u.value = v; else if (u.value.isColor) u.value.setRGB(v[0], v[1], v[2]); else if (k === 'uSunDir') u.value.set(v[0], v[1], v[2]).normalize(); else u.value.fromArray(v); } },
-  async shot(name, t = 10) { auto = false; frame(t); frame(t); const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/jpeg', 0.9)); await fetch('/shot?name=' + name, { method: 'POST', body: blob }); auto = true; return name + ' ' + blob.size; },
-};
+startLab(VIEWS, 'a', { M, man, hT });
