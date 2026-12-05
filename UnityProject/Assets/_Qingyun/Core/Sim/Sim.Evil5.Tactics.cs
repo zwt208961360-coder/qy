@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+
+namespace Qingyun.Core
+{
+    // 邪道第五章「皇城」双方战术(策划 2026-12-05 定; 设计见 Docs/SETTINGS_邪道第五章·皇城.md「四、流程、战术与胜负」):
+    // · 承天殿部件耐久(CityPlan.HallParts): 拆到主体结构垮(屋架毁 / 柱断一半 / 台基毁)殿就塌, 露出殿中的阵法核心; 毁掉核心才胜。没有护盾、不随战况加血。
+    // · 凡人拆东西: 邪道凡人够得着阵眼 / 墙头器械 / 承天殿部件、身边没有对手时动手砸(凡人的伤害算数)。
+    // · 宫城寻路: 中轴上的午门、中和殿门洞窄, 地面上进出宫城走两侧甬道(x = ±20)。
+    // · 正道修士出阵骚扰(SiegeRole 6): 打了就走、不恋战, 拖时间。
+    // · 门破后守够 E5.HOLD_T 秒: 邪道援军百人队杀到, 正道开始撤离(往承天殿且战且退)。
+
+    public partial class Actor
+    {
+        /// <summary>皇城之战 · 出阵骚扰的正道修士: 计时(出阵剩余 / 歇息剩余)、是否在外、盯的目标。</summary>
+        public float SiegeHarT; public bool SiegeHarOut; public Actor SiegeHarTgt;
+    }
+
+    public partial class Sim
+    {
+        // ================= 承天殿 =================
+        void HallStart()
+        {
+            var E = Evil5; E.Hall.Clear(); E.Hall.AddRange(CityPlan.HallParts());
+            E.HallShell = null;
+            foreach (var s in Env.Structures) if (s.Name == "承天殿") { E.HallShell = s; s.Indestructible = true; s.RubbleH = .3f; break; }      // 整座殿只当外壳(画面 / 碰撞), 耐久看部件; 部件垮了外壳跟着塌(瓦砾矮, 人能走进去砸核心)
+            E.Core = CityPlan.ArrayCore(E5.CORE_HP); E.CoreDown = false; E.MortalCoreDmg = 0;
+        }
+
+        /// <summary>阵法核心受伤: 殿没塌时打不到; 墨寒的伤害照算, 其他修士乘 E5.CORE_AI_K、凡人乘 E5.CORE_MORTAL_K; 毁掉即胜。</summary>
+        public void CoreDamage(float dmg, Actor by, Vec3 at)
+        {
+            var E = Evil5; var c = E?.Core; if (c == null || E.CoreDown || !E.HallDown || dmg <= 0) return;
+            if (by != null && IsMortalSoldier(by)) { dmg *= E5.CORE_MORTAL_K; E.MortalCoreDmg += dmg; }
+            else if (by == null || !by.IsPlayer) dmg *= E5.CORE_AI_K;
+            if (dmg <= 0) return;
+            c.Hp -= dmg; Events.StructureHit(c, at, by);
+            if (c.State == StructState.Intact && c.Hp < c.MaxHp * .6f) c.State = StructState.Damaged;
+            if (c.Hp > 0) return;
+            c.Hp = 0; c.State = StructState.Destroyed; E.CoreDown = true;
+            Burst(new Vec3(c.X, 3, c.Z), 0xffe08a, 120, 24, 2f, 3f); Events.SealBroken(new Vec3(c.X, 3, c.Z)); DoShake(.9f); Sfx("shatter");
+            if (!E.Won && !EvilFailed && Mode == GameMode.Fight) Evil5Win();
+        }
+
+        /// <summary>阵法核心剩余耐久比例(0..1, HUD 用)。</summary>
+        public float CoreIntegrity { get { var c = Evil5?.Core; return c == null ? 1 : MathUtil.Clamp(c.Hp / c.MaxHp, 0, 1); } }
+
+        /// <summary>攻方修士朝核心出手的点(殿塌之后)。</summary>
+        Vec3 CoreAim(Actor A) => new Vec3(CityPlan.CorePos.X + (A.Id % 3 - 1) * .8f, CityPlan.CoreY0 + 1f + (A.Id % 3), CityPlan.CorePos.Z);
+        /// <summary>围着核心的一圈站位(第 k 个; 内圈 14、外圈 20): 凡人砸核心 / 正道退守核心都用它。</summary>
+        internal static Vec3 CoreSpot(int k, float rIn = 3.4f)
+        {
+            k %= 34; bool inner = k < 14; int j = inner ? k : k - 14, n = inner ? 14 : 20; float r = inner ? rIn : rIn + 2.2f, a = 6.2832f * (j + .5f) / n;
+            return new Vec3(CityPlan.CorePos.X + MathF.Cos(a) * r, 0, CityPlan.CorePos.Z + MathF.Sin(a) * r);
+        }
+        /// <summary>正道退守核心的站位(殿塌后): 核心外 6~10 米一圈。</summary>
+        static Vec3 CoreDefPost(int id) { float a = 6.2832f * ((id * 7) % 16) / 16f, r = 6.5f + (id % 3) * 1.6f; return new Vec3(MathF.Cos(a) * r, 0, CityPlan.CorePos.Z + MathF.Sin(a) * r); }
+
+        /// <summary>水平方向上点到(正南北朝向的)盒子的距离(在盒子里 = 0)。</summary>
+        static float BoxGap(BoxCol b, Vec3 p)
+        {
+            float dx = MathF.Max(0, MathF.Abs(p.X - b.X) - b.HW), dz = MathF.Max(0, MathF.Abs(p.Z - b.Z) - b.HD);
+            return MathF.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>法宝撞到承天殿部件(SiegeWeaponHit 里): 撞上就停; 只有邪道的伤害算数(与阵眼、门扇同一算法)。</summary>
+        bool HallWeaponHit(Weapon w, Vec3 p)
+        {
+            var E = Evil5; if (E.Hall.Count == 0) return false;
+            if (E.HallDown)
+            {   // 殿塌了: 只剩核心挡法宝
+                var c = E.Core; if (c == null || E.CoreDown || !c.Boxes[0].PointInside(p, w.R)) return false;
+                if (w.Team == Team.Player) CoreDamage(w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner)), w.Owner, p);
+                return true;
+            }
+            if (p.Z > CityPlan.HallZ + CityPlan.HallHD + 3 || p.Z < CityPlan.HallZ - CityPlan.HallHD - 3 || MathF.Abs(p.X) > CityPlan.HallHW + 3) return false;
+            foreach (var s in E.Hall)
+            {
+                if (s.State == StructState.Destroyed || !s.Boxes[0].PointInside(p, w.R)) continue;
+                if (w.Team == Team.Player)
+                {
+                    float dmg = w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner));
+                    HallDamage(s, dmg, w.Owner, p);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>承天殿部件受伤(修士法宝 / 凡人砸)。部件毁了检查主体结构垮没垮。</summary>
+        public void HallDamage(Structure s, float dmg, Actor by, Vec3 at)
+        {
+            var E = Evil5; if (E == null || E.HallDown || s == null || s.State == StructState.Destroyed || dmg <= 0) return;
+            s.Hp -= dmg; if (by != null && IsMortalSoldier(by)) E.MortalHallDmg += dmg;
+            var next = s.Hp <= 0 ? StructState.Destroyed : s.Hp < s.MaxHp * .6f ? StructState.Damaged : StructState.Intact;
+            if (next > s.State)
+            {
+                s.State = next;
+                if (next == StructState.Destroyed)
+                {
+                    s.Hp = 0; E.HallPartsDown++; var b = s.Boxes[0];
+                    Burst(new Vec3(s.X, (b.Y0 + b.Y1) * .5f, s.Z), 0xc8a070, 30, 8, 1f, 1.4f); Sfx("shatter");
+                }
+            }
+            HallCheck();
+        }
+
+        /// <summary>主体结构垮了没有: 屋架毁 / 柱子只剩 HallPillarMin 根 / 台基毁 → 整座殿塌(外壳变瓦砾) → 胜。</summary>
+        void HallCheck()
+        {
+            var E = Evil5; if (E.HallDown) return;
+            int pillars = 0; bool roof = true, bas = true;
+            foreach (var s in E.Hall)
+            {
+                bool up = s.State != StructState.Destroyed;
+                if (s.Name.IndexOf("柱", StringComparison.Ordinal) >= 0) { if (up) pillars++; }
+                else if (s.Name.EndsWith("屋架", StringComparison.Ordinal)) roof = up;
+                else if (s.Name.EndsWith("台基", StringComparison.Ordinal)) bas = up;
+            }
+            if (roof && bas && pillars > CityPlan.HallPillarMin) return;
+            E.HallDown = true; E.HallDownT = Time;
+            foreach (var s in E.Hall) if (s.State != StructState.Destroyed) { s.State = StructState.Destroyed; s.Hp = 0; }
+            if (E.HallShell != null) { E.HallShell.Indestructible = false; DamageStructure(E.HallShell, E.HallShell.Hp + 1, null); }
+            Burst(new Vec3(0, 10, CityPlan.HallZ), 0xc8a070, 120, 20, 2f, 3f); Burst(new Vec3(0, 6, CityPlan.HallZ), 0x6b625a, 80, 10, 2.4f, 3.4f); DoShake(.9f); Sfx("shatter");
+            if (!E.Won && !EvilFailed && Mode == GameMode.Fight)
+            {
+                Bark("厉无咎", "殿塌了！核心露出来了——砸碎它！", true);
+                E5Hint("承天殿塌了——毁掉阵法核心", 5f);
+            }
+        }
+
+        /// <summary>主体结构的剩余比例(0..1, HUD 用): 柱子(扣到 HallPillarMin 为 0) / 屋架 / 台基 取最小。</summary>
+        public float HallIntegrity
+        {
+            get
+            {
+                var E = Evil5; if (E == null || E.Hall.Count == 0) return 1; if (E.HallDown) return 0;
+                int pillars = 0, all = 0; float roof = 1, bas = 1;
+                foreach (var s in E.Hall)
+                {
+                    if (s.Name.IndexOf("柱", StringComparison.Ordinal) >= 0) { all++; if (s.State != StructState.Destroyed) pillars++; }
+                    else if (s.Name.EndsWith("屋架", StringComparison.Ordinal)) roof = s.Hp / s.MaxHp;
+                    else if (s.Name.EndsWith("台基", StringComparison.Ordinal)) bas = s.Hp / s.MaxHp;
+                }
+                float pk = (pillars - CityPlan.HallPillarMin) / (float)Math.Max(1, all - CityPlan.HallPillarMin);
+                return MathUtil.Clamp(MathF.Min(pk, MathF.Min(roof, bas)), 0, 1);
+            }
+        }
+
+        /// <summary>攻方修士朝殿出手的点: 按 Id 轮到殿前还立着的檐柱 / 殿门 / 前檐墙; 都没了打屋架。</summary>
+        Vec3 HallAim(Actor A)
+        {
+            var E = Evil5; int n = 0;
+            foreach (var s in E.Hall) if (s.State != StructState.Destroyed && HallFrontPart(s)) n++;
+            if (n > 0)
+            {
+                int k = A.Id % n;
+                foreach (var s in E.Hall)
+                {
+                    if (s.State == StructState.Destroyed || !HallFrontPart(s)) continue;
+                    if (k-- > 0) continue;
+                    var b = s.Boxes[0]; return new Vec3(s.X + (A.Id % 3 - 1) * MathF.Min(b.HW * .5f, 3f), MathUtil.Clamp(b.Y0 + 1.5f + (A.Id % 4), b.Y0 + .8f, b.Y1 - .5f), s.Z + b.HD * .5f);
+                }
+            }
+            return new Vec3((A.Id % 5 - 2) * 4f, CityPlan.HallH + 2f, CityPlan.HallZ + CityPlan.HallHD);
+        }
+        static bool HallFrontPart(Structure s) => s.Z > CityPlan.HallZ + CityPlan.HallHD - 1.5f && s.Boxes[0].Y1 > 2f;
+
+        /// <summary>攻方修士在殿前的站位(殿前空地 z −89…−94, 按 Id 错开)。</summary>
+        static Vec3 HallAtkPost(int id) { int k = id % 12; return new Vec3((k - 5.5f) * 4f, 0, CityPlan.HallZ + CityPlan.HallHD + 11f - (id / 12 % 3) * 2.5f); }
+        /// <summary>撤到殿前的正道修士站位(贴着殿前檐, 挡在攻方和殿之间)。</summary>
+        static Vec3 HallDefPost(int id) { int k = id % 10; return new Vec3((k - 4.5f) * 4.6f, 0, CityPlan.HallZ + CityPlan.HallHD + 4.5f - (id / 10 % 2) * 1.5f); }
+        /// <summary>凡人砸殿的位置(第 k 个): 前檐 27 个、两侧山墙各 11 个、后檐 27 个。</summary>
+        internal static Vec3 HallWreckSpot(int k, out float yaw)
+        {
+            float zf = CityPlan.HallZ + CityPlan.HallHD, zb = CityPlan.HallZ - CityPlan.HallHD, hw = CityPlan.HallHW;
+            k %= 76;
+            if (k < 27) { yaw = MathF.PI; return new Vec3(-20.8f + k * 1.6f, 0, zf + 1.6f + (k % 2) * .7f); }
+            k -= 27;
+            if (k < 22) { float sg = k % 2 == 0 ? -1 : 1; int j = k / 2; yaw = sg < 0 ? MathF.PI * .5f : -MathF.PI * .5f; return new Vec3(sg * (hw + 1.6f), 0, zf - 2.5f - j * 2.1f); }
+            k -= 22; yaw = 0; return new Vec3(-20.8f + k * 1.6f, 0, zb - 1.6f);
+        }
+
+        // ================= 凡人拆东西 =================
+        /// <summary>
+        /// 邪道凡人砸目标: 够得着(离外壳 WRECK_R 米内)、手上没在出招、身边 3.5 米内没有对手 → 每 WRECK_CD 秒砸一下(WRECK_DMG 点)。
+        /// 地面上: 大阵在时砸阵眼, 大阵破后砸承天殿部件; 墙头上: 砸守城器械。按 Id 错开, 每 ThinkK 帧轮到一次。
+        /// </summary>
+        void E5Wreck(Evil5Army X)
+        {
+            var E = Evil5; var M = X.M; int K = Math.Max(1, MortalTune.ThinkK); float r = E5Army.WRECK_R;
+            for (int i = 0; i < M.Units.Count; i++)
+            {
+                var u = M.Units[i]; if (u.Def || u.Busy) continue; var A = u.A;
+                if (A.Dead || A.Gone || (M.Frame + A.Id) % K != 0) continue;
+                var s = u.S; if (s.MeleeCd > 0 || A.Stagger > 0 || u.FleeT > 0 || u.RoutT > 0 || s.Act != GxAct.Idle) continue;
+                var H = s.Tgt; if (H != null && !H.Dead && !H.Gone && FlatDist(H.Pos, A.Pos) < 3.5f && MathF.Abs(H.Pos.Y - A.Pos.Y) < 3.2f) continue;      // 身边有对手: 先打人
+                Structure hit = null; int kind = 0;
+                if (u.Wall) { foreach (var m in E.Machines) if (m.Alive && BoxGap(m.S.Boxes[0], A.Pos) < r + .4f && MathF.Abs(A.Pos.Y - m.S.Boxes[0].Y0) < 3f) { hit = m.S; kind = 1; break; } }
+                else if (A.Pos.Y > CityPlan.WallH - 3f) continue;
+                else if (E.Phase == 0) { foreach (var e in E.Eyes) if (e != null && e.State != StructState.Destroyed && BoxGap(e.Boxes[0], A.Pos) < r) { hit = e; kind = 0; break; } }
+                else if (E.HallDown)
+                {
+                    var c = E.Core; if (c == null || E.CoreDown || E5.CORE_MORTAL_K <= 0 || BoxGap(c.Boxes[0], A.Pos) > r) continue;      // 凡人砸不动核心时就只围着护阵
+                    hit = c; kind = 3;
+                }
+                else if (A.Pos.Z < CityPlan.HallZ + CityPlan.HallHD + r + 1.5f && A.Pos.Z > CityPlan.HallZ - CityPlan.HallHD - r - 1.5f)
+                {
+                    float bd = r; int bp = 9;
+                    foreach (var p in E.Hall)
+                    {
+                        if (p.State == StructState.Destroyed || p.Boxes[0].Y0 > 2f) continue;      // 屋架够不着
+                        int pri = p.Name.EndsWith("台基", StringComparison.Ordinal) ? 2 : p.Name.IndexOf("柱", StringComparison.Ordinal) >= 0 ? 0 : 1;      // 先砍柱, 再砸墙门, 最后凿台基
+                        float d = BoxGap(p.Boxes[0], A.Pos); if (d > r) continue;
+                        if (pri < bp || (pri == bp && d < bd)) { bp = pri; bd = d; hit = p; kind = 2; }
+                    }
+                }
+                if (hit == null) continue;
+                s.MeleeCd = E5Army.WRECK_CD * Rng.Range(.85f, 1.15f); s.StrikeT = Time;
+                var hb = hit.Boxes[0]; var near = new Vec3(MathUtil.Clamp(A.Pos.X, hb.X - hb.HW, hb.X + hb.HW), MathF.Max(A.Pos.Y + 1.2f, hb.Y0 + .5f), MathUtil.Clamp(A.Pos.Z, hb.Z - hb.HD, hb.Z + hb.HD));
+                A.Yaw = MathUtil.LookYaw(near.X - A.Pos.X, near.Z - A.Pos.Z);
+                float dmg = E5Army.WRECK_DMG; X.Wrecks++;
+                if (kind == 2) HallDamage(hit, dmg, A, near);
+                else if (kind == 3) CoreDamage(dmg, A, near);
+                else
+                {
+                    DamageStructure(hit, dmg, A); Events.StructureHit(hit, near, A);
+                    if (kind == 0) E.MortalEyeDmg += dmg; else E.MortalMachineDmg += dmg;
+                }
+                Burst(near, 0xc8a070, 4, 4, .3f, .4f);
+            }
+        }
+
+        // ================= 宫城甬道 =================
+        /// <summary>
+        /// 城里地面上从 a 走向 b 的下一个路点: 宫门(午门, z −44)与中和殿(z −78)挡在中轴上、门洞只有几米宽, 成队的人挤不过去 ——
+        /// 进出宫城先横到两侧甬道(x = ±20), 沿甬道走到目标那一段再直走; 殿前空地(z −88 以南)里直走; 绕到殿侧 / 殿后先到殿角(±26, −97)。
+        /// </summary>
+        static Vec3 E5PalaceRoute(Vec3 a, Vec3 b)
+        {
+            const float Z0 = -38f, Z1 = -87.5f, LX = 20f;
+            float zg = CityPlan.InnerS - CityPlan.WallT * .5f;      // 门洞(z 6…14)里: 先顺着门洞走出来, 别横着撞门垛
+            if (a.Z > zg - 1f && b.Z < a.Z - 2f && MathF.Abs(a.X) < CityPlan.GateW * .5f + 1f) return new Vec3(MathUtil.Clamp(a.X, -3, 3), 0, zg - 3f);
+            if (a.Z > Z0 && b.Z > Z0) return b;
+            if (a.Z > -6f && MathF.Abs(a.X) < 30f) return new Vec3(a.X, 0, -8f);      // 贴着城墙里侧(马道在这儿)别横走: 先离开墙根
+            if (a.Z < Z1 && b.Z < Z1)
+            {   // 殿前(0) / 殿侧(1) / 殿后(2) 之间绕殿角走: 殿前 ↔ 前角(±26, −97) ↔ 殿侧 ↔ 后角(±26, −127) ↔ 殿后
+                int za = HallZone(a), zb = HallZone(b);
+                if (za == zb)
+                {   // 同一面: 砸殿的人沿墙排成一排, 别从排里横穿 —— 先退到排外的走道, 对准了再进去
+                    if (FlatDist(a, b) < 2.5f) return b;
+                    if (za == 1) { float lx2 = (b.X >= 0 ? 1 : -1) * (CityPlan.HallHW + 4.2f); if (MathF.Abs(a.Z - b.Z) <= 1.2f) return b; return MathF.Abs(a.X - lx2) > 1f ? new Vec3(lx2, 0, a.Z + MathF.Sign(b.Z - a.Z)) : new Vec3(lx2, 0, b.Z); }
+                    float lz = za == 2 ? CityPlan.HallZ - CityPlan.HallHD - 4.2f : CityPlan.HallZ + CityPlan.HallHD + 4.5f;
+                    if (za == 0 && b.Z > lz) return b;      // 目标本身在走道外(殿前空地): 直走
+                    if (MathF.Abs(a.X - b.X) <= 1.2f) return b; return MathF.Abs(a.Z - lz) > 1f ? new Vec3(a.X + MathF.Sign(b.X - a.X), 0, lz) : new Vec3(b.X, 0, lz);      // 先垂直退到走道, 再沿走道走
+                }
+                float sx = ((za == 1 ? a.X : zb == 1 ? b.X : a.X + b.X * .01f) >= 0) ? 1 : -1, cx = sx * (CityPlan.HallHW + 3f);
+                Vec3 cf = new Vec3(cx, 0, CityPlan.HallZ + CityPlan.HallHD + 3f), cb = new Vec3(cx, 0, CityPlan.HallZ - CityPlan.HallHD - 3f);
+                if (za == 0) return FlatDist(a, cf) > 2.5f ? cf : zb == 2 ? cb : b;
+                if (za == 2) return FlatDist(a, cb) > 2.5f ? cb : zb == 0 ? cf : b;
+                var c = zb == 0 ? cf : cb; return FlatDist(a, c) > 2.5f ? c : b;
+            }
+            float lx = (a.X >= 0 ? 1 : -1) * LX;
+            if (MathF.Abs(a.X - lx) > 2f) return new Vec3(lx, 0, a.Z);      // 先横到甬道
+            float tz = b.Z < Z1 ? MathF.Max(b.Z, -97f) : b.Z > Z0 ? Z0 + 2f : b.Z;
+            if (MathF.Abs(a.Z - tz) > 1.5f) return new Vec3(lx, 0, tz);      // 沿甬道走
+            return b;
+        }
+
+        /// <summary>承天殿周围: 0 殿前 / 1 殿侧(山墙外) / 2 殿后。</summary>
+        static int HallZone(Vec3 p)
+        {
+            float zf = CityPlan.HallZ + CityPlan.HallHD, zb = CityPlan.HallZ - CityPlan.HallHD;
+            if (MathF.Abs(p.X) > CityPlan.HallHW + 1f && p.Z < zf + 4f && p.Z > zb - 4f) return 1;      // 殿角也算殿侧: 到了角上直接沿山墙走(免得在角上来回挑路点)
+            if (p.Z > zf - .5f) return 0;
+            if (p.Z < zb + .5f) return 2;
+            return MathF.Abs(p.X) > CityPlan.HallHW - .5f ? 1 : 0;
+        }
+
+        // ================= 门破之后: 援军与撤离 =================
+        void BreachTick(float dt)
+        {
+            var E = Evil5; if (E.Retreat) return;
+            E.HoldT += dt;      // 门破后守住的时间(HUD 读 HoldT / E5.HOLD_T)
+            if (E.HoldT >= E5.HOLD_T) StartRetreat();
+        }
+
+        /// <summary>门破后守够 HOLD_T 秒: 邪道援军百人队杀到, 正道开始往承天殿撤。</summary>
+        void StartRetreat()
+        {
+            var E = Evil5; if (E.Retreat) return;
+            E.Retreat = true; E.RetreatT = Time; E.RetreatFightT = FightT;
+            Evil5ArmyRein();      // 援军百人队(Sim.Evil5.Army.cs)
+            Bark("厉无咎", "后队到了！杀进去——拆了承天殿！", true);
+            E5Hint("援军到了，正道退守阵法核心——拆塌承天殿，毁掉核心", 5f);
+        }
+
+        // ================= 正道修士出阵骚扰(SiegeRole 6) =================
+        /// <summary>骚扰的人歇在哪: 罩里、自己那处薄弱处一侧的城墙后面。</summary>
+        static Vec3 HarassHome(Actor A) => new Vec3(CityPlan.Eyes[Math.Clamp(A.SiegePost, 0, 2)].X * .35f, 0, CityPlan.InnerS - 10f);
+
+        /// <summary>
+        /// 大阵在时: 歇 HAR_REST 秒 → 挑一个在阵眼边上干活的邪道(先挑凡人, 本座阵眼优先)飞出去打 HAR_OUT 秒 → 时间到 / 气血低于 HAR_HP / 目标没了就飞回罩里(不管身边有没有人), 再歇。
+        /// 出去时交给 AiBrain 打, 回来的路上只管飞。
+        /// </summary>
+        void HarassSteer(Actor A, float dt)
+        {
+            var E = Evil5; A.SiegeHarT -= dt;
+            if (A.SiegeHarOut)
+            {
+                var T2 = A.SiegeHarTgt;
+                if (A.SiegeHarT <= 0 || A.Hp < A.MaxHp * E5.HAR_HP || T2 == null || T2.Dead || T2.Gone)
+                { A.SiegeHarOut = false; A.SiegeHarT = E5.HAR_REST * Rng.Range(.8f, 1.2f); A.SiegeHarTgt = null; E.HarassBacks++; }
+                else
+                {
+                    if (A.Target == null || A.Target.Dead || A.Target.Team == A.Team) A.Target = T2;
+                    float d = FlatDist(A.Pos, T2.Pos); if (d > 9) SteerTo(A, T2.Pos, true, dt);
+                    return;
+                }
+            }
+            var home = HarassHome(A); float dh = FlatDist(A.Pos, home);
+            if (dh > 5) { SteerTo(A, home, true, dt); return; }
+            if (A.SiegeHarT > 0) return;
+            var pick = HarassPick(A);
+            if (pick == null) { A.SiegeHarT = 1.5f; return; }
+            A.SiegeHarOut = true; A.SiegeHarTgt = pick; A.SiegeHarT = E5.HAR_OUT * Rng.Range(.85f, 1.15f); A.Target = pick; E.HarassSorties++;
+        }
+
+        Actor HarassPick(Actor A)
+        {
+            var E = Evil5; Actor best = null; float bd = 1e9f; int own = Math.Clamp(A.SiegePost, 0, 2);
+            var X = Evil5Mortals;
+            for (int pass = 0; pass < 2 && best == null; pass++)
+            {
+                if (pass == 0 && X != null)
+                    foreach (var u in X.M.Units)
+                    {
+                        if (u.Def || u.A.Dead || u.A.Gone) continue;
+                        float d = EyeScore(u.A.Pos, own); if (d < bd) { bd = d; best = u.A; }
+                    }
+                if (pass == 1)
+                    foreach (var a in E.Attackers)
+                    {
+                        if (a.Dead || a.Gone) continue;
+                        float d = EyeScore(a.Pos, own); if (d < bd) { bd = d; best = a; }
+                    }
+            }
+            return best;
+            float EyeScore(Vec3 p, int k)
+            {
+                float s = 1e9f;
+                for (int i = 0; i < 3; i++)
+                {
+                    var e = E.Eyes[i]; if (e == null || e.State == StructState.Destroyed) continue;
+                    float d = FlatDist(p, CityPlan.Eyes[i]); if (d > 26) continue;
+                    s = MathF.Min(s, d + (i == k ? 0 : 40));
+                }
+                return s;
+            }
+        }
+    }
+}

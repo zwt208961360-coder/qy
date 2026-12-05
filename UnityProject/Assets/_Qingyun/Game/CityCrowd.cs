@@ -130,27 +130,11 @@ namespace Qingyun.Game
                 _arrows.Add(Matrix4x4.TRS(new Vector3(sh.Pos.X, sh.Pos.Y, -sh.Pos.Z), Quaternion.LookRotation(v), Vector3.one));
             }
             DrawnArrows = _arrows.Count;
-            // 撞车(门破后扔在门洞外)
-            {
-                var R = X.Ram; var rot = U.YawRot(R.Yaw); var p = new Vector3(R.Pos.X, R.Pos.Y, -R.Pos.Z);
-                _props.Add(Matrix4x4.TRS(p, rot, Vector3.one));
-                float since = now - R.HitT, swing = since >= 0 && since < 1.2f ? Mathf.Sin(Mathf.Clamp01(since / 1.2f) * Mathf.PI * 2f) * .9f : 0;      // 撞一下: 先前冲(撞上门)再荡回
-                _logs.Add(Matrix4x4.TRS(p + rot * new Vector3(0, 1.75f, .6f + swing), rot, Vector3.one));
-            }
-            // 云梯: 搭在墙上 / 由扛梯的人扛着走
-            float wz = CityPlan.InnerS + CityPlan.WallT * .5f;
-            foreach (var L in X.Ladders)
-            {
-                if (L.Up) { _ladders.Add(Matrix4x4.TRS(new Vector3(L.X, 0, -(wz + 1.55f)), Quaternion.identity, Vector3.one)); continue; }
-                Vector3 c = Vector3.zero; int n = 0; foreach (var c0 in L.Team) if (!c0.A.Dead) { c += new Vector3(c0.A.Pos.X, c0.A.Pos.Y, -c0.A.Pos.Z); n++; }
-                if (n == 0) continue; c /= n;
-                _ladders.Add(Matrix4x4.TRS(c + new Vector3(0, 1.55f, -7.34f), Quaternion.Euler(84.1f, 0, 0), Vector3.one));      // 平扛在肩上(梯身沿南北, 梯头朝城)
-            }
+            // 撞车 / 云梯: 2026-12-05 按双方战术重做后已撤(破门交给修士轰门, 凡人走马道上墙), 不再画
             int layer = gameObject.layer;
             if (_crowd != null) _crowd.Flush(layer);
             if (_mat == null) return;
             Draw(_arrow, _arrows, layer, false); Draw(_flagImp, _flagsI, layer, true); Draw(_flagBlk, _flagsB, layer, true);
-            Draw(_ram, _props, layer, true); Draw(_log, _logs, layer, true); Draw(_ladder, _ladders, layer, true);
         }
 
         void Draw(Mesh m, List<Matrix4x4> list, int layer, bool shadow)

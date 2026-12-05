@@ -6,9 +6,10 @@ using Qingyun.Core;
 namespace Qingyun.Game
 {
     /// <summary>
-    /// 邪道第五章「皇城」的动态外观(只读 Sim.Evil5): 护城大阵罩(受击闪光 / 崩碎)、三座阵眼(光柱连阵罩, 碎了倾倒下沉)、
+    /// 邪道第五章「皇城」的动态外观(只读 Sim.Evil5): 护城大阵罩(受击闪光 / 崩碎)、罩面上三处阵法薄弱处(发暗带裂纹的一块罩面, 受击闪, 越打裂纹越大, 打穿碎开)、
     /// 守城器械(床弩 / 符箭塔 / 法炮: 转向瞄准, 红色瞄准线 / 落点红圈, 拆毁后焦黑歪倒冒烟)、器械射出的弩箭 / 符箭 / 炮弹(对象池)、
-    /// 正阳门门扇(受击震动, 破门时向城内倒下)、破口光圈(守住进度)、北面天际飞来的援兵剑光。远空五位元婴斗法与余波见 Evil5Sky.cs。
+    /// 正阳门门扇(受击震动, 破门时向城内倒下)、承天殿 16 个部件的破损(裂纹 / 破洞 / 瓦砾)、殿中阵法核心(阵盘 + 晶核, 殿塌后露出, 受击闪, 毁时炸开)、
+    /// 北面天际飞来的援兵剑光。远空五位元婴斗法与余波见 Evil5Sky.cs。
     /// 挂在 GameApp 下常驻; 每局(Sim.Evil5 换了实例)重建一次。玩法见 Core/Sim/Sim.Evil5.cs。
     /// </summary>
     public sealed class Evil5View : MonoBehaviour
@@ -21,8 +22,8 @@ namespace Qingyun.Game
 
         // 阵罩
         Transform _dome; Material _domeMat; bool _domeWas = true; float _domeFallT = -1; ParticleSystem _shards;
-        // 阵眼
-        sealed class Eye { public Structure S; public Transform Root, Stele, Beam, Ring, GroundRing; public Material Glyph, BeamMat, RingMat; public bool Down; public float DownT, LastHp, HitT; public Vector3 Base; }
+        // 阵法薄弱处(罩面上的一块)
+        sealed class Eye { public Structure S; public Transform Root, Patch, Cracks, GroundRing; public Material PatchMat, CrackMat, GroundMat; public ParticleSystem Burst; public bool Down; public float DownT, LastHp, HitT; public Vector3 Base; }
         readonly Eye[] _eyes = new Eye[3];
         // 器械
         sealed class Mach { public SiegeMachine M; public Transform Root, Head, Flash, Danger; public LineRenderer Aim; public Material DangerMat; public bool Wreck; public int Fired; public float FireT = -9, LastHp; public Quaternion Rest; }
@@ -32,8 +33,11 @@ namespace Qingyun.Game
         Shot[] _shots;
         // 门扇
         Transform _leafL, _leafR, _leafRootL, _leafRootR; Material _leafMat; float _doorFallT = -1, _doorLastHp, _doorHitT = -9;
-        // 破口
-        Transform _hold, _holdPillar; Material _holdMat, _pillarMat;
+        // 阵法核心
+        Transform _core, _coreGem, _coreRingA, _coreRingB; Material _coreMat, _coreRingMat; ParticleSystem _coreBurst; float _coreLastHp, _coreHitT = -9; bool _coreDown;
+        // 承天殿部件
+        sealed class HallPart { public Structure S; public Transform Root, Cracks, Hole, Rubble; public StructState Shown; public float LastHp, HitT = -9; }
+        readonly List<HallPart> _hall = new List<HallPart>(); bool _hallDown;
         // 援兵剑光
         readonly Transform[] _rein = new Transform[8]; readonly Vector3[] _reinA = new Vector3[8], _reinB = new Vector3[8]; float _reinSeen = -99, _reinT0 = -99;
 
@@ -102,33 +106,32 @@ namespace Qingyun.Game
             _dome = Part("dome", t, _sphere, _domeMat, U.V(CityPlan.DomeC), new Vector3(CityPlan.DomeRX * 2, CityPlan.DomeH * 2, CityPlan.DomeRZ * 2));
             _shards = MakeShards(t);
 
-            // —— 阵眼 ——
+            // —— 阵法薄弱处: 罩面上发暗、带裂纹的一块(不再是石碑) ——
             for (int i = 0; i < 3; i++)
             {
                 var s = E.Eyes[i]; if (s == null) { _eyes[i] = null; continue; }
                 var e = _eyes[i] = new Eye { S = s, LastHp = s.Hp };
                 var b = W(s.X, 0, s.Z); e.Base = b;
-                e.Root = Prim.Empty("eye" + i, t).transform; e.Root.position = b;
-                Part("plinth", e.Root, _cube, _stone, new Vector3(0, .3f, 0), new Vector3(8.5f, .6f, 8.5f));
-                Part("plinth2", e.Root, _cube, _stone, new Vector3(0, .8f, 0), new Vector3(6f, .5f, 6f));
-                e.Stele = Prim.Empty("stele", e.Root).transform; e.Stele.localPosition = new Vector3(0, 1.05f, 0);
-                Part("body", e.Stele, _cube, _jade, new Vector3(0, 3.9f, 0), new Vector3(2.8f, 7.8f, 2.8f));
-                Part("cap", e.Stele, _cube, _jade, new Vector3(0, 8.1f, 0), new Vector3(2.1f, 2.1f, 2.1f), Quaternion.Euler(45, 45, 0));
-                e.Glyph = Mats.Glow(new Color(1f, .8f, .35f), 2.4f);
-                for (int f = 0; f < 4; f++)
+                var nU = U.V(CityPlan.DomeOut(new Vec3(s.X, 0, s.Z))) - U.V(Vec3.Zero); nU.y = 0; nU.Normalize();
+                e.Root = Prim.Empty("weak" + i, t).transform; e.Root.position = b + nU * .3f + new Vector3(0, CityPlan.EyeH * .55f, 0); e.Root.rotation = Quaternion.LookRotation(nU);
+                e.PatchMat = Mats.Glow(new Color(.3f, .13f, .05f, .55f), 1.1f);
+                e.Patch = Part("patch", e.Root, _sphere, e.PatchMat, Vector3.zero, new Vector3(12f, 11f, 1.2f));
+                e.CrackMat = Mats.Glow(new Color(1f, .75f, .3f), 2.6f);
+                e.Cracks = Prim.Empty("cracks", e.Root).transform; e.Cracks.localPosition = new Vector3(0, 0, .64f);
+                var rnd = new System.Random(i * 17 + 3);
+                for (int k = 0; k < 9; k++)
                 {
-                    var r = Quaternion.Euler(0, f * 90, 0);
-                    Part("glyph", e.Stele, _cube, e.Glyph, r * new Vector3(0, 4.2f, 1.42f), new Vector3(.5f, 5.6f, .06f), r);
-                    for (int k = 0; k < 4; k++) Part("rune", e.Stele, _cube, e.Glyph, r * new Vector3(0, 1.8f + k * 1.6f, 1.43f), new Vector3(1.3f, .14f, .05f), r);
+                    float a = k * 40f + (float)rnd.NextDouble() * 22f; Vector3 p0 = Vector3.zero; float len = 2.2f + (float)rnd.NextDouble() * 2.6f;
+                    for (int g = 0; g < 3; g++)
+                    {
+                        float ag = (a + ((float)rnd.NextDouble() - .5f) * 50f) * Mathf.Deg2Rad, l = len / 3f * (1.2f - g * .2f);
+                        var p1 = p0 + new Vector3(Mathf.Cos(ag), Mathf.Sin(ag), 0) * l;
+                        Part("crack", e.Cracks, _cube, e.CrackMat, (p0 + p1) * .5f, new Vector3(l, .16f - g * .04f, .08f), Quaternion.Euler(0, 0, ag * Mathf.Rad2Deg));
+                        p0 = p1;
+                    }
                 }
-                e.Ring = FlatRing("halo", e.Root, out e.RingMat, new Color(1f, .78f, .35f, .7f)); e.Ring.localPosition = new Vector3(0, 11f, 0); e.Ring.localScale = new Vector3(7, 7, 1);
-                Material gm; e.GroundRing = FlatRing("groundRing", e.Root, out gm, new Color(1f, .7f, .3f, .35f)); e.GroundRing.localPosition = new Vector3(0, .12f, 0); e.GroundRing.localScale = new Vector3(26, 26, 1);
-                e.BeamMat = Mats.Glow(new Color(1f, .8f, .4f, .5f), 1.8f);
-                e.Beam = Part("beam", t, _cyl, e.BeamMat, Vector3.zero, Vector3.one);
-                var top = b + new Vector3(0, 10.5f, 0); var dc = U.V(CityPlan.DomeC);
-                var hd = new Vector3(top.x - dc.x, 0, top.z - dc.z).normalized; const float el = .55f;
-                var hitP = dc + new Vector3(hd.x * CityPlan.DomeRX * Mathf.Cos(el), CityPlan.DomeH * Mathf.Sin(el), hd.z * CityPlan.DomeRZ * Mathf.Cos(el));
-                Stretch(e.Beam, top, hitP, 1.1f);
+                e.GroundRing = FlatRing("groundRing", t, out e.GroundMat, new Color(1f, .6f, .3f, .3f)); e.GroundRing.position = b + new Vector3(0, .12f, 0); e.GroundRing.localScale = new Vector3(22, 22, 1);
+                e.Burst = MakeBurst(t, e.Root.position, 5f, 220, new Color(1f, .8f, .4f));
             }
 
             // —— 器械 ——
@@ -145,10 +148,21 @@ namespace Qingyun.Game
                 _doorLastHp = d.Hp;
             }
 
-            // —— 破口光圈 ——
-            _hold = FlatRing("holdRing", t, out _holdMat, new Color(1f, .3f, .25f, .6f)); _hold.position = U.V(CityPlan.Breach) + new Vector3(0, .15f, 0); _hold.localScale = new Vector3(E5.HOLD_R * 2, E5.HOLD_R * 2, 1);
-            _pillarMat = Mats.Glow(new Color(1f, .3f, .2f, .3f), 1.6f);
-            _holdPillar = Part("holdPillar", t, _cyl, _pillarMat, U.V(CityPlan.Breach) + new Vector3(0, 20, 0), new Vector3(3f, 20, 3f));
+            // —— 阵法核心: 殿正中台基上的阵盘 + 晶核(殿立着时被殿身挡着, 殿塌后露出) ——
+            _coreDown = false; _coreHitT = -9; _coreLastHp = E.Core != null ? E.Core.Hp : 0;
+            _core = Prim.Empty("arrayCore", t).transform; _core.position = U.V(CityPlan.CorePos);
+            Part("dais", _core, _cyl, _stone, new Vector3(0, CityPlan.CoreY0 * .5f, 0), new Vector3(5.4f, CityPlan.CoreY0 * .5f, 5.4f));
+            _coreRingA = FlatRing("disc", _core, out _coreRingMat, new Color(1f, .78f, .35f, .85f)); _coreRingA.localPosition = new Vector3(0, CityPlan.CoreY0 + .05f, 0); _coreRingA.localScale = new Vector3(8, 8, 1);
+            _coreMat = Mats.Glow(new Color(1f, .82f, .42f), 3f);
+            float gy = CityPlan.CoreY0 + CityPlan.CoreH * .5f;
+            _coreGem = Part("gem", _core, _cube, _coreMat, new Vector3(0, gy, 0), new Vector3(1.7f, 1.7f, 1.7f), Quaternion.Euler(45, 0, 35.3f));
+            Part("glow", _coreGem, _sphere, _goldBeam, Vector3.zero, Vector3.one * 1.9f);
+            Material rb; _coreRingB = FlatRing("orbit", _core, out rb, new Color(1f, .85f, .5f, .7f)); _coreRingB.localPosition = new Vector3(0, gy, 0); _coreRingB.localScale = new Vector3(4.2f, 4.2f, 1);
+            _coreBurst = MakeBurst(t, _core.position + new Vector3(0, gy, 0), 2f, 260, new Color(1f, .85f, .45f));
+
+            // —— 承天殿 16 个部件的破损(裂纹 / 破洞 / 瓦砾); 殿身本体仍是 CityScene 画的整座殿, 殿塌时它自己倒 ——
+            _hall.Clear(); _hallDown = false;
+            foreach (var hs in E.Hall) _hall.Add(BuildHallPart(t, hs));
 
             // —— 援兵剑光 ——
             for (int i = 0; i < _rein.Length; i++) { _rein[i] = Part("rein" + i, t, _cyl, _cyan, Vector3.zero, Vector3.zero); _rein[i].gameObject.SetActive(false); }
@@ -169,6 +183,55 @@ namespace Qingyun.Game
                 s.Ball = ball.gameObject;
                 r.gameObject.SetActive(false);
             }
+        }
+
+        /// <summary>一次性碎光(薄弱处打穿 / 核心炸开)。</summary>
+        static ParticleSystem MakeBurst(Transform t, Vector3 pos, float r, int n, Color c)
+        {
+            var g = new GameObject("burst"); g.transform.SetParent(t, false); g.transform.position = pos;
+            var ps = g.AddComponent<ParticleSystem>(); ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main; main.loop = false; main.playOnAwake = false; main.duration = .5f; main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.6f); main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 14f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.3f, 1.2f); main.startColor = c; main.gravityModifier = .5f; main.maxParticles = n + 20; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 0; em.SetBursts(new[] { new ParticleSystem.Burst(0, n) });
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = r;
+            var col = ps.colorOverLifetime; col.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(c, .4f) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) }); col.color = gr;
+            var rr = g.GetComponent<ParticleSystemRenderer>(); rr.sharedMaterial = Mats.Glow(c, 2.4f, false); rr.shadowCastingMode = ShadowCastingMode.Off;
+            return ps;
+        }
+
+        /// <summary>承天殿一个部件的破损表现: 朝外那面的裂纹(半毁) / 黑洞(毁) / 脚下瓦砾(毁)。</summary>
+        HallPart BuildHallPart(Transform t, Structure s)
+        {
+            var b = s.Boxes[0]; var H = new HallPart { S = s, LastHp = s.Hp, Shown = StructState.Intact };
+            H.Root = Prim.Empty("hall_" + s.Name, t).transform; H.Root.position = W(b.X, b.Y0, b.Z);
+            // 朝外的面: 殿前 / 殿后 / 山墙 / 屋架与台基朝上
+            bool front = s.Z > CityPlan.HallZ + CityPlan.HallHD - 1.5f, back = s.Z < CityPlan.HallZ - CityPlan.HallHD + 1.5f, side = Mathf.Abs(s.X) > CityPlan.HallHW - 1.5f && !front && !back;
+            bool up = s.Name.EndsWith("屋架") || s.Name.EndsWith("台基");
+            float h = b.Y1 - b.Y0; Vector3 n; float fw;
+            if (up) { n = Vector3.up; fw = b.HW * 2; }
+            else if (front || (!back && !side)) { n = Vector3.back; fw = b.HW * 2; }      // Core +z(南) = Unity −z
+            else if (back) { n = Vector3.forward; fw = b.HW * 2; }
+            else { n = new Vector3(Mathf.Sign(s.X), 0, 0); fw = b.HD * 2; }
+            var face = Quaternion.LookRotation(n == Vector3.up ? Vector3.up : n, n == Vector3.up ? Vector3.forward : Vector3.up);
+            float off = up ? h + .05f : (n.x != 0 ? b.HW : b.HD) + .06f; var c0 = (up ? Vector3.zero : new Vector3(0, h * .5f, 0)) + n * off;
+            float fh = up ? (b.HD * 2) : h;
+            H.Cracks = Prim.Empty("cracks", H.Root).transform; H.Cracks.localPosition = c0; H.Cracks.localRotation = face;
+            var rnd = new System.Random(s.Id);
+            for (int k = 0; k < 5; k++)
+            {
+                float a = (float)rnd.NextDouble() * 180f, l = Mathf.Min(fw, fh) * (.25f + .3f * (float)rnd.NextDouble());
+                Part("crack", H.Cracks, _cube, _char, new Vector3(((float)rnd.NextDouble() - .5f) * fw * .6f, ((float)rnd.NextDouble() - .5f) * fh * .6f, 0), new Vector3(l, .14f, .06f), Quaternion.Euler(0, 0, a));
+            }
+            H.Hole = Part("hole", H.Root, _cube, _char, c0, Vector3.one, face); H.Hole.localScale = Vector3.Scale(new Vector3(fw * .72f, fh * .72f, .12f), Vector3.one);
+            H.Rubble = Prim.Empty("rubble", H.Root).transform; H.Rubble.localPosition = Vector3.zero;
+            for (int k = 0; k < 7; k++)
+            {
+                var sz = new Vector3(.5f + (float)rnd.NextDouble() * 1.3f, .3f + (float)rnd.NextDouble() * .6f, .5f + (float)rnd.NextDouble() * 1.1f);
+                var lp = new Vector3(((float)rnd.NextDouble() - .5f) * b.HW * 1.6f, sz.y * .5f - b.Y0, ((float)rnd.NextDouble() - .5f) * b.HD * 1.6f) + new Vector3(n.x, 0, n.z) * 1.2f;
+                Part("chunk", H.Rubble, _cube, k % 2 == 0 ? _stone : _char, lp, sz, Quaternion.Euler((float)rnd.NextDouble() * 40, (float)rnd.NextDouble() * 360, (float)rnd.NextDouble() * 40));
+            }
+            H.Cracks.gameObject.SetActive(false); H.Hole.gameObject.SetActive(false); H.Rubble.gameObject.SetActive(false);
+            return H;
         }
 
         ParticleSystem MakeShards(Transform t)
@@ -261,7 +324,8 @@ namespace Qingyun.Game
             foreach (var m in _mach) MachTick(m, t);
             Shots(E);
             Door(E, t);
-            Hold(E, t);
+            Hall(E, t);
+            Core(E, t);
             Rein(E, st, t);
         }
 
@@ -289,21 +353,16 @@ namespace Qingyun.Game
             if (e == null) return;
             var s = e.S; bool down = s.State == StructState.Destroyed;
             if (s.Hp < e.LastHp - .5f) e.HitT = t; e.LastHp = s.Hp;
-            if (down && !e.Down) { e.Down = true; e.DownT = t; e.Beam.gameObject.SetActive(false); e.Ring.gameObject.SetActive(false); e.GroundRing.gameObject.SetActive(false); TownKit.Smoke(e.Root, new Vector3(0, 1.5f, 0), 3.5f, false); }
-            if (e.Down)
-            {
-                float k = Mathf.Clamp01((t - e.DownT) / 1.6f); k = k * k;
-                e.Stele.localRotation = Quaternion.Euler(k * 24f, 0, k * 9f); e.Stele.localPosition = new Vector3(k * .8f, 1.05f - k * 3.4f, 0);
-                SetC(e.Glyph, new Color(.15f, .1f, .08f) * (1 - k));
-                return;
-            }
+            if (down && !e.Down) { e.Down = true; e.DownT = t; e.Patch.gameObject.SetActive(false); e.Cracks.gameObject.SetActive(false); if (e.Burst != null) e.Burst.Play(); }
+            if (e.Down) { SetC(e.GroundMat, new Color(.5f, .15f, .1f, .25f * Mathf.Clamp01(1 - (t - e.DownT) / 4f))); return; }
             float hp = Mathf.Clamp01(s.Hp / Mathf.Max(1, s.MaxHp)), hit = Mathf.Clamp01(1 - (t - e.HitT) / .25f);
-            var c = Color.Lerp(new Color(1f, .25f, .15f), new Color(1f, .8f, .35f), hp) * (1.6f + .4f * Mathf.Sin(t * 3 + e.Base.x)) + Color.white * hit * 2f;
-            SetC(e.Glyph, c);
-            e.Stele.localPosition = new Vector3(hit * .12f * Mathf.Sin(t * 90), 1.05f, 0);
-            e.Ring.localRotation = Quaternion.Euler(90, t * 40f, 0); e.Ring.localPosition = new Vector3(0, 11f + Mathf.Sin(t * 1.5f) * .4f, 0);
-            bool feed = E.DomeOn; e.Beam.gameObject.SetActive(feed);
-            if (feed) SetC(e.BeamMat, new Color(1f, .8f, .4f, (.35f + .15f * Mathf.Sin(t * 4 + e.Base.x)) * (.5f + .5f * hp) + E.DomeFlash * .3f));
+            bool on = E.DomeOn; e.Patch.gameObject.SetActive(on); e.Cracks.gameObject.SetActive(on); if (!on) return;
+            // 罩面发暗(比别处的金光弱), 越打越暗、裂纹越大越亮; 受击白闪
+            SetC(e.PatchMat, new Color(.32f + hit * .6f, .14f + hit * .5f, .05f + hit * .3f, .45f + .25f * (1 - hp) + .08f * Mathf.Sin(t * 2.3f + e.Base.x)));
+            float fl = .5f + .5f * Mathf.Sin(t * 7f + e.Base.x * .3f) * Mathf.Sin(t * 2.1f);
+            SetC(e.CrackMat, Color.Lerp(new Color(1f, .75f, .3f), new Color(1f, .3f, .12f), 1 - hp) * (1.4f + .8f * fl * (1 - hp)) + Color.white * hit * 2f);
+            e.Cracks.localScale = Vector3.one * (.55f + .75f * (1 - hp));
+            e.Root.localPosition = e.Root.localPosition;      // 位置固定在罩面上
         }
 
         void MachTick(Mach M, float t)
@@ -395,18 +454,41 @@ namespace Qingyun.Game
             _leafRootR.localRotation = Quaternion.Euler(lean + hit * 1.5f * Mathf.Sin(t * 70 + 1), (1 - hp) * 4f, 0);
         }
 
-        void Hold(Evil5State E, float t)
+        void Hall(Evil5State E, float t)
         {
-            bool on = E.Phase >= 2;
-            _hold.gameObject.SetActive(on); _holdPillar.gameObject.SetActive(on);
-            if (!on) return;
-            float k = Mathf.Clamp01(E.HoldT / Mathf.Max(.1f, E5.HOLD_T));
-            Color c = E.HoldContested ? new Color(.5f, .75f, 1f) : new Color(1f, .3f, .22f);
-            if (E.Won) c = new Color(1f, .75f, .35f);
-            SetC(_holdMat, new Color(c.r, c.g, c.b, .45f + .3f * k + .15f * Mathf.Sin(t * (E.HoldContested ? 12 : 4))));
-            _hold.localRotation = Quaternion.Euler(90, t * 20, 0);
-            SetC(_pillarMat, new Color(c.r, c.g * .8f, c.b * .8f, .08f + .3f * k));
-            _holdPillar.localScale = new Vector3(2f + 4f * k, 20f, 2f + 4f * k);
+            if (E.HallDown && !_hallDown) _hallDown = true;
+            foreach (var H in _hall)
+            {
+                var s = H.S;
+                if (s.Hp < H.LastHp - .5f && t - H.HitT > .15f) { H.HitT = t; var b = s.Boxes[0]; TownKit.Hit(s, new Vec3(s.X, (b.Y0 + b.Y1) * .5f, s.Z)); }
+                H.LastHp = s.Hp;
+                if (s.State != H.Shown)
+                {
+                    if (s.State == StructState.Destroyed) { H.Rubble.gameObject.SetActive(true); TownKit.Collapse(s, H.Root.gameObject, true); }
+                    H.Shown = s.State;
+                }
+                // 殿塌后殿身整座倒了: 只留瓦砾, 不再画浮在半空的裂纹 / 破洞
+                H.Cracks.gameObject.SetActive(!_hallDown && s.State == StructState.Damaged);
+                H.Hole.gameObject.SetActive(!_hallDown && s.State == StructState.Destroyed && !s.Name.EndsWith("台基"));
+            }
+        }
+
+        void Core(Evil5State E, float t)
+        {
+            var c = E.Core; if (_core == null || c == null) return;
+            if (c.Hp < _coreLastHp - .5f) _coreHitT = t; _coreLastHp = c.Hp;
+            if (E.CoreDown)
+            {
+                if (!_coreDown) { _coreDown = true; _coreGem.gameObject.SetActive(false); _coreRingB.gameObject.SetActive(false); if (_coreBurst != null) _coreBurst.Play(); TownKit.Smoke(_core, new Vector3(0, 1.5f, 0), 3f, false); }
+                SetC(_coreRingMat, new Color(.25f, .1f, .06f, .5f)); return;
+            }
+            float k = Mathf.Clamp01(c.Hp / Mathf.Max(1, c.MaxHp)), hit = Mathf.Clamp01(1 - (t - _coreHitT) / .2f);
+            _coreGem.localRotation = Quaternion.Euler(45, t * 50f, 35.3f);
+            _coreGem.localPosition = new Vector3(hit * .15f * Mathf.Sin(t * 80), CityPlan.CoreY0 + CityPlan.CoreH * .5f + .25f * Mathf.Sin(t * 1.4f), 0);
+            SetC(_coreMat, Color.Lerp(new Color(1f, .3f, .15f), new Color(1f, .82f, .42f), k) * (1.6f + .5f * Mathf.Sin(t * 3f)) + Color.white * hit * 2.5f);
+            _coreRingA.localRotation = Quaternion.Euler(90, -t * 25f, 0);
+            _coreRingB.localRotation = Quaternion.Euler(20 + 15 * Mathf.Sin(t * .7f), t * 90f, 0) * Quaternion.Euler(90, 0, 0);
+            SetC(_coreRingMat, new Color(1f, .78f, .35f, (.55f + .3f * Mathf.Sin(t * 2f)) * (.4f + .6f * k) + hit * .4f));
         }
 
         void Rein(Evil5State E, float st, float t)

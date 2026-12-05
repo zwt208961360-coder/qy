@@ -6,7 +6,7 @@ using Qingyun.Core;
 namespace Qingyun.Game
 {
     /// <summary>
-    /// 邪道 · 雾都线 第五章「皇城」: 入口(第四章胜利后解锁)、开场对白、战斗 HUD(阶段目标: 阵眼耐久 / 门扇耐久 / 器械 / 破口守势;
+    /// 邪道 · 雾都线 第五章「皇城」: 入口(第四章胜利后解锁)、开场对白、战斗 HUD(阶段目标: 薄弱处耐久 / 门扇耐久 / 器械 / 破口守势;
     /// 两军人数; 远空斗法倒计时; 指向目标的屏幕标记)、按结局拼接的尾声、胜负面板、AutoShot 指令。
     /// 玩法见 Core/Sim/Sim.Evil5.cs, 场景见 CityScene.cs / CitySkirmish.cs, 攻城外观见 Evil5View.cs。
     /// </summary>
@@ -24,7 +24,7 @@ namespace Qingyun.Game
         }
 
         // ------------------------------------------------------------ 入口
-        /// <summary>开第五章: 皇城 → 开场对白(外城南门内, 远望北天两团光) → 毁阵眼 / 破门 / 守破口 → 尾声 → 胜利面板。intro=false 跳过开场对白。</summary>
+        /// <summary>开第五章: 皇城 → 开场对白(外城南门内, 远望北天两团光) → 打穿薄弱处 / 破门 / 清场上墙 / 援军到后拆殿毁核心 → 尾声 → 胜利面板。intro=false 跳过开场对白。</summary>
         public void StartEvil5Chapter(bool intro = true)
         {
             if (Phase == Phase.Net) return;
@@ -78,7 +78,7 @@ namespace Qingyun.Game
             s += "\n守城器械拆毁 " + E.MachinesDown + "/" + E.Machines.Count + "　· 用时 " + E5Clock(Sim.FightT);
             var lost = new List<string>(); if (E5Dead(E.Commander)) lost.Add("厉无咎"); if (E5Dead(E.Tujiu)) lost.Add("屠九");
             if (lost.Count > 0) s += "\n折了：" + string.Join("、", lost.ToArray());
-            if (E.Boss != null) s += "\n守将秦怀素" + (E5Dead(E.Boss) ? "战死破口" : "退守承天殿");
+            if (E.Boss != null) s += "\n守将秦怀素" + (E5Dead(E.Boss) ? "战死" : "退守承天殿");
             return s;
         }
         static string E5Clock(float sec) { sec = Mathf.Max(0, sec); int m = (int)(sec / 60), ss = (int)(sec % 60); return m + ":" + ss.ToString("00"); }
@@ -116,8 +116,8 @@ namespace Qingyun.Game
         void Evil5Back() { _e5Result = ""; _e5Sub = ""; _e5For = null; Sim.ExitHunt(); Sim.OnEvilFailed = null; _titleMenu = "evil"; ToTitle(); }
 
         // ------------------------------------------------------------ HUD
-        static readonly string[] E5PhaseName = { "一 · 毁阵眼", "二 · 破正阳门", "三 · 钉住破口", "破城" };
-        static readonly string[] E5EyeShort = { "西 · 镇岳碑", "南 · 天枢碑", "东 · 镇海碑" };
+        static readonly string[] E5PhaseName = { "一 · 打穿阵法薄弱处", "二 · 破正阳门", "三 · 杀进皇宫", "破城" };
+        static readonly string[] E5EyeShort = { "西 · 薄弱处", "南 · 薄弱处", "东 · 薄弱处" };
         static readonly string[] E5MachName = { "床弩", "符箭塔", "法炮" };
 
         void Bar(Rect r, float k, Color c, string label = null)
@@ -155,14 +155,14 @@ namespace Qingyun.Game
 
                 // —— 左: 阶段目标 ——
                 float lx = 18 * s, ly = H * .24f, lw = 310 * s;
-                int rows = E.Phase == 0 ? 3 : E.Phase == 1 ? 2 : 3;
+                int rows = E.Phase == 0 ? 3 : 2;
                 var lp = new Rect(lx, ly, lw, (64 + rows * 30 + 74) * s); Hud.Box(lp, new Color(.06f, .03f, .04f, .74f)); Hud.Frame(lp, new Color(.78f, .25f, .25f, .8f), 1.2f);
                 Hud.Text(new Rect(lx + 10 * s, ly + 4 * s, lw - 20 * s, 24 * s), "皇城 · " + E5PhaseName[Mathf.Clamp(E.Phase, 0, 3)], Hud.Label, new Color(1f, .72f, .6f));
                 float y = ly + 32 * s;
                 string goal;
                 if (E.Phase == 0)
                 {
-                    goal = "毁掉外城三座阵眼（金色光柱），大阵自破";
+                    goal = "打穿罩面上三处阵法薄弱处（发暗的裂隙），大阵自破";
                     for (int i = 0; i < 3; i++)
                     {
                         var e = E.Eyes[i]; bool dn = e == null || e.State == StructState.Destroyed; float hp = e == null ? 0 : e.Hp / Mathf.Max(1, e.MaxHp);
@@ -184,12 +184,26 @@ namespace Qingyun.Game
                 }
                 else
                 {
-                    goal = E.Phase >= 3 ? "皇城已破" : "站进破口光圈，守住 " + (int)E5.HOLD_T + " 秒\n（圈里我方人数不能比正道少）";
-                    float k = E.HoldT / Mathf.Max(.1f, E5.HOLD_T);
-                    var r = new Rect(lx + 10 * s, y + 2 * s, lw - 20 * s, 16 * s);
-                    Bar(r, k, E.HoldContested ? new Color(.45f, .65f, .95f) : new Color(.9f, .25f, .2f), "守住破口 " + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(.95f, .5f, .4f), 1f); y += 30 * s;
-                    Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 18 * s), "圈内　我方 " + E.HoldUs + "　:　正道 " + E.HoldThem, Hud.Small, E.HoldContested ? new Color(.7f, .85f, 1f) : new Color(1f, .85f, .75f)); y += 24 * s;
-                    if (E.HoldContested && E.Phase == 2) Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 18 * s), "正道人多，守势在退！", Hud.Small, new Color(.6f + .4f * Mathf.Abs(Mathf.Sin(t * 6)), .75f, 1f));
+                    var X = Sim.Evil5Mortals; var r = new Rect(lx + 10 * s, y + 2 * s, lw - 20 * s, 16 * s);
+                    if (E.Phase >= 3) { goal = "皇城已破"; y += 30 * s; }
+                    else if (!E.Retreat)
+                    {   // 门破: 盾枪清场 → 上墙; 守满 HOLD_T 秒邪道援军百人队到
+                        goal = X != null && X.Cleared ? "黑甲兵上墙杀弓手、拆器械\n援军一到就杀进皇宫" : "盾枪进门清场，顶住禁军骑兵反冲锋\n援军一到就杀进皇宫";
+                        float k = E.HoldT / Mathf.Max(.1f, E5.HOLD_T);
+                        Bar(r, k, new Color(.85f, .3f, .22f), "援军百人队　" + Mathf.CeilToInt(Mathf.Max(0, E5.HOLD_T - E.HoldT)) + " 秒后到"); Hud.Frame(r, new Color(.95f, .5f, .4f), 1f); y += 30 * s;
+                    }
+                    else if (!E.HallDown)
+                    {
+                        goal = "正道退守承天殿——拆塌主殿\n（断柱 / 毁屋架 / 凿台基）";
+                        float k = Sim.HallIntegrity;
+                        Bar(r, k, new Color(.8f, .55f, .25f), "承天殿　" + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(.95f, .7f, .4f), 1f); y += 30 * s;
+                    }
+                    else
+                    {
+                        goal = "毁掉阵法核心\n（只有你的魔功破得开）";
+                        float k = Sim.CoreIntegrity;
+                        Bar(r, k, new Color(1f, .78f, .3f), "阵法核心　" + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(1f, .85f, .5f), 1f); y += 30 * s;
+                    }
                     y += 6 * s;
                 }
                 Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .72f)); y += 42 * s;
@@ -220,9 +234,9 @@ namespace Qingyun.Game
                 // —— 目标标记 ——
                 if (P != null && E.Phase < 3)
                 {
-                    var o = Sim.Evil5Objective(P.SiegePost);
-                    string lab = E.Phase == 0 ? "阵眼" : E.Phase == 1 ? "正阳门" : "破口";
-                    WorldMark(new Vec3(o.X, E.Phase == 1 ? CityPlan.GateDoorH + 2 : 12, o.Z), lab + " " + Mathf.RoundToInt(HDistXZ(P.Pos, o)) + "米", new Color(1f, .8f, .35f), s);
+                    var o = E.HallDown ? CityPlan.CorePos : Sim.Evil5Objective(P.SiegePost);
+                    string lab = E.Phase == 0 ? "薄弱处" : E.Phase == 1 ? "正阳门" : E.HallDown ? "阵法核心" : E.Retreat ? "承天殿" : "门内广场";
+                    WorldMark(new Vec3(o.X, E.Phase == 1 ? CityPlan.GateDoorH + 2 : E.HallDown ? 7 : 12, o.Z), lab + " " + Mathf.RoundToInt(HDistXZ(P.Pos, o)) + "米", new Color(1f, .8f, .35f), s);
                 }
                 // —— 器械锁定预警 ——
                 if (P != null)
@@ -258,8 +272,8 @@ namespace Qingyun.Game
 
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
         /// <summary>
-        /// AutoShot 指令: evil5 [intro] 开第五章(默认跳过开场对白) / ev5info / ev5eyes [n](打碎前 n 座阵眼, 缺省全部) / ev5gate(打破门扇) /
-        /// ev5hold [秒](守势进度) / ev5win / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
+        /// AutoShot 指令: evil5 [intro] 开第五章(默认跳过开场对白) / ev5info / ev5eyes [n](打穿前 n 处薄弱处, 缺省全部) / ev5gate(打破门扇) /
+        /// ev5hold [秒](门破后计时, 到 HOLD_T 援军到、正道撤离) / ev5hall(援军到 + 拆塌承天殿, 露出阵法核心) / ev5win(拆殿 + 毁核心) / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
         /// ev5time 秒(把战斗时间拨到) / ev5skip / ev5menu / ev5unlock [0] / ev5perf(画面统计)。
         /// </summary>
         public string Evil5Shot(string[] a)
@@ -285,7 +299,7 @@ namespace Qingyun.Game
                         int mAim = 0; foreach (var m in E.Machines) if (m.Alive && m.AimT > 0) mAim++;
                         int shots = 0; foreach (var sh in E.Shots) if (sh.On) shots++;
                         return "ev5 ph=" + E.Phase + " dome=" + E.DomeOn + " eyes=" + E.EyesAlive + " door=" + (E.Door != null ? E.Door.Hp.ToString("0") : "-") + " mach=" + (E.Machines.Count - E.MachinesDown) + " aim=" + mAim + " shots=" + shots
-                            + " hold=" + E.HoldT.ToString("0.0") + " us/them=" + E.HoldUs + "/" + E.HoldThem + " atk=" + E.AttackersAlive + " def=" + E.DefendersAlive + " rein=" + E.ReinArrived
+                            + " hold=" + E.HoldT.ToString("0.0") + " retreat=" + E.Retreat + " hall=" + Sim.HallIntegrity.ToString("0.00") + " core=" + Sim.CoreIntegrity.ToString("0.00") + " atk=" + E.AttackersAlive + " def=" + E.DefendersAlive + " rein=" + E.ReinArrived
                             + " actors=" + Sim.Actors.Count + " t=" + Sim.FightT.ToString("0") + " P=" + P.Pos + " hp=" + P.Hp.ToString("0") + " mode=" + Sim.Mode + " won=" + E.Won + " fail=" + E.Fail + " | ";
                     }
                 case "ev5eyes":
@@ -301,9 +315,11 @@ namespace Qingyun.Game
                 case "ev5hold":
                     if (E.Phase != 2) return "not holding | ";
                     E.HoldT = a.Length > 1 ? float.Parse(a[1]) : E5.HOLD_T * .5f; return "";
-                case "ev5win":
+                case "ev5hall": case "ev5win":
                     if (E.Phase != 2) return "gate not open | ";
-                    { var b = CityPlan.Breach; P.Pos = new Vec3(b.X, CityPlan.Height(b.X, b.Z), b.Z); P.Fly = false; P.OnGround = true; P.Vel = Vec3.Zero; E.HoldT = MathF.Max(E.HoldT, E5.HOLD_T - .3f); Rig.Snap = true; }
+                    if (!E.Retreat) { E.HoldT = MathF.Max(E.HoldT, E5.HOLD_T - .05f); return "retreat starts next frame (run again) | "; }
+                    foreach (var hp in E.Hall) if (hp.Name.Contains("柱") && hp.State != StructState.Destroyed) Sim.HallDamage(hp, hp.Hp + 1, P, new Vec3(hp.X, 3, hp.Z));
+                    if (c == "ev5win" && E.Core != null) Sim.CoreDamage(E.Core.Hp + 1, P, CityPlan.CorePos);
                     return "";
                 case "ev5time":
                     Sim.FightT = a.Length > 1 ? float.Parse(a[1]) : E5.TIME_LIMIT - 61; return "";
@@ -330,6 +346,8 @@ namespace Qingyun.Game
                             case "eyes": at = new Vec3(0, 34, 150); look = new Vec3(0, 20, 0); break;
                             case "gate": at = new Vec3(18, 12, 70); look = new Vec3(0, 12, 8); break;
                             case "breach": at = new Vec3(-14, 10, 40); look = CityPlan.Breach + new Vec3(0, 3, 0); break;
+                            case "weak": at = new Vec3(10, 12, 100); look = new Vec3(0, 5, 70); break;      // 南薄弱处(罩外看罩面)
+                            case "core": at = new Vec3(18, 26, -80); look = new Vec3(0, 3, -112); break;      // 殿前看承天殿 / 阵法核心
                             case "wall": at = new Vec3(-30, 22, 46); look = new Vec3(-34, 15, 10); break;
                             case "duel": at = new Vec3(0, 30, 80); look = new Vec3(0, 215, -560); break;
                             case "gateback": at = new Vec3(3, 5, -16); look = new Vec3(0, 5, 10); break;      // 正阳门背面(城内)

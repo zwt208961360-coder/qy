@@ -26,15 +26,16 @@ namespace Qingyun.Core.Tests
             int def = X.M.Units.Count(u => u.Def), atk = X.M.Units.Count(u => !u.Def);
             _out.WriteLine($"def {def} atk {atk} total {def + atk}, actors {sim.Actors.Count}");
             Assert.InRange(def + atk, 150, 250);
+            Assert.Equal(100, def); Assert.Equal(100, atk);      // 双方各一个百人队(策划定的编制); 邪道援军百人队门破后才来
             Assert.All(X.M.Units, u =>
             {
                 var A = u.A; Assert.Equal(0, A.Realm); Assert.Null(A.Ai); Assert.False(A.St.CanFly); Assert.False(A.Fly); Assert.Equal(0, A.MaxQi);
                 Assert.Equal(u.Def ? Team.Enemy : Team.Player, A.Team); Assert.Equal(Sim.GxSoldierKind, A.Kind);
                 Assert.Equal(0, A.Swords.Count);
             });
-            // 墙头守军站在墙顶、面朝城外(南 = +z, yaw 0); 南墙弓手不少于 40
+            // 墙头守军站在墙顶、面朝城外(南 = +z, yaw 0); 南墙弓手不少于 30(百人队里弓手 36)
             var wall = X.M.Units.Where(u => u.Def && u.Wall && u.Group == 10).ToList();
-            Assert.True(wall.Count >= 40, "wall archers " + wall.Count);
+            Assert.True(wall.Count >= 30, "wall archers " + wall.Count);
             Assert.All(wall, u => { Assert.InRange(u.A.Pos.Y, CityPlan.WallH - .1f, CityPlan.WallH + .3f); Assert.True(MathF.Cos(u.A.Yaw) > .95f, "facing " + u.A.Yaw); });
             // 攻城军阵开局在墙头弓箭射程外
             Assert.All(X.M.Units.Where(u => !u.Def), u => Assert.True(u.A.Pos.Z > CityPlan.InnerS + GxTune.ArcherRange + 10, "atk at " + u.A.Pos));
@@ -56,11 +57,11 @@ namespace Qingyun.Core.Tests
                 Assert.Contains(X.M.Units, u => u.S.Role == r);
         }
 
-        /// <summary>远离主战场摆一个小场面: 黑甲弓手 + 黑甲盾兵, 一名禁军枪兵(敌方凡人), 一对正在缠斗的修士。</summary>
+        /// <summary>远离主战场摆一个小场面: 黑甲都尉(远射) + 黑甲盾兵, 一名禁军守眼步卒(敌方凡人), 一对正在缠斗的修士。(黑甲百人队按战术不带弓手, 改用同样放箭的都尉。)</summary>
         static (MortalUnit archer, MortalUnit shield, MortalUnit foe, Actor enemyCult) Scene(Sim sim)
         {
             var X = sim.Evil5Mortals; var E = sim.Evil5;
-            var archer = X.M.Units.First(u => !u.Def && u.Group == 2); var shield = X.M.Units.First(u => !u.Def && u.Group == 0); var foe = X.M.Units.First(u => u.Def && u.Group == 16);
+            var archer = X.M.Units.First(u => !u.Def && u.Group == 4 && !u.Flag); var shield = X.M.Units.First(u => !u.Def && u.Group == 0); var foe = X.M.Units.First(u => u.Def && u.Group == 18);
             var C = E.Defenders.First(a => a.Realm >= 1); var K = E.Attackers.First(a => a != E.Commander && a != E.Tujiu);
             float bx = -100, bz = 232;
             Put(sim, archer.A, bx, bz); Put(sim, shield.A, bx + 2, bz - 2); Put(sim, foe.A, bx, bz - 30);
@@ -103,24 +104,26 @@ namespace Qingyun.Core.Tests
             Assert.True(down, "no wall archer shot down at a grounded attacker");
         }
 
-        [Fact] public void Mortals_never_fly_and_army_closes_on_the_wall()
+        /// <summary>改写(原"撞车推到城下"): 按双方战术破门归修士、撞车云梯已撤; 大阵破后黑甲军退到墙头弓箭射程外待命, 凡人始终不飞。</summary>
+        [Fact] public void Mortals_never_fly_and_wait_out_of_bow_range_while_the_gate_holds()
         {
             var sim = Start(9); sim.T.God = true; var X = sim.Evil5Mortals;
             BreakEyes(sim);
-            for (float t = 0; t < 90; t += 1 / 30f)
+            for (float t = 0; t < 60; t += 1 / 30f)
             {
                 sim.Step(1 / 30f);
                 foreach (var u in X.M.Units) if (!u.A.Dead && !u.Climbing) Assert.False(u.A.Fly, u.A.Name + " flies at " + u.A.Pos);
             }
-            var R = X.Ram; int onWall = X.M.Units.Count(u => !u.Def && u.Wall && !u.A.Dead);
-            _out.WriteLine($"ram z={R.Pos.Z:0.0} hits={R.Hits} dealt={R.Dealt:0} door={sim.Evil5.Door.Hp:0}; climbed {X.Ladders[0].Climbed}+{X.Ladders[1].Climbed}, on wall {onWall}; atk {X.M.Alive(false)} def {X.M.Alive(true)}; hits on cult {X.M.HitsOnCultivators}");
-            Assert.True(R.Pos.Z < 60, "ram did not advance: " + R.Pos);
+            var atk = X.M.Units.Where(u => !u.Def && !u.A.Dead).ToList();
+            float z = atk.Average(u => u.A.Pos.Z);
+            _out.WriteLine($"atk alive {atk.Count}, mean z {z:0.0}; volleys {X.Volleys}; def {X.M.Alive(true)}");
+            Assert.True(z > CityPlan.InnerS + GxTune.ArcherRange, "black army mean z " + z);
         }
 
         [Fact] public void Mortals_scatter_out_of_a_shock_warning()
         {
             var sim = Start(13); sim.T.God = true; var X = sim.Evil5Mortals;
-            var grp = X.M.Units.Where(u => !u.Def && u.Group == 2).Take(10).ToList();      // 黑甲弓手前排
+            var grp = X.M.Units.Where(u => !u.Def && u.Group == 0).Take(10).ToList();      // 黑甲盾兵前排
             var c = new Vec3(grp.Average(u => u.A.Pos.X), 0, grp.Average(u => u.A.Pos.Z));
             sim.Evil5.ShockWarn.Add(new E5Shock { Kind = 0, Pos = c, R = 7f, WarnT = 6f, WarnMax = 6f });
             var d0 = grp.ToDictionary(u => u, u => Sim.FlatDist(u.A.Pos, c));
@@ -130,17 +133,8 @@ namespace Qingyun.Core.Tests
             Assert.True(fled >= grp.Count * 7 / 10, "only " + fled + " left the warning circle");
         }
 
-        [Fact] public void Ram_cannot_take_the_gate_alone()
-        {
-            var sim = Start(3); sim.T.God = true; var E = sim.Evil5; BreakEyes(sim);
-            var door = E.Door; float floor = door.MaxHp * E5Army.RAM_FLOOR;
-            door.Hp = floor + 20;
-            Assert.True(sim.Evil5RamStrike()); Assert.Equal(floor, door.Hp, 2);
-            Assert.False(sim.Evil5RamStrike()); Assert.Equal(floor, door.Hp, 2);
-            Assert.NotEqual(StructState.Destroyed, door.State);
-        }
+        // 原 Ram_cannot_take_the_gate_alone 删去: 按策划定的双方战术, 破门是修士合力轰门, 撞车已撤(凡人改为拆阵眼、上墙拆器械、拆承天殿, 见 Evil5TacticsTests)。
 
-        /// <summary>单线程测加了凡人军队之后的 Sim.Step 耗时(开局 90 秒)。</summary>
         [Fact] public void Squads_get_one_jidi_per_ten_and_one_jiedan_per_hundred()
         {
             Sim.MortalCadre(10, out int a, out int b, out int c); Assert.Equal((1, 0, 0), (a, b, c));

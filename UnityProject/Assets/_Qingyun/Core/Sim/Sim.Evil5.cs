@@ -5,10 +5,12 @@ namespace Qingyun.Core
 {
     // 邪道 · 雾都线第五章 evil_siege「皇城」(场景 imperial_city, 设计见 Docs/SETTINGS_邪道第五章·皇城.md, 数值见 E5, 城池见 Core/World/CityPlan.cs)。
     // 背景: 正邪两道的元婴都去了远空捉对厮杀; 五十余名邪道结丹/筑基(墨寒在内, Team.Player)攻承天京皇城, 三十余名正道(Team.Enemy)据城而守, 正道援兵不时飞来。
-    // 流程: 一、破阵眼 —— 外城三座阵眼供养护城大阵(光罩只挡邪道的人与法宝), 三座全毁则大阵崩散;
-    //       二、破城门 —— 大阵一散, 墙头守城器械(床弩/符箭塔/法炮)可毁, 正阳门门扇可破;
-    //       三、守破口 —— 门破后守将秦怀素率亲卫杀出, 墨寒须在破口光圈里压住阵脚 HOLD_T 秒(己方人数不少于正道才算压住), 大军随即涌入 → 胜。
-    // 失败: 墨寒战死 / 攻城军存活不足 ROUT_N / 远空斗法分出胜负(TIME_LIMIT 秒: 正道元婴回援)。
+    // 流程(策划 2026-12-05 定的双方战术, 见 Sim.Evil5.Tactics.cs):
+    //       一、破阵 —— 外城三座阵眼供养护城大阵(光罩只挡邪道的人与法宝); 邪道凡人上去拆阵眼(凡人的伤害算数), 修士护送; 正道步卒与守眼修士固守, 部分修士出阵骚扰拖时间。三座全毁则大阵崩散;
+    //       二、破门 —— 城墙弓手对外城广场齐射; 邪道修士合力轰正阳门门扇;
+    //       三、门破 —— 正道门后骑兵反冲锋, 守将秦怀素率亲卫杀出; 邪道盾枪冲进门清场, 然后上城墙杀弓手、拆器械;
+    //          门破后守够 HOLD_T 秒, 邪道援军百人队杀到, 正道往承天殿撤、退守阵法核心; 拆塌承天殿(部件耐久, 主体结构垮)露出阵法核心, 毁掉核心 → 胜。
+    // 失败: 墨寒战死 / 攻城军溃散(修士少于 ROUT_N 或地面凡人少于 ROUT_M) / 超时未破阵(DOME_LIMIT)、未破门(GATE_LIMIT) / 远空斗法分出胜负(TIME_LIMIT 秒: 正道元婴回援)。
     // 钩子(各一行): Step(UpdateEvil5) / UpdateEnemies(SiegeSteer) / MoveActor(SiegeDomePush) / HitsCollider(SiegeWeaponHit) / StartEvilFight(StartEvil5)。
 
     /// <summary>邪道第五章数值(静态字段: 离线模拟可改)。平衡见 CoreTests/Tests/Evil5BalanceTests.cs。</summary>
@@ -22,10 +24,19 @@ namespace Qingyun.Core
         public static float ATK_SKILL = .55f, DEF_SKILL = .7f;
         // —— 目标耐久 ——
         public static float EYE_HP = 7000f, GATE_HP = 9000f, MACHINE_HP = 1600f;
-        // —— 守破口 ——
-        public static float HOLD_T = 38f, HOLD_R = 14f, HOLD_DECAY = .5f;
+        /// <summary>门破后守够 HOLD_T 秒: 邪道援军百人队杀到、正道开始撤离。HOLD_R / HOLD_DECAY 是旧版"守破口"的光圈半径与回落倍速, 已不参与规则(画面侧还在读, 留着)。</summary>
+        public static float HOLD_T = 60f, HOLD_R = 14f, HOLD_DECAY = .5f;      // 2026-12-06 调参一轮: 45 → 60(代打胜率 65% → 60%)
+        /// <summary>阵法核心(承天殿正中)耐久(不是护盾, 不回血)。核心以元神为锁, 只认墨寒的魔功: 其他攻城修士的伤害乘 CORE_AI_K、凡人兵刃乘 CORE_MORTAL_K(都为 0 = 不算)。
+        /// 这是"目标"杠杆(2026-12-06): 否则墨寒原地不动, 黑甲军和攻城修士也能自己把核心拆了(实测 8 局赢 3 局)。</summary>
+        public static float CORE_HP = 3000f, CORE_AI_K = 0f, CORE_MORTAL_K = 0f;
         // —— 失败线 ——
-        public static float TIME_LIMIT = 600f; public static int ROUT_N = 8;
+        /// <summary>总时限(远空分出胜负) / 超时未破阵 / 超时未破门(正道拖时间成功)。</summary>
+        public static float TIME_LIMIT = 600f, DOME_LIMIT = 240f, GATE_LIMIT = 390f;
+        /// <summary>溃散: 攻城修士(E.Attackers)少于 ROUT_N, 或邪道地面凡人(含援军)少于 ROUT_M。</summary>
+        public static int ROUT_N = 8, ROUT_M = 15;
+        // —— 正道修士出阵骚扰(大阵在时) ——
+        /// <summary>骚扰的人数(从守方开局修士里分出) / 一次出阵秒数 / 回罩歇息秒数 / 气血低于此比例就撤。</summary>
+        public static int DEF_HARASS = 8; public static float HAR_OUT = 7f, HAR_REST = 8f, HAR_HP = .6f;
         // —— 援兵 ——
         public static float REIN_FIRST = 40f, REIN_GAP = 35f; public static int REIN_N = 4, DEF_CAP = 42;
         // —— 守城器械(伤害 = 目标气血上限 × K) ——
@@ -54,8 +65,16 @@ namespace Qingyun.Core
 
     public sealed class Evil5State
     {
-        /// <summary>0 破阵眼 / 1 破城门 / 2 守破口 / 3 已胜。</summary>
+        /// <summary>0 破阵 / 1 破门 / 2 门破(城内清场 → 援军到、正道撤离 → 拆承天殿) / 3 已胜。</summary>
         public int Phase;
+        /// <summary>门破后守够 HOLD_T 秒: 邪道援军已到、正道开始撤离(Phase 仍为 2)。</summary>
+        public bool Retreat; public float RetreatT = -99, RetreatFightT = -99, GateFightT = -99;
+        /// <summary>承天殿部件(CityPlan.HallParts; 不在 Env.Structures 里) / 整座殿的外壳(Env 里的"承天殿") / 主体结构已垮。</summary>
+        public readonly List<Structure> Hall = new List<Structure>(); public Structure HallShell; public bool HallDown; public int HallPartsDown; public float HallDownT = -99;
+        /// <summary>阵法核心(CityPlan.ArrayCore; 殿垮后才打得到; 毁掉即胜) / 已毁。</summary>
+        public Structure Core; public bool CoreDown; public float MortalCoreDmg;
+        /// <summary>统计: 凡人砸阵眼 / 器械 / 承天殿的伤害; 骚扰出阵 / 撤回次数。</summary>
+        public float MortalEyeDmg, MortalMachineDmg, MortalHallDmg; public int HarassSorties, HarassBacks;
         public bool DomeOn = true; public float DomeFlash, DomeFallT = -99;
         public readonly Structure[] Eyes = new Structure[3]; public Structure Door;
         public readonly List<SiegeMachine> Machines = new List<SiegeMachine>();
@@ -86,7 +105,7 @@ namespace Qingyun.Core
 
     public partial class Actor
     {
-        /// <summary>皇城之战: 角色职守(0 无 / 1 攻方 / 2 阵眼守卫 / 3 墙头守军 / 4 预备队与援兵 / 5 守将) 与所守目标号(阵眼 0..2)。</summary>
+        /// <summary>皇城之战: 角色职守(0 无 / 1 攻方 / 2 阵眼守卫 / 3 墙头守军(已不用) / 4 预备队与援兵 / 5 守将 / 6 出阵骚扰) 与所守目标号(阵眼 0..2)。</summary>
         public int SiegeRole, SiegePost; public float SiegeFireT, SiegeLodDt;
     }
 
@@ -120,8 +139,8 @@ namespace Qingyun.Core
             int ei = 0;
             foreach (var s in Env.Structures)
             {
-                if (s.Name.StartsWith("阵眼") && ei < 3) { s.MaxHp = s.Hp = E5.EYE_HP; E.Eyes[ei++] = s; }
-                else if (s.Name == "正阳门·门扇") { s.MaxHp = s.Hp = E5.GATE_HP; E.Door = s; }
+                if (s.Name.StartsWith(CityPlan.EyePrefix) && ei < 3) { s.MaxHp = s.Hp = E5.EYE_HP; E.Eyes[ei++] = s; }
+                else if (s.Name == "正阳门·门扇") { s.MaxHp = s.Hp = E5.GATE_HP; s.RubbleH = .3f; E.Door = s; }      // 门扇碎了只剩一层碎木(一步跨得过): 凡人才进得了门
                 else if (s.Name.StartsWith("器械·"))
                 {
                     s.MaxHp = s.Hp = E5.MACHINE_HP; var b = s.Boxes[0];
@@ -148,14 +167,14 @@ namespace Qingyun.Core
             for (int i = 0; i < total; i++)
             {
                 bool jd = i < E5.DEF_JD; bool monk = i % 4 == 3; string sect = monk ? "xindeng" : "qingyun";
-                int role = i < 18 ? 2 : i < 26 ? 3 : 4, post = i % 3;
+                int role = i < 18 ? 2 : i < 18 + E5.DEF_HARASS ? 6 : 4, post = i % 3;      // 守眼 / 出阵骚扰(开局在墙头) / 预备队
                 float x, y = 0, z;
                 if (role == 2) { var e = CityPlan.Eyes[post]; float a = Rng.Next() * 6.283f, r = 6 + Rng.Next() * 9; x = e.X + MathF.Cos(a) * r; z = e.Z + MathF.Sin(a) * r; }
-                else if (role == 3) { x = (i - 18) < 4 ? -52 + (i - 18) * 10 : 22 + (i - 22) * 10; z = CityPlan.InnerS; y = CityPlan.WallH; }
+                else if (role == 6) { int k = i - 18; x = k < 4 ? -52 + k * 10 : 22 + (k - 4) * 10; z = CityPlan.InnerS; y = CityPlan.WallH; }
                 else { x = -12 + (i - 26) * 4; z = -12; }
                 string name = monk ? (jd ? "心灯庙禅师" : "心灯庙武僧") : (jd ? "青云执事" : "青云弟子");
                 var D = SpawnSiege(false, jd ? "siege_right_jd" : "siege_right", name, sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.DEF_SKILL, x, z, monk ? "mingdeng" : defLooks[i % defLooks.Length], y);
-                D.SiegeRole = role; D.SiegePost = post;
+                D.SiegeRole = role; D.SiegePost = post; if (role == 6) D.SiegeHarT = 4f + (i % 4) * 2.5f;      // 骚扰的人错开出阵
             }
             // 有名有姓的几位: 南阵眼禅师 / 墙头执法
             foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "xindeng" && d.SiegeRole == 2) { d.Name = "慧觉禅师"; E5DefaultKit(d); d.SiegePost = 1; var e = CityPlan.Eyes[1]; d.Pos = new Vec3(e.X + 3, FloorAt(e.X + 3, e.Z - 5), e.Z - 5); UpdateBoxes(d); break; }
@@ -166,7 +185,8 @@ namespace Qingyun.Core
             P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.06f; UpdateBoxes(P);
             P.SiegeRole = 1; P.SiegePost = 1;
             E.NextReinT = E5.REIN_FIRST;
-            SkyStart();      // 远空五位元婴 / 余波计时(Sim.Evil5.Sky.cs)
+            HallStart();      // 承天殿部件耐久(Sim.Evil5.Tactics.cs)
+            SkyStart();     // 远空五位元婴 / 余波计时(Sim.Evil5.Sky.cs)
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;      // 结算由 Evil5Win 放行
             Mode = GameMode.Fight; Ready = 3f; FightT = 0; BarkLast = -99;
             var sc = new List<ScriptedBark>(); var st = StoryE5?.Bark("start");
@@ -223,8 +243,11 @@ namespace Qingyun.Core
                 return CityPlan.Eyes[post];
             }
             if (E.Phase == 1) return new Vec3(0, 0, CityPlan.InnerS + 2);
-            return CityPlan.Breach;
+            if (E.Retreat || E.Phase >= 3) return CityPlan.HallFront;      // 拆承天殿
+            return InnerPlaza;      // 门破: 冲进门内广场清场
         }
+        /// <summary>正阳门内广场(门破后邪道先在这里清场)。</summary>
+        public static readonly Vec3 InnerPlaza = new Vec3(0, 0, -12);
 
         // ================= 每帧 =================
         void UpdateEvil5(float dt)
@@ -250,7 +273,7 @@ namespace Qingyun.Core
                 foreach (var d in E.Defenders) if (!d.Dead && d.SiegeRole == 2 && d.SiegePost == i) d.SiegeRole = 4;      // 守眼的人退回城门
                 foreach (var a in E.Attackers) if (a.SiegePost == i) a.SiegePost = NearestEye(new Vec3(e.X, 0, e.Z), i);
                 if (P.SiegePost == i) P.SiegePost = NearestEye(new Vec3(e.X, 0, e.Z), i);
-                if (E.EyesAlive > 0) { E5Say("eye_down"); E5Hint(CityPlan.EyeNames[i] + "碎了！还剩 " + E.EyesAlive + " 座阵眼", 4f); }
+                if (E.EyesAlive > 0) { E5Say("eye_down"); E5Hint("阵法" + CityPlan.EyeNames[i] + "被打穿！还剩 " + E.EyesAlive + " 处阵法薄弱处", 4f); }
             }
             if (E.Phase == 0 && E.EyesAlive == 0) DomeFall();
             // —— 器械 ——
@@ -261,11 +284,15 @@ namespace Qingyun.Core
             }
             // —— 城门 ——
             if (E.Phase == 1 && E.Door != null && E.Door.State == StructState.Destroyed) GateBreak();
-            if (E.Phase == 2) HoldTick(P, dt);
-            ReinTick(dt);
+            if (E.Phase == 2) BreachTick(dt);      // 门破后计时 → 援军到 / 正道撤离(Sim.Evil5.Tactics.cs)
+            if (!E.Retreat) ReinTick(dt);      // 正道撤离后天衍阁不再来人
             Evil5RidersTick(dt);      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
+            if (E.Won) return;      // 承天殿塌了(HallCheck → Evil5Win)
             // —— 失败线 ——
-            if (E.AttackersAlive < E5.ROUT_N) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的人折了大半，剩下的四散出城。皇城没破。"); return; }
+            var X5 = Evil5Mortals; int mortalsLeft = X5 != null ? X5.M.Alive(false) : 999;
+            if (E.AttackersAlive < E5.ROUT_N || mortalsLeft < E5.ROUT_M) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的人折了大半，剩下的四散出城。皇城没破。"); return; }
+            if (E.Phase == 0 && FightT > E5.DOME_LIMIT) { E.Fail = "time_dome"; Bark("厉无咎", "薄弱处磨不穿……正道拿命在拖！撤！", true); EvilFail("护城大阵到底没破。正道的人轮番出阵缠斗，硬是把时辰拖了过去。"); return; }
+            if (E.Phase == 1 && FightT > E5.GATE_LIMIT) { E.Fail = "time_gate"; Bark("厉无咎", "正阳门还立着……来不及了，撤！", true); EvilFail("正阳门没破。远空的局面一变，攻城的人只能退了。"); return; }
             if (FightT > E5.TIME_LIMIT) { E.Fail = "time"; E5Say("yuanying_return"); EvilFail("远空一声长啸，正道元婴斩了对手，掉头回来了。这城攻不下了。"); return; }
             if (FightT > E5.TIME_LIMIT - 60 && FightT - dt <= E5.TIME_LIMIT - 60) { E5Say("time_low"); E5Hint("还剩一分钟", 5f); }
         }
@@ -288,7 +315,7 @@ namespace Qingyun.Core
 
         void GateBreak()
         {
-            var E = Evil5; E.Phase = 2; E.GateOpenT = Time; E.HoldT = 0;
+            var E = Evil5; E.Phase = 2; E.GateOpenT = Time; E.GateFightT = FightT; E.HoldT = 0;
             DoShake(.9f); Burst(new Vec3(0, 4, CityPlan.InnerS), 0xc8a070, 80, 14, 1.6f, 2.4f); Sfx("shatter");
             E5Say("gate_down");
             // 守将秦怀素率亲卫从宫城杀出
@@ -297,26 +324,7 @@ namespace Qingyun.Core
             E.Boss.SiegeRole = 5; E.Boss.Gongfa = Sects.GongfaOf("qingyun", 3); ApplyRealm(E.Boss); ResetActor(E.Boss); E.Boss.Ai.WaveP = .22f; E.Boss.Ai.Want = 9;
             for (int i = 0; i < E5.BOSS_GUARDS; i++) { var g = SpawnSiege(false, "siege_right_jd", "守将亲卫", "qingyun", 2, 1, .7f, pl.X - 6 + i * 6, pl.Z + 14, "qinyue"); g.SiegeRole = 4; }
             Script?.Add(new ScriptedBark { T = FightT + 3f, Who = "秦怀素", Text = "门破了？那就进来。" });
-            E5Hint("门破了", 4f);      // 守圈秒数与人数规则在 HUD 目标栏里, 这里不重复
-        }
-
-        void HoldTick(Actor P, float dt)
-        {
-            var E = Evil5; var c = CityPlan.Breach; float r2 = E5.HOLD_R * E5.HOLD_R;
-            int us = 0, them = 0;
-            for (int i = 0; i < Actors.Count; i++)
-            {
-                var a = Actors[i]; if (a.Dead || a.Gone || a.Phantom) continue;
-                float dx = a.Pos.X - c.X, dz = a.Pos.Z - c.Z; if (dx * dx + dz * dz > r2 || a.Pos.Y > 22) continue;
-                if (a.Team == Team.Player) us++; else if (a.Team == Team.Enemy) them++;
-            }
-            E.HoldUs = us; E.HoldThem = them;
-            bool pin = FlatDist(P.Pos, c) < E5.HOLD_R && P.Pos.Y < 22;
-            E.HoldContested = pin && us < them;
-            if (pin && us >= them) E.HoldT += dt;
-            else if (!pin) E.HoldT = MathF.Max(0, E.HoldT - dt * E5.HOLD_DECAY);
-            if (pin && E.HoldContested) E5Hint("圈里正道人多，计时停了", 3f, 8f);
-            if (E.HoldT >= E5.HOLD_T) Evil5Win();
+            E5Hint("门破了", 4f);
         }
 
         void Evil5Win()
@@ -481,10 +489,11 @@ namespace Qingyun.Core
         {
             if (!Evil5On) return false;
             var E = Evil5;
-            if (E.DomeOn && w.Team == Team.Player && CityPlan.InDome(p, w.R * .5f)) { E.DomeFlash = MathF.Min(1, E.DomeFlash + .35f); Events.SealHit(p, 0); return true; }
-            if (p.Z < -50 || p.Z > 90) return false;
             Structure hit = null;
-            for (int i = 0; i < 3 && hit == null; i++) { var e = E.Eyes[i]; if (e != null && e.State != StructState.Destroyed && e.Boxes[0].PointInside(p, w.R)) hit = e; }
+            if (p.Z > 20 && p.Z < 90) for (int i = 0; i < 3 && hit == null; i++) { var e = E.Eyes[i]; if (e != null && e.State != StructState.Destroyed && e.Boxes[0].PointInside(p, w.R)) hit = e; }      // 薄弱处就在罩面上: 先认薄弱处再认罩子
+            if (hit == null && E.DomeOn && w.Team == Team.Player && CityPlan.InDome(p, w.R * .5f)) { E.DomeFlash = MathF.Min(1, E.DomeFlash + .35f); Events.SealHit(p, 0); return true; }
+            if (hit == null && HallWeaponHit(w, p)) return true;      // 承天殿部件 / 阵法核心(Sim.Evil5.Tactics.cs)
+            if (hit == null && (p.Z < -50 || p.Z > 90)) return false;
             if (hit == null && E.Door != null && E.Door.State != StructState.Destroyed && E.Door.Boxes[0].PointInside(p, w.R)) hit = E.Door;
             if (hit == null) foreach (var m in E.Machines) if (m.Alive && m.S.Boxes[0].PointInside(p, w.R)) { hit = m.S; break; }
             if (hit == null) return false;
@@ -528,26 +537,34 @@ namespace Qingyun.Core
                 // 站位: 目标周围的一圈(按 Id 错开), 半径 10~22
                 float ang = (A.Id * 2.39996f) % 6.2832f, rr = 10 + (A.Id % 5) * 3f;
                 Vec3 post = obj + new Vec3(MathF.Cos(ang) * rr, 0, MathF.Abs(MathF.Sin(ang)) * rr + (E.Phase == 1 ? 18 : 0));      // 偏南(己方一侧), 破门时站在护城河外
-                if (E.Phase == 2) post = obj + new Vec3(MathF.Cos(ang) * rr * .5f, 0, MathF.Sin(ang) * rr * .5f);
+                if (E.Phase == 0)
+                {   // 薄弱处在罩面上: 站罩外、朝外那一侧(法线 ±63°), 正对着薄弱处出手, 别隔着罩子打
+                    var n = CityPlan.DomeOut(obj); float a = MathF.Atan2(n.Z, n.X) + ((A.Id * .618f) % 1f - .5f) * 2.2f;
+                    post = obj + new Vec3(MathF.Cos(a) * rr, 0, MathF.Sin(a) * rr);
+                }
+                if (E.Phase >= 2) post = E.Retreat ? HallAtkPost(A.Id) : obj + new Vec3(MathF.Cos(ang) * rr * .8f, 0, MathF.Sin(ang) * rr * .6f);      // 门内广场清场 / 殿前空地
                 float dg = FlatDist(A.Pos, post);
                 bool engaged = td2 < 20 * 20;
                 if (!engaged && dg > 8) SteerTo(A, post, dg > 45, dt);
-                // 朝目标出手(阵眼 / 门扇 / 器械)
-                if (E.Phase < 2 && !engaged && FlatDist(A.Pos, obj) < E5.OBJ_FIRE_R + 10)
+                // 朝目标出手(阵眼 / 门扇 / 承天殿)
+                if ((E.Phase < 2 || E.Retreat) && !engaged && FlatDist(A.Pos, obj) < E5.OBJ_FIRE_R + 10)
                 {
                     A.SiegeFireT -= dt;
                     if (A.SiegeFireT <= 0 && A.Ling > A.MaxLing * .2f && A.CastT <= 0)
                     {
                         A.SiegeFireT = 1.1f + Rng.Next() * 1.6f;
                         Vec3 aim = ObjectiveAim(A);
-                        if (!FireSword(A, aim, null, null, A.Loadout.Pofog > 0 && A.BeamCd <= 0 && Rng.Next() < .35f)) A.SiegeFireT = .5f;
+                        if (E.Phase == 0 && !DomeClearShot(A.Chest, aim)) { A.SiegeFireT = .4f; if (dg > 2) SteerTo(A, post, false, dt); }      // 隔着罩子: 不空耗法力, 先挪到能直接打中的位置
+                        else if (!FireSword(A, aim, null, null, A.Loadout.Pofog > 0 && A.BeamCd <= 0 && Rng.Next() < .35f)) A.SiegeFireT = .5f;
                     }
                 }
                 return;
             }
             // —— 守方 ——
+            if (A.SiegeRole == 6 && E.Phase == 0) { HarassSteer(A, dt); return; }      // 出阵骚扰: 打了就走(Sim.Evil5.Tactics.cs)
             Vec3 home; float leash;
-            if (A.SiegeRole == 2) { home = CityPlan.Eyes[A.SiegePost]; leash = E5.EYE_LEASH; }
+            if (E.Retreat && A.SiegeRole != 3) { home = E.HallDown ? CoreDefPost(A.Id) : HallDefPost(A.Id); leash = 14f; }      // 正道撤离: 往承天殿且战且退; 殿塌了围着阵法核心守
+            else if (A.SiegeRole == 2) { home = CityPlan.Eyes[A.SiegePost]; leash = E5.EYE_LEASH; }
             else if (A.SiegeRole == 3) { home = new Vec3(A.Pos.X, CityPlan.WallH, CityPlan.InnerS); leash = E5.WALL_LEASH; if (A.Pos.Y < CityPlan.WallH - 2 || MathF.Abs(A.Pos.Z - CityPlan.InnerS) > leash) { SteerTo(A, new Vec3(MathUtil.Clamp(A.Pos.X, -55, 55), 0, CityPlan.InnerS), false, dt, CityPlan.WallH + 1.5f); } return; }
             else if (A.SiegeRole == 5) { home = CityPlan.Breach; leash = 22f; }
             else
@@ -561,13 +578,21 @@ namespace Qingyun.Core
             if (dh > leash && !(td2 < 10 * 10 && dh < leash * 1.6f)) SteerTo(A, home, dh > 50, dt);
         }
 
+        /// <summary>从 a 打到 b 这一路不穿过护城大阵(罩子在时邪道法宝撞罩即止)。</summary>
+        bool DomeClearShot(Vec3 a, Vec3 b)
+        {
+            if (!Evil5.DomeOn) return true;
+            for (int i = 1; i < 8; i++) { var p = a + (b - a) * (i / 8f); if (CityPlan.InDome(p, -.3f)) return false; }
+            return true;
+        }
+
         /// <summary>攻方 AI 的出手点: 阶段一 = 本队阵眼; 阶段二 = 门扇(有器械且近则先打器械)。</summary>
         Vec3 ObjectiveAim(Actor A)
         {
             var E = Evil5;
-            if (E.Phase == 0) { var o = Evil5Objective(A.SiegePost); return new Vec3(o.X, 3.5f + (A.Id % 4), o.Z); }
-            if (A.Id % 3 == 0) foreach (var m in E.Machines) if (m.Alive && FlatDist(A.Pos, m.Muzzle) < 40) return m.Muzzle;
-            return new Vec3((A.Id % 5 - 2) * 1.6f, 2.5f + (A.Id % 3) * 2f, CityPlan.InnerS + .2f);
+            if (E.Phase == 0) { var o = Evil5Objective(A.SiegePost); var n = CityPlan.DomeOut(o) * 1.4f; return new Vec3(o.X + n.X, 2.5f + (A.Id % 3) * 1.5f, o.Z + n.Z); }      // 打薄弱处露在罩外的那半边
+            if (E.Phase >= 2) return E.HallDown ? CoreAim(A) : HallAim(A);
+            return new Vec3((A.Id % 5 - 2) * 1.6f, 2.5f + (A.Id % 3) * 2f, CityPlan.InnerS + .2f);      // 合力破门: 只打门扇(器械留给骑禽队和上墙的凡人)
         }
 
         static bool InInner(Vec3 p) => MathF.Abs(p.X) < CityPlan.InnerHW + CityPlan.WallT * .5f && p.Z < CityPlan.InnerS + CityPlan.WallT * .5f && p.Z > CityPlan.InnerN - CityPlan.WallT * .5f;
@@ -578,6 +603,8 @@ namespace Qingyun.Core
             // 隔着皇城墙(一个在城里一个在城外, 且不是走已破的正阳门) → 必须飞过墙头; 远路飞在屋顶以上, 免得一路撞屋卡住寻路
             bool cross = InInner(A.Pos) != InInner(goal) && !(Evil5.Phase >= 2 && MathF.Abs(A.Pos.X) < 14 && MathF.Abs(goal.X) < 14);
             if (cross) { fly = true; if (wantY <= 0) wantY = CityPlan.WallH + (MathF.Abs(A.Pos.X) < 18 ? 13f : 4f); }      // 正阳门城门楼 + 法炮更高
+            else if (wantY <= 0 && InInner(A.Pos) != InInner(goal)) wantY = MathF.Max(Env.TerrainH(A.Pos.X, A.Pos.Z), 0) + 3f;      // 穿已破的正阳门: 压低, 别撞门洞上沿(门洞高 GateDoorH)
+            else if (wantY <= 0 && dl > 12 && InInner(A.Pos) && (goal.Z < -38 || A.Pos.Z < -38)) { fly = true; wantY = 20f; }      // 宫城里(午门、中和殿挡在中轴上): 飞过殿顶
             var mv = d;
             if (A.Fly)
             {

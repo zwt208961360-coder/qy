@@ -59,7 +59,9 @@ namespace Qingyun.Core.Tests
             Assert.Equal(E5.ATK_JD + E5.ATK_ZJ + 2, E.Attackers.Count); Assert.True(E.Attackers.Count >= 50, "attackers " + E.Attackers.Count);
             Assert.Equal(E5.DEF_JD + E5.DEF_ZJ, E.Defenders.Count); Assert.True(E.Defenders.Count >= 30, "defenders " + E.Defenders.Count);
             Assert.All(E.Attackers, a => { Assert.Equal(Team.Player, a.Team); Assert.True(a.Evil); Assert.Equal(1, a.SiegeRole); });
-            Assert.All(E.Defenders, a => { Assert.Equal(Team.Enemy, a.Team); Assert.InRange(a.SiegeRole, 2, 4); });
+            Assert.All(E.Defenders, a => { Assert.Equal(Team.Enemy, a.Team); Assert.Contains(a.SiegeRole, new[] { 2, 4, 6 }); });      // 守眼 / 预备队 / 出阵骚扰
+            Assert.Equal(E5.DEF_HARASS, E.Defenders.Count(a => a.SiegeRole == 6));
+            Assert.Equal(16, E.Hall.Count); Assert.False(E.HallDown); Assert.NotNull(E.HallShell); Assert.Equal("承天殿", E.HallShell.Name);
             Assert.All(E.Attackers.Concat(E.Defenders), a => Assert.InRange(a.Realm, 1, 2));      // 只有结丹/筑基, 元婴在远空
             Assert.True(sim.Actors.Count >= 85, "actors " + sim.Actors.Count);
             Assert.Equal(3, E.EyesAlive); Assert.All(E.Eyes, e => Assert.Equal(E5.EYE_HP, e.MaxHp));
@@ -68,7 +70,7 @@ namespace Qingyun.Core.Tests
             Assert.All(E.Machines, m => Assert.True(m.Muzzle.Y >= CityPlan.WallH, "machines sit on the wall"));
             Assert.True(E.DomeOn); Assert.Equal(0, E.Phase); Assert.True(sim.EndT >= 99f, "result is held until the breach is held");
             Assert.NotNull(E.Commander); Assert.NotNull(E.Tujiu); Assert.Null(E.Boss);
-            Assert.False(CityPlan.InDome(P.Pos)); foreach (var e in CityPlan.Eyes) Assert.False(CityPlan.InDome(e), "eyes sit outside the dome");
+            Assert.False(CityPlan.InDome(P.Pos)); foreach (var e in CityPlan.Eyes) { Assert.True(CityPlan.InDome(e, 1f)); Assert.False(CityPlan.InDome(e, -1f)); }      // 阵法薄弱处在罩面上(策划 2026-12-05: 罩子扩到原阵眼柱子处)
             Assert.True(CityPlan.InDome(CityPlan.Palace));
         }
 
@@ -105,35 +107,11 @@ namespace Qingyun.Core.Tests
             BreakGate(sim);
             Assert.Equal(2, E.Phase); Assert.NotNull(E.Boss); Assert.Equal("秦怀素", E.Boss.Name); Assert.Equal(5, E.Boss.SiegeRole);
             Assert.Equal(E5.BOSS_GUARDS, E.Defenders.Count(a => a.Name == "守将亲卫"));
-            Assert.Equal(0, E.HoldT);
+            Assert.InRange(E.HoldT, 0, .5f); Assert.False(E.Retreat);      // 门破后的计时刚开始(守够 HOLD_T 秒援军才到)
         }
 
-        [Fact] public void Holding_the_breach_wins()
-        {
-            var sim = Start(); var E = sim.Evil5; var P = sim.Player; sim.T.God = true; bool won = false; sim.OnFightWon = () => won = true;
-            BreakGate(sim); E.NextReinT = 1e9f;
-            foreach (var a in sim.Actors.Where(x => x.Team == Team.Enemy).ToList()) sim.KillActor(a);
-            Put(sim, P, CityPlan.Breach.X, CityPlan.Breach.Z);
-            Run(sim, E5.HOLD_T * .5f);
-            Assert.InRange(E.HoldT, E5.HOLD_T * .4f, E5.HOLD_T * .6f); Assert.False(E.Won);
-            // 离开破口: 守势缓慢回落
-            Put(sim, P, 0, 60); float h = E.HoldT; Run(sim, 2f); Assert.True(E.HoldT < h);
-            Put(sim, P, CityPlan.Breach.X, CityPlan.Breach.Z);
-            for (float t = 0; t < E5.HOLD_T + 6 && !won; t += 1 / 30f) { sim.Step(1 / 30f); if (!P.Dead) Put(sim, P, CityPlan.Breach.X, CityPlan.Breach.Z); }
-            Assert.True(E.Won); Assert.Equal(3, E.Phase); Assert.True(won, "OnFightWon fired");
-        }
-
-        [Fact] public void Outnumbered_breach_does_not_progress()
-        {
-            var sim = Start(); var E = sim.Evil5; var P = sim.Player; sim.T.God = true;
-            BreakGate(sim); E.NextReinT = 1e9f;
-            // 破口里正道人多(守将与亲卫就在边上), 己方大军都还在城外
-            foreach (var a in E.Defenders.Where(x => !x.Dead).Take(10)) Put(sim, a, CityPlan.Breach.X + 3, CityPlan.Breach.Z - 3);
-            Put(sim, P, CityPlan.Breach.X, CityPlan.Breach.Z);
-            foreach (var a in E.Attackers) if (FlatD(a.Pos, CityPlan.Breach) < E5.HOLD_R + 2) Put(sim, a, a.Pos.X, 120);
-            sim.Step(1 / 30f);
-            Assert.True(E.HoldThem > E.HoldUs, $"us {E.HoldUs} them {E.HoldThem}"); Assert.True(E.HoldContested); Assert.Equal(0, E.HoldT);
-        }
+        // 原 Holding_the_breach_wins / Outnumbered_breach_does_not_progress 删去: 胜利条件按策划定的双方战术改为"拆掉承天殿",
+        // 不再有"守破口光圈"。对应的新测试见 Evil5TacticsTests(Destroying_the_hall_wins / Reinforcements_arrive_on_time_and_the_righteous_fall_back)。
         static float FlatD(Vec3 a, Vec3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return MathF.Sqrt(dx * dx + dz * dz); }
 
         [Fact] public void Machines_aim_then_fire_at_attackers_in_range()
@@ -170,11 +148,25 @@ namespace Qingyun.Core.Tests
         [Fact] public void Far_duel_ending_loses_on_time()
         {
             var sim = Start(); var E = sim.Evil5; sim.T.God = true; string fail = null; sim.OnEvilFailed = t => fail = t;
+            BreakGate(sim);      // 门破之后才看总时限(之前先撞上"超时未破阵 / 未破门")
             sim.FightT = E5.TIME_LIMIT + .1f; Run(sim, .2f);
             Assert.NotNull(fail); Assert.Equal("time", E.Fail);
         }
 
-        /// <summary>真实失败条件: 墨寒站着不动(不进破口), 攻城军自己赢不了 —— 墨寒战死 / 溃散 / 时限到, 总之是败。</summary>
+        /// <summary>正道拖时间成功: 超时未破阵 / 超时未破门即败。</summary>
+        [Fact] public void Stalled_dome_or_gate_loses_on_time()
+        {
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true; string fail = null; sim.OnEvilFailed = t => fail = t;
+            sim.FightT = E5.DOME_LIMIT - 1; Run(sim, .2f); Assert.Null(fail);
+            sim.FightT = E5.DOME_LIMIT + .1f; Run(sim, .2f);
+            Assert.NotNull(fail); Assert.Equal("time_dome", E.Fail);
+            sim = Start(); E = sim.Evil5; sim.T.God = true; fail = null; sim.OnEvilFailed = t => fail = t;
+            BreakEyes(sim); sim.FightT = E5.DOME_LIMIT + 5; Run(sim, .2f); Assert.Null(fail);      // 大阵已破: 不再看破阵时限
+            sim.FightT = E5.GATE_LIMIT + .1f; Run(sim, .2f);
+            Assert.NotNull(fail); Assert.Equal("time_gate", E.Fail);
+        }
+
+        /// <summary>真实失败条件: 墨寒站着不动, 攻城军自己赢不了(拆不掉承天殿) —— 墨寒战死 / 溃散 / 拖到时限, 总之是败。</summary>
         [Fact] public void Idle_hero_loses()
         {
             var sim = Start(23); var E = sim.Evil5; bool won = false; string fail = null;

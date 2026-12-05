@@ -25,12 +25,16 @@ namespace Qingyun.Core
         public const float MoatIn = 16f, MoatOut = 26f, MoatDepth = 2.2f, BridgeHW = 9f;
         // —— 护城大阵 ——
         public static readonly Vec3 DomeC = new Vec3(0, 0, -70);
-        public const float DomeRX = 96f, DomeRZ = 112f, DomeH = 78f;
-        // —— 阵眼(外城三座广场) ——
+        /// <summary>罩子(椭球)半轴: 策划 2026-12-05 把罩子扩到原阵眼柱子处 —— 罩面正好经过三处阵法薄弱处(Eyes)。
+        /// 南薄弱处(0, 70): RZ = 70 − (−70) = 140; 东西薄弱处(±84, 44): (84/RX)² + (114/140)² = 1 → RX ≈ 144.7。</summary>
+        public const float DomeRX = 144.7f, DomeRZ = 140f, DomeH = 78f;
+        // —— 阵法薄弱处(外城三座广场, 罩面上; 原三座阵眼柱子的位置) ——
         public static readonly Vec3[] Eyes = { new Vec3(-84, 0, 44), new Vec3(0, 0, 70), new Vec3(84, 0, 44) };
-        public static readonly string[] EyeNames = { "西阵眼·镇岳碑", "南阵眼·天枢碑", "东阵眼·镇海碑" };
+        /// <summary>薄弱处的结构名(也是显示名; 画面侧按 EyePrefix 前缀认)。</summary>
+        public static readonly string[] EyeNames = { "薄弱处·西", "薄弱处·南", "薄弱处·东" };
+        public const string EyePrefix = "薄弱处·";
         public const float EyeW = 4.2f, EyeH = 9f, PlazaR = 22f;
-        // —— 正阳门破口(守住即胜) ——
+        // —— 正阳门破口(门洞外口; 旧版"守住即胜"已废) ——
         public static readonly Vec3 Breach = new Vec3(0, 0, 6);
         // —— 出生 ——
         public static readonly Vec3 ArmySpawn = new Vec3(0, 0, 200);
@@ -46,6 +50,63 @@ namespace Qingyun.Core
             (18, InnerS, 0, "床弩·丙"), (34, InnerS, 0, "床弩·丁"), (50, InnerS, 1, "东南符箭塔"),
             (-InnerHW, -34, 0, "西墙床弩"), (InnerHW, -34, 0, "东墙床弩"),
         };
+
+        // —— 承天殿部件表(邪道第五章的终局目标: 拆塌主殿、露出并毁掉阵法核心即胜; 照观星楼 GuanxingPlan 部件表的做法, 规模小一些) ——
+        // 承天殿本体仍是 Build() 里那座整体的空心殿(画面照旧按它画、碰撞照旧用它); 部件表只管耐久与"垮没垮":
+        // 台基 1、柱 8(前后檐各 4: x = ±8 / ±22.5)、墙段 5(前檐门两侧 2、山墙 2、后檐 1)、门 1、屋架 1。
+        // 主体结构垮 = 屋架毁 / 柱断到只剩 HallPillarMin 根 / 台基毁(Sim.Evil5.Hall.cs)。耐久是部件本身的数, 不乘 Structure.HpK, 也不随战况增减。
+        public const float HallHpBase = 4000f, HallHpPillar = 900f, HallHpWall = 1500f, HallHpDoor = 1000f, HallHpRoof = 3000f;
+        /// <summary>柱子只剩这么多根(含)就算主体垮了(8 根断一半)。</summary>
+        public const int HallPillarMin = 4;
+        /// <summary>承天殿: 中心、半宽、半深、檐高、屋架高(与 Build() 里 Hollow("承天殿", 0, -112, S, 46, 24, 15, ..., roofH 6) 一致); 殿前(南)檐线 z = HallZ + HallHD。</summary>
+        public const float HallZ = -112f, HallHW = 23f, HallHD = 12f, HallH = 15f, HallRoofH = 6f;
+        /// <summary>殿前空地(午门/中和殿与承天殿之间, z −88…−99)的中点: 攻守双方在这里接战。</summary>
+        public static readonly Vec3 HallFront = new Vec3(0, 0, HallZ + HallHD + 4f);
+
+        /// <summary>部件名前缀(画面侧按名字认部件)。</summary>
+        public const string HallPrefix = "承天殿·";
+
+        /// <summary>生成承天殿部件(每次开战新建, 耐久复原)。盒子都是正南北朝向(yaw 0)。</summary>
+        public static List<Structure> HallParts()
+        {
+            var list = new List<Structure>(); int id = 90000; float z0 = HallZ, zf = HallZ + HallHD, zb = HallZ - HallHD;
+            Structure P(StructureKind k, string name, float x, float z, float hw, float hd, float y0, float y1, float hp)
+            {
+                var s = new Structure { Id = id++, Kind = k, Name = HallPrefix + name, X = x, Z = z, Yaw = 0, W = hw * 2, D = hd * 2, H = y1 - y0, MaxHp = hp, Hp = hp, State = StructState.Intact,
+                    Boxes = new List<BoxCol> { new BoxCol(x, z, hw, hd, 0, y0, y1) }, Seed = id * 7919 };
+                list.Add(s); return s;
+            }
+            P(StructureKind.Temple, "台基", 0, z0, HallHW + 2f, HallHD + 2f, -.6f, .9f, HallHpBase);
+            float[] px = { -22.5f, -8f, 8f, 22.5f };
+            foreach (float x in px) P(StructureKind.Statue, "前檐柱" + (x < 0 ? "西" : "东") + (MathF.Abs(x) < 10 ? "内" : "外"), x, zf + .3f, .9f, .9f, 0, HallH, HallHpPillar);
+            foreach (float x in px) P(StructureKind.Statue, "后檐柱" + (x < 0 ? "西" : "东") + (MathF.Abs(x) < 10 ? "内" : "外"), x, zb - .3f, .9f, .9f, 0, HallH, HallHpPillar);
+            P(StructureKind.Gate, "殿门", 0, zf, 3.5f, .7f, 0, 2.8f, HallHpDoor);
+            float fw = (HallHW - 3.5f) * .5f;
+            P(StructureKind.Wall, "前檐墙西", -3.5f - fw, zf, fw, .6f, 0, HallH, HallHpWall);
+            P(StructureKind.Wall, "前檐墙东", 3.5f + fw, zf, fw, .6f, 0, HallH, HallHpWall);
+            P(StructureKind.Wall, "西山墙", -HallHW, z0, .6f, HallHD, 0, HallH, HallHpWall);
+            P(StructureKind.Wall, "东山墙", HallHW, z0, .6f, HallHD, 0, HallH, HallHpWall);
+            P(StructureKind.Wall, "后檐墙", 0, zb, HallHW, .6f, 0, HallH, HallHpWall);
+            P(StructureKind.Temple, "屋架", 0, z0, HallHW + .5f, HallHD + .5f, HallH, HallH + HallRoofH, HallHpRoof);
+            return list;
+        }
+
+        /// <summary>阵法核心: 承天殿正中(台基上)的位置、半宽、底高、高。殿立着时被殿身包住打不到; 主体结构垮了才露出来。</summary>
+        public const float CoreHW = 1.4f, CoreY0 = .9f, CoreH = 4.5f;
+        public static readonly Vec3 CorePos = new Vec3(0, 0, HallZ);
+        /// <summary>生成阵法核心(耐久由 Sim 按 E5.CORE_HP 设, 不乘 HpK)。不在 Env.Structures 里。</summary>
+        public static Structure ArrayCore(float hp) => new Structure
+        {
+            Id = 90100, Kind = StructureKind.Shrine, Name = "阵法核心", X = CorePos.X, Z = CorePos.Z, Yaw = 0, W = CoreHW * 2, D = CoreHW * 2, H = CoreH, MaxHp = hp, Hp = hp, State = StructState.Intact,
+            Boxes = new List<BoxCol> { new BoxCol(CorePos.X, CorePos.Z, CoreHW, CoreHW, 0, CoreY0, CoreY0 + CoreH) }, Seed = 90100 * 7919,
+        };
+
+        /// <summary>罩面在 p 处朝外的水平法线(单位向量)。</summary>
+        public static Vec3 DomeOut(Vec3 p)
+        {
+            float nx = (p.X - DomeC.X) / (DomeRX * DomeRX), nz = (p.Z - DomeC.Z) / (DomeRZ * DomeRZ), l = MathF.Sqrt(nx * nx + nz * nz);
+            return l < 1e-9f ? new Vec3(0, 0, 1) : new Vec3(nx / l, 0, nz / l);
+        }
 
         public static float Height(float x, float z)
         {
@@ -141,11 +202,11 @@ namespace Qingyun.Core
                 }
             }
 
-            // —— 阵眼 / 器械(由 Sim.Evil5 结算; 先以单盒占位, 不可被正道法宝伤) ——
+            // —— 阵法薄弱处 / 器械(由 Sim.Evil5 结算; 薄弱处是罩面上的一块受击区, 以单盒占位; 不可被正道法宝伤) ——
             for (int i = 0; i < Eyes.Length; i++)
             {
                 var e = Eyes[i];
-                Add(StructureKind.Shrine, "阵眼" + i + "·" + EyeNames[i], e.X, e.Z, S, EyeW, EyeW, EyeH, 1, new List<BoxCol> { new BoxCol(e.X, e.Z, EyeW * .5f, EyeW * .5f, 0, 0, EyeH) });
+                Add(StructureKind.Shrine, EyeNames[i], e.X, e.Z, S, EyeW, EyeW, EyeH, 1, new List<BoxCol> { new BoxCol(e.X, e.Z, EyeW * .5f, EyeW * .5f, 0, 0, EyeH) });
             }
             for (int i = 0; i < Machines.Length; i++)
             {

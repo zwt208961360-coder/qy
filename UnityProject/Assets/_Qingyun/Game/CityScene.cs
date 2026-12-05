@@ -7,7 +7,7 @@ namespace Qingyun.Game
     /// <summary>
     /// 承天京 · 皇城 外观(邪道第五章「皇城」; 正道第六章「观星楼」也在这座城里, 可直接复用)。
     /// 地形 / 碰撞同源 Core 的 <see cref="CityPlan"/>(护城河凹地 = CityPlan.Height), 结构按 CityPlan.Build 逐座交给 TownKit 画(可被打塌, 刷新走 TownKit 注册表);
-    /// 攻城专用的「阵眼*」「器械·*」「正阳门·门扇」不在这里画, 由 Evil5View 画。
+    /// 攻城专用的「薄弱处·*」「器械·*」「正阳门·门扇」不在这里画, 由 Evil5View 画。
     ///
     /// 复用入口(全部是 static, 只读 Core 数据, 不碰 Sim):
     ///   <see cref="Build"/>              整座城: 夜色/火光 + 地面街道护城河 + 全部结构 + 道具 + 火头 + 远景大城 + 雾带 + 布景拼杀。
@@ -25,8 +25,8 @@ namespace Qingyun.Game
         static Vector3 P(float x, float y, float z) { return new Vector3(x, y, -z); }
         static Color Lc(Color c) { c.a = 1; return KitMesh.Linear ? c.linear : c; }
 
-        /// <summary>攻城专用结构(Evil5View 画): 阵眼 / 守城器械 / 正阳门门扇。</summary>
-        public static bool IsSiegePart(string name) { return name != null && (name.StartsWith("阵眼") || name.StartsWith("器械·") || name == "正阳门·门扇"); }
+        /// <summary>攻城专用结构(Evil5View 画): 阵法薄弱处 / 守城器械 / 正阳门门扇。</summary>
+        public static bool IsSiegePart(string name) { return name != null && (name.StartsWith(CityPlan.EyePrefix) || name.StartsWith("阵眼") || name.StartsWith("器械·") || name == "正阳门·门扇"); }
         /// <summary>点是否在宫城(含城墙)范围内(Core 坐标)。</summary>
         public static bool InImperial(float x, float z) { return Mathf.Abs(x) <= CityPlan.InnerHW + 8 && z >= CityPlan.InnerN - 8 && z <= CityPlan.InnerS + 8; }
         /// <summary>可走范围外扩 6 米(Core x/z)。远景街坊不进这个矩形(那里是可玩区, 不能有没碰撞的房子)。</summary>

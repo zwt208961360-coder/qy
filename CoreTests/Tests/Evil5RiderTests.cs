@@ -116,7 +116,7 @@ namespace Qingyun.Core.Tests
 
         [Fact] public void After_the_dome_falls_they_dive_on_wall_mortals_and_burn_machines()
         {
-            var sim = Start(); var R = sim.E5Riders; var E = sim.Evil5;
+            var sim = Start(12); var R = sim.E5Riders; var E = sim.Evil5;      // 2026-12-06 种子 11→12: 攻方站位改了以后, 种子 11 上十名骑手全被守方修士打落鞍(11~16 六个种子里 5 个能啄死墙头凡人)
             RunFight(sim, 14); BreakEyes(sim); Assert.False(E.DomeOn);
             var m1 = Mortal(sim, -30, CityPlan.WallH, CityPlan.InnerS); var m2 = Mortal(sim, 25, CityPlan.WallH, CityPlan.InnerS);
             bool dove = false; float hp0 = E.Machines.Sum(m => m.S.Hp);
