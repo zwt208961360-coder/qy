@@ -125,13 +125,15 @@ namespace Qingyun.Core
         public bool MeleeSlash(Actor A)
         {
             if (A.Dead || A.Gone || A.Stagger > 0 || A.MeleeCd > 0 || A.SlashT > 0 || !A.Loadout.Guard || A.Def.Shield.Broken || Ready > 0) return false;
-            var tg = MeleeTarget(A, T.MISC.MELEE_RANGE); if (tg == null) return false;
+            var tg = MeleeTarget(A, T.MISC.MELEE_RANGE);
+            Vec3 fwd0 = A.IsPlayer ? new Vec3(-MathF.Sin(A.Input.CamYaw), 0, -MathF.Cos(A.Input.CamYaw)) : FacingOf(A);
+            if (tg == null && (!A.IsPlayer || MeleeStructure(A, fwd0) == null)) return false;      // 面前没人: 玩家可以对着器械挥(拆器械); AI 不空挥
             float cost = T.MISC.MELEE_COST * CostK(A.Def.Shield.Q);
             if (A.Ling < cost) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "法力不足", "hurt"); A.NoManaT = Time; } return false; }
             A.Ling -= cost; A.MeleeCd = T.MISC.MELEE_CD; A.SlashMax = A.SlashT = T.MISC.MELEE_T; A.SlashHit = false; A.SlashTgt = tg; A.CastT = MathF.Max(A.CastT, .35f);
             A.ShieldUp = false; A.ShieldCd = MathF.Max(A.ShieldCd, .12f);
-            A.SlashDir = (tg.Chest - A.Chest).Normalized(); A.SlashYaw = MathUtil.LookYaw(A.SlashDir.X, A.SlashDir.Z);
-            if (HbDist(A, tg) > 1.2f) { A.Kb.X += MathF.Sin(A.SlashYaw) * T.MISC.MELEE_LUNGE; A.Kb.Z += MathF.Cos(A.SlashYaw) * T.MISC.MELEE_LUNGE; }      // 自动前冲一小步
+            A.SlashDir = tg != null ? (tg.Chest - A.Chest).Normalized() : fwd0; A.SlashYaw = MathUtil.LookYaw(A.SlashDir.X, A.SlashDir.Z);
+            if (tg != null && HbDist(A, tg) > 1.2f) { A.Kb.X += MathF.Sin(A.SlashYaw) * T.MISC.MELEE_LUNGE; A.Kb.Z += MathF.Cos(A.SlashYaw) * T.MISC.MELEE_LUNGE; }      // 自动前冲一小步
             Sfx("slash"); return true;
         }
 
@@ -155,7 +157,31 @@ namespace Qingyun.Core
                 Vec3 md = w.Pos - A.Chest; float L = md.Length; if (L > R + 1 || L < 1e-4f || (md / L).Dot(dir) < cosH) continue;
                 Text(w.Pos, "斩落", "clash"); Sfx("clash"); if (A.IsPlayer) Hitstop(.03f); KnockDown(w); HitDur(w, T.MISC.MELEE_CUT, A.St.Pow); Burst(w.Pos, 0xdff4ff, 10, 8, .35f, .45f);
             }
+            if (hits == 0)      // 没砍到人: 剑落在面前的器械上(敌我同规则; 伤害 = 近身斩伤害 × 结构系数 × 境界系数, 与飞剑打建筑同一套)
+            {
+                var st = MeleeStructure(A, dir);
+                if (st != null)
+                {
+                    float dmg = T.Sword.Dmg * T.MISC.MELEE_DMG * A.St.Pow * A.St.SwordK * DmgK(A.Def.Shield.Q) * MeleeSectK(A);
+                    DamageStructure(st, dmg * StructDmgK * StructRealmK(A), A); Events.StructureHit(st, A.Chest + dir * 1.5f, A); Sfx("clash"); if (A.IsPlayer) Hitstop(.03f);
+                }
+            }
             return hits;
+        }
+
+        /// <summary>近身斩够得着的器械(Structure.IsMachine: 守城器械、床弩、拒马; 墙和房子不算, 否则贴墙举盾会变成砍墙): 沿挥剑方向在 MELEE_REACH 内取最近的一座未毁、可破坏的(没有返回 null)。</summary>
+        /// <summary>玩家面前(镜头朝向)有没有近身斩够得着的器械。</summary>
+        public bool MeleeMachineAhead(Actor A) => MeleeStructure(A, new Vec3(-MathF.Sin(A.Input.CamYaw), 0, -MathF.Cos(A.Input.CamYaw))) != null;
+
+        Structure MeleeStructure(Actor A, Vec3 dir)
+        {
+            if (!Env.Destructible) return null;
+            for (float d = .6f; d <= T.MISC.MELEE_REACH + .01f; d += .6f)
+            {
+                var s = StructureAt(A.Chest + dir * d, .5f);
+                if (s != null && s.IsMachine && !s.Indestructible && s.State != StructState.Destroyed) return s;
+            }
+            return null;
         }
 
         void MeleeHitActor(Actor A, Actor B)

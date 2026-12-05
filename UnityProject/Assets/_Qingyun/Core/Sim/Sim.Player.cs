@@ -95,7 +95,7 @@ namespace Qingyun.Core
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null) return;      // 御剑中: 不能举盾/再发剑
             if (act == "sword" && AtkList(P).TrueForAll(s => s.State != WState.Orbit || s.Broken)) return;
             if (act == "wave") { if (P.WaveCd > 0) return; if (P.Ling < 30) { NoMana(P); return; } RunAct(P, act, null); return; }      // 剑气: 立即出手, 不排队等来剑
-            if (act == "shield" && !P.ShieldUp && P.SlashT <= 0 && MeleeTarget(P, T.MISC.MELEE_RANGE) != null) { MeleeSlash(P); return; }
+            if (act == "shield" && !P.ShieldUp && P.SlashT <= 0 && (MeleeTarget(P, T.MISC.MELEE_RANGE) != null || MeleeMachineAhead(P))) { MeleeSlash(P); return; }
             if ((act == "shield" || act == "jade" || act == "qi") && (P.ShieldCd > 0 || P.ShieldUp)) return;
             Threat th = null;
             if (Assist) for (int i = 0; i < P.NThr; i++) { var t = P.Threats[i]; if (!t.Blind && t.Eta > .34f && t.Eta < 1.6f) { th = t; break; } }
@@ -325,7 +325,7 @@ namespace Qingyun.Core
                 MoveActor(P, P.MergeDir, false, dt); return;
             }
             // 防御法宝按住期间升起
-            if (P.ShieldHeld && P.SlashT <= 0 && !(P.ShieldUp && P.NThr > 0 && P.Threats[0].Eta < .5f) && MeleeTarget(P, T.MISC.MELEE_RANGE) != null) MeleeSlash(P);
+            if (P.ShieldHeld && P.SlashT <= 0 && !(P.ShieldUp && P.NThr > 0 && P.Threats[0].Eta < .5f) && (MeleeTarget(P, T.MISC.MELEE_RANGE) != null || MeleeMachineAhead(P))) MeleeSlash(P);
             else if (P.ShieldHeld && !P.ShieldUp && P.ShieldCd <= 0 && P.Q == null && P.SlashT <= 0) RaiseGuard(P, DefKind.Sword);
             else if (P.JadeHeld && !P.ShieldUp && P.ShieldCd <= 0 && P.Q == null) RaiseGuard(P, DefKind.Jade);
             else if (P.QiHeld && !P.ShieldUp && P.ShieldCd <= 0 && P.Q == null) RaiseGuard(P, DefKind.Qi);

@@ -30,6 +30,8 @@ namespace Qingyun.Core
 
     public class Structure
     {
+        /// <summary>器械(守城器械、床弩、拒马): 近身斩可以拆(Sim.Combat.cs MeleeStructure)。按名字认, 各关建器械时名字以这三种开头。</summary>
+        public bool IsMachine => Name.StartsWith("器械") || Name.StartsWith("床弩") || Name.StartsWith("拒马");
         public int Id; public StructureKind Kind; public string Name=""; public float X,Z,Yaw,W,D,H,Hp,MaxHp; public bool Indestructible; public StructState State;
         /// <summary>外壳参数(与 BuildingShell.Hollow 的入参一致, 外观层按它画墙/门洞/楼层): 层数、门洞宽、后墙是否开门、屋顶高。</summary>
         public int Floors = 1; public float DoorW = 2.2f; public bool BackDoor; public float RoofH = 1.6f; public bool Hollow; public List<BoxCol> Boxes=new List<BoxCol>(); public int Variant,Seed;
