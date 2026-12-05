@@ -31,3 +31,6 @@ Build/
 
 # 子代理的临时 worktree
 .claude/worktrees/
+_tb/
+_ty/
+_tz/
