@@ -5,8 +5,9 @@ namespace Qingyun.Core
 {
     // 正道第六章「酣战」: 陆沉(结丹圆满, 高级青云心法)率一队禁军攻打被魔道占领的观星楼。设计见 Docs/SETTINGS_正道第六章·酣战.md, 地图见 Core/World/GuanxingPlan.cs。
     // 钩子: StartFight(StartGuanxingFight) / Sim.Step(UpdateGuanxing) / UpdateEnemies(GxDrive: 凡人兵不走 AiBrain) / HookIncomingDamage(GuanxingDamage: 剑盾兵正面挡)。
-    // 黑甲军(魔道收编的凡人叛军)与禁军(陆沉带来的凡人军队)都是凡人(Realm 0, 无护体真气, 不会飞, 会高跳), 是 Actor(Kind = gx_soldier), 由 GxSoldierTick 驱动;
-    // 箭/床弩/血星是关卡自带的轻量投射物(GxShot), 打对面阵营的任何人。禁军经楼门 / 楼内木梯一层层跟上(本层敌兵清光才上)。
+    // 黑甲军(魔道收编的凡人叛军)与禁军(陆沉带来的凡人军队)都是凡人(Realm 0, 无护体真气, 不会飞, 会高跳), 是 Actor(Kind = gx_soldier),
+    // 作战由通用凡人逻辑 Sim.Mortal(MortalStep: 先打敌方凡人、再帮己方修士、躲范围招)驱动, 本文件只按任务派岗位(GxTask: 警报、上撤、断后、守高层、突击、骑兵守地面、走楼梯)。
+    // 箭/床弩是 MortalArmy 的轻量投射物(GxShot), 血星是关卡自带的。外面一开打(警报)楼里所有人立刻行动: 黑甲兵沿木梯往高处撤、各层梯口留人断后; 禁军有路就往上打。
     // 没有禁制: 楼外空域、天井都是通的, 主角可以直接飞上观星台; 楼体各部件(墙段/窗/柱/门)各自有耐久, 打坏哪块哪块通(GuanxingPlan)。
     // 离线模拟可把主角交给 AI(PlayerProxy), 胜负以 Gx.Won / 主角死亡判定。
 
@@ -18,7 +19,7 @@ namespace Qingyun.Core
         /// <summary>小队: 防御法宝使用率 / 光束使用率(原值)。</summary>
         public static float SquadDefP = .8f, SquadBeamP = .9f;
         /// <summary>禁军编制: 弓手 / 剑盾 / 枪 / 骑兵(骑兵只在外院, 进不了楼)。</summary>
-        public static int AllyArchers = 14, AllyShields = 10, AllySpears = 10, AllyCavalry = 6;
+        public static int AllyArchers = 10, AllyShields = 10, AllySpears = 10, AllyCavalry = 10;      // 十人一队(用户定): 盾、枪、弓、骑各一队, 共 40 人 4 队
         /// <summary>禁军爬一层木梯的秒数(±20%)、走到楼门/梯口的超时(超时直接算走到)。</summary>
         public static float AllyClimbT = 6f, AllyWalkMax = 20f;
         /// <summary>
@@ -31,18 +32,22 @@ namespace Qingyun.Core
         /// 门 2600: 三十多人约 35~45 秒劈开一道门(主角十几剑、几秒钟)。凡人打不动石墙, 只打门。
         /// </summary>
         public static float AllyBreachDps = 2.5f;
-        /// <summary>主角已在上层、本层却迟迟清不完(敌兵躲在够不着的地方)超过此秒数, 禁军也不再等, 直接上楼。</summary>
-        public static float AllyPushT = 60f;
-        /// <summary>禁军抢登: 陆沉在四层、四层敌兵已清, 四层的禁军不等陆沉, 先从木梯登上观星台在梯口结阵; 陆沉登台前不放箭(不惊动守台的三人)。</summary>
+        /// <summary>
+        /// 禁军突击(开打之后): 不等任何楼层状态, 有路就往上打; 本层 AllyEngageR 米内有黑甲兵 → 就地接战(梯口断后的那一小队就是这样被吃掉的), 否则直奔木梯上楼。
+        /// </summary>
+        public static float AllyEngageR = 25f;
+        /// <summary>筑基队正(两边)护着本队打: 只看得见本队脚下高度上下 LeadUpR 米以内的敌人(不飞去追头顶的修士、把灵力耗在半空)。</summary>
+        public static float LeadUpR = 8f;
+        /// <summary>禁军登观星台要等陆沉到了四层(AllyRally = true; 不然几十个凡人先上台, 被守台的三名修士白白屠掉)。四层以下不等。</summary>
         public static bool AllyRally = true;
-        /// <summary>禁军选靶时转仪中的霍蚀的距离权重(越小越优先)。</summary>
-        public static float AllyDeputyK = .5f;
+        /// <summary>警报后楼内一~三层每层留在本层梯脚断后的黑甲兵人数(刀盾、长枪、弓手轮着挑离梯脚最近的); 一层的两名骑兵上不了楼, 二层床弩手守床弩, 也留下。</summary>
+        public static int RearGuard = 3;
         /// <summary>魔道修士盯死陆沉(AiState.Prefer = "player")。false = 谁近打谁, 贴身的禁军也会挨剑。</summary>
         public static bool SquadPreferHero = true;
         /// <summary>小队与主角不在同一层多少秒后, 改为经天井/楼门追过去。</summary>
         public static float SquadApartT = 4f;
         /// <summary>
-        /// 观星台三人开场就守在台上; 楼下 SummitHoldT 秒没有进展(破门、登上新的一层、有黑甲兵阵亡)就下楼找主角。
+        /// 观星台三人开场就守在台上; 楼下 SummitHoldT 秒没有进展(破门、登上新的一层、有黑甲兵阵亡)就下楼找主角(三层那三名掩护上撤的邪修同时出击)。
         /// 主角登台或打伤他们则立刻开打。这是"主角站桩必输"的来源: 没人往上打, 楼顶的人自己下来。
         /// </summary>
         public static float SummitHoldT = 75f;
@@ -84,6 +89,13 @@ namespace Qingyun.Core
         public bool Ally, Climbing; public Actor Tgt; public float PickT, ClimbT, ClimbDur, WalkT, SpreadT; public Vec3 Off; public int StairI, Lane = 1;
         /// <summary>禁军正在劈的门(观星门 / 楼门), 没有为 null。</summary>
         public Structure Breach;
+        /// <summary>
+        /// 任务(Sim.Guanxing 的 GxTask 每帧据此给通用凡人逻辑 Sim.Mortal 派岗位): 黑甲 0 外院守岗 / 1 梯口断后 / 2 上撤 / 3 守高层(四层、观星台);
+        /// 禁军 0 突击(开打前跟着陆沉) / 5 骑兵守地面(观星门、楼门、一层梯口)。Want = 要去的层; Company = 开场所在层(编队、士气按它算)。
+        /// </summary>
+        public int Duty, Want, Company;
+        /// <summary>就地接战的对手(每 .5 秒重挑; 禁军用)、重挑倒计时。</summary>
+        public Actor Foe; public float TaskT;
     }
 
     /// <summary>箭 / 床弩矢(Kind 0 箭, 1 床弩)。Team = 射手阵营(只伤对面)。</summary>
@@ -91,7 +103,16 @@ namespace Qingyun.Core
 
     public sealed class GuanxingState
     {
-        public Actor Hero; public int Stage, HeroFloor, MaxFloor; public bool Won, AmbushSpawned, SummitSpawned;
+        public Actor Hero; public int Stage, HeroFloor, MaxFloor; public bool Won, SummitSpawned;
+        /// <summary>
+        /// 警报: 外面一开打(陆沉越过院墙 / 观星门挨打 / 黑甲兵放箭或挨打 / 魔道修士出手)就拉响, 楼里所有人立刻行动 —— 一~三层的黑甲兵留一小队守梯口, 其余沿木梯往四层、观星台撤; 禁军开始突击。
+        /// Sortie: 楼下长时间没有进展, 楼顶三人与三层三人出击(SummitHoldT)。
+        /// </summary>
+        public bool Alarm, Sortie; public float AlarmT = -1;
+        /// <summary>两边的凡人兵都由通用凡人逻辑(Sim.Mortal)驱动; 箭矢也在这里。</summary>
+        public readonly MortalArmy M = new MortalArmy();
+        /// <summary>带队修士(编制: 十人队一名筑基什长, 百人一名结丹; 两边都有, 不计入魔道小队、不算胜负)。</summary>
+        public readonly List<Actor> Cadre = new List<Actor>();
         /// <summary>黑甲军(敌)。</summary>
         public readonly List<GxSoldier> Soldiers = new List<GxSoldier>();
         /// <summary>禁军(陆沉带来的凡人军队)。</summary>
@@ -99,17 +120,16 @@ namespace Qingyun.Core
         public int AlliesAlive(int floor = -1) { int n = 0; foreach (var s in Allies) if (!s.A.Dead && (floor < 0 || s.Floor == floor)) n++; return n; }
         /// <summary>统计: 禁军射中/砍中魔道修士的次数、禁军杀敌数。</summary>
         public int AllyHitsOnSquad, AllyKills;
-        public readonly List<GxShot> Shots = new List<GxShot>();
+        public List<GxShot> Shots => M.Shots;
         public readonly List<Actor> Squad = new List<Actor>();
         public Structure Gate, Door; public readonly Structure[] Ballistae = new Structure[3];
         /// <summary>各层木梯(下标 1..4 = 从该层往上的那架)。StairGateT = 该梯最近一次放人上梯的时刻(梯上两人并行、前后隔开, 不挤成一团); StairUsed = 累计从该梯走上去的人数。</summary>
         public readonly Structure[] Stairs = new Structure[6]; public readonly float[] StairGateT = new float[6]; public readonly int[] StairUsed = new int[6], StairEntered = new int[6], RopeUsed = new int[6];
-        public readonly bool[] Awake = new bool[6]; public readonly GxSoldier[] Officers = new GxSoldier[6];
-        /// <summary>各层(1..4)已肃清: 醒着且黑甲兵死光(三层还要埋伏的三人倒下)。禁军据此上楼, HUD 打勾。</summary>
+        /// <summary>主角到过的层(只为第一次到时喊一句); 各层校尉(按开场所在层)。</summary>
+        public readonly bool[] Seen = new bool[6]; public readonly GxSoldier[] Officers = new GxSoldier[6];
+        /// <summary>各层(1..4)已肃清: 警报后本层没有活着的黑甲兵(三层还要那三名邪修倒下或离层)。只给 HUD 打勾, 禁军不看它。</summary>
         public readonly bool[] Cleared = new bool[6];
-        /// <summary>主角在上层、本层未肃清的累计秒数(超过 GxTune.AllyPushT 禁军不再等)。</summary>
-        public readonly float[] PushT = new float[6];
-        /// <summary>三层埋伏的三人。</summary>
+        /// <summary>三层掩护上撤的三人(开场就在三层梁上)。</summary>
         public readonly List<Actor> Ambush = new List<Actor>();
         public bool GateBarked, SummitBarked; public int LastAlive = -1;
         /// <summary>血星: 进行中 / 落点 / 剩余预警秒 / 下一颗倒计时。</summary>
@@ -135,10 +155,10 @@ namespace Qingyun.Core
         {
             "破开观星门（禁军要走门；你可以御剑翻墙）",
             "冲过外院，破开楼门",
-            "一层承露堂：肃清守军，上楼",
-            "二层列宿廊：肃清守军，上楼",
-            "三层璇玑阁：肃清守军，上楼",
-            "四层司天监：肃清守军，登观星台",
+            "一层承露堂：守军正沿楼梯往上撤，追上去",
+            "二层列宿廊：截住上撤的守军",
+            "三层璇玑阁：击败掩护上撤的邪修，截住上撤的守军",
+            "四层司天监：守军集结于此，会同禁军攻破，登观星台",
             "观星台：击败魔道小队（先杀霍蚀，可止血星）",
         };
 
@@ -154,7 +174,8 @@ namespace Qingyun.Core
             if (!_gxStories) { _gxS1 = Story1; _gxS2 = Story2; _gxS3 = Story3; _gxStories = true; }
             Story1 = Story6 ?? new StoryLines(); Story2 = null; Story3 = null;      // 战斗喊话只取本章(否则第一章沈长老的话会冒出来)
 
-            var G = Gx = new GuanxingState(); _gxOf.Clear(); _gxApart.Clear(); _gxNavStuck.Clear(); _gxNavSide.Clear(); _gxHold.Clear(); _gxHome.Clear();
+            var G = Gx = new GuanxingState(); _gxOf.Clear(); _gxApart.Clear(); _gxNavStuck.Clear(); _gxNavSide.Clear(); _gxHold.Clear(); _gxHome.Clear(); _gxCover.Clear(); _gxLeadOf.Clear(); _gxJam.Clear();
+            MortalReset(); GxArmyHooks(G.M);
             foreach (var s in Env.Structures)
             {
                 string n = s.Name;
@@ -170,8 +191,10 @@ namespace Qingyun.Core
 
             foreach (var post in GuanxingPlan.Posts()) GxSpawnSoldier(post);
             foreach (var post in GuanxingPlan.AllyPosts(GxTune.AllyArchers, GxTune.AllyShields, GxTune.AllySpears, GxTune.AllyCavalry)) GxSpawnSoldier(post, true);
-            G.Awake[0] = true;
+            G.Seen[0] = true;
             G.SummitSpawned = true; G.SummitT = 0; GxSpawnSquad(5);      // 宁无归、霍蚀、鸦七开场就守在观星台(守台规则见 GxSquadNav)
+            GxSpawnSquad(3);      // 血鹞、阴九、卜三娘开场就在三层梁上: 警报后掩护楼下的人上撤(不再靠踏入触发)
+            GxCadre();            // 编制: 十人队一名筑基什长(两边都配)
 
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;
             Mode = GameMode.Fight; Ready = 2.0f; FightT = 0; BarkLast = -99;
@@ -197,7 +220,7 @@ namespace Qingyun.Core
         public void ExitGuanxing()
         {
             if (_gxStories) { Story1 = _gxS1; Story2 = _gxS2; Story3 = _gxS3; _gxStories = false; }
-            Gx = null; _gxOf.Clear();
+            Gx = null; _gxOf.Clear(); _gxLeadOf.Clear(); _gxJam.Clear(); MortalReset();
         }
 
         /// <summary>重来: 不重建场景, 按 id 把结构耐久/状态/盒子复原(外观层按状态刷新)。</summary>
@@ -225,27 +248,77 @@ namespace Qingyun.Core
         {
             float y = p.Floor == 0 ? (!ally && MathF.Abs(p.Z - GuanxingPlan.CZ1) < 2 ? GuanxingPlan.CWallH : 0) : p.Floor >= 5 ? GuanxingPlan.SummitY : GuanxingPlan.FloorY(p.Floor);
             bool cav = p.R == GuanxingPlan.Role.Cavalry;
-            var spec = new ActorSpec
-            {
-                Kind = GxSoldierKind, Name = GxSoldierName(p.R, ally), Team = ally ? Team.Player : Team.Enemy, Realm = 0, Stage = 0, HbR = cav ? .85f : .42f, Look = (ally ? "gx_ally_" : "gx_") + p.R.ToString().ToLowerInvariant(),
-                Loadout = new Loadout { Swords = 0, Guard = false, Jade = false, Blink = false, Wave = false, Mist = false, Palm = false, Pofog = 0 },
-                Ai = new AiState { Skill = .5f, Sense = false, CanFly = false }, X = p.X, Y = y, Z = p.Z,
-            };
-            var A = CreateActor(spec); A.Pos = new Vec3(p.X, GroundAt(p.X, y + .3f, p.Z), p.Z); A.Yaw = p.Yaw; A.MaxQi = 0; A.Qi = 0; A.OnGround = true; UpdateBoxes(A);
-            float k = p.R == GuanxingPlan.Role.Shield ? GxTune.ShieldHpK : p.R == GuanxingPlan.Role.Spear ? GxTune.SpearHpK : cav ? GxTune.CavHpK : p.R == GuanxingPlan.Role.Officer ? GxTune.OfficerHpK : p.R == GuanxingPlan.Role.Ballista ? GxTune.CrewHpK : GxTune.ArcherHpK;
-            StoryScaleHp(A, k);
-            A.Gone = p.Floor != 0;      // 其余楼层的兵: 主角(或禁军)上到该层前不在场
-            var s = new GxSoldier { A = A, Role = p.R, Floor = p.Floor, Home = A.Pos, HomeYaw = p.Yaw, Mount = p.Mount, Guard = p.R == GuanxingPlan.Role.Shield ? GxTune.ShieldGuard : 0, Active = p.Floor == 0, Cd = Rng.Range(.5f, 2.5f), Ally = ally };
+            // 与皇城同一个生成函数(Realm 0、无法宝、无护体真气、气血 = 凡人基础 × 兵种倍率): 同一兵种在各处一致
+            var u = MortalSpawn(Gx.M, p.R, ally, ally ? Team.Player : Team.Enemy, GxSoldierName(p.R, ally), p.X, y, p.Z, p.Yaw);
+            var s = u.S; var A = s.A;
+            s.Floor = s.Company = s.Want = p.Floor; s.Mount = p.Mount; s.Cd = Rng.Range(.5f, 2.5f);
             s.Fixed = !ally && p.Floor == 0 && y > 4;      // 墙头弓手: 不下墙
+            u.Group = p.Floor; u.Slot = ally ? Gx.Allies.Count : Gx.Soldiers.Count;
+            if (s.Fixed) { u.Wall = true; u.X0 = A.Pos.X - .6f; u.X1 = A.Pos.X + .6f; u.Z0 = A.Pos.Z - .6f; u.Z1 = A.Pos.Z + .6f; }
+            u.Leash = cav ? 70 : p.R == GuanxingPlan.Role.Shield ? 20 : 12;
+            // 站位偏移(禁军跟着陆沉时: 盾/枪在身边 3~6 米, 弓手 7~11 米, 骑兵 10~16 米; 两边在梯脚候场、攀索时也按它散开)
+            float r = p.R == GuanxingPlan.Role.Archer ? Rng.Range(7f, 11f) : cav ? Rng.Range(10f, 16f) : Rng.Range(3f, 6f), a = Rng.Range(0f, MathF.PI * 2);
+            s.Off = new Vec3(MathF.Sin(a) * r, 0, MathF.Cos(a) * r);
             if (ally)
-            {   // 跟着陆沉时的站位: 盾/枪在身边 3~6 米, 弓手 7~11 米, 骑兵 10~16 米
-                float r = p.R == GuanxingPlan.Role.Archer ? Rng.Range(7f, 11f) : cav ? Rng.Range(10f, 16f) : Rng.Range(3f, 6f), a = Rng.Range(0f, MathF.PI * 2);
-                s.Off = new Vec3(MathF.Sin(a) * r, 0, MathF.Cos(a) * r); s.PickT = Rng.Range(0f, .5f);
+            {
+                u.Group = cav ? 3 : p.R == GuanxingPlan.Role.Shield ? 0 : p.R == GuanxingPlan.Role.Spear ? 1 : 2;
+                if (cav) s.Duty = 5;
                 Gx.Allies.Add(s);
             }
             else Gx.Soldiers.Add(s);
             _gxOf[A] = s;
             if (!ally && p.R == GuanxingPlan.Role.Officer) Gx.Officers[p.Floor] = s;
+        }
+
+        // ================= 编制(用户定的全局规则, 与皇城同一套 MortalCadre / MortalOrganize) =================
+        readonly Dictionary<Actor, MortalSquad> _gxLeadOf = new Dictionary<Actor, MortalSquad>();
+        /// <summary>
+        /// 两边都按人数配带队修士: 十人一队一名筑基什长(每满百人一名结丹百夫长; 本章两边都不满百, 没有)。
+        /// 人数都取整十, 每队正好十人: 黑甲军 70 人按开场所在层编队(外院 20 人两队, 一~四层、观星台各 10 人一队: 7 名筑基);
+        /// 禁军 40 人按兵种编队(盾、枪、弓、骑各一队: 4 名筑基; 骑兵那一队守地面)。队正阵亡: 沿用 Sim.Mortal 的规则(本队受挫后撤, 再并入邻队)。
+        /// 什长是普通修士 AI(AiBrain), 护着本队(MortalLeadTick); 队伍换了层, 什长经天井/楼门飞过去(GxLeaderNav)。不计入魔道小队、不算胜负。
+        /// </summary>
+        void GxCadre()
+        {
+            var G = Gx; var M = G.M; int li = 0;
+            void Org(Func<MortalUnit, bool> pick, bool ally)
+            {
+                int n = 0; foreach (var u in M.Units) if (pick(u)) n++;
+                if (n == 0) return;
+                MortalCadre(n, out int zj, out _, out _);
+                var leaders = new List<Actor>(); Vec3 c = Vec3.Zero; int k = 0; foreach (var u in M.Units) if (pick(u)) { c += u.A.Pos; k++; } c /= k;
+                for (int i = 0; i < zj; i++, li++)
+                {
+                    string sect = ally ? "qingyun" : (li % 2 == 0 ? "fengyu" : "wudu");
+                    string name = ally ? "青云什长" : sect == "fengyu" ? "风雨楼什长" : "雾都什长";
+                    string look = ally ? (i % 2 == 0 ? "bailu" : "hansong") : (i % 2 == 0 ? "xueying" : "guishou");
+                    leaders.Add(GxSpawnLeader(ally, name, sect, look, c));
+                }
+                foreach (var sq in MortalOrganize(M, pick, leaders, null))
+                {
+                    var L = sq.Leader; if (L == null) continue; _gxLeadOf[L] = sq;
+                    var sc = sq.Center; float ly = sc.Y + .1f; L.Pos = new Vec3(sc.X + 1.5f, GroundAt(sc.X + 1.5f, ly + .3f, sc.Z + 2), sc.Z + 2); UpdateBoxes(L);
+                    if (GuanxingPlan.InTower(L.Pos.X, L.Pos.Z, -.5f) && L.Pos.Y < ly - 2) { L.Pos.Y = ly; L.Fly = true; L.OnGround = false; }      // 脚下是天井: 悬在本层高度
+                }
+            }
+            for (int f = 0; f <= 5; f++) { int ff = f; Org(u => !u.Def && u.S.Company == ff, false); }
+            Org(u => u.Def && u.S.Role != GuanxingPlan.Role.Cavalry, true);
+            Org(u => u.Def && u.S.Role == GuanxingPlan.Role.Cavalry, true);
+            EAlive = Count(Team.Enemy);
+        }
+
+        Actor GxSpawnLeader(bool ally, string name, string sect, string look, Vec3 at)
+        {
+            var spec = new ActorSpec
+            {
+                Kind = "fighter", Name = name, Team = ally ? Team.Player : Team.Enemy, Realm = 1, Stage = Rng.Int(3), Evil = !ally, Fly = false, HbR = .44f, Look = look,
+                Loadout = Sects.LoadoutOf(sect), Gongfa = Sects.GongfaOf(sect, 1), X = at.X, Y = at.Y, Z = at.Z,
+                Ai = new AiState { Skill = GxTune.SquadSkill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f, WaveP = ally ? .14f : 0, BeamP = ally ? .15f : .6f, PalmP = .25f, DefP = .85f, MistUse = false, YudengP = 0 },
+            };
+            spec.Loadout.Yudeng = false;
+            var A = SpawnUnit(spec); A.Sect = sect; A.Def.Shield.Name = Sects.GuardName(A); if (A.Ai != null) A.Ai.Monk = false;
+            A.Loadout.Yudeng = false; A.Loadout.Piaoyao = false;
+            Gx.Cadre.Add(A); return A;
         }
 
         void GxSpawnSquad(int floor)
@@ -263,9 +336,8 @@ namespace Qingyun.Core
                 };
                 var A = SpawnUnit(spec); A.Sect = d.Sect; A.Def.Shield.Name = Sects.GuardName(A); if (A.Ai != null) A.Ai.Monk = false;
                 var H = Gx.Hero; if (H != null) A.Yaw = MathUtil.LookYaw(H.Pos.X - A.Pos.X, H.Pos.Z - A.Pos.Z);
-                Gx.Squad.Add(A); if (floor >= 5) { _gxHold.Add(A); _gxHome[A] = A.Pos; } else Gx.Ambush.Add(A);
+                Gx.Squad.Add(A); _gxHome[A] = A.Pos; if (floor >= 5) _gxHold.Add(A); else { Gx.Ambush.Add(A); _gxCover.Add(A); }
                 if (d.Name == GuanxingPlan.DeputyName) Gx.Deputy = A; if (d.Name == GuanxingPlan.LeaderName) Gx.Leader = A;
-                Burst(A.Chest, 0x401020, 20, 6, .6f, 1f);
             }
             EAlive = Count(Team.Enemy);
         }
@@ -289,30 +361,27 @@ namespace Qingyun.Core
             }
             if (gateOpen && !G.GateBarked) { G.GateBarked = true; G.SummitT = G.Elapsed; GxSay("gx_gate", true); }
             if (G.Door != null && G.Door.State == StructState.Destroyed && G.Stage < 2) G.SummitT = G.Elapsed;
-            // —— 楼层唤醒(主角或禁军到了该层) ——
+            // —— 主角第一次到某层: 喊一句(只是台词, 不触发任何东西) ——
             for (int f = 1; f <= 5; f++)
             {
-                if (G.Awake[f]) continue;
-                bool allyUp = false; if (f <= 4) foreach (var a in G.Allies) if (a.Floor >= f && !a.A.Dead) { allyUp = true; break; }
-                bool wake = hf >= f || allyUp
-                    ||(f == 1 && G.Door != null && G.Door.State == StructState.Destroyed && H.Pos.DistanceTo(new Vec3(0, 0, GuanxingPlan.TC.Z + GuanxingPlan.TH)) < 30);
-                if (!wake) continue;
-                G.Awake[f] = true;
-                foreach (var s in G.Soldiers) if (s.Floor == f && !s.A.Dead) { s.Active = true; s.A.Gone = false; s.Cd = MathF.Max(s.Cd, Rng.Range(.8f, 2f)); }
-                if (f <= 4 && hf == f) GxSay("gx_floor" + f, true);
+                if (G.Seen[f] || hf != f) continue;
+                G.Seen[f] = true;
+                if (f <= 4) GxSay("gx_floor" + f, true);
+                if (f == 3 && G.Ambush.Exists(a => !a.Dead && !a.Gone)) GxSay("gx_ambush", true);
             }
-            // —— 黑甲兵阵亡也算楼下有进展 ——
-            int alive = G.SoldiersAlive(); if (alive < G.LastAlive) G.SummitT = G.Elapsed; G.LastAlive = alive;
-            // —— 埋伏 / 登台 ——
-            if (!G.AmbushSpawned && hf >= 3) { G.AmbushSpawned = true; GxSpawnSquad(3); GxSay("gx_ambush", true); DoShake(.4f); }
+            // —— 警报: 外面一开打, 楼里所有人立刻行动(不看主角到了哪一层) ——
+            if (!G.Alarm && GxAlarmNow(H, hf)) GxRaiseAlarm();
+            // —— 黑甲兵、黑甲军的筑基队正、魔道小队有人阵亡也算楼下有进展 ——
+            int alive = G.SoldiersAlive() + G.SquadAlive; foreach (var c in G.Cadre) if (c.Team == Team.Enemy && !c.Dead) alive++;
+            if (alive < G.LastAlive) G.SummitT = G.Elapsed; G.LastAlive = alive;
             if (!G.SummitBarked && G.MaxFloor >= 5) { G.SummitBarked = true; GxSay("gx_summit", true); }
-            // —— 各层肃清(禁军据此上楼) ——
+            // —— 楼下久无进展: 楼顶三人、三层三人出击(站桩必输) ——
+            if (!G.Sortie && !G.Won && G.Elapsed - G.SummitT > GxTune.SummitHoldT) { G.Sortie = true; if (!G.Alarm) GxRaiseAlarm(); }
+            // —— 各层肃清(只给 HUD 打勾; 禁军不等它) ——
             for (int f = 1; f <= 4; f++)
             {
-                if (G.Cleared[f]) continue;
-                if (hf > f) G.PushT[f] += dt;
-                if (!G.Awake[f] || G.SoldiersAlive(f) > 0) continue;
-                if (f == 3 && (!G.AmbushSpawned || G.Ambush.Exists(a => !a.Dead && !a.Gone && GuanxingPlan.FloorOf(a.Pos) == 3 && GuanxingPlan.InTower(a.Pos.X, a.Pos.Z)))) continue;
+                if (G.Cleared[f] || !G.Alarm || G.SoldiersAlive(f) > 0) continue;
+                if (f == 3 && G.Ambush.Exists(a => !a.Dead && !a.Gone && GuanxingPlan.FloorOf(a.Pos) == 3 && GuanxingPlan.InTower(a.Pos.X, a.Pos.Z))) continue;
                 G.Cleared[f] = true;
                 if (hf == f) GxSay(f == 4 ? "gx_heaven" : "gx_grille", true);
             }
@@ -323,17 +392,16 @@ namespace Qingyun.Core
                 GxConfine(A);
             }
             GxRail();
-            // —— 禁军进楼 / 爬梯 ——
-            GxAllyClimb(dt);
-            // —— 箭 ——
-            GxShots(dt);
+            // —— 凡人: 按任务派岗位(上撤/断后/守高层/突击/守地面/走楼梯/劈门), 再交给通用凡人逻辑打仗 ——
+            if (!H.Dead) { GxTasks(dt); MortalStep(G.M, dt); }      // 胜后黑甲兵已 Gone, 禁军照常走(收尾 / 测试里接着上楼)
             // —— 血星引 ——
             GxStar(dt);
             // —— 胜负 ——
-            if (!G.Won && G.AmbushSpawned && G.SummitSpawned && G.SquadAlive == 0)
+            if (!G.Won && G.SummitSpawned && G.SquadAlive == 0)
             {
                 G.Won = true; G.Shots.Clear(); G.StarOn = false;
                 foreach (var s in G.Soldiers) if (!s.A.Dead) { s.Routed = true; s.A.Gone = true; }
+                foreach (var c in G.Cadre) if (!c.Dead && c.Team == Team.Enemy) c.Gone = true;      // 黑甲军的什长随残兵一起降了
                 GxSay("gx_win", true); EAlive = Count(Team.Enemy); EndT = MathF.Min(EndT, 2.2f); SlowK = .3f; SlowT = 1.2f; DoShake(.6f);
             }
             if (G.Deputy != null && G.Deputy.Dead && !G.Deputy.LowBark) { G.Deputy.LowBark = true; GxSay("gx_deputy_down", true); }
@@ -354,7 +422,6 @@ namespace Qingyun.Core
                 foreach (var s in pass == 0 ? G.Soldiers : G.Allies)
                 {
                     var A = s.A; if (s.Floor < 1 || A.Dead || A.Gone) continue;
-                    if (!s.Ally && s.Floor >= 2 && A.OnGround && A.Pos.Y < (s.Floor >= 5 ? GuanxingPlan.SummitY : GuanxingPlan.FloorY(s.Floor)) - 3f) { s.Floor = Math.Max(1, GuanxingPlan.FloorOf(A.Pos)); s.Home = A.Pos; }      // 黑甲兵脚下的楼板被打穿掉了下去: 就地在那一层接着打
                     float lim = lim0 - A.HbR, dx = A.Pos.X - GuanxingPlan.TC.X, dz = A.Pos.Z - GuanxingPlan.TC.Z;
                     if (MathF.Abs(dx) > lim || MathF.Abs(dz) > lim)
                     {
@@ -380,7 +447,12 @@ namespace Qingyun.Core
                 foreach (var s in pass == 0 ? Gx.Soldiers : Gx.Allies)
                 {
                     var A = s.A; if (A.Dead || A.Gone) continue;      // 逐个盒子比高度: 木梯的踏板一级一个高度, 站在哪一级都得掉
-                    foreach (var b in st.Boxes) if (MathF.Abs(A.Pos.Y - b.Y1) <= .8f && b.PointInside(new Vec3(A.Pos.X, b.Y1, A.Pos.Z), A.HbR)) { A.OnGround = false; s.Fixed = false; break; }
+                    foreach (var b in st.Boxes) if (MathF.Abs(A.Pos.Y - b.Y1) <= .8f && b.PointInside(new Vec3(A.Pos.X, b.Y1, A.Pos.Z), A.HbR))
+                    {
+                        A.OnGround = false; s.Fixed = false;
+                        var u = MortalOf(A); if (u != null && u.Wall) { u.Wall = false; u.X0 = u.Z0 = -1e9f; u.X1 = u.Z1 = 1e9f; }      // 墙头弓手脚下的墙段塌了: 落地接着打
+                        break;
+                    }
                 }
             var c = new Vec3(st.X, (y0 + y1) * .5f, st.Z); Burst(c, 0x8a5a48, 26, 7, 1.1f, 1.8f); Burst(c, 0x5a4a40, 14, 4, 1.4f, 2.4f);
         }
@@ -388,18 +460,23 @@ namespace Qingyun.Core
         // ================= 黑甲军 =================
         GxSoldier GxSoldierOf(Actor A) => A != null && _gxOf.TryGetValue(A, out var s) ? s : null;
 
-        /// <summary>UpdateEnemies 钩子: 黑甲军不交给 AiBrain(返回 true = 已处理)。</summary>
+        /// <summary>
+        /// UpdateEnemies 钩子(返回 true = 已处理): 凡人兵不交给 AiBrain —— 决策在 UpdateGuanxing 里由 MortalStep 做完(想走的速度已预写进 Vel),
+        /// 这里只做一次零输入 MoveActor(重力/碰撞/击退/惯性; 皇城同一做法)。站定不动的跳过整套碰撞(数十兵同屏时的主要开销)。
+        /// 修士: 魔道小队跨层追人 / 守台 / 掩护(GxSquadNav), 带队修士跟着本队换层(GxLeaderNav)。
+        /// </summary>
         bool GxDrive(Actor A, float dt)
         {
-            if (A.Kind != GxSoldierKind) return GxSquadNav(A, dt);
-            var s = GxSoldierOf(A); if (s == null || Gx == null || FightKind != GxKind) { MoveActor(A, Vec3.Zero, false, dt); return true; }
-            GxSoldierTick(s, dt); return true;
+            if (A.Kind != GxSoldierKind) return GxSquadNav(A, dt) || GxLeaderNav(A, dt);
+            if (Gx != null && FightKind == GxKind && A.Mv.LengthSq < 1e-4f && A.OnGround && !A.Fly && A.Kb.LengthSq < .0025f && A.Vel.X * A.Vel.X + A.Vel.Z * A.Vel.Z < .0025f && MathF.Abs(A.Vel.Y) < .05f && MathF.Abs(A.Vy) < .05f)
+            { A.Vel.X = 0; A.Vel.Z = 0; A.Hspeed = 0; return true; }
+            MoveActor(A, Vec3.Zero, false, dt); return true;
         }
 
         readonly Dictionary<Actor, float> _gxApart = new Dictionary<Actor, float>();
         readonly Dictionary<Actor, Vec3> _gxNavStuck = new Dictionary<Actor, Vec3>();
         readonly Dictionary<Actor, float> _gxNavSide = new Dictionary<Actor, float>();
-        readonly HashSet<Actor> _gxHold = new HashSet<Actor>(); readonly Dictionary<Actor, Vec3> _gxHome = new Dictionary<Actor, Vec3>();
+        readonly HashSet<Actor> _gxHold = new HashSet<Actor>(), _gxCover = new HashSet<Actor>(); readonly Dictionary<Actor, Vec3> _gxHome = new Dictionary<Actor, Vec3>();
         /// <summary>
         /// 魔道小队跨层追人: 与主角不在同一层超过 GxTune.SquadApartT 秒 → 接管移动, 经天井(楼内) / 楼门(进出楼)飞到主角那层再交回 AiBrain。
         /// AiBrain 不懂楼层, 否则会隔着楼板干耗(或卡在楼门上方的墙角)。返回 true = 本帧已处理。
@@ -412,21 +489,65 @@ namespace Qingyun.Core
             {
                 // 霍蚀转浑天仪施血星引: 主角不近身(ChannelR 米)、他没掉到半血以下, 就守在仪旁不出手
                 bool channel = A == G.Deputy && A.Hp > A.MaxHp * GxTune.ChannelHpK && A.Pos.DistanceTo(G.Hero.Pos) > GxTune.ChannelR;
-                if (!channel && (G.MaxFloor >= 5 || A.Hp < A.MaxHp - .5f || G.Elapsed - G.SummitT > GxTune.SummitHoldT)) _gxHold.Remove(A);
+                if (!channel && (G.MaxFloor >= 5 || A.Hp < A.MaxHp - .5f || G.Sortie)) _gxHold.Remove(A);
+                else { GxHover(A, dt); return true; }
+            }
+            // 三层三人掩护上撤: 陆沉进了二~四层(楼内)、或打伤他们、或楼下久无进展(出击) → 放开手脚(之后照常跨层追陆沉);
+            // 否则守在三层: 有禁军上到三层就迎上去打(交给 AiBrain), 被引离三层就飞回来, 没人来就悬在梁上
+            if (_gxCover.Contains(A))
+            {
+                int hc = G.HeroFloor;
+                if (G.Sortie || A.Hp < A.MaxHp - .5f || (hc >= 2 && hc <= 4)) _gxCover.Remove(A);
                 else
                 {
-                    var home = _gxHome.TryGetValue(A, out var hp0) ? hp0 : A.Pos; var d = home - A.Pos; var hmv = d.Length > .6f ? d.Normalized() * .6f : Vec3.Zero;
-                    var H0 = G.Hero; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(H0.Pos.X - A.Pos.X, H0.Pos.Z - A.Pos.Z), 1 - MathF.Exp(-dt * 4));
-                    A.WantDash = false; A.Mv = hmv; MoveActor(A, hmv, false, dt); return true;
+                    if (GxInFloor(A.Pos) != 3) return GxFlyRoute(A, dt, 3, _gxHome[A], 0f);
+                    foreach (var s in G.Allies) if (!s.A.Dead && s.Floor == 3 && s.A.Pos.DistanceTo(A.Pos) < 30) return false;
+                    GxHover(A, dt); return true;
                 }
             }
-            int hf = G.HeroFloor, af = GuanxingPlan.InTower(A.Pos.X, A.Pos.Z, .9f) ? Math.Max(1, GuanxingPlan.FloorOf(A.Pos)) : 0;      // 贴着外墙算楼外
+            return GxFlyRoute(A, dt, G.HeroFloor, G.Hero.Pos, GxTune.SquadApartT);
+        }
+
+        /// <summary>某处所在层(贴着外墙算楼外 0; 楼内 1..4; 观星台 5)。</summary>
+        static int GxInFloor(Vec3 p) => GuanxingPlan.InTower(p.X, p.Z, .9f) ? Math.Max(1, GuanxingPlan.FloorOf(p)) : 0;
+
+        /// <summary>守位的修士: 悬在原位(开场位置), 面朝陆沉。</summary>
+        void GxHover(Actor A, float dt)
+        {
+            var home = _gxHome.TryGetValue(A, out var hp0) ? hp0 : A.Pos; var d = home - A.Pos; var hmv = d.Length > .6f ? d.Normalized() * .6f : Vec3.Zero;
+            var H0 = Gx.Hero; A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(H0.Pos.X - A.Pos.X, H0.Pos.Z - A.Pos.Z), 1 - MathF.Exp(-dt * 4));
+            A.WantDash = false; A.Mv = hmv; MoveActor(A, hmv, false, dt);
+        }
+
+        /// <summary>带队修士: 本队换了层(上撤 / 突击上楼 / 进楼), 什长离开本队所在层超过 1.5 秒就经天井/楼门飞过去; 同层时交回 AiBrain(MortalLeadTick 管护队、回队)。</summary>
+        bool GxLeaderNav(Actor A, float dt)
+        {
+            var G = Gx; if (G == null || FightKind != GxKind || G.Won || A.Dead || A.Gone || !_gxLeadOf.TryGetValue(A, out var sq) || sq.Alive == 0) return false;
+            var at = GxAnchor(sq); return GxFlyRoute(A, dt, GxInFloor(at), at, 1.5f);
+        }
+
+        /// <summary>本队的位置: 人最多的那一层上的人的重心(梯上走着的不算拖后腿)。</summary>
+        Vec3 GxAnchor(MortalSquad sq)
+        {
+            Span<int> n = stackalloc int[6]; foreach (var u in sq.Men) if (!u.A.Dead && !u.A.Gone) n[Math.Min(5, Math.Max(0, u.S.Floor))]++;
+            int best = 0; for (int f = 1; f < 6; f++) if (n[f] > n[best]) best = f;
+            Vec3 c = Vec3.Zero; int k = 0; foreach (var u in sq.Men) if (!u.A.Dead && !u.A.Gone && u.S.Floor == best) { c += u.A.Pos; k++; }
+            return k > 0 ? c / k : sq.Center;
+        }
+
+        /// <summary>
+        /// 会飞的人换层: 与目标(层 hf、位置 tpos)不在同一层超过 wait 秒 → 接管移动, 经天井(楼内) / 楼门(进出楼)飞过去再交回 AiBrain。
+        /// AiBrain 不懂楼层, 否则会隔着楼板干耗(或卡在楼门上方的墙角)。返回 true = 本帧已处理。
+        /// </summary>
+        bool GxFlyRoute(Actor A, float dt, int hf, Vec3 tpos, float wait)
+        {
+            var G = Gx; int af = GxInFloor(A.Pos);
             _gxApart.TryGetValue(A, out float apart);
             bool sky(int f) => f == 0 || f == 5;      // 楼外 / 观星台: 露天, 彼此之间直接飞
             bool below = af == 0 && hf == 5 && A.Pos.Y < GuanxingPlan.SummitY + 1;      // 楼外低处 → 观星台: 先贴着楼身拔高, 免得一头撞在外墙上
             bool above = af == 5 && hf == 0;      // 观星台 → 楼外: 先越过台沿飞出楼身范围(AiBrain 会贴着台沿走、或一头扎进天井)
             if (af == hf || (sky(af) && sky(hf) && !below && !above)) { if (apart > 0) _gxApart[A] = 0; return false; }
-            apart += dt; _gxApart[A] = apart; if (apart < GxTune.SquadApartT) return false;
+            apart += dt; _gxApart[A] = apart; if (apart < wait) return false;
             var c = GuanxingPlan.TC; float doorZ = c.Z + GuanxingPlan.TH, topY = GuanxingPlan.SummitY + 3; Vec3 mv;
             bool doorOpen = G.Door != null && G.Door.State == StructState.Destroyed;
             Vec3 Toward(float x, float y, float z) { var d = new Vec3(x - A.Pos.X, (y - A.Pos.Y) * .5f, z - A.Pos.Z); float l = d.Length; return l > .01f ? d / MathF.Max(1f, l) : Vec3.Zero; }
@@ -449,13 +570,13 @@ namespace Qingyun.Core
                 else mv = A.Pos.Y < topY - 1 ? new Vec3(0, 1, 0) : Toward(c.X, topY, c.Z);
             }
             else if (below) mv = new Vec3(0, 1, 0);
-            else if (above) { var H1 = G.Hero.Pos; mv = Toward(H1.X, GuanxingPlan.SummitY + 4, H1.Z); mv.Y = MathUtil.Clamp((GuanxingPlan.SummitY + 4 - A.Pos.Y) * .5f, -1, 1); }
+            else if (above) { var H1 = tpos; mv = Toward(H1.X, GuanxingPlan.SummitY + 4, H1.Z); mv.Y = MathUtil.Clamp((GuanxingPlan.SummitY + 4 - A.Pos.Y) * .5f, -1, 1); }
             else mv = Atrium(hf >= 5 ? GuanxingPlan.SummitY + 2 : GuanxingPlan.FloorY(hf) + 2.5f);      // 楼内换层(含观星台 ↔ 楼内): 先到天井, 再升降
             // 卡住(柱子挡在直线上): 1 秒内几乎没动 → 侧移 1.2 秒
             if (!_gxNavStuck.TryGetValue(A, out var ns)) ns = new Vec3(A.Pos.X, 0, A.Pos.Z);
             float side = 0; _gxNavSide.TryGetValue(A, out side);
             if (MathF.Abs(side) > .01f) { side -= MathF.Sign(side) * dt; if (MathF.Abs(side) < .02f) side = 0; float sg = MathF.Sign(side); mv = new Vec3(-mv.Z * sg, mv.Y, mv.X * sg) * .9f + mv * .3f; }
-            else if (apart - GxTune.SquadApartT > 1f && ((int)(apart * 1f) != (int)((apart - dt) * 1f)))
+            else if (apart - wait > 1f && ((int)(apart * 1f) != (int)((apart - dt) * 1f)))
             {
                 float moved = MathF.Sqrt((A.Pos.X - ns.X) * (A.Pos.X - ns.X) + (A.Pos.Z - ns.Z) * (A.Pos.Z - ns.Z)) + MathF.Abs(A.Pos.Y - ns.Y);
                 if (moved < .6f) side = Rng.Next() < .5f ? 1.2f : -1.2f;
@@ -469,145 +590,226 @@ namespace Qingyun.Core
             return true;
         }
 
-        float GxMorale(int floor)
+        // ================= 凡人: 给通用凡人逻辑(Sim.Mortal)的地形与关卡钩子 =================
+        void GxArmyHooks(MortalArmy M)
         {
-            var o = floor >= 0 && floor < Gx.Officers.Length ? Gx.Officers[floor] : null; if (o == null) return 1f;
-            return o.A.Dead ? 1f / 1.3f : 1f / .8f;
+            M.Apart = GxApart; M.Keep = GxKeepIn; M.Anchor = GxAnchor; M.Route = GxRoute;
+            M.Rear = u => u.S.Home;      // 什长阵亡: 往自己的岗位退
+            // 床弩手: 床弩还在就操弩, 毁了改用弓
+            M.Mounted = u => { var s = u.S; if (s.Role != GuanxingPlan.Role.Ballista || s.Mount < 0) return false; var b = Gx?.Ballistae[s.Mount]; if (b == null || b.State == StructState.Destroyed) { s.Mount = -1; return false; } return true; };
+            // 士气: 本队(开场所在层)的校尉活着出手快(×1.25), 阵亡了慢(×.77); 禁军没有校尉
+            M.Morale = u => { var s = u.S; var o = !s.Ally && s.Company >= 0 && s.Company < 6 ? Gx?.Officers[s.Company] : null; return o == null ? 1f : o.A.Dead ? 1f / 1.3f : 1f / .8f; };
+            M.OnHit = (H, src, kind) =>
+            {
+                var G = Gx; if (G == null) return;
+                if (H == G.Hero) { if (kind == 0) G.ArrowHits++; else if (kind == 1) G.MeleeHits++; else G.Blocks++; return; }
+                if (kind == 2 || src == null || src.Team != Team.Player || !IsMortalSoldier(src)) return;
+                if (!IsMortalSoldier(H)) G.AllyHitsOnSquad++;
+                if (H.Dead) G.AllyKills++;
+            };
         }
 
-        void GxSoldierTick(GxSoldier s, float dt)
-        {
-            var A = s.A; var R = s.Role; var Hero = Gx.Hero;
-            if (R == GuanxingPlan.Role.Ballista && s.Mount >= 0 && (Gx.Ballistae[s.Mount] == null || Gx.Ballistae[s.Mount].State == StructState.Destroyed)) { s.Mount = -1; s.Act = GxAct.Idle; }      // 床弩毁了: 改用弓
-            if (s.ClimbT > 0) { s.Act = GxAct.Idle; return; }      // 攀索中: 位置由 GxAllyClimb 摆
-            if (Hero == null || Hero.Dead || Gx.Won) { GxMove(A, Vec3.Zero, dt); return; }
-            float mk = (s.Ally ? 1f : GxMorale(s.Floor)) / GxTune.FireK;
-            s.ActT += dt; s.Cd -= dt * mk; s.MeleeCd -= dt; s.PickT -= dt;
-            if (A.Stagger > 0) { GxMove(A, Vec3.Zero, dt); return; }
-            // —— 选对手(每半秒; 出手动作中不换人) ——
-            if (s.Tgt != null && (s.Tgt.Dead || s.Tgt.Gone)) { s.Tgt = null; if (s.Act == GxAct.Aim || s.Act == GxAct.Wind) s.Act = GxAct.Idle; }
-            if (s.PickT <= 0 && (s.Act == GxAct.Idle || s.Tgt == null)) { s.PickT = .5f; s.Tgt = GxPick(s); }
-            var H = s.Tgt;
-            if (H == null)
-            {   // 没有对手: 黑甲军回岗; 禁军跟着陆沉(或赶往楼门/梯口)
-                Vec3 mv0 = Vec3.Zero; float face0 = A.Yaw;
-                if (s.Ally) mv0 = GxAllyFollow(s, ref face0);
-                else if (!s.Fixed && !(R == GuanxingPlan.Role.Ballista && s.Mount >= 0)) { var hd0 = s.Home - A.Pos; hd0.Y = 0; float hl0 = hd0.Length; if (hl0 > 1.2f) { mv0 = hd0 / hl0 * .8f; face0 = MathUtil.LookYaw(mv0.X, mv0.Z); } else face0 = s.HomeYaw; }
-                if (s.Act != GxAct.Jump) s.Act = GxAct.Idle;
-                mv0 = GxKeepIn(s, mv0);
-                A.Yaw = MathUtil.AngLerp(A.Yaw, face0, 1 - MathF.Exp(-dt * 6)); GxMove(A, mv0, dt); return;
-            }
-            Vec3 to = H.Pos - A.Pos; float dxz = MathF.Sqrt(to.X * to.X + to.Z * to.Z), dy = H.Pos.Y - A.Pos.Y;
-            Vec3 dir = dxz > .01f ? new Vec3(to.X / dxz, 0, to.Z / dxz) : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
-            bool sameFloor = GxFloor(H) == s.Floor && GxSameSide(A.Pos, H.Pos) && !s.Fixed;
-            bool level = sameFloor && MathF.Abs(dy) < 3.2f;
-            Vec3 mv = Vec3.Zero; float face = MathUtil.LookYaw(to.X, to.Z); float leash = R == GuanxingPlan.Role.Cavalry ? 70 : R == GuanxingPlan.Role.Shield ? 20 : 12;
-            bool mounted = R == GuanxingPlan.Role.Ballista && s.Mount >= 0;
-            bool archer = R == GuanxingPlan.Role.Archer || R == GuanxingPlan.Role.Officer || (R == GuanxingPlan.Role.Ballista && !mounted);
+        /// <summary>CanSee 钩子: 观星楼里 AI 修士(两边的什长、魔道小队)不隔着楼板/外墙选目标(6 米内照样看得见); 换层追人由 GxFlyRoute 负责。玩家本人不受限。</summary>
+        bool GxWalled(Actor obs, Actor tgt) => Gx != null && FightKind == GxKind && !obs.IsPlayer && obs.Chest.DistanceSq(tgt.Chest) > 36
+            && (GxApart(obs.Pos, tgt.Pos) || (_gxLeadOf.ContainsKey(obs) && MathF.Abs(tgt.Pos.Y - GxSquadY(obs)) > GxTune.LeadUpR));      // 队正护着本队打: 不去追本队头顶 / 脚下 LeadUpR 米外的人
 
-            // —— 纵跳刺击(修士低空悬停在头顶) ——
-            if (s.Act == GxAct.Jump)
-            {
-                if (!s.Struck && s.ActT > .4f && A.Chest.DistanceTo(H.Chest) < 2.7f) { s.Struck = true; GxMelee(s, H, R == GuanxingPlan.Role.Spear ? GxTune.SpearDmg : R == GuanxingPlan.Role.Shield ? GxTune.ShieldDmg : GxTune.SwordDmg, 2.9f); }
-                if (A.OnGround && s.ActT > .2f) s.Act = GxAct.Idle;
-                mv = dir * (dxz > 1 ? .8f : 0);
-            }
-            else if (R == GuanxingPlan.Role.Cavalry) mv = GxCavalry(s, dt, dir, dxz, level, H);
-            else if (s.Act == GxAct.Wind)
-            {   // 近身出手前摇
-                float wind = R == GuanxingPlan.Role.Spear ? .45f : .35f;
-                if (s.ActT >= wind)
-                {
-                    s.Act = GxAct.Idle; s.StrikeT = Time; s.MeleeCd = R == GuanxingPlan.Role.Spear ? 1.6f : 1.4f;
-                    GxMelee(s, H, R == GuanxingPlan.Role.Spear ? GxTune.SpearDmg : R == GuanxingPlan.Role.Shield ? GxTune.ShieldDmg : GxTune.SwordDmg, R == GuanxingPlan.Role.Spear ? 3.5f : 2.5f);
-                }
-            }
-            else if (s.Act == GxAct.Aim)
-            {
-                float aimT = mounted ? GxTune.BallistaAim : .55f;
-                var want = H.Chest + H.Vel * (mounted ? .1f : .25f);
-                s.Aim = mounted ? Vec3.Lerp(s.Aim, want, 1 - MathF.Exp(-dt * 2.5f)) : want;
-                if (s.ActT >= aimT) { GxFire(s, mounted); s.Act = GxAct.Idle; s.ShotT = Time; s.Cd = (mounted ? GxTune.BallistaCd : GxTune.ArrowCd) * Rng.Range(.8f, 1.2f); }
-            }
-            else
-            {
-                // —— 近身: 拔剑 / 挺枪 / 盾墙前压 ——
-                float engage = R == GuanxingPlan.Role.Shield ? 18 : R == GuanxingPlan.Role.Spear ? 7 : archer && !mounted ? 6 : 0;
-                bool homeOk = s.Ally ? !s.Climbing || dxz < 5 : A.Pos.DistanceTo(s.Home) < leash;      // 禁军不拴岗位(赶路时只顾身边 5 米的敌人)
-                bool hover = sameFloor && dy > 1.6f && dy < 5.8f && dxz < 3.4f;
-                if (hover && A.OnGround && s.MeleeCd <= 0 && !mounted && !s.Fixed)
-                {
-                    s.Act = GxAct.Jump; s.ActT = 0; s.Struck = false; A.OnGround = false; A.Vy = GxTune.JumpV; s.MeleeCd = 2.2f; Sfx("swish");
-                }
-                else if (engage > 0 && level && dxz < engage && (homeOk || dxz < 3))
-                {
-                    float reach = R == GuanxingPlan.Role.Spear ? 3.0f : 1.9f;
-                    if (dxz > reach) mv = dir * (R == GuanxingPlan.Role.Spear ? .8f : 1f);
-                    else if (s.MeleeCd <= 0) { s.Act = GxAct.Wind; s.ActT = 0; }
-                }
-                else if (s.Ally)
-                {   // 禁军: 盾/枪向同层的敌人压上去, 弓手站定放箭; 敌人不在同层(或隔着墙)就跟着陆沉
-                    bool push = sameFloor && !archer && !s.Climbing;
-                    if (push) mv = dir * .9f;
-                    else { float f0 = face; mv = GxAllyFollow(s, ref f0); if (mv.LengthSq > .01f && dxz > 20) face = f0; }
-                }
-                else if (!mounted && !s.Fixed)
-                {
-                    var hd = s.Home - A.Pos; hd.Y = 0; float hl = hd.Length; if (hl > 1.2f) mv = hd / hl * .8f;
-                    if (hl < 1.2f && dxz > 30) face = s.HomeYaw;
-                }
-                // —— 放箭 / 床弩 ——
-                if ((archer || mounted) && s.Act == GxAct.Idle && s.Cd <= 0 && mv.LengthSq < .01f)
-                {
-                    float range = mounted ? 85 : GxTune.ArcherRange; var eye = A.Chest + new Vec3(0, .4f, 0);
-                    if (eye.DistanceTo(H.Chest) < range && GxLos(eye, H.Chest)) { s.Act = GxAct.Aim; s.ActT = 0; s.Aim = H.Chest; }
-                    else s.Cd = .6f;      // 看不见: 过会儿再看
-                }
-            }
-            mv = GxKeepIn(s, mv);
-            if (R != GuanxingPlan.Role.Cavalry || s.Act != GxAct.Charge) A.Yaw = MathUtil.AngLerp(A.Yaw, mv.LengthSq > .01f && s.Act == GxAct.Idle && dxz > 8 ? MathUtil.LookYaw(mv.X, mv.Z) : face, 1 - MathF.Exp(-dt * 7));
-            GxMove(A, mv, dt);
+        /// <summary>队正所带那一队(人最多那一层)的脚下高度。</summary>
+        float GxSquadY(Actor L) => _gxLeadOf.TryGetValue(L, out var sq) && sq.Alive > 0 ? GxAnchor(sq).Y : L.Pos.Y;
+
+        /// <summary>两点之间隔着走不过去、也看不穿的东西: 楼内不同层(楼板); 楼内(观星台除外)与楼外(墙); 观星门没破时院内外(墙头上的不算)。</summary>
+        bool GxApart(Vec3 a, Vec3 b)
+        {
+            bool ia = GuanxingPlan.InTower(a.X, a.Z, -.5f), ib = GuanxingPlan.InTower(b.X, b.Z, -.5f);
+            if (ia && ib) return GuanxingPlan.FloorOf(a) != GuanxingPlan.FloorOf(b);
+            if (!ia && !ib) return a.Y < GuanxingPlan.CWallH - 1.5f && b.Y < GuanxingPlan.CWallH - 1.5f && !GxSameSide(a, b);
+            return GuanxingPlan.FloorOf(ia ? a : b) != 5;
         }
 
-        // 凡人兵站定不动时跳过整套碰撞/重力(数十兵同屏时的主要开销)
-        void GxMove(Actor A, Vec3 mv, float dt)
+        // ================= 警报 =================
+        /// <summary>外面开打了没有: 陆沉越过院墙(或进了楼) / 观星门挨打 / 有黑甲兵放过箭、挨过打 / 魔道修士出手。</summary>
+        bool GxAlarmNow(Actor H, int hf)
         {
-            if (mv.LengthSq < 1e-4f && A.OnGround && !A.Fly && A.Kb.LengthSq < .0025f && A.Vel.X * A.Vel.X + A.Vel.Z * A.Vel.Z < .0025f && MathF.Abs(A.Vel.Y) < .05f)
-            { A.Vel.X = 0; A.Vel.Z = 0; A.Hspeed = 0; return; }
-            MoveActor(A, mv, false, dt);
+            var G = Gx;
+            if (hf >= 1 || H.Pos.Z < GuanxingPlan.CZ1 - 1) return true;
+            if (G.Gate != null && G.Gate.Hp < G.Gate.MaxHp - .5f) return true;
+            foreach (var s in G.Soldiers) if (s.A.Dead || s.A.Hp < s.A.MaxHp - .01f || s.ShotT > -50f) return true;
+            foreach (var q in G.Squad) if (!q.Dead && !_gxHold.Contains(q) && !_gxCover.Contains(q)) return true;
+            return false;
         }
 
-        Vec3 GxCavalry(GxSoldier s, float dt, Vec3 dir, float dxz, bool level, Actor H)
+        /// <summary>
+        /// 拉响警报: 楼里所有人立刻行动(不等主角上到哪一层)。一~三层: 每层留 GxTune.RearGuard 人(刀盾、长枪、弓手轮着挑离梯脚最近的)在本层梯脚断后,
+        /// 一层的骑兵(上不了楼梯)、二层守床弩的也留下; 其余沿实体木梯往上撤 —— 刀盾长枪撤到四层守梯口, 弓手、校尉撤上观星台。四层、观星台原地固守(刀盾长枪挪到梯口)。外院照常守。
+        /// </summary>
+        void GxRaiseAlarm()
         {
-            var A = s.A; bool reachable = level && H.Pos.Y - A.Pos.Y < 3f;
-            if (s.Act == GxAct.Charge)
+            var G = Gx; if (G.Alarm) return; G.Alarm = true; G.AlarmT = G.Elapsed;
+            Events.Hint("楼里的守军闻警，正沿楼梯往高处撤——趁他们走在半路，截住！", 7);
+            var men = new List<GxSoldier>();
+            for (int f = 1; f <= 5; f++)
             {
-                s.ChargeT += dt;
-                if (!s.ChargeHit && A.Chest.DistanceTo(H.Chest) < 2.1f + A.HbR)
+                men.Clear(); foreach (var s in G.Soldiers) if (s.Floor == f && !s.A.Dead) men.Add(s);
+                if (f >= 4) { foreach (var s in men) { s.Duty = 3; s.Want = f; if (!MortalRanged(s.Role)) s.Home = GxHoldPost(s); } continue; }
+                foreach (var s in men) if (s.Role == GuanxingPlan.Role.Cavalry || (s.Role == GuanxingPlan.Role.Ballista && s.Mount >= 0)) { s.Duty = 1; s.Want = f; }
+                var foot = GuanxingPlan.StairFoot(f); int need = GxTune.RearGuard, k = 0;
+                var order = new[] { GuanxingPlan.Role.Shield, GuanxingPlan.Role.Spear, GuanxingPlan.Role.Shield, GuanxingPlan.Role.Spear, GuanxingPlan.Role.Shield, GuanxingPlan.Role.Spear };      // 刀盾、长枪先上, 不够再挑弓手
+                for (int pass = 0; need > 0 && pass < 12; pass++)
                 {
-                    s.ChargeHit = true; s.StrikeT = Time;
-                    if (GxStrike(H, GxTune.CavDmg, A, A.Chest, true)) { H.Kb += s.ChargeDir * 11f; H.Stagger = MathF.Max(H.Stagger, .35f); }
+                    bool melee = pass < order.Length; var role = melee ? order[pass] : GuanxingPlan.Role.Archer; GxSoldier best = null; float bd = melee ? 25f : 1e9f;      // 先挑梯脚 25 米内的刀盾长枪, 不够再挑离梯脚最近的(弓手也行)
+                    foreach (var s in men) if (s.Duty == 0 && s.Mount < 0 && (melee ? s.Role == role : s.Role != GuanxingPlan.Role.Cavalry)) { float d = FlatDist(s.A.Pos, foot); if (d < bd) { bd = d; best = s; } }
+                    if (best == null) continue;
+                    best.Duty = 1; best.Want = f; best.Home = GxRearPost(f, k++, out best.HomeYaw); need--;
                 }
-                var rel = H.Pos - A.Pos; float along = rel.X * s.ChargeDir.X + rel.Z * s.ChargeDir.Z;
-                bool stuck = s.ChargeT > .8f && A.Hspeed < 4f;
-                if (s.ChargeT > 3.4f || along < -9f || stuck) { s.Act = GxAct.Wheel; s.ActT = 0; }
-                return s.ChargeDir * GxTune.CavChargeK;
+                foreach (var s in men) if (s.Duty == 0) { s.Duty = 2; s.Want = MortalRanged(s.Role) ? 5 : 4; }
             }
-            if (s.Act == GxAct.Wheel)
+        }
+
+        static float GxFloorY(int f) => f >= 5 ? GuanxingPlan.SummitY : GuanxingPlan.FloorY(f);
+
+        /// <summary>断后的岗位: 本层梯脚东侧(上楼的人都要从这里过), 面朝来路(一层朝楼门, 楼上朝下层上来的梯口)。</summary>
+        static Vec3 GxRearPost(int f, int k, out float yaw)
+        {
+            var p0 = GuanxingPlan.StairPath(f)[0]; var p = new Vec3(p0.X - 1f + k * 1.8f, p0.Y, p0.Z - 1.5f - (k % 2) * 1.4f);
+            var from = f <= 1 ? GuanxingPlan.DoorIn : GuanxingPlan.StairTop(f); yaw = MathUtil.LookYaw(from.X - p.X, from.Z - p.Z);
+            return p;
+        }
+
+        /// <summary>守高层的岗位: 本层(四层 / 观星台)上楼梯口北、东两侧的扇形里(梯井西边是墙), 刀盾长枪 3~9 米, 弓手再远 6 米; 面朝梯口。</summary>
+        Vec3 GxHoldPost(GxSoldier s)
+        {
+            int f = Math.Max(2, Math.Min(5, s.Floor)); var top = GuanxingPlan.StairTop(f);
+            float ang = Rng.Range(0f, MathF.PI * .5f), r = Rng.Range(3f, 9f) + (MortalRanged(s.Role) ? 6f : 0f);
+            var p = new Vec3(top.X + .9f + MathF.Sin(ang) * r, GxFloorY(f), top.Z - 1f - MathF.Cos(ang) * r);
+            float lim = GuanxingPlan.TH - 2f; p.X = MathUtil.Clamp(p.X, GuanxingPlan.TC.X - lim, GuanxingPlan.TC.X + lim); p.Z = MathUtil.Clamp(p.Z, GuanxingPlan.TC.Z - lim, GuanxingPlan.TC.Z + lim);
+            if (GuanxingPlan.InAtrium(p.X, p.Z, -2f)) p.X = GuanxingPlan.TC.X - GuanxingPlan.AH - 2.5f;
+            s.HomeYaw = MathUtil.LookYaw(top.X - p.X, top.Z - p.Z);
+            return p;
+        }
+
+        // ================= 任务: 每帧给每个凡人派岗位(Post), 打仗交给 MortalStep =================
+        void GxTasks(float dt)
+        {
+            var G = Gx;
+            for (int i = 0; i < G.Soldiers.Count; i++) GxTask(G.Soldiers[i], dt);
+            for (int i = 0; i < G.Allies.Count; i++) GxTask(G.Allies[i], dt);
+        }
+
+        void GxTask(GxSoldier s, float dt)
+        {
+            var A = s.A; var u = MortalOf(A); if (u == null) return;
+            if (A.Dead || A.Gone) { s.Climbing = false; s.ClimbT = 0; return; }
+            if (s.SpreadT > 0) s.SpreadT -= dt;
+            u.Busy = false; u.Run = 1f; u.Near = 1.2f; s.Breach = null;
+            // 脚下的楼板被打穿, 掉到了下面: 按实际高度重新登记楼层(要去的层不变 → 再沿木梯走上来; 黑甲兵就地接着打)
+            if (s.Floor >= 2 && s.ClimbT <= 0 && A.OnGround && A.Pos.Y < GxFloorY(s.Floor) - 3f)
+            { s.Floor = Math.Max(1, GuanxingPlan.FloorOf(A.Pos)); s.Climbing = false; s.StairI = 0; s.WalkT = 0; s.Tgt = null; if (!s.Ally && s.Duty != 2) s.Want = s.Floor; }
+            if (s.ClimbT > 0) { u.Busy = true; GxRope(s, dt); return; }
+            if (s.Ally) GxAllyTask(s, u, dt); else GxFoeTask(s, u, dt);
+            GxUnjam(s, u, dt);
+        }
+
+        readonly Dictionary<GxSoldier, (Vec3 P, float T, float Side, Vec3 Step)> _gxJam = new Dictionary<GxSoldier, (Vec3, float, float, Vec3)>();
+        /// <summary>挤死防呆: 要去的岗位还远、却 1.5 秒没挪过 0.3 米(两人叠在一个拐角、互相顶住) → 往侧面让一步(0.8 秒)再走。</summary>
+        void GxUnjam(GxSoldier s, MortalUnit u, float dt)
+        {
+            var A = s.A; if (u.Busy || s.Fixed || (s.Climbing && s.StairI >= 2) || s.Tgt != null) { _gxJam.Remove(s); return; }
+            _gxJam.TryGetValue(s, out var j);
+            if (j.Side > 0) { j.Side -= dt; u.Post = A.Pos + j.Step; u.Near = .3f; _gxJam[s] = j; return; }
+            var far = u.Post - A.Pos; far.Y = 0;
+            if (far.Length < 2f) { _gxJam.Remove(s); return; }
+            if (j.T <= 0 || FlatDist(A.Pos, j.P) > .3f) { _gxJam[s] = (A.Pos, 1.5f, 0, Vec3.Zero); return; }
+            j.T -= dt;
+            if (j.T <= 0) { var n = far.Normalized(); float sg = Rng.Range(0f, 1f) < .5f ? -1 : 1; j = (A.Pos, 1.5f, .8f, new Vec3(-n.Z * sg * 2f + n.X * -.5f, 0, n.X * sg * 2f + n.Z * -.5f)); }
+            _gxJam[s] = j;
+        }
+
+        /// <summary>黑甲兵: 警报前守岗; 警报后 断后(守本层梯脚) / 上撤(沿木梯走到要去的层, 只顾身边 3 米的敌人) / 守高层; 外院照常守岗。</summary>
+        void GxFoeTask(GxSoldier s, MortalUnit u, float dt)
+        {
+            var R = s.Role; u.Leash = R == GuanxingPlan.Role.Cavalry ? 70 : R == GuanxingPlan.Role.Shield ? 20 : 12;
+            if (Gx.Alarm && s.Want > s.Floor && s.Floor >= 1 && GxClimb(s, u, dt)) { u.Leash = 3; return; }
+            if (Gx.Alarm && s.Duty == 2 && s.Floor >= s.Want) { s.Duty = 3; s.Home = GxHoldPost(s); }
+            if (Gx.Alarm && s.Duty == 1) u.Leash = R == GuanxingPlan.Role.Cavalry ? 30 : 14;
+            if (Gx.Alarm && s.Duty == 3) u.Leash = 16;
+            if (Gx.Alarm && s.Floor == 0 && R != GuanxingPlan.Role.Cavalry) u.Leash = 26;      // 外院开阔: 闻警后放开了打(不在岗位边上干站着)
+            u.Post = s.Home; u.PostYaw = s.HomeYaw;
+        }
+
+        /// <summary>
+        /// 禁军: 开打前跟着陆沉; 开打后突击 —— 劈观星门 → 本层 AllyEngageR 米内有敌兵就地接战 → 劈楼门 → 进楼 → 沿木梯一层层往上(不等任何楼层状态; 登观星台等陆沉到四层)。
+        /// 骑兵不上楼: 地面层打下来后守住观星门、楼门、一层梯口(各两骑)。
+        /// </summary>
+        void GxAllyTask(GxSoldier s, MortalUnit u, float dt)
+        {
+            var G = Gx; var A = s.A; bool cav = s.Role == GuanxingPlan.Role.Cavalry;
+            if (!G.Alarm)
+            {   // 开打前: 跟着陆沉(陆沉在别处就原地待命)
+                var fg = GxFollowGoal(s); u.Post = fg ?? A.Pos; u.Near = 3.5f; u.Leash = 12; u.Run = 1f; return;
+            }
+            u.Leash = 40;
+            if (s.Floor == 0)
+            {   // 劈门: 观星门没破 → 门外的人都去劈; 楼门没破、身边没有敌兵 → 步卒去劈(骑兵不劈楼门)
+                bool gateUp = G.Gate != null && G.Gate.State != StructState.Destroyed, doorUp = G.Door != null && G.Door.State != StructState.Destroyed;
+                if (gateUp && A.Pos.Z > GuanxingPlan.CZ1) s.Breach = G.Gate;
+                else if (doorUp && !gateUp && !cav && GxNearFoe(s, dt) == null) s.Breach = G.Door;
+                if (s.Breach != null)
+                {
+                    var b = s.Breach; bool gate = b == G.Gate;
+                    u.Post = new Vec3(b.X + MathUtil.Clamp(s.Off.X * .7f, -b.W * .5f + .6f, b.W * .5f - .6f), 0, b.Z + (gate ? 3.1f : 2.6f) + MathF.Abs(s.Off.Z) * .15f);
+                    u.Near = .8f; u.Leash = 4;
+                    if (MathF.Abs(A.Pos.Z - b.Z) < 5.5f && MathF.Abs(A.Pos.X - b.X) < b.W * .5f + 2.5f) DamageStructure(b, GxTune.AllyBreachDps * dt, A);
+                    return;
+                }
+            }
+            if (cav)
+            {   // 骑兵守地面: 一号位观星门内、二号位楼门外、三号位一层梯脚旁(楼门破了才进楼); 岗位 45 米内有敌就冲
+                int k = u.Slot % 3; float sx = (u.Slot / 3) % 2 == 0 ? -1 : 1; u.Leash = 45;
+                if (k == 2 && s.Floor == 0 && (G.Gate == null || G.Gate.State == StructState.Destroyed)) { s.Want = 1; if (GxClimb(s, u, dt)) return; }
+                u.Post = k == 0 ? new Vec3(sx * 5, 0, GuanxingPlan.CZ1 - 10) : k == 1 ? GuanxingPlan.DoorOut + new Vec3(sx * 6, 0, 6) : s.Floor >= 1 ? GuanxingPlan.StairPath(1)[0] + new Vec3(4 + sx * 2, 0, -5) : GuanxingPlan.DoorOut + new Vec3(sx * 3, 0, 9);
+                s.Home = u.Post; return;
+            }
+            // 正在梯上(过了梯脚): 先走完这一跑
+            if (!(s.Climbing && s.StairI >= 2))
             {
-                A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(dir.X, dir.Z), 1 - MathF.Exp(-dt * 2.5f));
-                if (s.ActT > 1.7f) { s.Act = GxAct.Idle; s.Cd = 1.2f; }
-                return new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw)) * 1.5f;
+                var foe = GxNearFoe(s, dt);
+                if (foe != null)
+                {   // 就地接战: 刀盾长枪压上去, 弓手 35 米内站定放箭
+                    s.Climbing = false; s.StairI = 0; s.WalkT = 0;
+                    u.Post = MortalRanged(s.Role) && FlatDist(A.Pos, foe.Pos) < 35 ? A.Pos : foe.Pos; return;
+                }
             }
-            if (reachable && dxz < 50 && dxz > 6 && s.Cd <= 0)
+            // 往上打: 有路就上(登观星台等陆沉到了四层)
+            s.Want = GxTune.AllyRally && G.MaxFloor < 4 ? 4 : 5;
+            if (s.Floor < s.Want && GxClimb(s, u, dt)) { if (s.StairI >= 2) u.Leash = 3; return; }
+            // 到顶 / 等陆沉: 陆沉在本层就跟着他, 否则在梯口散开处待命
+            var g = s.Floor >= 1 && G.HeroFloor == s.Floor ? GxFollowGoal(s) : null;
+            u.Post = g ?? s.Home; u.Near = g != null ? 3.5f : 1.2f;
+        }
+
+        /// <summary>禁军: 本层 AllyEngageR 米内最近的黑甲兵(隔着墙/楼板的不算; 刀盾长枪不挑墙头上够不着的), 每 .5 秒重挑。</summary>
+        Actor GxNearFoe(GxSoldier s, float dt)
+        {
+            s.TaskT -= dt; if (s.TaskT > 0 && (s.Foe == null || !s.Foe.Dead)) return s.Foe;
+            s.TaskT = .5f; s.Foe = null; var A = s.A; bool ranged = MortalRanged(s.Role); float bd = GxTune.AllyEngageR;
+            foreach (var e in Gx.Soldiers)
             {
-                s.Act = GxAct.Charge; s.ActT = 0; s.ChargeT = 0; s.ChargeHit = false; s.ChargeDir = dir; A.Yaw = MathUtil.LookYaw(dir.X, dir.Z); Sfx("swish");
-                return dir * GxTune.CavChargeK;
+                var B = e.A; if (B.Dead || B.Gone || e.Routed || (!ranged && e.Fixed)) continue;
+                if (MathF.Abs(B.Pos.Y - A.Pos.Y) > 4f || GxApart(A.Pos, B.Pos)) continue;
+                float d = FlatDist(A.Pos, B.Pos); if (d < bd) { bd = d; s.Foe = B; }
             }
-            if (reachable && dxz <= 6) { A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(-dir.X, -dir.Z), 1 - MathF.Exp(-dt * 4)); return -dir * 1.6f; }      // 太近: 拨马拉开再冲
-            if (s.Ally) { float f0 = MathUtil.LookYaw(dir.X, dir.Z); var fm = GxAllyFollow(s, ref f0); A.Yaw = MathUtil.AngLerp(A.Yaw, fm.LengthSq > .01f ? MathUtil.LookYaw(fm.X, fm.Z) : f0, 1 - MathF.Exp(-dt * 3)); return fm; }
-            var hd = s.Home - A.Pos; hd.Y = 0; float hl = hd.Length; A.Yaw = MathUtil.AngLerp(A.Yaw, hl > 1.5f ? MathUtil.LookYaw(hd.X, hd.Z) : MathUtil.LookYaw(dir.X, dir.Z), 1 - MathF.Exp(-dt * 3));
-            return hl > 1.5f ? hd / hl : Vec3.Zero;
+            return s.Foe;
+        }
+
+        /// <summary>禁军开打前跟着陆沉的站位(盾/枪 3~6 米, 弓 7~11 米, 骑 10~16 米); 陆沉不在本层(或隔着院墙)返回 null。</summary>
+        Vec3? GxFollowGoal(GxSoldier s)
+        {
+            var A = s.A; var H = Gx.Hero;
+            if (!(GxFloor(H) == s.Floor && (s.Floor >= 1 || GxSameSide(A.Pos, H.Pos) || A.Pos.Z > GuanxingPlan.CZ1))) return null;
+            var goal = H.Pos + s.Off;
+            if (s.Floor == 0 && !GxSameSide(A.Pos, H.Pos)) goal = new Vec3(MathUtil.Clamp(goal.X, -GuanxingPlan.PlazaHX + 2, GuanxingPlan.PlazaHX - 2), 0, MathF.Max(goal.Z, GuanxingPlan.CZ1 + 4));      // 门未破: 在广场上贴近
+            if (s.Floor >= 1 && GuanxingPlan.InAtrium(goal.X, goal.Z, -1.5f)) { var o = goal - GuanxingPlan.TC; o.Y = 0; goal = GuanxingPlan.TC + o.Normalized() * (GuanxingPlan.AH + 2.5f); }      // 陆沉悬在天井上: 站到井边
+            if (s.Floor >= 1) { float lim = GuanxingPlan.TH - 1.6f; goal.X = MathUtil.Clamp(goal.X, GuanxingPlan.TC.X - lim, GuanxingPlan.TC.X + lim); goal.Z = MathUtil.Clamp(goal.Z, GuanxingPlan.TC.Z - lim, GuanxingPlan.TC.Z + lim); }
+            return goal;
         }
 
         // ================= 敌我识别 / 禁军跟随与进楼 =================
@@ -621,63 +823,10 @@ namespace Qingyun.Core
             return (a.Z > GuanxingPlan.CZ1) == (b.Z > GuanxingPlan.CZ1);
         }
 
-        /// <summary>选最近的对手(别层的 +40 米, 看得见才射得着)。黑甲军: 陆沉(略优先) + 禁军; 禁军: 黑甲军 + 魔道修士。</summary>
-        Actor GxPick(GxSoldier s)
+        /// <summary>M.Keep: 别掉进天井(楼内); 前面楼板有洞就贴着洞边绕; 别往梯井口里走; 黑甲军别走出外院; 观星门没破时禁军别贴到门上。</summary>
+        Vec3 GxKeepIn(MortalUnit u, Vec3 mv)
         {
-            var A = s.A; var G = Gx; Actor best = null; float bd = s.Ally ? 70f : 80f;
-            void Try(Actor B, int bf, float k)
-            {
-                if (B == null || B.Dead || B.Gone) return;
-                float d = B.Pos.DistanceTo(A.Pos) * k + (bf == s.Floor ? 0 : 40f); if (d < bd) { bd = d; best = B; }
-            }
-            if (s.Ally)
-            {
-                foreach (var e in G.Soldiers) if (!e.Routed) Try(e.A, e.Floor, 1f);
-                // 先登台的禁军: 陆沉上来前按兵不动; 开打后先围攻转仪的霍蚀(他守着浑天仪不挪窝, 是凡人唯一射得中的修士)
-                if (G.MaxFloor >= 5 || s.Floor < 5) foreach (var q in G.Squad) Try(q, GuanxingPlan.FloorOf(q.Pos), q == G.Deputy && _gxHold.Contains(q) ? GxTune.AllyDeputyK : 1.1f);
-            }
-            else
-            {
-                Try(G.Hero, G.HeroFloor, .8f);
-                foreach (var e in G.Allies) Try(e.A, e.Floor, 1f);      // 梯上、绳上的禁军照样是靶子
-            }
-            return best;
-        }
-
-        /// <summary>禁军没有对手或对手够不着时的走位: 要进楼/上楼就去楼门/梯口, 否则跟到陆沉身边的站位(陆沉在别层就原地待命)。</summary>
-        Vec3 GxAllyFollow(GxSoldier s, ref float face)
-        {
-            var A = s.A; var H = Gx.Hero; Vec3 goal; float run = 1f; bool stair = false;
-            if (s.Breach != null)
-            {   // 劈门: 散在门前 2~3 米(门外一侧)
-                var b = s.Breach; bool gate = b == Gx.Gate;
-                goal = new Vec3(b.X + MathUtil.Clamp(s.Off.X * .7f, -b.W * .5f + .6f, b.W * .5f - .6f), 0, b.Z + (gate ? 3.1f : 2.6f) + MathF.Abs(s.Off.Z) * .15f);
-            }
-            else if (s.Climbing)
-            {
-                if (s.Floor == 0) goal = A.Pos.Z > GuanxingPlan.DoorOut.Z - 1 || MathF.Abs(A.Pos.X) > 2.6f ? GuanxingPlan.DoorOut : GuanxingPlan.DoorIn;
-                else { goal = GxStairGoal(s); stair = true; if (s.StairI >= 2) run = GxTune.AllyStairSpd; }      // 在梯上: 放慢成上楼的步速
-            }
-            else if (GxFloor(H) == s.Floor && (s.Floor >= 1 || GxSameSide(A.Pos, H.Pos) || A.Pos.Z > GuanxingPlan.CZ1))
-            {
-                goal = H.Pos + s.Off;
-                if (s.Floor == 0 && !GxSameSide(A.Pos, H.Pos)) goal = new Vec3(MathUtil.Clamp(goal.X, -GuanxingPlan.PlazaHX + 2, GuanxingPlan.PlazaHX - 2), 0, MathF.Max(goal.Z, GuanxingPlan.CZ1 + 4));      // 门未破: 在广场上贴近
-                if (s.Floor >= 1 && GuanxingPlan.InAtrium(goal.X, goal.Z, -1.5f)) { var o = goal - GuanxingPlan.TC; o.Y = 0; goal = GuanxingPlan.TC + o.Normalized() * (GuanxingPlan.AH + 2.5f); }      // 陆沉悬在天井上: 站到井边
-                if (s.Floor >= 1) { float lim = GuanxingPlan.TH - 1.6f; goal.X = MathUtil.Clamp(goal.X, GuanxingPlan.TC.X - lim, GuanxingPlan.TC.X + lim); goal.Z = MathUtil.Clamp(goal.Z, GuanxingPlan.TC.Z - lim, GuanxingPlan.TC.Z + lim); }
-            }
-            else if (s.SpreadT > 0) { goal = s.Home; stair = true; }      // 刚上到新的一层: 从梯口散开, 别堵着后面的人
-            else return Vec3.Zero;
-            var d = goal - A.Pos; d.Y = 0; float l = d.Length;
-            if (l < (stair ? .25f : s.Climbing ? .8f : 3.5f)) return Vec3.Zero;
-            if (l < 8 && !s.Climbing && !stair) run = .7f;
-            face = MathUtil.LookYaw(d.X, d.Z);
-            return d / l * run;
-        }
-
-        /// <summary>别掉进天井(楼内); 黑甲军别走出外院; 观星门没破时禁军别贴到门上。</summary>
-        Vec3 GxKeepIn(GxSoldier s, Vec3 mv)
-        {
-            var A = s.A; if (mv.LengthSq < .01f) return mv;
+            var s = u.S; var A = s.A; if (mv.LengthSq < .01f) return mv;
             if (s.Floor >= 1 && GuanxingPlan.InAtrium(A.Pos.X + mv.X * 1.6f, A.Pos.Z + mv.Z * 1.6f, -1.4f)) return Vec3.Zero;
             if (s.Floor >= 2 && !(s.Climbing && s.StairI >= 2) && A.OnGround)
             {   // 前面的楼板被打穿了(脚下有、两步外没有): 不往洞里走, 贴着洞边绕
@@ -721,99 +870,105 @@ namespace Qingyun.Core
             return new Vec3(g.X - s.Lane * .6f, g.Y, i == 2 ? g.Z + s.Lane * .4f : g.Z);      // 靠南的一路转过平台走靠西的一侧(外圈走外圈)
         }
 
-        /// <summary>禁军上到新的一层(走木梯或攀索上来的): 登记楼层, 从梯口散开几步。</summary>
-        void GxAllyArrive(GxSoldier s)
+        /// <summary>凡人(禁军或黑甲)上到新的一层(走木梯或攀索上来的): 登记楼层, 从梯口散开几步; 黑甲兵到了要去的层就改守高层。</summary>
+        void GxArrive(GxSoldier s)
         {
             var A = s.A; s.Floor++; s.Climbing = false; s.StairI = 0; s.WalkT = 0; s.ClimbT = 0; s.Tgt = null; s.Act = GxAct.Idle;
             float r1 = MathF.Abs(s.Off.X) * .37f, r2 = MathF.Abs(s.Off.Z) * .37f; r1 -= MathF.Floor(r1); r2 -= MathF.Floor(r2);
             s.Home = new Vec3(A.Pos.X + 2.2f + r1 * 5f, A.Pos.Y, A.Pos.Z + (r2 - .6f) * 3f); s.SpreadT = 3f;
+            if (!s.Ally && s.Floor >= s.Want) { if (s.Duty == 2) s.Duty = 3; if (s.Duty == 3) s.Home = GxHoldPost(s); }
+        }
+
+        /// <summary>M.Route: 楼内直线穿过天井的, 先绕到天井的一个角(井沿外 5.2 米, 在大柱圈外)。</summary>
+        Vec3 GxRoute(Vec3 a, Vec3 b)
+        {
+            if (!GuanxingPlan.InTower(a.X, a.Z) || GuanxingPlan.FloorOf(a) == 0) return b;
+            var c = GuanxingPlan.TC; float h = GuanxingPlan.AH + 1.7f;      // 比 GxKeepIn 挡人的井沿(外扩 1.4 米)再宽一点: 否则直线擦着井沿走会被挡住原地不动
+            if (!GxSegHitsSquare(a.X - c.X, a.Z - c.Z, b.X - c.X, b.Z - c.Z, h)) return b;
+            float k = GuanxingPlan.AH + 5.2f; Vec3 best = b; float bd = 1e9f;      // 天井四角外 10.5 米处立着大柱: 拐点放在柱圈外
+            for (int i = 0; i < 4; i++)
+            {
+                float cx = (i & 1) == 0 ? -k : k, cz = (i & 2) == 0 ? -k : k;
+                if (GxSegHitsSquare(a.X - c.X, a.Z - c.Z, cx, cz, h)) continue;
+                if (MathF.Abs(a.X - c.X - cx) < 1.5f && MathF.Abs(a.Z - c.Z - cz) < 1.5f) continue;      // 已站在这个角上: 去下一个角(不然原地打转)
+                float d = MathF.Sqrt((a.X - c.X - cx) * (a.X - c.X - cx) + (a.Z - c.Z - cz) * (a.Z - c.Z - cz)) + MathF.Sqrt((b.X - c.X - cx) * (b.X - c.X - cx) + (b.Z - c.Z - cz) * (b.Z - c.Z - cz));
+                if (d < bd) { bd = d; best = new Vec3(c.X + cx, a.Y, c.Z + cz); }
+            }
+            return best;
+        }
+
+        /// <summary>线段 (x0,z0)-(x1,z1) 是否穿过以原点为心、半边长 h 的正方形。</summary>
+        static bool GxSegHitsSquare(float x0, float z0, float x1, float z1, float h)
+        {
+            float t0 = 0, t1 = 1, dx = x1 - x0, dz = z1 - z0;
+            bool Clip(float p, float q) { if (MathF.Abs(p) < 1e-6f) return q >= 0; float r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; }
+            return Clip(-dx, x0 + h) && Clip(dx, h - x0) && Clip(-dz, z0 + h) && Clip(dz, h - z0) && t0 <= t1;
+        }
+
+        /// <summary>攀索(木梯被毁后): 沿梯井口东沿的绳子匀速上升, 人看得见、打得着(Busy: 不接战)。</summary>
+        void GxRope(GxSoldier s, float dt)
+        {
+            var A = s.A; var rope = GuanxingPlan.StairRope(s.Floor); s.ClimbT -= dt; float k = 1 - MathF.Max(0, s.ClimbT) / MathF.Max(.1f, s.ClimbDur);
+            A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.OnGround = true; A.Mv = Vec3.Zero; s.Act = GxAct.Idle;
+            float rz = rope.From.Z + MathUtil.Clamp(s.Off.X * .5f, -2.5f, 2.5f);      // 几根绳子沿井口东沿并排, 各人各攀一根
+            if (s.ClimbT > 0) { A.Pos = new Vec3(rope.From.X, rope.From.Y + k * GuanxingPlan.SH, rz); A.Yaw = MathF.PI * .5f; UpdateBoxes(A); return; }
+            A.Pos = new Vec3(rope.To.X, GroundAt(rope.To.X, rope.To.Y + .5f, rz), rz); UpdateBoxes(A);
+            Gx.RopeUsed[s.Floor]++; GxArrive(s);
         }
 
         /// <summary>
-        /// 禁军进楼 / 上楼: 陆沉在更高一层、而路已打通(楼门破 / 本层黑甲兵清光) → 禁军赶往楼门或西南角木梯。
-        /// 木梯是实体(GuanxingPlan.StairBoxes): 人沿路点一级级走上去 —— 梯脚旁候场 → 梯脚 → 第一跑 → 转角平台 → 第二跑 → 上一层梯口, 全程在场、看得见、打得着;
-        /// 梯上两路并行, 每隔 AllyStairGap 秒放一个人上梯。掉下梯就回梯脚重走; 一段路超时(AllyWalkMax / AllyStairMax)直接算走到(兜底, 保证不卡死)。
-        /// 木梯被打坏: 改从梯井口抛索攀上去(AllyClimbT 秒, 同样在场)。骑兵留在外院。
+        /// 上一层(两边共用; 要去的层 s.Want 高于所在层时每帧调用, 返回 true = 正在路上, 岗位 u.Post 已设成下一个路点):
+        /// 楼外 → 一层走楼门(破了才进得去, 凡人不会飞)。楼内走实体木梯(GuanxingPlan.StairBoxes): 梯脚旁候场 → 梯脚 → 第一跑 → 转角平台 → 第二跑 → 上一层梯口,
+        /// 全程在场、看得见、打得着; 梯上两路并行, 每隔 AllyStairGap 秒放一个人上梯, 步速是平地的 AllyStairSpd 倍(一架约 7 秒)。
+        /// 掉下梯就回梯脚重走; 一段路超时(AllyWalkMax / AllyStairMax)直接算走到(兜底, 保证不卡死)。木梯被打坏: 改从梯井口抛索攀上去(AllyClimbT 秒)。
         /// </summary>
-        void GxAllyClimb(float dt)
+        bool GxClimb(GxSoldier s, MortalUnit u, float dt)
         {
-            var G = Gx; int hf = G.HeroFloor;
-            foreach (var s in G.Allies)
+            var G = Gx; var A = s.A;
+            if (s.Floor >= 5) { s.Climbing = false; return false; }
+            if (s.Floor == 0)
             {
-                var A = s.A; if (A.Dead) { s.Climbing = false; s.ClimbT = 0; continue; }
-                if (s.SpreadT > 0) s.SpreadT -= dt;
-                if (s.Floor >= 2 && s.ClimbT <= 0 && A.OnGround && A.Pos.Y < (s.Floor >= 5 ? GuanxingPlan.SummitY : GuanxingPlan.FloorY(s.Floor)) - 3f)
-                {   // 脚下的楼板被打穿, 掉到了下面: 按实际高度重新登记楼层, 再沿木梯走上来
-                    s.Floor = Math.Max(1, GuanxingPlan.FloorOf(A.Pos)); s.Climbing = false; s.StairI = 0; s.WalkT = 0; s.Tgt = null;
-                }
-                if (s.ClimbT > 0)
-                {   // 攀索: 沿梯井口北沿的绳子匀速上升
-                    var rope = GuanxingPlan.StairRope(s.Floor); s.ClimbT -= dt; float u = 1 - MathF.Max(0, s.ClimbT) / MathF.Max(.1f, s.ClimbDur);
-                    A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.OnGround = true;
-                    float rz = rope.From.Z + MathUtil.Clamp(s.Off.X * .5f, -2.5f, 2.5f);      // 几根绳子沿井口东沿并排, 各人各攀一根
-                    if (s.ClimbT > 0) { A.Pos = new Vec3(rope.From.X, rope.From.Y + u * GuanxingPlan.SH, rz); A.Yaw = MathF.PI * .5f; UpdateBoxes(A); continue; }
-                    A.Pos = new Vec3(rope.To.X, GroundAt(rope.To.X, rope.To.Y + .5f, rz), rz); UpdateBoxes(A);
-                    G.RopeUsed[s.Floor]++; GxAllyArrive(s); continue;
-                }
-                // 破门: 主角已经过了观星门(翻墙进院 / 进了楼)而门还关着 → 禁军自己劈门; 主角进了楼而楼门还关着 → 劈楼门(骑兵不进楼, 不劈楼门)
-                s.Breach = null;
-                if (s.Floor == 0 && !G.Won)
-                {
-                    bool gateUp = G.Gate != null && G.Gate.State != StructState.Destroyed, doorUp = G.Door != null && G.Door.State != StructState.Destroyed;
-                    bool heroPast = hf >= 1 || G.Hero.Pos.Z < GuanxingPlan.CZ1 - 1;
-                    if (heroPast && gateUp && A.Pos.Z > GuanxingPlan.CZ1) s.Breach = G.Gate;
-                    else if (hf >= 1 && doorUp && !gateUp && s.Role != GuanxingPlan.Role.Cavalry) s.Breach = G.Door;
-                    if (s.Breach != null)
-                    {
-                        s.Climbing = true; s.WalkT = 0; var b = s.Breach;
-                        if (MathF.Abs(A.Pos.Z - b.Z) < 5.5f &&MathF.Abs(A.Pos.X - b.X) < b.W * .5f + 2.5f) DamageStructure(b, GxTune.AllyBreachDps * dt, A);
-                        continue;
-                    }
-                }
-                // 楼外 → 一层: 楼门破了才进得去(凡人不会飞); 楼内: 本层黑甲兵清光了才上(不丢下身后的敌人), 主角在上层久等不清也上
-                bool open = s.Floor == 0 ? G.Door != null && G.Door.State == StructState.Destroyed : s.Floor <= 4 && (G.Cleared[s.Floor] || G.PushT[s.Floor] > GxTune.AllyPushT);
-                bool rally = GxTune.AllyRally && s.Floor == 4 && hf >= 4;
-                bool want = !G.Won && (hf > s.Floor || rally) && open && s.Role != GuanxingPlan.Role.Cavalry;
-                if (!want) { s.Climbing = false; s.WalkT = 0; s.StairI = 0; continue; }
+                if (G.Door != null && G.Door.State != StructState.Destroyed) { s.Climbing = false; s.WalkT = 0; return false; }
                 s.Climbing = true; s.WalkT += dt;
-                if (s.Floor == 0)
+                if (GuanxingPlan.InTower(A.Pos.X, A.Pos.Z, 1f) || s.WalkT > GxTune.AllyWalkMax)
                 {
-                    if (GuanxingPlan.InTower(A.Pos.X, A.Pos.Z, 1f) || s.WalkT > GxTune.AllyWalkMax)
-                    {
-                        if (!GuanxingPlan.InTower(A.Pos.X, A.Pos.Z, 1f)) { var q = GuanxingPlan.DoorIn; A.Pos = new Vec3(q.X + Rng.Range(-2f, 2f), GroundAt(q.X, .5f, q.Z), q.Z); A.Vel = Vec3.Zero; UpdateBoxes(A); }
-                        s.Floor = 1; s.Climbing = false; s.WalkT = 0; s.Tgt = null; s.Home = A.Pos;
-                    }
+                    if (!GuanxingPlan.InTower(A.Pos.X, A.Pos.Z, 1f)) { var q = GuanxingPlan.DoorIn; A.Pos = new Vec3(q.X + Rng.Range(-2f, 2f), GroundAt(q.X, .5f, q.Z), q.Z); A.Vel = Vec3.Zero; UpdateBoxes(A); }
+                    s.Floor = 1; s.Climbing = false; s.WalkT = 0; s.Tgt = null; s.Home = A.Pos;
                 }
-                else
-                {
-                    var g = GxStairGoal(s); float dx = A.Pos.X - g.X, dz = A.Pos.Z - g.Z, d2 = dx * dx + dz * dz;
-                    if (!GxStairOk(s.Floor))
-                    {   // 木梯已毁: 走到梯井口下面, 抛索攀上去
-                        s.StairI = 0;
-                        if (d2 < 1.2f * 1.2f || s.WalkT > GxTune.AllyWalkMax) { s.ClimbDur = s.ClimbT = GxTune.AllyClimbT * Rng.Range(.8f, 1.2f); s.WalkT = 0; s.Act = GxAct.Idle; s.Tgt = null; }
-                        continue;
-                    }
-                    float y0 = GuanxingPlan.FloorY(s.Floor);
-                    if (s.StairI >= 2 && A.OnGround)
-                    {   // 在梯上被挤下去 / 击退掉下去(脚下不是踏板, 或比该处踏面低了一大截) → 回梯脚重走
-                        float h = GuanxingPlan.StairHeightAt(A.Pos.X, A.Pos.Z);
-                        if (h < 0 || A.Pos.Y - y0 < h - 1.2f) { s.StairI = 0; s.WalkT = 0; continue; }
-                    }
-                    bool at = d2 < .6f * .6f && MathF.Abs(A.Pos.Y - g.Y) < 1f;
-                    if (!at && s.WalkT > (s.StairI < 2 ? GxTune.AllyWalkMax : GxTune.AllyStairMax))
-                    {   // 兜底: 这段路走不通(被挤住、被什么挡了) → 直接算走到
-                        A.Pos = new Vec3(g.X, GroundAt(g.X, g.Y + .5f, g.Z), g.Z); A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.OnGround = true; UpdateBoxes(A); at = true;
-                    }
-                    if (!at) continue;
-                    if (s.StairI == 0)
-                    {   // 候场: 轮到了才上梯(两路并行, 前后隔开)
-                        if (G.Elapsed - G.StairGateT[s.Floor] < GxTune.AllyStairGap) { s.WalkT = 0; continue; }
-                        G.StairGateT[s.Floor] = G.Elapsed; s.Lane = (G.StairEntered[s.Floor]++ & 1) == 0 ? -1 : 1;
-                    }
-                    s.WalkT = 0; s.StairI++;
-                    if (s.StairI >= GuanxingPlan.StairPath(s.Floor).Length) { G.StairUsed[s.Floor]++; GxAllyArrive(s); }
-                }
+                u.Post = A.Pos.Z > GuanxingPlan.DoorOut.Z - 1 || MathF.Abs(A.Pos.X) > 2.6f ? GuanxingPlan.DoorOut : GuanxingPlan.DoorIn; u.Near = .8f;
+                return true;
             }
+            s.Climbing = true; s.WalkT += dt;
+            var g = GxStairGoal(s); float dx = A.Pos.X - g.X, dz = A.Pos.Z - g.Z, d2 = dx * dx + dz * dz;
+            u.Post = g; u.Near = .25f; if (s.StairI >= 2) u.Run = GxTune.AllyStairSpd;
+            if (!GxStairOk(s.Floor))
+            {   // 木梯已毁: 走到梯井口下面, 抛索攀上去
+                s.StairI = 0; u.Near = .8f;
+                if (d2 < 1.2f * 1.2f || s.WalkT > GxTune.AllyWalkMax) { s.ClimbDur = s.ClimbT = GxTune.AllyClimbT * Rng.Range(.8f, 1.2f); s.WalkT = 0; s.Act = GxAct.Idle; s.Tgt = null; }
+                return true;
+            }
+            float y0 = GuanxingPlan.FloorY(s.Floor);
+            if (s.StairI >= 2 && A.OnGround)
+            {   // 在梯上被挤下去 / 击退掉下去(脚下不是踏板, 或比该处踏面低了一大截) → 回梯脚重走
+                float h = GuanxingPlan.StairHeightAt(A.Pos.X, A.Pos.Z);
+                if (h < 0 && A.Pos.Y - y0 > GuanxingPlan.SH - .6f) { G.StairUsed[s.Floor]++; GxArrive(s); return false; }      // 已从梯口挤上了上一层楼面(不在最后一个路点上): 算走到
+                if (h < 0 || A.Pos.Y - y0 < h - 1.2f) { s.StairI = 0; s.WalkT = 0; u.Post = GxStairGoal(s); u.Run = 1f; return true; }
+            }
+            bool at = d2 < .6f * .6f && MathF.Abs(A.Pos.Y - g.Y) < 1f;
+            if (!at && s.WalkT > (s.StairI < 2 ? GxTune.AllyWalkMax : GxTune.AllyStairMax))
+            {   // 兜底: 这段路走不通(被挤住、被什么挡了) → 直接算走到
+                A.Pos = new Vec3(g.X, GroundAt(g.X, g.Y + .5f, g.Z), g.Z); A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.OnGround = true; UpdateBoxes(A); at = true;
+            }
+            if (!at) return true;
+            if (s.StairI == 0)
+            {   // 候场: 轮到了才上梯(两路并行, 前后隔开)
+                if (G.Elapsed - G.StairGateT[s.Floor] < GxTune.AllyStairGap) { s.WalkT = 0; return true; }
+                G.StairGateT[s.Floor] = G.Elapsed; s.Lane = (G.StairEntered[s.Floor]++ & 1) == 0 ? -1 : 1;
+            }
+            s.WalkT = 0; s.StairI++;
+            if (s.StairI >= GuanxingPlan.StairPath(s.Floor).Length) { G.StairUsed[s.Floor]++; GxArrive(s); return false; }
+            u.Post = GxStairGoal(s); if (s.StairI >= 2) u.Run = GxTune.AllyStairSpd;
+            return true;
         }
 
         bool GxLos(Vec3 a, Vec3 b)
@@ -823,59 +978,7 @@ namespace Qingyun.Core
             return true;
         }
 
-        void GxMelee(GxSoldier s, Actor H, float dmg, float reach)
-        {
-            if (H == null || H.Dead || H.Gone || H.Chest.DistanceTo(s.A.Chest) > reach + H.HbR) return;
-            if (GxStrike(H, dmg, s.A, s.A.Chest, true) && H == Gx.Hero) Gx.MeleeHits++;
-        }
-
-        void GxFire(GxSoldier s, bool ballista)
-        {
-            var A = s.A; var fwd = new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
-            var from = A.Chest + new Vec3(0, ballista ? 0 : .35f, 0) + fwd * (ballista ? 2f : .5f);
-            float spd = ballista ? GxTune.BallistaSpeed : GxTune.ArrowSpeed;
-            var tgt = s.Aim; float dist = from.DistanceTo(tgt);
-            if (!ballista)
-            {
-                float sp = GxTune.ArrowSpread * dist / 30f;
-                tgt += new Vec3(Rng.Range(-sp, sp), Rng.Range(-sp, sp) * .6f, Rng.Range(-sp, sp));
-                tgt.Y += .5f * 3f * (dist / spd) * (dist / spd);      // 抬高补偿下坠
-            }
-            var v = (tgt - from).Normalized() * spd;
-            Gx.Shots.Add(new GxShot { Kind = ballista ? 1 : 0, Pos = from, Vel = v, Dmg = ballista ? GxTune.BallistaDmg : GxTune.ArrowDmg, Src = A, Team = A.Team });
-            if (ballista || s.Tgt == Gx.Hero) Sfx(ballista ? "shatter" : "swish");
-        }
-
-        void GxShots(float dt)
-        {
-            var G = Gx; var H = G.Hero; var list = G.Shots;
-            for (int i = list.Count - 1; i >= 0; i--)
-            {
-                var s = list[i]; s.Age += dt; if (s.Kind == 0) s.Vel.Y -= 3f * dt;
-                var np = s.Pos + s.Vel * dt; bool kill = s.Age > 3.5f || np.Y < -1;
-                if (!kill)
-                {   // 打对面阵营的第一个人(陆沉 / 禁军 / 黑甲军 / 魔道修士)
-                    float mx = MathF.Min(s.Pos.X, np.X) - 2.5f, Mx = MathF.Max(s.Pos.X, np.X) + 2.5f, mz = MathF.Min(s.Pos.Z, np.Z) - 2.5f, Mz = MathF.Max(s.Pos.Z, np.Z) + 2.5f;
-                    for (int j = 0; j < Actors.Count; j++)
-                    {
-                        var B = Actors[j]; if (B.Team == s.Team || B.Dead || B.Gone || B.Phantom) continue;
-                        if (B.Pos.X < mx || B.Pos.X > Mx || B.Pos.Z < mz || B.Pos.Z > Mz) continue;
-                        if (MathUtil.SegSegDist2(s.Pos, np, B.HbA, B.HbB) >= (B.HbR + .25f) * (B.HbR + .25f)) continue;
-                        if (GxStrike(B, s.Dmg, s.Src, s.Pos, true))
-                        {
-                            if (B == H) G.ArrowHits++; else if (B.Kind != GxSoldierKind && s.Team == Team.Player) G.AllyHitsOnSquad++;
-                            if (s.Kind == 1) { B.Kb += s.Vel.Normalized() * 8f; B.Stagger = MathF.Max(B.Stagger, .3f); }
-                        }
-                        kill = true; break;
-                    }
-                }
-                if (!kill && StructureAt(np, .02f) != null) { kill = true; if (s.Kind == 1) Burst(np, 0x9a8a70, 8, 5, .4f, .5f); }
-                if (kill) { list.RemoveAt(i); continue; }
-                s.Pos = np;
-            }
-        }
-
-        /// <summary>凡人一击(箭/刀/枪/马/血星): 举着随身剑/玉盾/黑煞且朝向来处 → 挡下(扣法力)。返回 true = 打中了。</summary>
+        /// <summary>血星砸人(凡人的刀箭走 Sim.Mortal 的 MortalStrike)。返回 true = 打中了。</summary>
         bool GxStrike(Actor H, float dmg, Actor src, Vec3 from, bool blockable)
         {
             if (H.Dead || H.Invuln > 0 || (H.IsPlayer && T.God) || H.MergeT > 0) return false;
@@ -883,11 +986,7 @@ namespace Qingyun.Core
             {
                 H.Ling -= dmg * .5f; if (H == Gx.Hero) Gx.Blocks++; Text((H.Chest + from) * .5f, "挡", "clash"); Burst(H.Chest, 0xdff4ff, 6, 5, .25f, .35f); Sfx("ting"); return false;
             }
-            bool quiet = H.Kind == GxSoldierKind && (src == null || src.Kind == GxSoldierKind);      // 凡人对砍: 不飘字(几十人混战满屏数字)
-            if (blockable && H.Kind == GxSoldierKind) { dmg = GxShieldBlock(H, dmg, from, quiet); if (dmg <= 1e-3f) return false; }      // 凡人盾兵正面也挡刀箭
-            if (src != null && src.Kind == GxSoldierKind && src.Team == Team.Player && H.Kind != GxSoldierKind && H != Gx.Hero) Gx.AllyHitsOnSquad++;
-            GxHurt(H, dmg, from, quiet);
-            if (H.Dead && src != null && src.Team == Team.Player && src.Kind == GxSoldierKind) Gx.AllyKills++;
+            GxHurt(H, dmg, from, false);
             return true;
         }
 
@@ -910,17 +1009,7 @@ namespace Qingyun.Core
         float GuanxingDamage(Actor B, float dmg, Vec3 from)
         {
             if (Gx == null || FightKind != GxKind || B.Kind != GxSoldierKind) return dmg;
-            return GxShieldBlock(B, dmg, from, false);
-        }
-
-        float GxShieldBlock(Actor B, float dmg, Vec3 from, bool quiet)
-        {
-            var s = GxSoldierOf(B); if (s == null || s.Role != GuanxingPlan.Role.Shield || s.Guard <= 0 || B.Stagger > 0 || s.Act == GxAct.Jump) return dmg;
-            var f = new Vec3(MathF.Sin(B.Yaw), 0, MathF.Cos(B.Yaw)); var d = from - B.Pos; d.Y = 0; float l = d.Length; if (l < .05f || f.Dot(d / l) < GxTune.ShieldCone) return dmg;
-            if (dmg >= GxTune.ShieldBreakDmg) { s.Guard = 0; B.Stagger = .8f; Text(B.Chest, "破盾", "crit"); Sfx("shatter"); return dmg * .5f; }
-            s.Guard -= dmg; if (!quiet) { Text(B.Chest, "盾挡", "clash"); Sfx("ting"); }
-            if (s.Guard <= 0) { s.Guard = 0; B.Stagger = .6f; if (!quiet) Text(B.Chest, "盾裂", "stun"); }
-            return dmg * GxTune.ShieldBlockK;
+            return MortalShieldBlock(B, dmg, from, false);
         }
 
         // ================= 血星引 =================

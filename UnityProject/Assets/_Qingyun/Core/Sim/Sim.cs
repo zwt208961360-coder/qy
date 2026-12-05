@@ -213,7 +213,7 @@ namespace Qingyun.Core
                 if (active && JuniorEscorting(A)) StepJuniorEscort(A, dt);      // 沈砚护送凡人出城(Sim.Town.cs), 不交给 AI
                 else if (active && SiegeDrive(A, dt)) { }      // 邪道第五章皇城: 远处 AI 降频思考 + 攻守走位(Sim.Evil5.cs)
                 else if (active && HuntBeastPart(A)) { }      // 撼山兕兽身/玄甲由 UpdateHunt 驱动(Sim.Hunt.cs)
-                else if (active && GxDrive(A, dt)) { }        // 第六章黑甲军(凡人)由 GxSoldierTick 驱动(Sim.Guanxing.cs)
+                else if (active && GxDrive(A, dt)) { }        // 第六章凡人兵(决策在 UpdateGuanxing 的 MortalStep)与魔道修士跨层(Sim.Guanxing.cs)
                 else if (active && RescueStatic(A)) { }       // 第五章阵眼: 不走 AI(Sim.Rescue.cs)
                 else if (active)
                 {

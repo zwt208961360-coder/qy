@@ -131,6 +131,7 @@ namespace Qingyun.Core
         public bool CanSee(Actor obs, Actor tgt)
         {
             if (Evil4Masked(obs, tgt)) return false;      // 邪道第四章: 墨寒一行未暴露前, 正道看不见他们(Sim.Evil4.cs)
+            if (GxWalled(obs, tgt)) return false;         // 正道第六章观星楼: AI 不隔着楼板/外墙瞄人(Sim.Guanxing.cs)
             if (MistN == 0 || obs.Team == tgt.Team || tgt.InMist == null || tgt.InMist == obs.InMist) return true;
             if (MirrorSees(obs)) return true;      // 明镜台: 雾中的人对他不隐身(Sim.Xindeng.cs)
             return obs.Chest.DistanceSq(tgt.Chest) <= 36;

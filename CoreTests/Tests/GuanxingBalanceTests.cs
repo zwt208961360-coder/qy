@@ -9,9 +9,10 @@ namespace Qingyun.Core.Tests
 {
     /// <summary>
     /// 正道第六章 酣战·率禁军攻观星楼 平衡模拟: 主角(结丹圆满 + 高级青云心法)交给 AI 代打(技能 .7 ≈ 普通玩家),
-    /// 关卡意图见 GuanxingTests.WinRate(默认: 破门 → 每层打光黑甲兵 → 上楼前调息 → 观星台; GX_SIM_PLAN=fly: 开局直接飞上观星台), 跑 N 个种子统计胜率。
+    /// 关卡意图见 GuanxingTests.WinRate(默认 = 理想打法: 破门开打 → 主角从窗进三层截杀上撤的黑甲兵, 禁军自下而上突击 → 观星台;
+    /// GX_SIM_PLAN=slow: 在楼外磨 90 秒再进楼; GX_SIM_PLAN=fly: 开局直接飞上观星台), 跑 N 个种子统计胜率。
     /// 胜 = 魔道小队全灭; 负 = 主角战死 / 900 秒未分胜负。目标约五成; 现断言为实测值 ±15 个百分点(待用户决定)。
-    /// 环境变量: GX_SIM_N(缺省 40; 0 = 跳过)、GX_SIM_SKILL(缺省 .7)、GX_SIM_SEED0(缺省 101)、GX_SIM_PLAN(fly)。数值旋钮在 GxTune(Sim.Guanxing.cs)。
+    /// 环境变量: GX_SIM_N(缺省 40; 0 = 跳过)、GX_SIM_SKILL(缺省 .7)、GX_SIM_SEED0(缺省 101)、GX_SIM_PLAN(slow / fly)。数值旋钮在 GxTune(Sim.Guanxing.cs)。
     /// </summary>
     public class GuanxingBalanceTests
     {
@@ -41,7 +42,9 @@ namespace Qingyun.Core.Tests
             // 实测 17.5%(7/40, N=40, 种子 101-140, 默认打法"破门带禁军逐层打"), 待用户决定; 断言 = 实测 ±15 个百分点。
             // 2026-12-05 楼板改成分块可破坏 + 木梯加宽之后(主线同日还合了门派平衡三项): 实测 35%(14/40, 同一批种子; 种子 101-220 是 30/120 = 25%), 断言随之改为 20%~50%。没有为此调任何数值。
             // 另一打法"开局直接飞上观星台"(GX_SIM_PLAN=fly)实测 3%(1/40): 一人对六个修士, 禁军还在劈门。去掉阵法之前(带星锁/禁空)实测 5%。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp) Assert.InRange(rate, .20f, .50f);
+            // 2026-12-05 去掉楼层触发(楼外开打即报警, 黑甲兵走真楼梯上撤、每层留殿后)+ 两边十人一队配筑基队正之后: 理想打法实测 0%(0/40, 种子 101-140),
+            // 慢打法(GX_SIM_PLAN=slow)实测 3%(1/40), 不断言; fly 未重测。主要输在敌方筑基队正成片杀禁军, 杠杆待用户决定。断言 = 理想打法实测 ±15 个百分点。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp && !GuanxingTests.WinRate.Slow) Assert.InRange(rate, 0f, .15f);
         }
     }
 }

@@ -80,7 +80,7 @@ namespace Qingyun.Core
         /// <summary>观星门、楼门: 十几剑或两三道剑气。</summary>
         public const float HpGate = 2600;
         public const float HpBarricade = 700, HpBallista = 900;
-        /// <summary>一层的木梯(两跑 + 转角平台 + 栏杆, 整架算一件): 约 6 剑。打坏了禁军改从梯井抛索攀上去(Sim.Guanxing GxAllyClimb)。</summary>
+        /// <summary>一层的木梯(两跑 + 转角平台 + 栏杆, 整架算一件): 约 6 剑。打坏了禁军改从梯井抛索攀上去(Sim.Guanxing GxClimb)。</summary>
         public const float HpStair = 1200;
         /// <summary>一块楼板 / 观星台台面(按柱网分格, 约 9~10 米见方, 带楞木): 约 8 剑。打坏就是一个洞, 人能上下穿, 站在上面的掉下去; 残骸落在下一层(矮, 跨得过)。梁架、柱脚、梯口那一小块不可破坏。</summary>
         public const float HpSlab = 1600;
@@ -281,19 +281,18 @@ namespace Qingyun.Core
         public static List<Post> Posts()
         {
             var L = new List<Post>(); const float S0 = 0, N = MathF.PI;
-            // 外院(层 0): 南墙墙头弓手 6; 门内盾墙 4 + 弓手 4; 楼门前枪阵 4; 两翼骑兵 4; 床弩 2; 校尉 1
+            // 编制(用户定): 十人一队、队正筑基 —— 共 70 人 7 队: 外院 20(两队), 一~四层、观星台各 10(各一队)
+            // 外院(层 0): 南墙墙头弓手 6; 门内盾墙 4; 楼门前枪阵 3; 两翼骑兵 4; 床弩 2; 校尉 1
             foreach (var x in new[] { -40f, -27f, -15f, 15f, 27f, 40f }) L.Add(new Post(Role.Archer, 0, x, CZ1, S0));
             foreach (var x in new[] { -6f, -2f, 2f, 6f }) L.Add(new Post(Role.Shield, 0, x, 44, S0));
-            foreach (var x in new[] { -9f, -3f, 3f, 9f }) L.Add(new Post(Role.Archer, 0, x, 37, S0));
-            foreach (var x in new[] { -6f, -2f, 2f, 6f }) L.Add(new Post(Role.Spear, 0, x, 16, S0));
+            foreach (var x in new[] { -4f, 0f, 4f }) L.Add(new Post(Role.Spear, 0, x, 16, S0));
             L.Add(new Post(Role.Cavalry, 0, -52, 26, S0)); L.Add(new Post(Role.Cavalry, 0, -46, 18, S0)); L.Add(new Post(Role.Cavalry, 0, 52, 26, S0)); L.Add(new Post(Role.Cavalry, 0, 46, 18, S0));
             L.Add(new Post(Role.Ballista, 0, Ballistae[0].X, Ballistae[0].Z - 2.4f, S0, 0)); L.Add(new Post(Role.Ballista, 0, Ballistae[1].X, Ballistae[1].Z - 2.4f, S0, 1));
             L.Add(new Post(Role.Officer, 0, 0, 30, S0));
-            // 一层 承露堂: 门内枪 2 + 盾墙 4; 北侧拒马后弓手 4; 两侧骑兵 2; 校尉
+            // 一层 承露堂: 门内枪 2 + 盾墙 3; 北侧拒马后弓手 4; 校尉
             L.Add(new Post(Role.Spear, 1, -3, 4, S0)); L.Add(new Post(Role.Spear, 1, 3, 4, S0));
-            foreach (var x in new[] { -7f, -2.5f, 2.5f, 7f }) L.Add(new Post(Role.Shield, 1, x, -2, S0));
+            foreach (var x in new[] { -6f, 0f, 6f }) L.Add(new Post(Role.Shield, 1, x, -2, S0));
             foreach (var x in new[] { -14f, -4f, 6f, 16f }) L.Add(new Post(Role.Archer, 1, x, -39, S0));
-            L.Add(new Post(Role.Cavalry, 1, -22, -8, S0)); L.Add(new Post(Role.Cavalry, 1, 22, -8, S0));
             L.Add(new Post(Role.Officer, 1, -20, -44, S0));
             // 二层 列宿廊: 四角弓手; 北侧拒马旁盾 2; 天井口枪 2; 床弩; 校尉
             L.Add(new Post(Role.Archer, 2, -24, -44, .6f)); L.Add(new Post(Role.Archer, 2, 24, -44, -.6f)); L.Add(new Post(Role.Archer, 2, -24, 4, N - .6f)); L.Add(new Post(Role.Archer, 2, 24, 4, N + .6f));
@@ -301,16 +300,21 @@ namespace Qingyun.Core
             L.Add(new Post(Role.Spear, 2, -11, -28, 1.57f)); L.Add(new Post(Role.Spear, 2, 11, -12, -1.57f));
             L.Add(new Post(Role.Ballista, 2, Ballistae[2].X, Ballistae[2].Z - 2.4f, S0, 2));
             L.Add(new Post(Role.Officer, 2, 20, -46, 0));
-            // 三层 璇玑阁(埋伏层): 弓手 4 + 盾 2
-            L.Add(new Post(Role.Archer, 3, -24, 6, N)); L.Add(new Post(Role.Archer, 3, -14, 8, N)); L.Add(new Post(Role.Archer, 3, 22, -44, .6f)); L.Add(new Post(Role.Archer, 3, 10, -46, 0));
-            L.Add(new Post(Role.Shield, 3, -18, 2, N)); L.Add(new Post(Role.Shield, 3, -24, 0, N));
-            // 四层 司天监: 弓手 4、盾 2、枪 2、校尉
+            // 三层 璇玑阁: 弓手 5 + 盾 3 + 枪 2
+            L.Add(new Post(Role.Archer, 3, -24, 6, N)); L.Add(new Post(Role.Archer, 3, -14, 8, N)); L.Add(new Post(Role.Archer, 3, 22, -44, .6f)); L.Add(new Post(Role.Archer, 3, 10, -46, 0)); L.Add(new Post(Role.Archer, 3, 24, 6, N));
+            L.Add(new Post(Role.Shield, 3, -18, 2, N)); L.Add(new Post(Role.Shield, 3, -24, 0, N)); L.Add(new Post(Role.Shield, 3, 4, -40, 0));
+            L.Add(new Post(Role.Spear, 3, -11, -6, 1.57f)); L.Add(new Post(Role.Spear, 3, 11, -34, -1.57f));
+            // 四层 司天监: 弓手 4、盾 3、枪 2、校尉
+            L.Add(new Post(Role.Shield, 4, 6, 4, N));
             L.Add(new Post(Role.Archer, 4, 24, 6, N)); L.Add(new Post(Role.Archer, 4, 14, 9, N)); L.Add(new Post(Role.Archer, 4, -20, -45, .4f)); L.Add(new Post(Role.Archer, 4, -8, -45, 0));
             L.Add(new Post(Role.Shield, 4, 16, 2, N)); L.Add(new Post(Role.Shield, 4, 24, -2, N));
             L.Add(new Post(Role.Spear, 4, -11, -6, 1.57f)); L.Add(new Post(Role.Spear, 4, 11, -34, -1.57f));
             L.Add(new Post(Role.Officer, 4, 22, 8, N));
-            // 观星台: 台沿四角弓手
+            // 观星台: 台沿四角 + 南北台沿弓手 6、盾 2、枪 2
             L.Add(new Post(Role.Archer, 5, -26, 6, N - .7f)); L.Add(new Post(Role.Archer, 5, 26, 6, N + .7f)); L.Add(new Post(Role.Archer, 5, -26, -46, .7f)); L.Add(new Post(Role.Archer, 5, 26, -46, -.7f));
+            L.Add(new Post(Role.Archer, 5, 0, 7, N)); L.Add(new Post(Role.Archer, 5, 0, -47, 0));
+            L.Add(new Post(Role.Shield, 5, -8, 4, N)); L.Add(new Post(Role.Shield, 5, 8, 4, N));
+            L.Add(new Post(Role.Spear, 5, -22, -20, 1.57f)); L.Add(new Post(Role.Spear, 5, 22, -20, -1.57f));
             return L;
         }
 
