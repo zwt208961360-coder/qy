@@ -159,7 +159,7 @@ namespace Qingyun.Core
             AiXSkill(A, ai, T2, w, act, ref fr);      // 禅定 / 蛰伏(AiBrain.XSkill.cs): 心灯庙/风雨楼的 AI 走 HookThink 提前返回, 故放在前面
             if (HookThink(A, dt, w, act, ref fr)) return fr;
             // 汲血是雾都绝技: 冷却剩 3 秒内就开始为它留足法力(聚云/御剑/普攻都让路)
-            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * .65f && A.Ling < Sim.BloodCost + 14f;
+            bool bloodReserve = A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 3f && A.Hp <= A.MaxHp * (A.Loadout.Xuefu ? .75f : .65f) && A.Ling < Sim.BloodCost + 14f;
             // —— 缠斗: 看见有人法力被打空(枯竭/近乎空), 提着随身剑欺身近战 ——
             bool linHunt = A.Kind == "lin" && T2 != null && !T2.Dead;
             bool brawl0 = linHunt && (T2.Kind == "yanwu" || T2.BloodDashT > 0 || T2.BloodDashDir.LengthSq > .01f && T2.BloodDashT > 0);      // 林霜: 第二章一直近身缠斗邪道金丹; 邪修血遁逃走则以身合剑追上
@@ -328,7 +328,7 @@ namespace Qingyun.Core
             }
             if (T2 == null) return fr;
             // —— 汲血(雾都成名绝技, 邪修专属): 冷却一好就用, 射程内、法力够即发 ——
-            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling >= Sim.BloodCost + 2f && A.Hp <= A.MaxHp * .6f)      // 邪道弟子平时主打破雾, 掉血到 60% 以下才考虑汲血回血
+            if (A.Evil && A.Loadout.Blood && A.BloodT <= 0 && A.BloodCd <= 0 && A.Stagger <= 0 && !T2.Hid && !T2.Dead && A.Ling >= Sim.BloodCost + 2f && A.Hp <= A.MaxHp * (A.Loadout.Xuefu ? .7f : .6f))      // 邪道弟子平时主打破雾, 掉血到 60% 以下才考虑汲血回血; 带血蝠契时汲血回得多(献祭后正好接汲血), 70% 以下就用
             {
                 ai.BloodChk -= dt;
                 if (ai.BloodChk <= 0)

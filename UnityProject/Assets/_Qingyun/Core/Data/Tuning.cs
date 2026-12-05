@@ -46,8 +46,8 @@ namespace Qingyun.Core
         public float AdvR, AdvDmg, AdvRange;          // 高级雾都心法(第4层起): 破雾/破雾掌 范围(半径/宽度/散雾)、威力、射程倍率(0 = 不变)
         public float Drain, Regather;                 // 腾云
         public float Dur, Start, WheelMin, WheelMax, WheelStep, Turn, Fast, Boost, BoostCost, CamBack, CamUp, Fov, AiGap, AiSkill;   // 御剑 / 聚云(Dur)
-        /// <summary>新法宝(Sim.NewFabao.cs): 献祭比例/下限/献祭后至少留的气血 / 禁汲血秒数 / 承受量 / 触发线 / 件数(分化数、影子数) / 对来剑的耐久伤害 / 削弱比例。</summary>
-        public float Pay, PayMin, Keep, Lock, Cap, Trig, Count, Wear, Cut;
+        /// <summary>新法宝(Sim.NewFabao.cs): 献祭比例/下限/献祭后至少留的气血 / 献祭后回血减弱秒数 / 承受量 / 触发线 / 件数(分化数、影子数) / 对来剑的耐久伤害 / 削弱比例(血蝠契: 减弱期间其他回血的倍率) / 血蝠契: 汲血转化为自身回血的比例。</summary>
+        public float Pay, PayMin, Keep, Lock, Cap, Trig, Count, Wear, Cut, Heal;
         /// <summary>追踪时长倍率: 网页 F.home || 1</summary>
         public float HomeK => Home > 0 ? Home : 1;
     }
@@ -162,9 +162,11 @@ namespace Qingyun.Core
                 ["ctrl"] = new FabaoDef { Name = "御剑", Hold = .7f, Start = 4, Cost = 3.5f, Dur = 5, Speed = 15, WheelMin = .3f, WheelMax = 1.7f, WheelStep = 1.12f, Turn = 3.5f, Fast = 1.4f, Slow = .6f, Boost = 1.7f, BoostCost = 4, CamBack = 1.25f, CamUp = .42f, Fov = 74, AiGap = 12, AiSkill = .6f },
                 ["mist"] = new FabaoDef { Name = "聚云", Cost = 0, Cd = 10, Dur = 13, R = 16 },
                 // ---- 新法宝(2026-12-05 策划审阅后的六件, 规则在 Sim.NewFabao.cs, 说明见 Docs/DESIGN_新法宝方案.md) ----
-                // 血蝠(雾都·神通): 献祭最大气血 20%(至少 6%, 献祭后至少留 25%), 化成 Count 只蝙蝠追杀; 总伤害 = 献祭量(同境界, 照常吃护体真气/格挡)。
-                // 参照破雾(10 法力 / 22 伤 / 冷却 1.4): 筑基雾都献祭约 14 气血换 14 伤, 法力只要 6, 但付的是血、4 秒内不能汲血回血。飞行速度 40(同飞剑), 追踪 ×1.4(控水珠 1.3)。
-                ["xuefu"] = new FabaoDef { Name = "血蝠", Tag = "献祭气血化蝠追杀, 总伤害=献祭量; 滚轮调分化数(少而大/多而散, 总量不变); 献祭后 4 秒不能汲血回血", Cost = 6, Cd = 9, Speed = 40, R = .3f, Hl = .3f, Home = 1.4f, Pay = .2f, PayMin = .06f, Keep = .25f, Lock = 4, Count = 5 },
+                // 血蝠契(雾都·神通): 献祭最大气血 20%(至少 6%, 献祭后至少留 25%), 化成 Count 只蝙蝠追杀; 总伤害 = 献祭量(同境界, 照常吃护体真气/格挡)。
+                // 参照破雾(10 法力 / 22 伤 / 冷却 1.4): 筑基雾都献祭约 14 气血换 14 伤, 法力只要 6, 但付的是血。飞行速度 40(同飞剑), 追踪 ×1.4(控水珠 1.3)。
+                // 契约: 带着血蝠契时, 汲血吸到的气血按 Heal(150%)回到自己身上(不带时 Sim.BloodHeal = 60%); 汲血对目标的伤害不变。
+                // 代价: 献祭后 Lock 秒内, 汲血以外的回血(调息/化雾/心灯灵光)只有 Cut(一半)——献出去的血要靠汲血吸回来, 「放蝙蝠 → 汲血」是一套连招。
+                ["xuefu"] = new FabaoDef { Name = "血蝠契", Tag = "似乎是某种古老种族的法术……亦或者，就是他们本身？", Cost = 6, Cd = 9, Speed = 40, R = .3f, Hl = .3f, Home = 1.4f, Pay = .2f, PayMin = .06f, Keep = .25f, Lock = 4, Cut = .5f, Heal = 1.5f, Count = 5 },
                 // 判书(风雨楼·神通, 不占位): 标记神识范围内一名敌人 12 秒, 期间自己的幽冥刺认准他(不看锁定、不限射程, 转向 2.4 弧度/秒); 被标记者看得见下判书的人。参照幽冥刺冷却 14 秒、镇心印 25 法力 / 11 秒。
                 ["panshu"] = new FabaoDef { Name = "判书", Tag = "标记神识内一名敌人 12 秒: 幽冥刺对他无视射程与锁定追踪(仍可被挡/躲/建筑挡); 被标记者看得见你的方位", Cost = 15, Cd = 20, Dur = 12, Turn = 2.4f },
                 // 梯云纵(青云·身法, 替以身合剑): 竖直速度 40 米/秒持续 0.45 秒(约 18 米), 按住下降键 = 向下。参照以身合剑(12 法力 / 冷却 1.6 / 9 米 / 无敌 0.4 秒): 走得更远, 但只能上下、没有无敌、不伤人。

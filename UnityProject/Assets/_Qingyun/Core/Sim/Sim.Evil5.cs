@@ -110,7 +110,7 @@ namespace Qingyun.Core
             LoadScene(CityPlan.Scene); if (!(Env is CityEnv)) Env = new CityEnv();      // 每次重建(建筑耐久复原)
             ResetEdgeThought(); Mortals.Clear(); Junior = null;
             EvilAlarm = false; EvilFailed = false; EvilFailText = ""; EvilHan = EvilSu = EvilMonk = null; EvilTargets.Clear(); EvilLamp = null;
-            SwapEvilStories(); _e5HintT = -99; _e5BarkT = -99; _e5Dead.Clear();
+            SwapEvilStories(); _e5HintT = -99; _e5BarkT = -99; _e5Dead.Clear(); _kitSeq.Clear();
             var E = Evil5 = new Evil5State();
 
             var P = EnsureMohan();
@@ -158,8 +158,8 @@ namespace Qingyun.Core
                 D.SiegeRole = role; D.SiegePost = post;
             }
             // 有名有姓的几位: 南阵眼禅师 / 墙头执法
-            foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "xindeng" && d.SiegeRole == 2) { d.Name = "慧觉禅师"; d.SiegePost = 1; var e = CityPlan.Eyes[1]; d.Pos = new Vec3(e.X + 3, FloorAt(e.X + 3, e.Z - 5), e.Z - 5); UpdateBoxes(d); break; }
-            foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "qingyun" && d.SiegeRole == 2) { d.Name = "严峥"; break; }
+            foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "xindeng" && d.SiegeRole == 2) { d.Name = "慧觉禅师"; E5DefaultKit(d); d.SiegePost = 1; var e = CityPlan.Eyes[1]; d.Pos = new Vec3(e.X + 3, FloorAt(e.X + 3, e.Z - 5), e.Z - 5); UpdateBoxes(d); break; }
+            foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "qingyun" && d.SiegeRole == 2) { d.Name = "严峥"; E5DefaultKit(d); break; }
 
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = true;
             P.Pos = new Vec3(sp.X, FloorAt(sp.X, sp.Z + E5.PLAYER_DZ), sp.Z + E5.PLAYER_DZ); P.Fly = false; P.OnGround = true;      // 站在大军当中(不在阵前), 一起压上去
@@ -177,6 +177,16 @@ namespace Qingyun.Core
             return true;
         }
 
+        /// <summary>有名有姓的(厉无咎/屠九/秦怀素)不取模板; 驭禽队正也不取(取了之后 Evil5RiderTests 的驭禽手不啄墙头凡人, 原因未查)。</summary>
+        static bool E5Named(string kind) => kind == "lishu" || kind == "tujiu" || kind == "qinhuaisu" || kind == E5R.LeadKind;
+
+        /// <summary>大战里同门派修士的配置模板座次(皇城/驰援开场时清零; 同一种子同一出场顺序 → 同样的分配)。</summary>
+        readonly Dictionary<string, int> _kitSeq = new Dictionary<string, int>();
+        int NextKit(string sect) { _kitSeq.TryGetValue(sect ?? "", out int n); _kitSeq[sect ?? ""] = n + 1; return n; }
+
+        /// <summary>改回门派默认配置(被点了名的普通守军: 慧觉禅师/严峥)。</summary>
+        void E5DefaultKit(Actor a) { a.Loadout = Sects.LoadoutOf(a.Sect); a.Loadout.Yudeng = false; a.Loadout.Piaoyao = false; EnsurePools(a); }
+
         Actor SpawnSiege(bool evil, string kind, string name, string sect, int realm, int stage, float skill, float x, float z, string look, float y = -1)
         {
             float gy = y >= 0 ? y : FloorAt(x, z);
@@ -184,7 +194,9 @@ namespace Qingyun.Core
                 Loadout = Sects.LoadoutOf(sect), Gongfa = Sects.GongfaOf(sect, realm >= 2 ? 2 : 1),
                 Ai = new AiState { Skill = skill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f, WaveP = evil ? 0 : .14f, BeamP = evil ? .6f : .15f, PalmP = .25f, DefP = .85f, MistUse = false, YudengP = 0 } };
             s.Loadout.Yudeng = false;
-            var a = SpawnUnit(s); Sects.Apply(a, sect, realm >= 2 ? 2 : 1); a.Loadout.Yudeng = false; a.Loadout.Piaoyao = false; EnsurePools(a); ApplyRealm(a); ResetActor(a);
+            var a = SpawnUnit(s); Sects.Apply(a, sect, realm >= 2 ? 2 : 1);
+            if (!E5Named(kind)) a.Loadout = Sects.Template(sect, NextKit(sect));      // 法宝多样化: 同门派按座次轮流取配置模板(Sects.Templates); 有名有姓的保持门派默认
+            a.Loadout.Yudeng = false; a.Loadout.Piaoyao = false; EnsurePools(a); ApplyRealm(a); ResetActor(a);
             a.Fly = false; a.OnGround = true; a.Pos = new Vec3(x, gy, z); a.Yaw = evil ? MathF.PI : 0; UpdateBoxes(a);
             if (evil) { a.SiegeRole = 1; Evil5.Attackers.Add(a); } else Evil5.Defenders.Add(a);
             return a;

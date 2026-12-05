@@ -401,7 +401,7 @@ namespace Qingyun.Core
             A.InLampAura = LampAura(A);
             if (A.InLampAura)
             {
-                if (A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * XD.LAMP_HP * dt);
+                if (A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * XD.LAMP_HP * OtherHealK(A) * dt);
                 if (A.Qi < A.MaxQi) A.Qi = MathF.Min(A.MaxQi, A.Qi + A.MaxQi * XD.LAMP_QI * dt);
             }
             // 明镜台: 不受云内减速

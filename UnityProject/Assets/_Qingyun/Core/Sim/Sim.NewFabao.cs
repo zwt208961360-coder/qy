@@ -9,6 +9,7 @@ namespace Qingyun.Core
         // ---- 血蝠(雾都) ----
         /// <summary>分化数 1–9(画面层用鼠标滚轮调 Sim.KeyXuefuCount); 总伤害不变。</summary>
         public int XuefuN = 5;
+        /// <summary>XuefuNoHealT: 献祭后剩余秒数, 期间汲血以外的回血 ×FABAO["xuefu"].Cut(见 Sim.OtherHealK); 汲血不受限。</summary>
         public float XuefuCd, XuefuNoHealT;
         /// <summary>累计献祭掉的气血(统计/平衡测量用: 自损, 不算敌方伤害)。</summary>
         public float XuefuPaid;
@@ -42,7 +43,7 @@ namespace Qingyun.Core
     /// </summary>
     public partial class Sim
     {
-        public const string XuefuName = "血蝠", DecoyKind = "decoy";
+        public const string XuefuName = "血蝠契", DecoyKind = "decoy";
         public const int XuefuMinN = 1, XuefuMaxN = 9;
         FabaoDef FbXuefu => T.FABAO["xuefu"];
         FabaoDef FbPanshu => T.FABAO["panshu"];
@@ -91,7 +92,7 @@ namespace Qingyun.Core
         {
             var F = FbXuefu;
             if (!A.Loadout.Xuefu || A.Dead || A.Gone || A.Stagger > 0 || A.CtlW != null || Mode != GameMode.Fight || Ready > 0) return false;
-            if (A.XuefuCd > 0) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "血蝠冷却 " + MathF.Ceiling(A.XuefuCd) + "秒", "hurt"); A.NoManaT = Time; } return false; }
+            if (A.XuefuCd > 0) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "血蝠契冷却 " + MathF.Ceiling(A.XuefuCd) + "秒", "hurt"); A.NoManaT = Time; } return false; }
             float pay = XuefuPayable(A);
             if (pay <= 0) { if (A.IsPlayer) Events.Hint("气血太少, 不能再献祭", 1.5f); return false; }
             if (A.Ling < F.Cost) { NoMana(A); return false; }
@@ -114,7 +115,7 @@ namespace Qingyun.Core
                 w.HomeT = tgt != null ? .9f * F.HomeK * T.MISC.HOME_T_K : 0; w.HasTgtPos = tgt == null; w.TgtPos = aim;
                 A.Bats.Add(w);
             }
-            if (A.IsPlayer) { Events.Banner("血蝠", 1); DoShake(.2f); }
+            if (A.IsPlayer) { Events.Banner("血蝠契", 1); DoShake(.2f); }
             Text(A.Chest, "血蝠 ×" + n, "stun"); Sfx("blink"); Burst(A.Chest, 0x8a0a1e, 22, 6, .6f, .8f);
             return true;
         }
@@ -387,8 +388,10 @@ namespace Qingyun.Core
             var ai = A.Ai; var rng = w.Rng; var T2 = A.Target; float sk = ai.Skill;
             bool tOk = T2 != null && !T2.Dead && !T2.Gone && !T2.Phantom; float dT = tOk ? A.Chest.DistanceTo(T2.Chest) : 999;
 
-            // —— 血蝠: 气血充足、不在汲血、目标 35 米内、目标没开剑罡 → 献祭; 目标举着防御/带随身剑时多分化(散开绕盾), 否则少而大 ——
-            if (L.Xuefu && tOk && A.XuefuCd <= 0 && A.BloodT <= 0 && A.Stagger <= 0 && A.CtlW == null && !T2.JgOn && !T2.ShieldUp && dT < 30 && A.Hp > A.MaxHp * .7f && S.XuefuPayable(A) > 0 && A.Ling > S.T.FABAO["xuefu"].Cost + 8)
+            // —— 血蝠契: 气血充足、不在汲血、目标 35 米内、目标没开剑罡 → 献祭; 目标举着防御/带随身剑时多分化(散开绕盾), 否则少而大 ——
+            // 连招: 汲血快好了(冷却 ≤4 秒)时, 法力要够献祭之后紧接一次汲血, 把血吸回来
+            bool batCombo = !(A.Evil && L.Blood) || A.BloodCd > 4 || A.Ling > S.T.FABAO["xuefu"].Cost + Sim.BloodCost + 2;
+            if (L.Xuefu && tOk && batCombo && A.XuefuCd <= 0 && A.BloodT <= 0 && A.Stagger <= 0 && A.CtlW == null && !T2.JgOn && !T2.ShieldUp && dT < 30 && A.Hp > A.MaxHp * .7f && S.XuefuPayable(A) > 0 && A.Ling > S.T.FABAO["xuefu"].Cost + 8)
             {
                 A.NfAiBatT -= dt;
                 if (A.NfAiBatT <= 0)

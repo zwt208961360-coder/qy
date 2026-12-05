@@ -168,7 +168,7 @@ namespace Qingyun.Core
             A.Ling = MathF.Min(A.MaxLing, A.Ling);
             TickTiaoxi(A, dt);      // 青云调息: 计时 / 真气 / 回血
             TickXSkill(A, dt);      // 禅定罩 / 蛰伏计时(Sim.XSkill.cs)
-            if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * MistHealK * dt);      // 化雾: 己方云里每秒回 2% 气血
+            if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * MistHealK * OtherHealK(A) * dt);      // 化雾: 己方云里每秒回 2% 气血
         }
 
         /// <summary>

@@ -387,7 +387,7 @@ namespace Qingyun.Core
             Vec3 mc = m.Pos + new Vec3(0, .9f, 0); if (A.Chest.DistanceTo(mc) > BloodRange) return false;
             A.Ling -= BloodCost; A.BloodCd = BloodCooldown; A.CastT = .5f;
             float got = MathF.Max(0, m.Hp);
-            A.Hp = MathF.Min(A.MaxHp, A.Hp + got * BloodHeal);
+            A.Hp = MathF.Min(A.MaxHp, A.Hp + got * BloodHealOf(A));
             A.Yaw = MathUtil.LookYaw(mc.X - A.Pos.X, mc.Z - A.Pos.Z);
             KillMortal(m);
             Text(A.Chest, "汲血", "stun"); Sfx("blink");

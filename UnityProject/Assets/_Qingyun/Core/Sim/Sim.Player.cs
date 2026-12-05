@@ -241,7 +241,7 @@ namespace Qingyun.Core
         public void KeyXuefu(Actor P)
         {
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null) return;
-            if (!P.Loadout.Xuefu) { Text(P.Chest, "未装备血蝠", "hurt"); return; }
+            if (!P.Loadout.Xuefu) { Text(P.Chest, "未装备血蝠契", "hurt"); return; }
             var ap = AimPoint(P); Actor t = P.Lock != null && !P.Lock.Dead ? P.Lock : ap.Act;
             StartXuefu(P, t, t != null ? t.Chest : ap.P);
         }

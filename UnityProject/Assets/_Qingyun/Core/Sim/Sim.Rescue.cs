@@ -112,7 +112,7 @@ namespace Qingyun.Core
         {
             if (kind != RescueKind) { if (Rescue != null || _rsStories) ExitRescue(); return false; }
             var P = Player; FightKind = kind; Sandbox = false; Spar = false;
-            RemoveEnemies(); ExitRescueState();
+            RemoveEnemies(); ExitRescueState(); _kitSeq.Clear();
             if (!(Env is GorgeEnv)) { LoadScene(RescueScene); if (!(Env is GorgeEnv)) Env = new GorgeEnv(); }
             ResetEdgeThought(); Mortals.Clear(); Junior = null; RescueFailed = false; RescueFailText = ""; RescueHero = null;
             SwapRescueStories();
@@ -155,6 +155,11 @@ namespace Qingyun.Core
                     float ang = i * 1.3f + k * MathF.PI * 2 / nk; var q = new Vec3(p.X + MathF.Sin(ang) * 8f, 0, p.Z + MathF.Cos(ang) * 8f); q.Y = Env.TerrainH(q.X, q.Z) + 3f + k;
                     var L = elder ? new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true }
                                   : new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = RT.KEEPER_KIT, Palm = RT.KEEPER_KIT, Blood = true };      // 雾都本门: 聚云 + 破雾掌
+                    if (!boss)      // 法宝多样化: 厉枭之外的守阵修士按座次轮流取雾都配置模板(Sects.Templates; 不带羽灯, 同原配置)
+                    {
+                        L = Sects.Template("wudu", NextKit("wudu")); L.Yudeng = false;
+                        if (!elder && !RT.KEEPER_KIT) { L.Mist = false; L.Palm = false; }
+                    }
                     var s = new ActorSpec { Kind = "rescue_keeper" + i, Name = boss ? "厉枭" : elder ? "血羽执事" : "守阵邪修", Team = Team.Enemy, Realm = elder ? 2 : 1, Stage = boss ? RT.BOSS_STAGE : elder ? RT.ELDER_STAGE : Math.Min(3, RT.KEEPER_STAGE + (k == RT.KEEPERS - 1 ? 1 : 0)), Evil = true, Fly = true,
                         Look = elder ? "yanwu" : "xueying", HbR = .46f, X = q.X, Y = q.Y, Z = q.Z, Loadout = L,
                         Ai = new AiState { Skill = boss ? RT.BOSS_SKILL : elder ? RT.ELDER_SKILL : RT.KEEPER_SKILL, Sense = true, CanFly = true, WantFly = true, Want = elder ? 11 : 9, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = .85f, PalmP = elder ? .3f : RT.KEEPER_KIT ? .2f : 0, DefP = .75f, MistUse = elder || RT.KEEPER_KIT, YudengP = 0 } };
@@ -244,7 +249,9 @@ namespace Qingyun.Core
             for (int i = 0; i < RsMembers.Length; i++)
             {
                 var d = RsMembers[i]; bool monk = d.Sect == "xindeng";
-                var L = monk ? Sects.LoadoutOf("xindeng") : new Loadout { Swords = 2, Guard = true, Jade = true, Blink = true, Wave = false, Mist = true, Palm = true, Pofog = 0 };      // 同门筑基: 两把飞剑、不带剑气/破雾(场上法宝太多)
+                // 同门筑基: 按座次轮流取本门配置模板(Sects.Templates, 法宝多样化); 青云的仍是两把飞剑、不带剑气/破雾(场上法宝太多)
+                var L = Sects.Template(d.Sect, NextKit(d.Sect));
+                if (!monk) { L.Swords = Math.Min(L.Swords, 2); L.Wave = false; L.Pofog = 0; }
                 var s = new ActorSpec { Kind = "rs_ally", Name = d.Name, Realm = 1, Stage = d.Stage, Look = d.Look, HbR = .42f, Loadout = L,
                     Gongfa = monk ? Sects.GongfaOf("xindeng", 2) : Sects.GongfaOf("qingyun", 2),
                     Ai = new AiState { Skill = RT.ALLY_SKILL + (d.Stage - 1) * .03f, Sense = true, CanFly = true, Want = monk ? 8 : 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f, WaveP = 0, PalmP = .06f, BeamP = 0, DefP = .9f } };

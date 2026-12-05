@@ -56,7 +56,7 @@ namespace Qingyun.Core
             A("roar", "狮子吼", Fab, BindCtx.Fight, "Digit7"),
             A("vajra", "金刚定", Fab, BindCtx.Fight, "Digit8"),
             // 新法宝(Sim.Player.cs 的 KeyXuefu/KeyPanshu/KeyTiyun/KeyJiangang/KeyNizhong; 血蝠分化数由画面层接鼠标滚轮调 Sim.KeyXuefuCount)
-            A("xuefu", "血蝠", Fab, BindCtx.Fight, "U"),
+            A("xuefu", "血蝠契", Fab, BindCtx.Fight, "U"),
             A("panshu", "判书", Fab, BindCtx.Fight, "P"),
             A("tiyun", "梯云纵(按住下降键=急降)", Fab, BindCtx.Fight, "L"),
             A("jiangang", "护体剑罡(开/关)", Fab, BindCtx.Fight, "Digit0"),

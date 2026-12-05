@@ -15,7 +15,7 @@ namespace Qingyun.Core
 
         /// <summary>
         /// 门派可用法宝: 不在门派默认配置里(避免一下改变所有关卡的平衡), 但同门派的玩家在背包里都算「已有」, 可以自己装上(Gear.Owned 经 Loadout.Pool 读取)。
-        /// 青云: 梯云纵(身法, 替以身合剑)、护体剑罡(防御); 雾都: 血蝠(神通); 风雨楼: 判书、匿众纱(不占位神通)、蝉蜕衣(防御)。心灯庙这一批没有。
+        /// 青云: 梯云纵(身法, 替以身合剑)、护体剑罡(防御); 雾都: 血蝠契(神通); 风雨楼: 判书、匿众纱(不占位神通)、蝉蜕衣(防御)。心灯庙这一批没有。
         /// </summary>
         public static Loadout PoolOf(string id)
         {
@@ -35,6 +35,48 @@ namespace Qingyun.Core
             else if (id == "fengyu") { L.Panshu = true; L.Yudeng = false; L.Nizhong = true; L.Qi = false; L.Chantui = true; }
             return L;
         }
+
+        /// <summary>
+        /// 门派配置模板: 大战里(皇城 Sim.Evil5.cs、驰援 Sim.Rescue.cs)同门派的普通修士按座次轮流取一套, 让场上能看到各种法宝。
+        /// 每套都只用本门默认配置 + 本门可用法宝(PoolOf)里的件, 都通过 Gear.SlotErrors(不超槽位)。只决定带什么, 不改数值。
+        /// 心灯庙没有新法宝, 三套是在默认配置里取舍侧重(少带的件换不来别的, 所以略弱于默认)。
+        /// </summary>
+        public static readonly Dictionary<string, (string Name, System.Action<Loadout> Edit)[]> Templates = new Dictionary<string, (string, System.Action<Loadout>)[]>
+        {
+            ["qingyun"] = new (string, System.Action<Loadout>)[]
+            {
+                ("三剑齐发", L => { }),                                                           // 默认: 飞剑×3 + 随身剑/玉盾 + 以身合剑 + 剑气/调息/破雾掌/破雾
+                ("重防", L => { L.Guard = false; L.Jiangang = true; }),                           // 玉盾 + 护体剑罡(卸随身剑)
+                ("机动", L => { L.Blink = false; L.Tiyun = true; }),                              // 梯云纵替以身合剑, 剑气照带
+            },
+            ["wudu"] = new (string, System.Action<Loadout>)[]
+            {
+                ("雾阵汲血", L => { }),                                                           // 默认: 控水珠×2 + 聚云/破雾掌/破雾 + 汲血
+                ("血蝠契爆发", L => L.Xuefu = true),                                               // 加血蝠契: 放蝙蝠 → 汲血吸回来
+                ("破雾远射", L => { L.Mist = false; L.Orb = 3; }),                                 // 不聚云, 第三颗控水珠
+            },
+            ["fengyu"] = new (string, System.Action<Loadout>)[]
+            {
+                ("飘摇羽灯", L => { }),                                                           // 默认
+                ("幽冥判书", L => L.Panshu = true),                                                // 幽冥刺 + 判书
+                ("匿众蝉蜕", L => { L.Yudeng = false; L.Nizhong = true; L.Qi = false; L.Chantui = true; }),      // 匿众纱替羽灯, 蝉蜕衣替黑煞真气: 游斗
+            },
+            ["xindeng"] = new (string, System.Action<Loadout>)[]
+            {
+                ("金刚杵控场", L => { }),                                                         // 默认: 金刚杵 + 拈花指/传灯手 + 镇心印/狮子吼/金刚定
+                ("拈花指贴身", L => { L.Mist = false; L.Seal = false; }),                          // 不聚云不镇心, 贴上去点指、吼、金刚定
+                ("心灯辅助", L => { L.Nianhua = false; L.Roar = false; }),                          // 聚云 + 传灯手 + 镇心印, 远处护持
+            },
+        };
+
+        /// <summary>门派第 i 套模板(按套数取模); 没有模板的门派返回默认配置。</summary>
+        public static Loadout Template(string id, int i, out string name)
+        {
+            var L = LoadoutOf(id); name = "默认";
+            if (id == null || !Templates.TryGetValue(id, out var ts) || ts.Length == 0) return L;
+            var t = ts[((i % ts.Length) + ts.Length) % ts.Length]; t.Edit(L); name = t.Name; return L;
+        }
+        public static Loadout Template(string id, int i) => Template(id, i, out _);
 
         static Loadout DefaultOf(string id)
         {

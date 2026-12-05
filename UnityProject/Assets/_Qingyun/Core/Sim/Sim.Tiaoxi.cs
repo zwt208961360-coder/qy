@@ -39,7 +39,7 @@ namespace Qingyun.Core
             if (A.Dead || Mode != GameMode.Fight) { A.TiaoxiT = 0; return; }
             A.TiaoxiT = MathF.Max(0, A.TiaoxiT - dt);
             A.WantDash = false;
-            if (A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * TiaoxiHp * dt);
+            if (A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * TiaoxiHp * OtherHealK(A) * dt);
             // 普通真气回复要挨打后静候 QI_DELAY 才开始; 调息时不等, 并额外补上 (K-1) 倍
             if (A.Qi < A.MaxQi)
             {
