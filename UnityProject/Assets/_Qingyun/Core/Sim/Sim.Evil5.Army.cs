@@ -236,10 +236,11 @@ namespace Qingyun.Core
                 {
                     // —— 黑甲军 ——
                     case 0:      // 盾
-                        if (start) p = RowAt(i, 11, 1.8f, 0, 140, 1.6f);
+                        float ssp = T.BODY.ShieldRowSp;      // 盾兵横队的间距(盾板之间留多大的缝, Tuning.Bodies.cs)
+                        if (start) p = RowAt(i, 11, ssp, 0, 140, 1.6f);
                         else if (ph == 0) { p = EyeRing(i, 11, 9f, .25f, out yaw, true); leash = 22; }
-                        else if (ph == 1) { p = RowAt(i, 11, 2.2f, 0, 84, 1.6f); leash = 6; }
-                        else if (!ret) { p = RowAt(i, 11, 2.2f, 0, -5, -1.7f); leash = 30; run = 1; }
+                        else if (ph == 1) { p = RowAt(i, 11, ssp, 0, 84, 1.6f); leash = 6; }
+                        else if (!ret) { p = RowAt(i, 11, ssp, 0, -5, -1.7f); leash = 30; run = 1; }
                         else if (down) { p = CoreSpot(guardK++, 9.5f); leash = 10; run = 1; }
                         else { p = new Vec3(((i % 11) - 5) * 4f, 0, CityPlan.HallZ + CityPlan.HallHD + 11f - (i / 11) * 2.2f); leash = 25; run = 1; }
                         break;

@@ -175,6 +175,7 @@ namespace Qingyun.Core
                 UpdateRescue(dt);         // 正道第五章 锁龙涧: 阵眼 / 阵震 / 分队 / 计时(Sim.Rescue.cs)
                 UpdateGuanxing(dt);       // 正道第六章 观星楼: 进程 / 楼层唤醒 / 埋伏 / 箭矢 / 血星 / 胜负(Sim.Guanxing.cs)
                 UpdateTemple(dt);         // 邪道第二章 灵光寺: 护寺阵 / 金光震 / 五分钟元婴驰援 / 逃离(Sim.EvilTemple.cs)
+                UpdateBodies(dt);         // 人物身体互挡: 队友软推、敌我硬挡(Sim.Bodies.cs)
                 UpdateWeapons(dt, fighting);
                 if (P != null) { if (fighting) ComputeThreats(P); else P.NThr = 0; }
                 if (Mode == GameMode.Fight && HasFoes && EAlive == 0 && P != null && !P.Dead)

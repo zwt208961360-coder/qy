@@ -143,7 +143,8 @@ namespace Qingyun.Core
             float cosH = MathF.Cos(T.MISC.MELEE_CONE * .5f * MathF.PI / 180f), R = T.MISC.MELEE_REACH;
             if (A.SlashTgt != null && !A.SlashTgt.Dead) A.SlashDir = (A.SlashTgt.Chest - A.Chest).Normalized();      // 前冲后重新瞄向目标
             Vec3 dir = A.SlashDir; int hits = 0;
-            for (int i = 0; i < Actors.Count; i++)
+            if (WeaponShapes.On) hits = MeleeSweep(A, dir, R);      // 随身剑的体: 扫过扇面的线段, 能被凡人的盾板挡(Sim.WeaponShapes.cs)
+            else for (int i = 0; i < Actors.Count; i++)
             {
                 var B = Actors[i]; if (B.Dead || B.Gone || B.Team == A.Team || B.Invuln > 0) continue;
                 if (HbDist(A, B) > R) continue;

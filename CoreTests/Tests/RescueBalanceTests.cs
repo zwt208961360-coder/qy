@@ -144,7 +144,7 @@ namespace Qingyun.Core.Tests
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "rescue_balance.txt"), sb.ToString());
             // 目标 40~60%。// 实测 22%(N=40, 种子 3000+11i), 射程翻倍后, 待用户决定(翻倍本身把胜率抬到 55%, 守阵拴绳 22→34 / 盯防 30→50 修"同门自己破阵"后掉到 22%); 断言 = 实测 ±15 个百分点。2026-12-05 门派平衡调整(雾内回法力 ×1.4)+ 守阵 AI .9→.95 后实测 25%, 仍在区间内
             // 待重量: 法宝多样化(实测 12%)与五行妙诀/掌诀(未含多样化时实测 40%)合并后的数
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .10f, .40f);      // 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .15f, .45f);      // 2026-12-06 人物身体互挡 + 武器的体后实测 30%(12/40), 区间 = 实测 ±15(原 .10~.40), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
         }
     }
 }

@@ -205,7 +205,7 @@ namespace Qingyun.Core
             P.Yaw = MathF.PI; P.Input.CamYaw = 0; P.Input.CamPitch = -.08f; UpdateBoxes(P);
 
             foreach (var post in GuanxingPlan.Posts()) GxSpawnSoldier(post);
-            foreach (var post in GuanxingPlan.AllyPosts(GxTune.AllyArchers, GxTune.AllyShields, GxTune.AllySpears, GxTune.AllyCavalry)) GxSpawnSoldier(post, true);
+            foreach (var post in GuanxingPlan.AllyPosts(GxTune.AllyArchers, GxTune.AllyShields, GxTune.AllySpears, GxTune.AllyCavalry, T.BODY.ShieldRowSp)) GxSpawnSoldier(post, true);
             G.Seen[0] = true;
             G.SummitSpawned = true; G.SummitT = 0; GxSpawnSquad(5);      // 宁无归、霍蚀、鸦七开场就守在观星台(守台规则见 GxSquadNav)
             GxSpawnSquad(3);      // 血鹞、阴九、卜三娘开场就在三层梁上: 警报后掩护楼下的人上撤(不再靠踏入触发)
@@ -1131,7 +1131,7 @@ namespace Qingyun.Core
         /// <summary>HookIncomingDamage 钩子: 剑盾兵(黑甲/禁军)正面挡修士的飞剑法器(盾有耐久, 重击直接破盾)。其他人照常结算。</summary>
         float GuanxingDamage(Actor B, float dmg, Vec3 from)
         {
-            if (Gx == null || FightKind != GxKind || B.Kind != GxSoldierKind) return dmg;
+            if (_wsDecided || Gx == null || FightKind != GxKind || B.Kind != GxSoldierKind) return dmg;      // 随身剑近身斩已按盾板判过(Sim.WeaponShapes.cs)
             return MortalShieldBlock(B, dmg, from, false);
         }
 

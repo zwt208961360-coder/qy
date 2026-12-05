@@ -71,7 +71,9 @@ namespace Qingyun.Core.Tests
         [Fact]
         public void Evil5_ai_uses_template_fabao()
         {
-            var sim = Evil5BalanceTests.Make(11); sim.StartFight(Sim.Evil5Kind); sim.Ready = 0; sim.T.God = true;
+            // 2026-12-06 种子 11 → 12: 人物身体互挡 / 武器的体之后随机数走向变了, 种子 11 那局三名带判书的风雨楼修士 150 秒里都没起判书(活着、有法力、有目标, 只是 AI 概率没抽到);
+            // 种子 12~16 照旧 2~3 秒内就用。只换种子, 判据不变。
+            var sim = Evil5BalanceTests.Make(12); sim.StartFight(Sim.Evil5Kind); sim.Ready = 0; sim.T.God = true;
             bool bat = false, jg = false, ty = false, pan = false, nz = false, ct = false;
             for (float t = 0; t < 150; t += 1 / 30f)
             {

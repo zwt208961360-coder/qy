@@ -396,11 +396,12 @@ namespace Qingyun.Core
         public static readonly Vec3 DoorOut = new Vec3(0, 0, TC.Z + TH + 5), DoorIn = new Vec3(0, 0, TC.Z + TH - 7);
 
         /// <summary>禁军在门前广场列阵(陆沉身后, 面朝北 = Yaw π): 前排盾、次排枪、后排弓, 骑兵在两翼。</summary>
-        public static List<Post> AllyPosts(int archers, int shields, int spears, int cavalry)
+        /// <param name="shieldGap">盾兵横队的间距(Tuning.BODY.ShieldRowSp; 默认 = 旧值 2.4)。</param>
+        public static List<Post> AllyPosts(int archers, int shields, int spears, int cavalry, float shieldGap = 2.4f)
         {
             var L = new List<Post>(); const float N = MathF.PI;
             void Row(Role r, int n, float z, float gap) { for (int i = 0; i < n; i++) L.Add(new Post(r, 0, (i - (n - 1) * .5f) * gap, z, N)); }
-            Row(Role.Shield, shields, 128, 2.4f); Row(Role.Spear, spears, 131, 2.4f); Row(Role.Archer, archers, 136, 2.2f);
+            Row(Role.Shield, shields, 128, shieldGap); Row(Role.Spear, spears, 131, 2.4f); Row(Role.Archer, archers, 136, 2.2f);
             for (int i = 0; i < cavalry; i++) L.Add(new Post(Role.Cavalry, 0, (i % 2 == 0 ? -1 : 1) * (22 + (i / 2) * 5), 134 - (i / 2) * 4, N));
             return L;
         }
