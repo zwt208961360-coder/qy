@@ -113,8 +113,6 @@ namespace Qingyun.Core.Tests
                         s.LingBy[why] = (s.LingBy.TryGetValue(why, out var lv0) ? lv0 : 0) + dl;
                     }
                     if (WI("mheal1") && a.Mheal && !a.Dead && a.Hp < a.MaxHp && a.Hp > a.MaxHp * .01f * Dt) { a.Hp -= a.MaxHp * .01f * Dt; prevHp[i] = MathF.Min(prevHp[i], a.Hp); pool[i] -= a.MaxHp * .01f * Dt; }      // 近似: 化雾回血 2%/秒→1%/秒
-                    if (WI("mling14") && !a.Dead && a.Evil && a.InMist != null && a.InMist.Team == a.Team && !a.Dashing && a.ManaLock <= 0)      // 近似: 邪道己方雾内回法力 ×2.2→×1.4
-                        a.Ling = MathF.Max(0, a.Ling - a.MaxLing * .04f * .8f * (a.Fly && !sim.Env.AirOnly ? .5f : 1f) * (a.ShieldUp ? .5f : 1f) * Dt);
                     float p = MathF.Max(0, a.Hp) + a.Qi;
                     bool self = a.BloodDashT > preDash[i] + .5f || a.WindT < preWind[i] - 1e-5f;      // 血遁自付气血 / 罡风: 不算敌方伤害
                     if (p < pool[i] - 1e-4f && self) { s.SelfHp += pool[i] - p; }
@@ -154,10 +152,20 @@ namespace Qingyun.Core.Tests
         /// 只在本测试里的“假如”改动(QY_WHATIF, 逗号分隔), 用来验证平衡建议; 不改仓库里的数值。
         ///   fyhp70 = 听雨诀气血代价 ×0.5→×0.7 | jiuyou4 = 九幽雾诀气血 (.08,.08)→(.04,.04) | pofog19 = 破雾伤害 22→19
         ///   pestle7 = 金刚杵法力 9→7 | root08 = 金刚杵定身 1.2→0.8 秒 | xdqi = 心灯录护体真气每层 +25%→+35%
-        ///   mheal1 = 化雾回血 2%/秒→1%/秒 | mfog20 = 化雾减伤 35%→20% | mling14 = 邪道己方雾内回法力 ×2.2→×1.4 | xdnostyle = 心灯庙改用通用 AI(这三个数值项是写死在 Sim 里的常数, 测试里按帧补扣近似)
+        ///   mheal1 = 化雾回血 2%/秒→1%/秒 | mfog20 = 化雾减伤 35%→20% | xdnostyle = 心灯庙改用通用 AI(这两个数值项是写死在 Sim 里的常数, 测试里按帧补扣近似)
+        ///   xdback=米 / xdside=米 / xdlow=米 = 佛门护队友站位(AiBrain.StyXdBackD / StyXdSideD / StyXdLowBackD, 跑完恢复)
+        ///   (邪道己方雾内回法力 ×2.2→×1.4 已于 2026-12-05 落实为 Sim.MistLingK, 原 mling14 去掉)
         /// </summary>
         public static string[] WhatIf = new string[0];
         static bool WI(string k) => Array.IndexOf(WhatIf, k) >= 0;
+        static void ApplyWhatIfStatics()
+        {
+            foreach (var w in WhatIf)
+            {
+                var kv = w.Split('='); if (kv.Length != 2 || !float.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v)) continue;
+                if (kv[0] == "xdback") AiBrain.StyXdBackD = v; else if (kv[0] == "xdside") AiBrain.StyXdSideD = v; else if (kv[0] == "xdlow") AiBrain.StyXdLowBackD = v;
+            }
+        }
         static void ApplyWhatIfTuning(Sim sim)
         {
             if (WI("jiuyou4")) sim.T.GONGFA["jiuyou"].Hp = new Coef(.04f, .04f);
@@ -363,7 +371,8 @@ namespace Qingyun.Core.Tests
             var d = new DirectoryInfo(AppContext.BaseDirectory); while (d != null && !Directory.Exists(Path.Combine(d.FullName, "Tests"))) d = d.Parent;
             string dir = Path.Combine(d?.FullName ?? ".", "obj", "roombal"); Directory.CreateDirectory(dir);
             var wi = Environment.GetEnvironmentVariable("QY_WHATIF"); WhatIf = string.IsNullOrEmpty(wi) ? new string[0] : wi.Split(',');
-            try { foreach (var p in parts) Part(p.Trim(), n, dir); } finally { WhatIf = new string[0]; }
+            float xb = AiBrain.StyXdBackD, xs = AiBrain.StyXdSideD, xl = AiBrain.StyXdLowBackD; ApplyWhatIfStatics();
+            try { foreach (var p in parts) Part(p.Trim(), n, dir); } finally { WhatIf = new string[0]; AiBrain.StyXdBackD = xb; AiBrain.StyXdSideD = xs; AiBrain.StyXdLowBackD = xl; }
         }
 
         /// <summary>冒烟: 房间同款建人后两派都能动手、能分出结果(默认跑, 很快)。</summary>

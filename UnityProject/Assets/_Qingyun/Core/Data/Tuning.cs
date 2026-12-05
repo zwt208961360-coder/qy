@@ -139,7 +139,7 @@ namespace Qingyun.Core
                 ["jiuyou"] = new GongfaDef { Id = "jiuyou", Name = "九幽雾诀", Kind = "邪功", Desc = "聚云半径、气血", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f) },
                 ["xuesha"] = new GongfaDef { Id = "xuesha", Name = "血煞诀", Kind = "邪功", Desc = "飞剑威力", Sword = new Coef(.15f, .15f) },
                 ["wudu"] = new GongfaDef { Id = "wudu", Name = "雾都心法", Kind = "邪功·雾都", Desc = "聚云、腾云更快、控水妙用；第4层起(高级)：破雾掌范围×2.75、破雾命中范围×3/射程×1.5，二者威力×1.8", Hp = new Coef(.08f, .08f), Mist = new Coef(.25f, .25f), Spd = new Coef(.2f, .1f), Water = new Coef(.15f, .15f),
-                    Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 1% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
+                    Note = "控水：控水珠束缚更久、威力更高；自己的云内每秒回复 2% 气血，云内敌人移速 -15%", Perf = "精防·召回迟滞：精准防御时，来剑被击落，其主人所有法宝召回大幅迟滞（约 4 秒、慢 3 倍）" },
             };
             AddExtraGongfa();      // 心灯庙功法(Sim.Xindeng.cs)
             AddFengyuGongfa();     // 风雨楼功法(Tuning.Fengyu.cs)

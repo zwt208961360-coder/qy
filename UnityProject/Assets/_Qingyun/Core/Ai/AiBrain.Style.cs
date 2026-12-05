@@ -31,7 +31,7 @@ namespace Qingyun.Core
     ///                    一出手就脱身(背向飘摇 + 遁 + 蛰伏甩锁定)5 秒/拉到 38 米, 冷却期间 20 米外游斗, 冷却剩 6 秒再压到 15 米。
     ///   雾都(阵地战): 守着自己的雾打: 平时站在雾的边沿(朝目标一侧), 残血/缺蓝/目标进雾 → 退到雾心(化雾减伤回血、控水减速来人), 不出雾追人;
     ///                目标 StyWuduPatience 秒都不靠近雾 → 离雾前压。起雾仍按通用规则(额外主动起雾在平衡测试里一边倒, 已去掉)。
-    ///   佛门(保守控制 + 辅助): 有队友时站到最危险队友与其对手之间 3.5 米处(禅定罩罩得到), 优先打正在打队友的敌人;
+    ///   佛门(保守控制 + 辅助): 有队友时站到最危险队友的侧后方(身后 4 米、偏一侧 3 米, 禅定罩罩得到; 不护正在护别人的和尚), 优先打正在打队友的敌人;
     ///                无队友时保持 14 米用镇心印/传灯手; 气血 &lt;35% 退到 24 米(有队友则躲到队友身后)。禅定: 罩内队友残血也撑。
     /// 不套风格: 无门派 / 玩家与玩家替身 / 幻影·傀儡·鸟妖 / 逃跑 / 林霜 / 第四章两关(围猎·邪道第四章) / 各关首领(塔主·护塔弟子·佛门首座·顾长风·血河老祖) / ai.NoStyle。
     /// </summary>
@@ -42,7 +42,13 @@ namespace Qingyun.Core
         public const int StyQyCommitBurst = 2;
         public const float StyFyRunDur = 5f, StyFyRunDist = 38f, StyFyKiteWant = 20f, StyFyEngageWant = 15f, StyFyReengageCd = 6f, StyFyHoardAtkK = 2f;
         public const float StyWuduWant = 14f, StyWuduPatience = 9f, StyWuduLeash = 30f, StyWuduEdge = 1.15f, StyWuduHideHp = .45f, StyWuduHoldR = 12f;
-        public const float StyXdWant = 14f, StyXdLowHp = .35f, StyXdRetreatWant = 24f, StyXdGuardD = 3.5f, StyXdAtkK = 1f, StyXdWardR = 60f;
+        public const float StyXdWant = 14f, StyXdLowHp = .35f, StyXdRetreatWant = 24f, StyXdAtkK = 1f, StyXdWardR = 60f;
+        /// <summary>
+        /// 佛门护队友的站位(相对"被护的队友", 以"队友→其对手"为前方): 平时在队友身后 StyXdBackD 米、偏一侧 StyXdSideD 米(禅定罩半径 6 米内罩得到),
+        /// 残血退到身后 StyXdLowBackD 米。2026-12-05 前是站到队友与敌人之间 3.5 米当盾, 3v3 里三个和尚挤在火线前 10 秒内被集火打光(见 Docs/BALANCE_门派房间.md)。
+        /// 不写成 const: 平衡测试(SectRoomBalanceTests 的 QY_WHATIF=xdback=..)要临时改。
+        /// </summary>
+        public static float StyXdBackD = 4f, StyXdSideD = 3f, StyXdLowBackD = 7f;
 
         /// <summary>该角色本帧用哪种门派风格(StyNone = 通用 AI)。</summary>
         public static int StyleOf(Actor A, IWorldView w)
@@ -221,7 +227,8 @@ namespace Qingyun.Core
                     if (foe == null) foe = T2; if (foe == null) return;
                     Vec3 to = new Vec3(foe.Pos.X - ward.Pos.X, 0, foe.Pos.Z - ward.Pos.Z); to = to.LengthSq > 1e-4f ? to.Normalized() : new Vec3(0, 0, 1);
                     bool low = A.Hp < A.MaxHp * StyXdLowHp;
-                    Vec3 gp = ward.Pos + ward.Vel * .5f + to * (low ? -StyXdGuardD : StyXdGuardD);      // 平时挡在队友与敌人之间, 残血躲到队友身后(带一点提前量跟上)
+                    Vec3 sd = new Vec3(-to.Z, 0, to.X) * ((A.Id & 1) == 0 ? 1f : -1f);      // 两个和尚护同一人时一左一右
+                    Vec3 gp = ward.Pos + ward.Vel * .5f - to * (low ? StyXdLowBackD : StyXdBackD) + sd * (low ? 0f : StyXdSideD);      // 站队友侧后方(不挡在火线前), 残血躲到正后方(带一点提前量跟上)
                     Vec3 g = new Vec3(gp.X - A.Pos.X, 0, gp.Z - A.Pos.Z); float gd = g.Length;
                     mv = gd > 1.5f ? g / gd * MathF.Min(1f, .4f + gd / 4f) : new Vec3(-to.Z * ai.Strafe, 0, to.X * ai.Strafe) * .3f;
                     if (A.Fly) mv.Y = MathUtil.Clamp((ward.Pos.Y - A.Pos.Y) * .4f, -.5f, .5f);
@@ -247,6 +254,7 @@ namespace Qingyun.Core
             {
                 var B = w.Actors[i]; if (B == A || B.Dead || B.Gone || B.Team != A.Team || B.Phantom || B.Kind == "puppet") continue;
                 if (B.Chest.DistanceSq(A.Chest) > StyXdWardR * StyXdWardR) continue;
+                if (B.Ai != null && B.Ai.Sty == StyXindeng && B.Ai.StyWard != null) continue;      // 不护"正在护别人"的和尚: 否则几个和尚互相躲到对方身后, 一路往后退
                 float s = 1 - B.Hp / MathF.Max(1, B.MaxHp);
                 for (int j = 0; j < w.Actors.Count; j++) { var E = w.Actors[j]; if (E.Target == B && E.Team != A.Team && !E.Dead) s += .5f; }
                 if (B.NThr > 0) s += .3f;

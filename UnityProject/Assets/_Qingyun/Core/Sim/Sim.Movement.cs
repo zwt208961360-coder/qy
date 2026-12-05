@@ -5,6 +5,14 @@ namespace Qingyun.Core
     /// <summary>移动 / 每帧通用更新(法力、冷却、耐久自愈) / 罡风 / 防御法宝碰撞几何</summary>
     public partial class Sim
     {
+        /// <summary>
+        /// 邪道站在己方云雾里回法力的倍率(基础回复: 地面 4%/秒, 腾空减半, 举盾减半)。
+        /// 2026-12-05 由 2.2 降到 1.4: 开房间平衡测试里雾都人均花掉的法力是别派的两倍多, 多出来的全变成了破雾束(见 Docs/BALANCE_门派房间.md)。
+        /// </summary>
+        public const float MistLingK = 1.4f;
+        /// <summary>化雾: 站在己方云里每秒回复的气血(占气血上限)。</summary>
+        public const float MistHealK = .02f;
+
         void PushOut(ref Vec3 pos, float rad)
         {
             foreach (var c in Env.Colliders)
@@ -155,11 +163,11 @@ namespace Qingyun.Core
             if (A.Fly && !air && T.CloudRide.Drain != 0) A.Ling -= T.CloudRide.Drain * (A.Hspeed > 1.5f ? 1 : .4f) * dt;      // 腾云聚成后默认不再耗法力(drain 可调)
             if (A.Ling <= 0) { A.Ling = 0; if (!A.Dry) { A.Dry = true; A.ManaLock = 1.5f; if (A.IsPlayer) Text(A.Chest, "法力枯竭", "hurt"); } }
             else if (A.ManaLock <= 0) A.Dry = false;
-            if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * (A.Evil && A.InMist != null && A.InMist.Team == A.Team ? 2.2f : 1f) * (A.InLampAura ? XD.LAMP_LING_K : 1f) * (A.TiaoxiT > 0 ? TiaoxiLingK : 1f) * dt);   // 邪道在己方雾内回蓝 ×2.2 | 心灯灵光内正道 ×LAMP_LING_K | 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
+            if (!A.Dashing && A.ManaLock <= 0) A.Ling = MathF.Min(A.MaxLing, A.Ling + A.MaxLing * .04f * (A.Fly && !air ? .5f : 1) * (A.ShieldUp ? .5f : 1) * (A.Evil && A.InMist != null && A.InMist.Team == A.Team ? MistLingK : 1f) * (A.InLampAura ? XD.LAMP_LING_K : 1f) * (A.TiaoxiT > 0 ? TiaoxiLingK : 1f) * dt);   // 邪道在己方雾内回蓝 ×MistLingK | 心灯灵光内正道 ×LAMP_LING_K | 回复: 地面 4%/秒, 腾空 2%/秒, 举盾减半
             A.Ling = MathF.Min(A.MaxLing, A.Ling);
             TickTiaoxi(A, dt);      // 青云调息: 计时 / 真气 / 回血
             TickXSkill(A, dt);      // 禅定罩 / 蛰伏计时(Sim.XSkill.cs)
-            if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * .02f * dt);      // 化雾: 己方云里每秒回 2% 气血
+            if (A.Mheal && A.Hp < A.MaxHp) A.Hp = MathF.Min(A.MaxHp, A.Hp + A.MaxHp * MistHealK * dt);      // 化雾: 己方云里每秒回 2% 气血
         }
 
         /// <summary>

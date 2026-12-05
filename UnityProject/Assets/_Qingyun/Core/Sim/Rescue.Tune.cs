@@ -33,7 +33,8 @@ namespace Qingyun.Core
         /// <summary>阵眼唤兽间隔(秒)。</summary>
         public static float SPAWN_T = 40f;
         /// <summary>AI 水平: 筑基守阵邪修 / 结丹执事 / 厉枭 / 妖禽。</summary>
-        public static float KEEPER_SKILL = .9f, ELDER_SKILL = .9f, BOSS_SKILL = .95f, BEAST_SKILL = .5f;
+        /// KEEPER_SKILL .9→.95(2026-12-05): 门派平衡把邪道雾内回法力 ×2.2 降到 ×1.4(Sim.MistLingK)后, 守阵邪修变弱, 主角不在场时同门 12 个种子里破阵 2 次; 提到 .95 后 12/12 仍破不了, 代打胜率 28%→25%。
+        public static float KEEPER_SKILL = .95f, ELDER_SKILL = .9f, BOSS_SKILL = .95f, BEAST_SKILL = .5f;
         /// <summary>筑基守阵邪修的小境界(0 初期 .. 3 圆满; 最后一名再高一阶, 封顶圆满) / 结丹执事的小境界 / 厉枭的小境界。</summary>
         public static int KEEPER_STAGE = 2, ELDER_STAGE = 1, BOSS_STAGE = 3;
         /// <summary>雾都心法层数: 筑基守阵 / 结丹执事 / 厉枭(另修血煞诀二层; 4 层起是雾都高级心法: 破雾、破雾掌范围与威力大增)。

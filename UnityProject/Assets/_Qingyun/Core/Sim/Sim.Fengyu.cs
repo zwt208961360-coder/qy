@@ -37,7 +37,7 @@ namespace Qingyun.Core
     {
         // ---------------- 数值 ----------------
         public const float PiaoDist = 9f, PiaoTime = .35f, PiaoCost = 4f, PiaoCooldown = 1.2f, PiaoDodgeWin = .8f, PiaoDodgeP = .75f;
-        public const float YoumingChargeT = 1.8f, YoumingHoverT = 6f, YoumingCostK = .5f, TingyuHpK = .5f, YoumingCooldown = 14f, YoumingDmgK = .4f, YoumingHpCap = .5f, YoumingRealmK = .5f, YoumingSpeed = 62f, YoumingRange = 90f;
+        public const float YoumingChargeT = 1.8f, YoumingHoverT = 6f, YoumingCostK = .5f, TingyuHpK = .5f, YoumingCooldown = 14f, YoumingDmgK = .48f, YoumingHpCap = .6f, YoumingRealmK = .5f, YoumingSpeed = 62f, YoumingRange = 90f;
         /// <summary>幽冥刺追踪神识锁定目标的最大转向角速度(弧度/秒): 转弯半径约 40 米, 急速横移/遁法仍可躲开。</summary>
         public const float YoumingTurn = 1.6f;
         /// <summary>正道 AI 对幽冥刺的喊话(蓄力→散开 / 放完→贴上去)上次时间, 全场节流。</summary>
@@ -340,7 +340,8 @@ namespace Qingyun.Core
         }
 
         /// <summary>
-        /// 幽冥刺伤害(气血部分): 同境界 = 目标最大气血 40%, 听雨诀蓄势照常加成但封顶 50%; 目标每高一个大境界 ×0.5。
+        /// 幽冥刺伤害(气血部分): 同境界 = 目标最大气血 48%(YoumingDmgK), 听雨诀蓄势照常加成但封顶 60%(YoumingHpCap); 目标每高一个大境界 ×0.5。
+        /// 2026-12-05 由 40% / 封顶 50% 一起提高 20%(风雨楼开房间 3v3 偏弱, 用户定"听雨诀气血不动, 幽冥刺稍微提高"; 见 Docs/BALANCE_门派房间.md)。
         /// 另外先把目标当前护体真气整个打穿(见 FengyuBodyHit) → 同阶满真气也大约被打到半血。
         /// </summary>
         public float YoumingDamage(Actor A, Actor B, float bonus = 1f)
