@@ -37,6 +37,10 @@ namespace Qingyun.Core
         public static float LeadR = 22f, GuardR = 40f, CaptainR = 35f;
         /// <summary>什长阵亡: 本队士气受挫, 散开后撤 RoutT 秒, 之后并入邻队。</summary>
         public static float RoutT = 5f;
+        /// <summary>修士先打修士(策划定的战术, AiBrain.PickTarget): AI 修士(主角除外)CultFirstR 米内看得见敌方修士时只打修士, 没有才打凡人。</summary>
+        public static float CultFirstR = 40f;
+        /// <summary>带队修士(什长/百夫长)的 AI 参数, 敌我同一套(观星楼、皇城共用 MortalCadreAi); 差别只来自门派配置(有没有破雾)和技巧值。</summary>
+        public static float CadreWaveP = .14f, CadreBeamP = .35f, CadrePalmP = .25f, CadreDefP = .85f;
     }
 
     /// <summary>十人队: 什长(筑基修士, 普通 AI)与兵。</summary>
@@ -66,6 +70,8 @@ namespace Qingyun.Core
         /// <summary>当前对手的来由: 0 无 / 1 敌方凡人 / 2 协助修士(敌修正被缠住) / 3 自卫(敌修就在身边); 4 正在躲。</summary>
         public int Why;
         public float FleeT; public Vec3 Away;
+        /// <summary>弓手瞄的敌方凡人被挡住: 朝它走这么多秒去找射界(不站着干等)。</summary>
+        public float SeekT;
         /// <summary>关卡编组 / 组内序号(按阶段换阵位用); 云梯号。</summary>
         public int Group, Slot, Ladder = -1;
         /// <summary>所属十人队; 士气受挫(什长阵亡)后撤的剩余秒数。</summary>
@@ -116,6 +122,9 @@ namespace Qingyun.Core
         readonly Dictionary<Actor, float> _mortalStagT = new Dictionary<Actor, float>();
         public MortalUnit MortalOf(Actor a) => a != null && _mortalOf.TryGetValue(a, out var u) ? u : null;
         public static bool IsMortalSoldier(Actor a) => a != null && a.Kind == GxSoldierKind;
+        /// <summary>带队修士的 AI(敌我同一套, MortalTune.Cadre*): 破雾倾向只看门派配置里有没有破雾。</summary>
+        public static AiState MortalCadreAi(float skill, Loadout L) => new AiState { Skill = skill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f,
+            WaveP = MortalTune.CadreWaveP, BeamP = L != null && L.Pofog > 0 ? MortalTune.CadreBeamP : 0, PalmP = MortalTune.CadrePalmP, DefP = MortalTune.CadreDefP, MistUse = false, YudengP = 0 };
         void MortalReset() { _mortalOf.Clear(); _mortalStagT.Clear(); }
 
         /// <summary>凡人气血倍率(与 GxSpawnSoldier 第 235 行同一张表)。</summary>
@@ -371,8 +380,9 @@ namespace Qingyun.Core
                 {
                     var eye = A.Chest + new Vec3(0, .4f, 0);
                     if (eye.DistanceTo(H.Chest) < GxTune.ArcherRange && GxLos(eye, H.Chest)) { s.Act = GxAct.Aim; s.ActT = 0; s.Aim = H.Chest; }
-                    else s.Cd = .6f;      // 看不见: 过会儿再看
+                    else { s.Cd = .6f; if (u.Why == 1 && !s.Fixed && homeOk) u.SeekT = 1.2f; }      // 看不见: 过会儿再看; 对手是凡人就往它那边走, 找射界
                 }
+                if (archer && u.SeekT > 0 && s.Act == GxAct.Idle && mv.LengthSq < .01f) { u.SeekT -= dt; if (dxz > 3) mv = MortalToward(M, A.Pos, H.Pos) * .8f; }
             }
             mv = MortalKeepIn(M, u, mv);
             if (R != GuanxingPlan.Role.Cavalry || s.Act != GxAct.Charge) A.Yaw = MathUtil.AngLerp(A.Yaw, mv.LengthSq > .01f && s.Act == GxAct.Idle && dxz > 8 ? MathUtil.LookYaw(mv.X, mv.Z) : face, 1 - MathF.Exp(-dt * 7));

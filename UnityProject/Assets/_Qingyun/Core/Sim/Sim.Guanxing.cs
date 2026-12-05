@@ -313,8 +313,8 @@ namespace Qingyun.Core
             {
                 Kind = "fighter", Name = name, Team = ally ? Team.Player : Team.Enemy, Realm = 1, Stage = Rng.Int(3), Evil = !ally, Fly = false, HbR = .44f, Look = look,
                 Loadout = Sects.LoadoutOf(sect), Gongfa = Sects.GongfaOf(sect, 1), X = at.X, Y = at.Y, Z = at.Z,
-                Ai = new AiState { Skill = GxTune.SquadSkill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f, WaveP = ally ? .14f : 0, BeamP = ally ? .15f : .6f, PalmP = .25f, DefP = .85f, MistUse = false, YudengP = 0 },
             };
+            spec.Ai = MortalCadreAi(GxTune.SquadSkill, spec.Loadout);
             spec.Loadout.Yudeng = false;
             var A = SpawnUnit(spec); A.Sect = sect; A.Def.Shield.Name = Sects.GuardName(A); if (A.Ai != null) A.Ai.Monk = false;
             A.Loadout.Yudeng = false; A.Loadout.Piaoyao = false;

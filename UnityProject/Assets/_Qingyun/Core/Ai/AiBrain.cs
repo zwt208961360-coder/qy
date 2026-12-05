@@ -17,10 +17,21 @@ namespace Qingyun.Core
             var pref = A.Ai.Prefer; Actor best = null; float bs = 1e12f;
             var lead = A.Ai.Leader; if (lead != null && (lead.Dead || lead.Gone)) lead = null; float leash2 = A.Ai.LeashR * A.Ai.LeashR;      // 跟班(沈砚): 只打领头人身边或正在打自己的敌人
             var list = w.Actors;
+            bool cultFirst = false;      // 修士先打修士(MortalTune.CultFirstR): 主角与凡人兵不受限; 范围内看得见敌方修士就不挑凡人
+            if (!A.IsPlayer && A.Kind != "player" && !Sim.IsMortalSoldier(A))      // 代打的主角(IsPlayer 临时关掉)也按玩家算
+            {
+                float cr2 = MortalTune.CultFirstR * MortalTune.CultFirstR;
+                for (int i = 0; i < list.Count && !cultFirst; i++)
+                {
+                    var B = list[i]; if (B.Dead || B.Gone || B.Phantom || B.Team == A.Team || Sim.IsMortalSoldier(B) || B.Chest.DistanceSq(A.Chest) > cr2) continue;
+                    if (lead != null && B.Target != A && B.Chest.DistanceSq(lead.Chest) > leash2) continue;
+                    if (w.CanSee(A, B)) cultFirst = true;
+                }
+            }
             for (int i = 0; i < list.Count; i++)
             {
                 var B = list[i]; bool exposed = B.PanshuTgt == A && B.PanshuT > 0;      // 判书: 被标记的人看得见下判书的人(Sim.NewFabao.cs)
-                if (B.Dead || B.Gone || B.Team == A.Team || !(exposed || w.CanSee(A, B))) continue;
+                if (B.Dead || B.Gone || B.Team == A.Team || (cultFirst && Sim.IsMortalSoldier(B)) || !(exposed || w.CanSee(A, B))) continue;
                 if (lead != null && B.Target != A && B.Chest.DistanceSq(lead.Chest) > leash2) continue;
                 if (B.Phantom && B.Chest.DistanceSq(A.Chest) > 36) continue;      // 羽灯鸟妖: 只有扑到身边(6 米内)才会被当作目标(吸引火力)
                 float s = B.Chest.DistanceTo(A.Chest);

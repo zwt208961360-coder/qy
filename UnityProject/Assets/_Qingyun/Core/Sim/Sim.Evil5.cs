@@ -192,7 +192,7 @@ namespace Qingyun.Core
             float gy = y >= 0 ? y : FloorAt(x, z);
             var s = new ActorSpec { Kind = kind, Name = name, Team = evil ? Team.Player : Team.Enemy, Realm = realm, Stage = Math.Min(3, stage), Evil = evil, Look = look, HbR = .44f, X = x, Y = gy, Z = z,
                 Loadout = Sects.LoadoutOf(sect), Gongfa = Sects.GongfaOf(sect, realm >= 2 ? 2 : 1),
-                Ai = new AiState { Skill = skill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f, WaveP = evil ? 0 : .14f, BeamP = evil ? .6f : .15f, PalmP = .25f, DefP = .85f, MistUse = false, YudengP = 0 } };
+                Ai = MortalCadreAi(skill, Sects.LoadoutOf(sect)) };      // 敌我同一套 AI 参数(MortalTune.Cadre*), 差别只来自门派配置和技巧值
             s.Loadout.Yudeng = false;
             var a = SpawnUnit(s); Sects.Apply(a, sect, realm >= 2 ? 2 : 1);
             if (!E5Named(kind)) a.Loadout = Sects.Template(sect, NextKit(sect));      // 法宝多样化: 同门派按座次轮流取配置模板(Sects.Templates); 有名有姓的保持门派默认

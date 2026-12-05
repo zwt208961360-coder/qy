@@ -125,7 +125,8 @@ namespace Qingyun.Core.Tests
             _out.WriteLine(sb.ToString());
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "evil5_balance.txt"), sb.ToString());
             // 实测 55%(N=40), 射程翻倍后, 待用户决定; 断言 = 实测 ±15 个百分点。加入余波后未重量(凡人军队与骑禽队合入后由主会话统一量)
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .475f, .775f);      // 法宝多样化后实测 62.5%(25/40; 之前 35%), 区间 = 实测 ±15, 待用户决定
+            // 2026-12-05 攻守修士 AI 敌我同一套(MortalCadreAi) + 修士先打修士(MortalTune.CultFirstR) 之后实测 65%(26/40), 区间随之改为 50%~80%(实测 ±15)。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .50f, .80f);      // 法宝多样化后实测 62.5%(25/40; 之前 35%), 区间 = 实测 ±15, 待用户决定
         }
 
         /// <summary>单线程测一局的 Sim.Step 耗时(开局 90 秒, 约 85+ 角色同场)。</summary>

@@ -808,6 +808,27 @@ namespace Qingyun.Core.Tests
             Assert.True(idle.Count == 0, "有凡人面前有敌却站着不动: " + string.Join("; ", idle.Take(8)));
         }
 
+        /// <summary>修士先打修士(MortalTune.CultFirstR): 队正身边有敌方凡人更近, 但范围内看得见敌方修士时选修士; 敌方修士都死了才打凡人。敌我队正同一套 AI 参数。</summary>
+        [Fact]
+        public void Cultivators_pick_enemy_cultivators_before_mortals()
+        {
+            var sim = NewSim(7); sim.StartFight(Sim.GxKind); sim.Ready = 0; var G = sim.Gx;
+            var foeL = G.Cadre.First(c => c.Team == Team.Enemy && !c.Dead);
+            var allyL = G.Cadre.Where(c => c.Team == Team.Player && !c.Dead).ToList();
+            foreach (var c in G.Cadre) if (c != foeL && c.Team == Team.Enemy) sim.KillActor(c);
+            foreach (var c in allyL.Skip(1)) sim.KillActor(c);
+            var me = allyL[0]; var P = sim.Player; P.Pos = new Vec3(0, 0, GuanxingPlan.CZ1 + 120); P.Gone = true;
+            var at = new Vec3(0, 0, GuanxingPlan.CZ1 + 30);
+            foeL.Pos = at; foeL.Fly = false; sim.UpdateBoxes(foeL);
+            me.Pos = at + new Vec3(0, 0, 20); sim.UpdateBoxes(me);
+            var mortal = G.Allies.First(s => !s.A.Dead).A; mortal.Pos = at + new Vec3(2, 0, 0); sim.UpdateBoxes(mortal);
+            Assert.Equal(me, AiBrain.PickTarget(foeL, sim));
+            sim.KillActor(me);
+            Assert.True(Sim.IsMortalSoldier(AiBrain.PickTarget(foeL, sim)));
+            Assert.Equal(foeL.Ai.BeamP > 0, foeL.Loadout.Pofog > 0 || Sects.LoadoutOf(foeL.Sect).Pofog > 0);
+            Assert.Equal(me.Ai.WaveP, foeL.Ai.WaveP); Assert.Equal(me.Ai.DefP, foeL.Ai.DefP); Assert.Equal(me.Ai.Want, foeL.Ai.Want);
+        }
+
         [Fact]
         public void Allied_cavalry_hold_the_ground_and_never_go_upstairs()
         {
