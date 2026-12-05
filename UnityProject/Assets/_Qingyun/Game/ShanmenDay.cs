@@ -83,7 +83,7 @@ namespace Qingyun.Game
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential; RenderSettings.fogColor = new Color(0.64f, 0.73f, 0.83f); RenderSettings.fogDensity = 0.0024f;
 
             var drv = new GameObject("shanmenDay").AddComponent<Driver>(); drv.transform.SetParent(root, false);
-            drv.SavedSky = RenderSettings.skybox; drv.Sky = MeadowKit.SkyMat(); if (drv.Sky != null) RenderSettings.skybox = drv.Sky;
+            drv.SavedSky = RenderSettings.skybox; drv.Sky = BuildKit.KitSky(new Color(1.15f, 1.1155f, 1.058f), new Color(0.6f, 0.66f, 0.77f), 0f) ?? MeadowKit.SkyMat(); if (drv.Sky != null) RenderSettings.skybox = drv.Sky;      // 与网页 shanmen.js 同一套天空(kit.js skyMat)
 
             // 夜景专属: 月亮收起; 云海/雾盘换成日光下的白云
             var moon = root.Find("moon2"); if (moon != null) moon.gameObject.SetActive(false);

@@ -54,7 +54,7 @@ namespace Qingyun.Core
             Num(sb, "slabT", GuanxingPlan.SlabT); Num(sb, "AH", GuanxingPlan.AH); Num(sb, "wallT", GuanxingPlan.WallT); Num(sb, "doorW", GuanxingPlan.DoorW); Num(sb, "doorH", GuanxingPlan.DoorH);
             Num(sb, "summitY", GuanxingPlan.SummitY);
             Num(sb, "stairN", GuanxingPlan.StairN); Num(sb, "stairW", GuanxingPlan.StairW); Num(sb, "stairRise", GuanxingPlan.StairRise); Num(sb, "stairRun", GuanxingPlan.StairRun); Num(sb, "stairT", GuanxingPlan.StairT);
-            Num(sb, "stairX0", GuanxingPlan.StairX0); Num(sb, "stairX1", GuanxingPlan.StairX1); Num(sb, "stairZ0", GuanxingPlan.StairZ0);
+            Num(sb, "stairX0", GuanxingPlan.StairX0); Num(sb, "stairX1", GuanxingPlan.StairX1); Num(sb, "stairSZ0", GuanxingPlan.StairSZ0); Num(sb, "stairSZ1", GuanxingPlan.StairSZ1); Num(sb, "stairFootX", GuanxingPlan.StairFootX);
             Num(sb, "wellX0", GuanxingPlan.WellX0); Num(sb, "wellX1", GuanxingPlan.WellX1); Num(sb, "wellZ0", GuanxingPlan.WellZ0); Num(sb, "wellZ1", GuanxingPlan.WellZ1);
             sb.Append("\"spawn\":"); V3(sb, GuanxingPlan.Spawn); sb.Append(",\"armillary\":"); V3(sb, GuanxingPlan.Armillary);
             sb.Append("},\n\"stairPaths\":[");

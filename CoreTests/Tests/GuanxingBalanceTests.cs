@@ -39,8 +39,9 @@ namespace Qingyun.Core.Tests
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg time {rs.Average(r => r.T):0}s; loss stages {string.Join(",", rs.Where(r => !r.Win).GroupBy(r => r.Stage).OrderBy(g => g.Key).Select(g => g.Key + "x" + g.Count()))}; arrows hit avg {rs.Average(r => r.ArrowHits):0}, melee {rs.Average(r => r.MeleeHits):0}");
             _out.WriteLine(sb.ToString());
             // 实测 17.5%(7/40, N=40, 种子 101-140, 默认打法"破门带禁军逐层打"), 待用户决定; 断言 = 实测 ±15 个百分点。
+            // 2026-12-05 楼板改成分块可破坏 + 木梯加宽之后(主线同日还合了门派平衡三项): 实测 35%(14/40, 同一批种子; 种子 101-220 是 30/120 = 25%), 断言随之改为 20%~50%。没有为此调任何数值。
             // 另一打法"开局直接飞上观星台"(GX_SIM_PLAN=fly)实测 3%(1/40): 一人对六个修士, 禁军还在劈门。去掉阵法之前(带星锁/禁空)实测 5%。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp) Assert.InRange(rate, .025f, .325f);
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && !GuanxingTests.WinRate.FlyUp) Assert.InRange(rate, .20f, .50f);
         }
     }
 }

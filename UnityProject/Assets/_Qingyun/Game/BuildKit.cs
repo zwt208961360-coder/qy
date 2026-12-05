@@ -499,6 +499,13 @@ namespace Qingyun.Game
         /// <summary>关掉接触暗影与灯(场景销毁时调)。</summary>
         public static void ClearFx() { Shader.SetGlobalFloat("_QYAoN", 0); Shader.SetGlobalFloat("_QYLampN", 0); Shader.SetGlobalFloat("_QYLampOutN", 0); }
 
+        /// <summary>网页那套天空(kit.js 的 skyMat → Qingyun/KitSky): 受光云色 / 背光云色 / 云量偏移(JS uCloudLit / uCloudDark / uCloudCov)。着色器缺失返回 null。</summary>
+        public static Material KitSky(Color lit, Color dark, float cov)
+        {
+            var sh = Shader.Find("Qingyun/KitSky"); if (sh == null) return null;
+            var m = new Material(sh) { name = "QYKitSky" }; m.SetVector("_Lit", new Vector4(lit.r, lit.g, lit.b, 0)); m.SetVector("_Dark", new Vector4(dark.r, dark.g, dark.b, 0)); m.SetFloat("_Cov", cov); return m;
+        }
+
         // ================= 部件显隐: 已毁部件表 =================
         /// <summary>
         /// 一个场景的「已毁部件表」: 1024×1 的 R8 贴图, 第 ix 个像素 = 部件 ix 是否已毁(设成全局 _QYPartTex)。
