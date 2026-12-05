@@ -17,6 +17,8 @@ namespace Qingyun.Game
         float _spW, _swRec; bool _swOn; Transform _cbHead; SkinnedMeshRenderer _fpArmL; bool _fpArmLTried;
         /// <summary>剑柄中点在剑模型局部的 z(剑尖 +z, 护手在原点)。</summary>
         const float GripZ = -.14f, SwordScale = .62f;
+        /// <summary>第一人称挥剑时整套(隐藏的)骨架相对身体的平移(身体局部: 右/上/前)。</summary>
+        static readonly Vector3 FpShift = new Vector3(.06f, -.16f, .45f);
 
         /// <summary>挥剑中(含收招)时 &gt; 0: 这一帧的剑已由 SwingPose 摆好。</summary>
         bool Swinging { get { return _spW > 0; } }
@@ -38,20 +40,25 @@ namespace Qingyun.Game
             if (_cbChest != null) _cbChest.localRotation = w > 0 ? Quaternion.Euler(p.Pitch * w, p.Yaw * w, 0) : Quaternion.identity;
             if (_cbHead != null) _cbHead.localRotation = w > 0 ? Quaternion.Euler(-p.Pitch * .6f * w, -p.Yaw * .75f * w, 0) : Quaternion.identity;      // 头转回来盯住目标
             FpArmL(firstPerson && w > 0);
+            // 第一人称: 身体整体是隐藏的, 只露左前臂和剑。把整套骨架(连同挥弧)往前推、往下压 FpShift → 手臂离镜头远一倍、显得小,
+            // 挥弧落在画面下半部, 不再贴脸/占半屏/从屏幕边缘进出; 随挥剑权重 w 渐入渐出, 不会硬切。
+            var fpOff = firstPerson ? FpShift * w : Vector3.zero;
+            if (_cm != null) _cm.transform.localPosition = fpOff;
             if (w <= 0) return;
 
             // 斩击方向: 身体朝向 → 起手时锁定的 SlashYaw(最多偏 60°)
             float dy = Mathf.Clamp(Mathf.DeltaAngle(0, (Quaternion.Inverse(U.YawRot(a.Yaw)) * U.YawRot(a.SlashYaw)).eulerAngles.y), -60f, 60f);
             var dq = Quaternion.Euler(0, dy, 0);
-            var lift = firstPerson ? new Vector3(.1f, .16f, .16f) : Vector3.zero;
-            System.Func<Vector3, Vector3> Pt = v => BodyPt(dq * v);
+            System.Func<Vector3, Vector3> Pt = v => BodyPt(dq * v + fpOff);
             System.Func<Vector3, Vector3> Dir = d => BodyDir(dq * d).normalized;
 
             // 剑: 握在左拳里, 与拄剑姿势按权重混合(收招时回到左前方剑尖朝下)
-            var blade = Dir(p.Blade); var edge = Dir(p.Edge); var grip = Pt(p.Grip + lift);
+            var blade = Dir(p.Blade); var edge = Dir(p.Edge);
+            if (firstPerson) blade = Vector3.Slerp(blade, Dir(new Vector3(0f, .3f, 1f)), .45f).normalized;      // 第一人称: 剑身偏向前方, 引剑时剑不再从镜头旁边竖着戳出画面
+            var grip = Pt(p.Grip);
             var swRot = Quaternion.LookRotation(blade, Vector3.Cross(blade, edge));
             var swPos = grip - swRot * new Vector3(0, 0, GripZ * SwordScale);
-            var idlePos = BodyPt(new Vector3(-.27f, .90f, .34f)); var idleRot = BodyRot() * Quaternion.Euler(93f, 0f, 0f);
+            Vector3 idlePos; Quaternion idleRot; SwordRest(out idlePos, out idleRot);      // 收招回到拄剑(奔跑中则回到背后)
             _sword.transform.SetPositionAndRotation(Vector3.Lerp(idlePos, swPos, w), Quaternion.Slerp(idleRot, swRot, w));
             _sword.transform.localScale = Vector3.one * SwordScale;
 

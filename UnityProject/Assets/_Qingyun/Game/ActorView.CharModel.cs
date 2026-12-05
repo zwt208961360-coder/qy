@@ -23,7 +23,8 @@ namespace Qingyun.Game
     /// </summary>
     public partial class ActorView
     {
-        GameObject _cm; Transform[] _cmB; CharModels.Palette _cmPal; GameObject _cmFpFor; Transform _cbArmL, _cbArmR, _cbForeL, _cbForeR, _cbLegL, _cbLegR, _cbShinL, _cbShinR, _cbChest; string _cmId;
+        GameObject _cm; Transform[] _cmB; CharModels.Palette _cmPal; GameObject _cmFpFor; Transform _cbArmL, _cbArmR, _cbForeL, _cbForeR, _cbLegL, _cbLegR, _cbShinL, _cbShinR, _cbChest, _cbHemF, _cbHemB; string _cmId;
+        float _hemF, _hemB, _runK;
         public string CharModelId { get { return _cmId; } }
         /// <summary>精致人物的骨骼(按名字, 如 handR); 没有精致人物时 null。供 AutoShot handcam 近拍。</summary>
         public Transform CharBone(string n) { if (_cmB == null) return null; foreach (var t in _cmB) if (t != null && t.name == n) return t; return null; }
@@ -46,7 +47,7 @@ namespace Qingyun.Game
                 t.localPosition = d.BonePos[i] - (p < 0 ? Vector3.zero : d.BonePos[p]); _cmB[i] = t;
             }
             System.Func<string, Transform> B = n => { int k = d.Bone(n); return k >= 0 ? _cmB[k] : null; };
-            _cbArmL = B("armL"); _cbArmR = B("armR"); _cbForeL = B("foreL"); _cbForeR = B("foreR"); _cbLegL = B("legL"); _cbLegR = B("legR"); _cbShinL = B("shinL"); _cbShinR = B("shinR"); _cbChest = B("chest");
+            _cbArmL = B("armL"); _cbArmR = B("armR"); _cbForeL = B("foreL"); _cbForeR = B("foreR"); _cbLegL = B("legL"); _cbLegR = B("legR"); _cbShinL = B("shinL"); _cbShinR = B("shinR"); _cbChest = B("chest"); _cbHemF = B("hemF"); _cbHemB = B("hemB");
             var smr = _cm.AddComponent<SkinnedMeshRenderer>();
             smr.sharedMesh = mesh; smr.bones = _cmB; smr.rootBone = _cmB[0]; smr.sharedMaterial = mat;
             smr.localBounds = new Bounds(new Vector3(0, 1f, 0), new Vector3(1.8f, 2.4f, 1.8f));
@@ -63,6 +64,28 @@ namespace Qingyun.Game
                 ArmRig(_pose.L, _cbArmL, _cbForeL, hL, 1f);
             }
             return true;
+        }
+
+        /// <summary>
+        /// 随身剑不出招时的位置: 站立 = 左前方拄剑; 奔跑(_runK) = 斜悬在背后(柄在右肩后上方、剑尖朝左下, 离背/发约一掌),
+        /// 避开前后摆动的大腿和两侧摆臂。过渡时从身体左侧绕过去, 不从躯干中间穿过。
+        /// </summary>
+        /// <summary>后片要扬起的角度: 盖住这条腿的大腿(θ)和后踢的脚跟(髋→脚跟连线的角度减去袍面自身约 10° 的外张)。θ/κ 为大腿后摆/屈膝角(度)。</summary>
+        static float HemBack(float th, float kn)
+        {
+            float a = th * Mathf.Deg2Rad, b = (th + kn) * Mathf.Deg2Rad;
+            float bx = .43f * Mathf.Sin(a) + .42f * Mathf.Sin(b), dz = .43f * Mathf.Cos(a) + .42f * Mathf.Cos(b);
+            return Mathf.Max(th + 2f, Mathf.Atan2(bx, dz) * Mathf.Rad2Deg - 10f);
+        }
+
+        void SwordRest(out Vector3 pos, out Quaternion rot)
+        {
+            var p0 = BodyPt(new Vector3(-.27f, .90f, .34f)); var r0 = BodyRot() * Quaternion.Euler(93f, 0f, 0f);
+            if (_runK <= 0f) { pos = p0; rot = r0; return; }
+            var p1 = BodyPt(new Vector3(.11f, 1.34f, -.25f)); var r1 = BodyRot() * Quaternion.LookRotation(new Vector3(-.3f, -.95f, -.04f).normalized, Vector3.back);
+            float k = _runK * _runK * (3f - 2f * _runK);
+            pos = Vector3.Lerp(p0, p1, k) + BodyDir(new Vector3(-.38f, .05f, 0f)) * Mathf.Sin(k * Mathf.PI);
+            rot = Quaternion.Slerp(r0, r1, k);
         }
 
         void ArmRig(VrmPose.Arm a, Transform up, Transform lo, Transform hand, float palmX)
@@ -106,6 +129,17 @@ namespace Qingyun.Game
             float kR = Mathf.Max(0f, Mathf.Sin(_phase + 1.1f + Mathf.PI)) * 42f * sw + fly * 24f + 3f;
             if (_cbShinL != null) _cbShinL.localRotation = Quaternion.Euler(kL, 0, 0);
             if (_cbShinR != null) _cbShinR.localRotation = Quaternion.Euler(kR, 0, 0);
+            // 袍摆(hemF/hemB, 模型生成时前/后片挂在这两根骨上): 前片被最靠前的大腿顶起, 后片被最靠后的「大腿 + 小腿后踢」带起并受风后扬。
+            // 腿顶布时立刻跟上(否则膝/脚跟会穿出袍面), 腿收回时布料慢一点落下(惯性)。角度 + = 向后。
+            if (_cbHemF != null && _cbHemB != null)
+            {
+                float aL = Signed(_legL.localEulerAngles.x), aR = Signed(_legR.localEulerAngles.x);
+                float tF = Mathf.Min(0f, Mathf.Min(aL, aR)) - 2f;
+                float tB = Mathf.Max(0f, Mathf.Max(HemBack(aL, kL), HemBack(aR, kR))) + sw * 3f;
+                float lag = 1f - Mathf.Exp(-Time.deltaTime * 9f);
+                _hemF = tF < _hemF ? tF : Mathf.Lerp(_hemF, tF, lag); _hemB = tB > _hemB ? tB : Mathf.Lerp(_hemB, tB, lag);
+                _cbHemF.localRotation = Quaternion.Euler(_hemF, 0, 0); _cbHemB.localRotation = Quaternion.Euler(_hemB, 0, 0);
+            }
             // 肘: 自然微屈, 摆臂向前时多屈一些; 抬臂出招时伸直
             float axL = Signed(_armL.localEulerAngles.x), axR = Signed(_armR.localEulerAngles.x);
             if (_cbForeL != null) _cbForeL.localRotation = Quaternion.Euler(-(10f + Mathf.Max(0, -axL) * .45f) * (axL < -60 ? .2f : 1f), 0, 0);

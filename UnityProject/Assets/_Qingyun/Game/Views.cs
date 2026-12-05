@@ -136,7 +136,7 @@ namespace Qingyun.Game
 
         static Mesh _puffM;
         public static Mesh PuffMesh() { return _puffM ?? (_puffM = LP.CloudField(77, 1, 0f, 1.1f, 1.1f, .6f, new Color(.9f, .97f, 1f), new Color(.35f, .5f, .58f), 0f)); }
-        public bool ShowHp = true;
+        public bool ShowHp = true; public float DebugPhase = -1f;
         public ActorView(Actor a, Transform parent, Look? lk = null)
         {
             A = a; var L = lk.HasValue ? lk.Value : LookOf(a); float sc = a.Kind == "puppet" ? 1.1f : L.Scale > .1f ? Mathf.Clamp(L.Scale, .75f, 1.25f) : 1f;
@@ -225,7 +225,9 @@ namespace Qingyun.Game
             _body.transform.localPosition = new Vector3(0, a.Fly && !a.Dead ? .1f : 0, _hunched ? -.045f : 0) + new Vector3(0, 0, -_deadK * .5f);
             // 肢体摆动
             float sp = a.Hspeed; _phase += dt * (3 + sp * 1.2f);
+            if (DebugPhase >= 0) _phase = DebugPhase;      // 截图: 定格在步态某一相位(CharLineup charrun)
             float sw = a.OnGround && !a.Fly ? Mathf.Clamp01(sp / 5f) * 40f : 0f;
+            _runK = Mathf.MoveTowards(_runK, a.OnGround && !a.Fly && !a.Dead && sp > 1.8f ? 1f : 0f, dt * 4f);      // 奔跑: 放开拄剑/剑指, 随身剑转到背后(SwordRest)
             _legL.localRotation = Quaternion.Euler(Mathf.Sin(_phase) * sw, 0, 0); _legR.localRotation = Quaternion.Euler(-Mathf.Sin(_phase) * sw, 0, 0);
             float armSw = Mathf.Sin(_phase) * sw * .8f; float armUp = 0;
             if (a.SlashT > 0) armUp = -90; else if (a.ShieldUp || a.CastT > 0 || a.CtlW != null) armUp = -70;
@@ -263,9 +265,9 @@ namespace Qingyun.Game
                 else if (Swinging) { }      // 近身斩挥剑中: 剑已握在左手(SwingPose)
                 else if (_pose != null)
                 {
-                    // 拄剑: 剑尖朝下立在身体左前方, 柄端约及腰腹, 左手握柄
-                    _sword.transform.position = BodyPt(new Vector3(-.27f, .90f, .34f));      // 跟着身体倾斜(飞行前冲/转弯), 否则左手够不着
-                    _sword.transform.rotation = BodyRot() * Quaternion.Euler(93f, 0f, 0f);
+                    // 拄剑: 剑尖朝下立在身体左前方, 柄端约及腰腹, 左手握柄(跟着身体倾斜, 否则左手够不着); 奔跑时转到背后斜挂
+                    Vector3 rp; Quaternion rq; SwordRest(out rp, out rq);
+                    _sword.transform.SetPositionAndRotation(rp, rq);
                     _sword.transform.localScale = Vector3.one * .62f;
                 }
                 else
@@ -375,7 +377,7 @@ namespace Qingyun.Game
             _poseW = Mathf.MoveTowards(_poseW, idle ? 1f : 0f, Time.deltaTime * 6f);
             if (_pose.R != null)
             {
-                _pose.R.Weight = _poseW;
+                _pose.R.Weight = _poseW * (1f - _runK);
                 if (firstPerson && cam != null) { _pose.R.Target = cam.transform.TransformPoint(new Vector3(.05f, -.15f, .55f)); _pose.R.Pole = cam.transform.TransformPoint(new Vector3(.4f, -.6f, .1f)); }
                 else { _pose.R.Target = BodyPt(new Vector3(.05f, 1.30f, .21f)); _pose.R.Pole = BodyPt(new Vector3(.42f, .95f, .05f)); }
                 // 剑指: 指尖朝上(略前倾), 掌心朝向胸口/内侧, 拇指扣向内。目标与朝向都取「倾斜后的身体」坐标系:
@@ -385,7 +387,7 @@ namespace Qingyun.Game
             }
             if (_pose.L != null)
             {
-                _pose.L.Weight = _poseW;
+                _pose.L.Weight = _poseW * (1f - _runK);
                 _pose.L.Pole = BodyPt(new Vector3(-.5f, .85f, -.1f));
                 if (_cm != null)
                 {   // 精致人物: 左手握拳(模型做成握剑手形)环握剑柄 —— 指尖朝前偏内、掌心朝内、拇指朝上, 腕部退到柄后, 让剑柄落在四指弯里
@@ -484,6 +486,7 @@ namespace Qingyun.Game
                     var wp = Vector3.Lerp(bp, ap, atk * atk);
                     var wr = Quaternion.Slerp(br, ar, atk);
                     wp = Vector3.Lerp(wp, gp, gd); wr = Quaternion.Slerp(wr, gr, gd);
+                    wp = Vector3.Lerp(wp, new Vector3(.2f, -.26f, .44f), _spW);      // 随身剑近身斩: 剑指退到右下角让出准星(挥弧走画面中下部)
                     float k = 1f - Mathf.Exp(-Time.deltaTime * 18f);
                     _fpPose.transform.localPosition = Vector3.Lerp(_fpPose.transform.localPosition, wp, k);
                     _fpPose.transform.localRotation = Quaternion.Slerp(_fpPose.transform.localRotation, wr, k);

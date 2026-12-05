@@ -57,6 +57,7 @@ namespace Qingyun.Game
                     else if (c == "camfoe") { CamFoe = a.Length > 1 ? a[1] : null; }      // camfoe <名字>: 镜头跟拍该角色(同 camjr 的取景); camfoe 关闭
                     else if (c == "above") { var pp = U.V(G.Local.Pos); foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { var b = rr.bounds.center; if (rr.enabled && rr.gameObject.activeInHierarchy && Mathf.Abs(b.x - pp.x) < 3 && Mathf.Abs(b.z - pp.z) < 3 && b.y > pp.y + 2.0f && b.y < pp.y + 6f) { string path = rr.name; var tr = rr.transform.parent; int n = 0; while (tr != null && n++ < 5) { path = tr.name + "/" + path; tr = tr.parent; } log += path + " y=" + (b.y - pp.y) + " | "; } } }
                     else if (c == "ch3") G.StartChapter3Entry();
+                    else if (c == "bag") log += G.BagShot(a);      // bag open|close|tab N|equip id|unequip id|bind 动作 键码|capture 动作|swap|cancel|reset|clearsave|info: 背包(Backpack.cs)
                     else if (c == "npccmd") log += G.NpcCmdShot(a);      // npccmd open|say <文字>|esc|info: 战斗指令框(NpcCommandBehavior.cs)
                     else if (c == "flow") log += G.DebugFlow(a);      // 旅程/章节流程(GameApp.Journey.cs DebugFlow)
                     else if (c == "tower") log += G.TowerShot(a);      // 试剑塔: tower menu [门派] / tower N [门派] / tower win|god|unlock|phase K(GameApp.Tower.cs)
@@ -73,6 +74,7 @@ namespace Qingyun.Game
                     else if (c == "birdfight") { G.Sim.StartFight("town_blood_pit", true); G.Sim.Ready = 0; }
                     else if (c == "tobird") { foreach (var A in G.Sim.Actors) if (A.Kind == "blood_bird") { var P = G.Local; var d = A.Pos - P.Pos; P.Pos = A.Pos + new Vec3(0, 0, -9) + new Vec3(0, 0, 0); P.Pos.Y = A.Pos.Y; P.Fly = true; P.OnGround = false; G.Ctl.Yaw = MathUtil.LookYaw(0, 1); G.Ctl.Pitch = 0; log += "bird=" + A.Pos + " | "; break; } }
                     else if (c == "chars") CharLineup.Show(a);      // chars [距离] [转角] [old]: 镜头前摆一排人物(CharLineup.cs)
+                    else if (c == "charrun") CharLineup.Run(a);      // charrun 速度 相位(弧度, -1=循环) | off: 让 chars 摆出的一排人原地跑, 定格在步态某一相位
                     else if (c == "act") { if (a[1] == "ctl") G.Sim.CtlStart(G.Local, null); else G.Sim.PressAct(G.Local, a[1]); }      // act sword|wave|ctl: 发剑/剑气/御剑
                     else if (c == "showbird") { var cm = Camera.main; var fa = new Actor { Kind = "blood_bird", Name = "血羽妖禽", Team = Team.Enemy }; var vv = new ActorView(fa, null); var fw = cm.transform.forward; fw.y = 0; fw.Normalize(); vv.Root.transform.position = cm.transform.position + fw * float.Parse(a.Length > 1 ? a[1] : "9") - Vector3.up * 2.2f; vv.Root.transform.rotation = Quaternion.LookRotation(-fw + cm.transform.right * .45f, Vector3.up); }
                     else if (c == "audioinfo") { var src = GameAudio.Instance != null ? GameAudio.Instance.GetComponentInChildren<AudioSource>(true) : null; foreach (var asr in GameAudio.Instance.GetComponentsInChildren<AudioSource>(true)) if (asr.clip != null && asr.gameObject.name == "BGM") log += "bgm clip=" + asr.clip.name + " len=" + asr.clip.length + " playing=" + asr.isPlaying + " vol=" + asr.volume + " | "; }
@@ -210,6 +212,8 @@ namespace Qingyun.Game
             else { s.Act = GxAct.Idle; s.StrikeT = G.Sim.Time - x; }
             Time.timeScale = 0; return "gxpose " + s.Role + " " + m + " " + x + " | ";
         }
+
+        void Update() { CharLineup.Tick(); }      // 在 VrmPose / SleeveDrape 的 LateUpdate 之前驱动 chars 那一排人
 
         void LateUpdate()
         {
