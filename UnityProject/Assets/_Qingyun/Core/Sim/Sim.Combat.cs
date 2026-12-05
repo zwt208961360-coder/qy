@@ -122,12 +122,14 @@ namespace Qingyun.Core
         }
 
         /// <summary>近身斩起手: 扣法力/起冷却/前冲/起挥剑动画(挥到 40% 时 MeleeResolve 一次性结算)。</summary>
-        public bool MeleeSlash(Actor A)
+        /// <param name="at">AI 拆器械: 面前没人时对着这座器械挥(玩家对着镜头方向的器械挥, 同一规则; 第五章登船的邪修用, Sim.RescueShip.cs)。</param>
+        public bool MeleeSlash(Actor A) => MeleeSlash(A, null);
+        public bool MeleeSlash(Actor A, Structure at)
         {
             if (A.Dead || A.Gone || A.Stagger > 0 || A.MeleeCd > 0 || A.SlashT > 0 || !A.Loadout.Guard || A.Def.Shield.Broken || Ready > 0) return false;
             var tg = MeleeTarget(A, T.MISC.MELEE_RANGE);
-            Vec3 fwd0 = A.IsPlayer ? new Vec3(-MathF.Sin(A.Input.CamYaw), 0, -MathF.Cos(A.Input.CamYaw)) : FacingOf(A);
-            if (tg == null && (!A.IsPlayer || MeleeStructure(A, fwd0) == null)) return false;      // 面前没人: 玩家可以对着器械挥(拆器械); AI 不空挥
+            Vec3 fwd0 = A.IsPlayer ? new Vec3(-MathF.Sin(A.Input.CamYaw), 0, -MathF.Cos(A.Input.CamYaw)) : at != null && at.Boxes.Count > 0 ? MachineAim(A, at) : FacingOf(A);
+            if (tg == null && ((!A.IsPlayer && at == null) || MeleeStructure(A, fwd0) == null)) return false;      // 面前没人: 玩家可以对着器械挥(拆器械); AI 只在指定了器械时挥, 不空挥
             float cost = T.MISC.MELEE_COST * CostK(A.Def.Shield.Q);
             if (A.Ling < cost) { if (A.IsPlayer && Time - A.NoManaT > 1) { Text(A.Chest, "法力不足", "hurt"); A.NoManaT = Time; } return false; }
             A.Ling -= cost; A.MeleeCd = T.MISC.MELEE_CD; A.SlashMax = A.SlashT = T.MISC.MELEE_T; A.SlashHit = false; A.SlashTgt = tg; A.CastT = MathF.Max(A.CastT, .35f);
@@ -173,6 +175,13 @@ namespace Qingyun.Core
         /// <summary>近身斩够得着的器械(Structure.IsMachine: 守城器械、床弩、拒马; 墙和房子不算, 否则贴墙举盾会变成砍墙): 沿挥剑方向在 MELEE_REACH 内取最近的一座未毁、可破坏的(没有返回 null)。</summary>
         /// <summary>玩家面前(镜头朝向)有没有近身斩够得着的器械。</summary>
         public bool MeleeMachineAhead(Actor A) => MeleeStructure(A, new Vec3(-MathF.Sin(A.Input.CamYaw), 0, -MathF.Cos(A.Input.CamYaw))) != null;
+
+        /// <summary>从 A 的胸口指向器械最高那个盒子中心的方向(拆器械挥剑用)。</summary>
+        static Vec3 MachineAim(Actor A, Structure s)
+        {
+            var b = s.Boxes[0]; foreach (var x in s.Boxes) if (x.Y1 > b.Y1) b = x;
+            var d = new Vec3(b.X, (b.Y0 + b.Y1) * .5f, b.Z) - A.Chest; return d.LengthSq > 1e-6f ? d.Normalized() : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
+        }
 
         Structure MeleeStructure(Actor A, Vec3 dir)
         {

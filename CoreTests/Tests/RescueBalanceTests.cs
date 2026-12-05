@@ -11,7 +11,7 @@ namespace Qingyun.Core.Tests
     /// <summary>
     /// 正道第五章 驰援·锁龙涧破阵 平衡模拟: 主角交给 AI(技能 .7 ≈ 普通玩家, Sim.RescueProxyHero), 跑 N 个种子统计胜率。
     /// 胜 = 五眼全碎; 负 = 计时归零 / 主角战死。目标胜率 40%~60%(Docs/SETTINGS_正道第五章·驰援.md 第八节)。
-    /// 环境变量: RESCUE_SIM_N(缺省 40; 0 = 跳过)、RESCUE_IDLE_N(挂机测试种子数, 缺省 12; 0 = 跳过)、RESCUE_SIM_SKILL、RESCUE_SIM_SET="EYE_HP=600;HUNTERS=1"(只在本进程内改 RT)。
+    /// 环境变量: RESCUE_SIM_N(缺省 40; 0 = 跳过)、RESCUE_IDLE_N(挂机测试种子数, 缺省 40; 0 = 跳过)、RESCUE_SIM_SKILL、RESCUE_SIM_SET="EYE_HP=600;HUNTERS=1"(只在本进程内改 RT)。
     /// 同时记录单步耗时(无头性能)。
     /// </summary>
     [Collection("RescueSerial")]
@@ -92,7 +92,8 @@ namespace Qingyun.Core.Tests
         /// </summary>
         [Fact] public void Idle_hero_loses_every_seed()
         {
-            int n = 12; var env = Environment.GetEnvironmentVariable("RESCUE_IDLE_N"); if (env != null && int.TryParse(env, out int e0)) n = e0;
+            // 12 → 40(2026-12-06): 12 个种子看不出「同门自己破阵」这类几十分之一的漏洞(改版前 40 个种子里就有 4 个)
+            int n = 40; var env = Environment.GetEnvironmentVariable("RESCUE_IDLE_N"); if (env != null && int.TryParse(env, out int e0)) n = e0;
             if (n <= 0) return;
             var set = Environment.GetEnvironmentVariable("RESCUE_SIM_SET"); ApplySet(set);
             var idle = new Result[n]; var away = new Result[n];
@@ -144,7 +145,7 @@ namespace Qingyun.Core.Tests
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "rescue_balance.txt"), sb.ToString());
             // 目标 40~60%。// 实测 22%(N=40, 种子 3000+11i), 射程翻倍后, 待用户决定(翻倍本身把胜率抬到 55%, 守阵拴绳 22→34 / 盯防 30→50 修"同门自己破阵"后掉到 22%); 断言 = 实测 ±15 个百分点。2026-12-05 门派平衡调整(雾内回法力 ×1.4)+ 守阵 AI .9→.95 后实测 25%, 仍在区间内
             // 待重量: 法宝多样化(实测 12%)与五行妙诀/掌诀(未含多样化时实测 40%)合并后的数
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .15f, .45f);      // 2026-12-06 人物身体互挡 + 武器的体后实测 30%(12/40), 区间 = 实测 ±15(原 .10~.40), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .17f, .47f);      // 2026-12-06 飞舟改分部件楼船(船员十人队 + 床弩 + 灵核 + 登船)+ 妖禽 3/4 + 追杀 25 秒后实测 32%(13/40), 区间 = 实测 ±15(原 .15~.45); 低于 40~60% 目标, 待用户定; 之前: 2026-12-06 人物身体互挡 + 武器的体后实测 30%(12/40), 区间 = 实测 ±15(原 .10~.40), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
         }
     }
 }

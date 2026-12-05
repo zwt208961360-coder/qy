@@ -14,7 +14,8 @@ namespace Qingyun.Core
         public static readonly Vec3 Center = new Vec3(0, 0, 0);
         /// <summary>飞舟迫降处(船底中心, 高度另取地面)。</summary>
         public static readonly Vec3 BoatRest = new Vec3(2, 0, 14);
-        public const float BoatRestYaw = MathF.PI + .22f, BoatRestRoll = .1f;
+        /// <summary>落定姿态: 船首朝北偏 .22 弧度; 不倾不仰(甲板是能走的平面, 部件碰撞盒按这个姿态放, 见 RescueShipPlan.World)。</summary>
+        public const float BoatRestYaw = MathF.PI + .22f, BoatRestRoll = 0f;
         /// <summary>五个阵眼(金/木/水火/土)。</summary>
         public static readonly string[] EyeNames = { "金眼", "木眼", "水眼", "火眼", "土眼" };
         public static readonly string[] EyeElems = { "金", "木", "水", "火", "土" };
@@ -113,18 +114,26 @@ namespace Qingyun.Core
             float t = MathUtil.Clamp(u - 1, 0, 1), e = t * t * (3 - 2 * t);
             var from = new Vec3(6, 46, 46);
             pos = from + (rest - from) * e; pos.Y += MathF.Sin(t * MathF.PI) * 4f * (1 - t);
-            yaw = MathF.PI + (BoatRestYaw - MathF.PI) * e; pitch = .02f - .16f * MathF.Sin(t * MathF.PI) + .05f * e; roll = BoatRestRoll * e + .18f * MathF.Sin(t * MathF.PI * 2) * (1 - t);
+            yaw = MathF.PI + (BoatRestYaw - MathF.PI) * e; pitch = .02f * (1 - e) - .16f * MathF.Sin(t * MathF.PI); roll = BoatRestRoll * e + .18f * MathF.Sin(t * MathF.PI * 2) * (1 - t);
         }
 
         /// <summary>甲板站位(船体局部: x 右, z 船首向前, 原点 = 船底中心), 共 n 个; 甲板高 DeckY。</summary>
-        public const float DeckY = 2.95f, BoatLen = 34f;
+        public const float DeckY = RescueShipPlan.DeckY, BoatLen = RescueShipPlan.Len;
+        /// <summary>甲板站位: 四列(避开桅、床弩、艉楼梯)× 七排。</summary>
+        static readonly float[] DeckRows = { -10.5f, -8f, -5.5f, -3f, -.5f, 9f, 15.5f };
         public static Vec3 DeckSlot(int i)
         {
-            float x, z;
-            if (i < 12) { x = (i % 4 - 1.5f) * 1.9f; z = 10.2f - (i / 4) * 2.8f; }
-            else if (i < 24) { int j = i - 12; x = (j % 4 - 1.5f) * 1.9f; z = -4.8f - (j / 4) * 2.8f; }      // 让开中部楼阁
-            else { int j = i - 24; x = ((j % 2) - .5f) * 1.9f; z = -12.8f + (j / 2) * 1.2f; }
+            float x = (i % 4 - 1.5f) * 1.6f, z = DeckRows[(i / 4) % DeckRows.Length];
             return new Vec3(x, DeckY, z);
+        }
+        /// <summary>
+        /// 开战时众修士在船外的地面上散开(船体局部): 黄金角绕船一圈的椭圆(两舷离船壳 4~12.8 米, 船首船尾外 3~11.8 米), 同改版前「绕船心散开」的站法 ——
+        /// 改版初版是全队在右舷外列成方阵, 实测(主角不在场, 40 个种子)同门一齐出发、破阵 11/40; 散开站 4/40(同改版前)。
+        /// </summary>
+        public static Vec3 GroundSlot(int i)
+        {
+            float ang = i * 2.39996f, k = (i % 5) * 2.2f;
+            return new Vec3(MathF.Sin(ang) * (RescueShipPlan.StB[2] + 4f + k), RescueShipPlan.GroundY, MathF.Cos(ang) * (RescueShipPlan.Len * .5f + 3f + k));
         }
 
         /// <summary>船体局部 → 世界(只用 yaw + 高度, 甲板上站人用)。</summary>
@@ -144,14 +153,8 @@ namespace Qingyun.Core
             SpawnX = SuolongGorge.BoatRest.X - 10; SpawnZ = SuolongGorge.BoatRest.Z + 4;
             MinFlyY = -6; FallY = -14;
             Colliders.AddRange(SuolongGorge.Rocks());
-            // 迫降的飞舟船身: 沿龙骨五根碰撞柱(甲板以上的楼阁也挡)
-            SuolongGorge.BoatPose(2f, out var bp, out float by, out _, out _);
-            for (int i = 0; i < 5; i++)
-            {
-                var c = SuolongGorge.BoatLocal(bp, by, new Vec3(0, 0, -12f + i * 6f));
-                float r = i == 0 || i == 4 ? 2.4f : 3.3f;
-                Colliders.Add(new Collider(c.X, c.Z, r, bp.Y - 1, bp.Y + (i == 2 ? 9.5f : SuolongGorge.DeckY + 1.2f)));
-            }
+            // 迫降的飞舟: 分部件的结构(船壳、甲板、舷墙、艉楼、桅、床弩、跳板…), 人能上船、在甲板上走; 部件各有耐久(RescueShipPlan)
+            Destructible = true; Structures = RescueShipPlan.World();
         }
         public override float TerrainH(float x, float z) => SuolongGorge.Height(x, z);
         public override bool Walkable(float x, float z) => SuolongGorge.Walkable(x, z);

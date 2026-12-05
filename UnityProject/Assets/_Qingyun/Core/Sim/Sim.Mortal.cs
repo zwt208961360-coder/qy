@@ -107,6 +107,10 @@ namespace Qingyun.Core
         public Func<MortalUnit, Vec3, Vec3> Keep;
         /// <summary>此兵正操作守城床弩(瞄 BallistaAim 秒, 射床弩矢; 不走动、不纵跳)。null = 没有床弩。</summary>
         public Func<MortalUnit, bool> Mounted;
+        /// <summary>操弩手的射界: 目标不在 (兵, 目标) 的射界里就不挑、不射。null = 不限。</summary>
+        public Func<MortalUnit, Actor, bool> Arc;
+        /// <summary>操弩手认敌的距离(米; 例如有望斗瞭望)。0 = 同凡人目力 MortalTune.Sense。</summary>
+        public float MountedSense;
         /// <summary>出手快慢倍率(士气: 校尉活着 &gt;1、阵亡 &lt;1)。null = 1。</summary>
         public Func<MortalUnit, float> Morale;
         /// <summary>凡人一击之后(受击者, 出手者, 0 箭/床弩 · 1 刀枪马 · 2 被法宝挡下): 关卡记统计用。</summary>
@@ -351,7 +355,7 @@ namespace Qingyun.Core
             else if (mounted)
             {   // 床弩: 不走动, 射程 85 米
                 var eye = A.Chest + new Vec3(0, .4f, 0);
-                if (s.Cd <= 0) { if (eye.DistanceTo(H.Chest) < 85 && GxLos(eye, H.Chest)) { s.Act = GxAct.Aim; s.ActT = 0; s.Aim = H.Chest; } else s.Cd = .6f; }
+                if (s.Cd <= 0) { if (eye.DistanceTo(H.Chest) < 85 && GxLos(eye, H.Chest) && (M.Arc == null || M.Arc(u, H))) { s.Act = GxAct.Aim; s.ActT = 0; s.Aim = H.Chest; } else s.Cd = .6f; }
             }
             else
             {
@@ -406,11 +410,13 @@ namespace Qingyun.Core
         Actor MortalPick(MortalArmy M, MortalUnit u, out int why)
         {
             var A = u.A; bool ranged = MortalRanged(u.S.Role); Actor best = null; float bd = 1e9f, sense = MortalTune.Sense;
+            bool mounted = M.Mounted != null && M.Mounted(u); if (mounted && M.MountedSense > 0) sense = M.MountedSense;      // 操弩手: 望斗瞭望看得远, 只挑射界里的
             for (int i = 0; i < M.Units.Count; i++)
             {
                 var e = M.Units[i]; if (e.Def == u.Def) continue; var B = e.A; if (B.Dead || B.Gone) continue;
                 float d = B.Pos.DistanceTo(A.Pos); if (d > sense) continue;
                 if (M.Apart != null && M.Apart(A.Pos, B.Pos)) continue;
+                if (mounted && M.Arc != null && !M.Arc(u, B)) continue;
                 if (!ranged && !MortalReach(M, A, B)) d += 60;
                 if (B == u.S.Tgt) d *= .8f;
                 if (d < bd) { bd = d; best = B; }
@@ -422,6 +428,7 @@ namespace Qingyun.Core
                 var B = Actors[i]; if (B.Team == A.Team || B.Dead || B.Gone || B.Phantom || IsMortalSoldier(B)) continue;
                 float d = B.Pos.DistanceTo(A.Pos); if (d > sense) continue;
                 if (M.Apart != null && M.Apart(A.Pos, B.Pos)) continue;
+                if (mounted && M.Arc != null && !M.Arc(u, B)) continue;
                 var T2 = B.Target; bool engaged = T2 != null && !T2.Dead && T2.Team == A.Team && !IsMortalSoldier(T2) && T2.Chest.DistanceSq(B.Chest) < er2;
                 if (!ranged)
                 {

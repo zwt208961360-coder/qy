@@ -12,7 +12,7 @@ namespace Qingyun.Game
     /// </summary>
     public class RescueView : MonoBehaviour
     {
-        RescueScene.Boat _boat;
+        RescueShipView _ship;      // 飞舟「青鸾号」: 分部件的楼船(RescueShipModel / RescueShipView; 旧的整块船身 RescueScene.BuildBoat 不再用)
         GameObject _domeGo; Mesh _domeMesh; Material _domeMat; Vector3[] _unit; Color[] _cols;
         const int Lon = 48, Lat = 16;
         sealed class EyeVis { public GameObject Pillar, Ruin, Beam, Ring; public Transform Orb; public Material Mat, BeamMat, RingMat, OrbMat; public Color C; public LineRenderer Chain; public bool WasBroken; public float BreakT = -99; }
@@ -22,7 +22,7 @@ namespace Qingyun.Game
 
         void Start()
         {
-            _boat = RescueScene.BuildBoat(transform);
+            _ship = RescueShipView.Build(transform);
             BuildDome();
             for (int i = 0; i < _eyes.Length; i++) _eyes[i] = BuildEye(i);
             _pulseMat = Mats.Glow(new Color(1f, .3f, .35f), 2f, false); _pulseMat.mainTexture = FormationFx.RuneTex;
@@ -107,14 +107,14 @@ namespace Qingyun.Game
         // ============================================================ 每帧
         void LateUpdate()
         {
-            var app = GameApp.I; if (app == null || app.Sim == null || _boat == null) return;
+            var app = GameApp.I; if (app == null || app.Sim == null || _ship == null) return;
             var sim = app.Sim; var R = sim.Rescue; bool on = sim.Env is GorgeEnv;
             if (!on) return;
             if (R != _lastR) { _lastR = R; foreach (var v in _eyes) { v.WasBroken = false; v.BreakT = -99; } }
             if (R != null && app.World != null) foreach (var kv in app.World.Actors) if (sim.IsRescueEye(kv.Key) && kv.Value.Root != null && kv.Value.Root.activeSelf) kv.Value.Root.SetActive(false);
             float t = Time.time, dt = Mathf.Min(Time.deltaTime, .1f);
             float u = R != null ? R.BoatU : 2f;
-            Boat(u, t);
+            _ship.Tick(sim, u, t, gameObject.layer);
             bool fight = R != null && !R.Voyage;
             float power = R != null && !R.Voyage ? R.Power : (u > 1 ? 1 : 0);
             Dome(app, sim, R, u, power, t);
@@ -123,19 +123,10 @@ namespace Qingyun.Game
             Cine(app, sim, R, u, t);
         }
 
-        void Boat(float u, float t)
-        {
-            SuolongGorge.BoatPose(u, out var p, out float yaw, out float pitch, out float roll);
-            bool flying = u < 1.98f;
-            float bob = flying ? Mathf.Sin(t * .9f) * .25f : 0;
-            _boat.Root.position = U.V(p) + Vector3.up * bob;
-            _boat.Root.rotation = U.YawRot(yaw) * Quaternion.Euler(-pitch * Mathf.Rad2Deg + (flying ? Mathf.Sin(t * .6f) * .8f : 0), 0, -roll * Mathf.Rad2Deg + (flying ? Mathf.Sin(t * .45f) * 1.2f : 0));
-            float billow = flying ? 1f + .12f * Mathf.Sin(t * 1.7f) : .25f;
-            _boat.SailMain.localScale = new Vector3(1, flying ? 1 : .92f, billow); _boat.SailFore.localScale = new Vector3(1, flying ? 1 : .9f, billow * .9f);
-            float g = flying ? (u < 1 ? 1.8f : 1.8f * (2 - u) + .3f) : .25f + .1f * Mathf.Sin(t * 3f);
-            SetCol(_boat.Glow, Hdr(new Color(.35f, .95f, 1f), g));
-            SetCol(_boat.LampMat, Hdr(new Color(1f, .72f, .35f), (flying ? 2.4f : 1.4f) * (.85f + .15f * Mathf.Sin(t * 7.3f))));
-        }
+        void OnDestroy() { if (_ship != null) _ship.Dispose(); }
+
+        /// <summary>AutoShot rsship 用: 已毁部件数 / 船员 / 箭矢。</summary>
+        public string ShipInfo() => _ship == null ? "no ship view" : "shipview dead=" + _ship.DeadParts + " crewDrawn=" + _ship.CrewDrawn + " shots=" + _ship.ShotsDrawn;
 
         void Dome(GameApp app, Sim sim, RescueState R, float u, float power, float t)
         {

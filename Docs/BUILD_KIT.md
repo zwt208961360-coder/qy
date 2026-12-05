@@ -18,7 +18,8 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 | 构件库(通用) | `Tools/WebLab/kit.js` | `Game/BuildKit.cs` + `Resources/Shaders/QYSurf.shader` |
 | 山门 | `shanmen.js` | `Game/ShanmenModel.cs` |
 | 观星楼 | `guanxing.js`(读 `data/guanxing.json`) | `Game/GuanxingModel.cs`(读 `GuanxingPlan.Build()`)、`GuanxingScene.cs`(场景与黄昏天光)、`GuanxingParts.cs`(显隐) |
-| 部件清单 | `Tools/WebLab/data/guanxing.json` | `Core/World/GuanxingPlan.cs` |
+| 锁龙涧飞舟「青鸾号」 | `ship.js`(读 `data/rescue_ship.json`) | `Game/RescueShipModel.cs`(读 `RescueShipPlan.Build()`)、`RescueShipView.cs`(姿态、显隐、弩头、灵核、船员) |
+| 部件清单 | `Tools/WebLab/data/guanxing.json`、`rescue_ship.json` | `Core/World/GuanxingPlan.cs`、`RescueShipPlan.cs` |
 | 导出器 | — | `Core/World/BuildExport.cs` + `CoreTests/Tests/BuildExportTests.cs` |
 
 构件库里有什么(两边同名):`put/box/cyl/lathe/ball/limb/torus/frust/panel/bar/tube`(几何)、`placed/scaled`(局部坐标)、`part(id, ruin)`(部件归属)、
@@ -104,6 +105,7 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 - 玩法尺寸一律以 Core 为准,画面只在碰撞盒外面"加肉"(下碱、檐、垛口),不改盒子。门洞比额枋高,就让额枋斗拱在门洞处断开,不去动门。
 - 站位(`Posts()`)会和新加的实体(楼梯、梯井口)抢地方:先把各层站位列出来再定位置。观星楼的木梯贴西南角两段实墙墩走(第一跑贴西墙、第二跑贴南墙),不挡窗、不占站位。
 - 凡人没有互相推挤,一群人走同一条窄路会叠成一团:梯上分两路、按间隔放人(`GxTune.AllyStairGap`),梯脚旁各自有候场位,上去后从梯口散开。
+- 会动的建筑(锁龙涧飞舟):整船合并网格挂在一个根节点下,每帧只摆根节点的位置和朝向;部件显隐仍走 `PartTable`。`QYSurf` 的花纹按世界坐标取,所以船在过场里移动时,木纹、瓦纹会在船身上"游走"。迫降后船就不动了,这个问题目前接受。要彻底解决,得给着色器加一个物体空间的开关。
 - 楼梯这类路要有兜底:掉下去回梯脚重走;一段路超时直接算走到;楼梯被打坏改攀索。每条都有测试(`GuanxingTests` 的 `Stairs_…`、`Allies_walk_up…`、`Broken_stairs…`)。
 
 ## 各关场景现状与待办(2026-12-05;分给多个子代理并行做用)
@@ -122,7 +124,7 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 | 古修洞府 `gu_palace`(`PalacePlan` + `PalaceScene.cs`) | 旧画法;地底宫阙 | 室内场景:洞壁(种类 5 的陡壁部分)、殿柱梁架、铺地、灯(`SetLamps` 正合适);分部件耐久照观星楼 | 2 轮 |
 | 山道 `mountain_path`(`MountainPath` + `EvilScenes.cs`) | 旧画法;长山路 | 地形网格换种类 5,路面用碎石土路(要给种类 18 加一个「土路」变体或新种类);树借山门的松 | 1 轮 |
 | 皇城 `imperial_city`(`CityPlan` + `CityScene.cs`) | 旧画法;城墙、宫城、坊市、护城河;另有三个子代理正在改玩法 | 等玩法那边收工再动:城墙城门(正阳门)按观星楼院墙 + 城门楼放大,宫殿按楼阁做,街面条石;体量最大 | 4 轮以上 |
-| 锁龙涧 `suolong_gorge`(`SuolongGorge` + `RescueScene.cs`) | **地表已换(2026-12-06)**:溪谷地表(种类 23)+ 石板路 / 土路 / 卵石滩、崖面(陡处自动转崖)、溪水、草、崖脚枫与银杏 + 飘落叶 + 积叶,暮色天光走 `MeadowKit.Day`(见下文「自然效果 · Unity 侧」) | 阵眼台地做成天然岩台;崖上的松仍是旧画法(`TownKit.Pine`);崖脚巨岩是圆球捏的,陡坡上露出下半截;飞舟加大加器械(分部件耐久)没做 | 1.5 轮(飞舟 1.5,场景 0~0.5) |
+| 锁龙涧 `suolong_gorge`(`SuolongGorge` + `RescueScene.cs`) | **地表已换(2026-12-06)**:溪谷地表(种类 23)+ 石板路 / 土路 / 卵石滩、崖面(陡处自动转崖)、溪水、草、崖脚枫与银杏 + 飘落叶 + 积叶,暮色天光走 `MeadowKit.Day`(见下文「自然效果 · Unity 侧」) | 阵眼台地做成天然岩台;崖上的松仍是旧画法(`TownKit.Pine`);崖脚巨岩是圆球捏的,陡坡上露出下半截;飞舟已改成分部件楼船(2026-12-06:46 米,57 件,4 座床弩;网页 `ship.js` → `RescueShipModel`)。草地只避开落点 12 米内,船长 46 米,船头和船尾附近的草可能穿进船底,待查 | 场景 0~0.5 |
 | 观星楼 `guanxing_tower` | 构件库;分部件耐久;天空已换 `KitSky` | 还差:城门楼后檐、浑天仪龙柱、旗帜兵器架、车辙;凡人兵的受光与雾要对齐(另一路在做) | 0.5 轮 |
 | 猎场 `beast_valley`(`HuntScene.cs`) | 旧画法 | 山谷地形与地面同云海的做法 | 1 轮 |
 

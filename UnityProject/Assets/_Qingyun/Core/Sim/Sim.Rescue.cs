@@ -121,6 +121,7 @@ namespace Qingyun.Core
             var R = Rescue = new RescueState { Limit = RT.TIME_LIMIT, PulseIn = RT.PULSE_FIRST, RebalT = RT.REBAL_T, BoatU = 2f };
             SetupRescueEyes(R);
             SpawnRescueParty(R, false);
+            SetupRescueShip();      // 飞舟部件复原 + 护舟十人队 + 灵核(Sim.RescueShip.cs)
             RescueRebalance(true);
 
             float sx = Env.SpawnX, sz = Env.SpawnZ; P.Pos = new Vec3(sx, FloorAt(sx, sz), sz);
@@ -220,12 +221,12 @@ namespace Qingyun.Core
         /// <summary>五名结丹带队 + 二十名筑基; 初始各队对应一眼。onDeck: 过场里只站在甲板上(不分队)。</summary>
         void SpawnRescueParty(RescueState R, bool onDeck)
         {
-            var bp = SuolongGorge.BoatRest;
+            RescueShipPlan.RestPose(out var bp, out float byaw);
             Actor Add(ActorSpec s, string sect, int lv, bool lead, int eye, int idx)
             {
-                float ang = idx * 2.39996f, rr = 7f + (idx % 5) * 1.8f;
-                s.X = bp.X + MathF.Sin(ang) * rr; s.Z = bp.Z + MathF.Cos(ang) * rr;
-                if (!Env.Walkable(s.X, s.Z)) { s.X = bp.X - 9; s.Z = bp.Z + idx * .5f; }
+                var g = RescueShipPlan.ToWorld(bp, byaw, SuolongGorge.GroundSlot(idx));      // 右舷外的地面上列队(飞舟分部件之后船身是实体, 不能再围着船心站)
+                s.X = g.X; s.Z = g.Z;
+                if (!Env.Walkable(s.X, s.Z)) { s.X = SuolongGorge.BoatRest.X - 9; s.Z = SuolongGorge.BoatRest.Z + idx * .5f; }
                 s.Team = Team.Player; s.Fly = false; s.Y = FloorAt(s.X, s.Z);
                 var a = SpawnUnit(s);
                 Sects.Apply(a, sect, lv); a.Loadout = s.Loadout.Clone(); a.Gongfa = new List<GongfaLv>(s.Gongfa);
@@ -266,7 +267,7 @@ namespace Qingyun.Core
             if (!_rsStories) { _rsS1 = Story1; _rsS2 = Story2; _rsS3 = Story3; _rsStories = true; }
             Story1 = null; Story2 = null; Story3 = Story5;
         }
-        void ExitRescueState() { Rescue = null; RescueHero = null; _rsDeadSeen.Clear(); _rsGuard.Clear(); _rsSortie.Clear(); }
+        void ExitRescueState() { Rescue = null; RescueHero = null; Ship = null; _rsDeadSeen.Clear(); _rsGuard.Clear(); _rsSortie.Clear(); }
         /// <summary>离开第五章(开别的仗/回山门): 恢复台词库、清掉状态。</summary>
         public void ExitRescue()
         {
@@ -319,6 +320,7 @@ namespace Qingyun.Core
             RescueFocus(R);
             R.RebalT -= dt; if (R.RebalT <= 0) { R.RebalT = RT.REBAL_T; RescueRebalance(false); RescueKeeperPosts(R); }
             RescueDome(R);
+            UpdateRescueShip(R, dt);      // 飞舟: 船员与床弩、补位、血羽会登船(Sim.RescueShip.cs)
             float left = R.TimeLeft;
             if (R.Warned < 1 && left <= 120) { R.Warned = 1; RescueSay("time120"); }
             if (R.Warned < 2 && left <= 60) { R.Warned = 2; RescueSay("time60"); Events.Hint("锁龙阵将合——只剩一分钟！", 4f); DoShake(.4f); }
@@ -404,7 +406,7 @@ namespace Qingyun.Core
             DoShake(.7f); Sfx("stun");
             for (int i = 0; i < Actors.Count; i++)
             {
-                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone) continue;
+                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone || IsShipCore(a)) continue;      // 灵核不是人, 阵震打不到它
                 bool ground = a.OnGround && !a.Fly;
                 float v = a.MaxHp * k * (ground ? RT.PULSE_GROUND_K : 1f);
                 float hp0 = a.Hp + a.Qi; a.Invuln = 0;
@@ -437,7 +439,7 @@ namespace Qingyun.Core
                 var k = kv.Key; if (k.Dead || k.Gone || k.Ai == null) continue;
                 bool bird = k.Kind == "blood_bird"; int post = kv.Value;
                 k.Ai.Prefer = !bird && post >= 0 && post < R.Eyes.Count ? _rsPref[post] : null;      // 妖禽不听号令, 谁近啄谁
-                if (bird || k.Realm >= 2 || RescueHunting(k) || post < 0 || post >= R.Eyes.Count) continue;
+                if (bird || k.Realm >= 2 || RescueHunting(k) || ShipBoarding(k) || post < 0 || post >= R.Eyes.Count) continue;      // 登船的人听登船的令(Sim.RescueShip.cs)
                 var pe = R.Eyes[post]; if (pe.Broken) continue;
                 // 出阵截击: 主角飞进本眼 INTERCEPT_R 内, 筑基守阵邪修迎上去截他(半路就缠上, 不等他摸到阵眼); 结丹执事/厉枭坐镇不动
                 if (heroUp && HDist(me.Pos, pe.Pos) < RT.INTERCEPT_R) { _rsSortie.Add(k); k.Ai.Leader = me; k.Ai.LeashR = 16f; k.Ai.Prefer = me.Kind; }
@@ -475,7 +477,7 @@ namespace Qingyun.Core
                 bool quiet = e.Broken || !_rsHot[e.I] && R.SquadAlive(e.I) == 0 && Time - e.HitT > 4f;      // 来攻这一眼的那队已打光
                 for (int k = 0; k < e.Keepers.Count; k++)
                 {
-                    var a = e.Keepers[k]; if (a.Dead || a.Gone || a.Ai == null || k == 0 && !e.Broken || RescueHunting(a)) continue;      // 0 号 = 结丹执事/厉枭, 不离眼
+                    var a = e.Keepers[k]; if (a.Dead || a.Gone || a.Ai == null || k == 0 && !e.Broken || RescueHunting(a) || ShipBoarding(a)) continue;      // 0 号 = 结丹执事/厉枭, 不离眼
                     int post = e.I;
                     if (quiet)
                     {
@@ -624,6 +626,7 @@ namespace Qingyun.Core
         /// <summary>HookIncomingDamage: 阵眼自己结算(不吃无敌帧/击退; 返回 0 让 HurtActor 不再处理)。</summary>
         float RescueDamage(Actor B, float dmg, Vec3 from)
         {
+            if (Rescue != null && IsShipCore(B)) return ShipCoreDamage(B, dmg, from);      // 飞舟灵核(Sim.RescueShip.cs)
             if (Rescue == null || !IsRescueEye(B)) return dmg;
             if (B.Dead || !RescueOn) return 0;
             RescueEye e = null; foreach (var x in Rescue.Eyes) if (x.A == B) e = x;
@@ -639,7 +642,7 @@ namespace Qingyun.Core
 
         // ================= 不走 AI / 走位 =================
         /// <summary>UpdateEnemies: 阵眼不走 AI 也不移动(返回 true = 跳过)。</summary>
-        bool RescueStatic(Actor A) => Rescue != null && IsRescueEye(A);
+        bool RescueStatic(Actor A) => Rescue != null && (IsRescueEye(A) || IsShipCore(A));
 
         /// <summary>AiBrain.Think 之后: 修士离本队阵眼太远就径直赶去; 守卫/妖兽被拴在本眼附近。</summary>
         void RescueSteer(Actor A, float dt)
@@ -664,6 +667,7 @@ namespace Qingyun.Core
                     A.Mv = mh.LengthSq > 1 ? mh.Normalized() : mh; A.WantDash = dd > 40f && A.Ling > A.MaxLing * .35f;
                     return;
                 }
+                if (ShipBoarding(A)) { ShipBoarderSteer(A); return; }      // 登船拆器械 / 打灵核(Sim.RescueShip.cs)
                 if (!_rsGuard.TryGetValue(A, out eye)) return;
                 if (R.Eyes[eye].Broken) return;
                 leash = A.Kind == "blood_bird" ? RT.LEASH_BEAST : RT.LEASH_KEEPER;

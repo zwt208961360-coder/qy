@@ -28,8 +28,10 @@ namespace Qingyun.Core
         public static float DRAIN = 1.6f;
 
         // ---- 守阵邪修 / 妖兽 ----
-        /// <summary>每眼守阵邪修人数(含一名结丹执事; 金眼的执事即阵主厉枭) / 开场妖禽 / 妖禽上限。</summary>
-        public static int KEEPERS = 3, BEASTS = 2, BEAST_CAP = 3;
+        /// <summary>每眼守阵邪修人数(含一名结丹执事; 金眼的执事即阵主厉枭) / 开场妖禽 / 妖禽上限。
+        /// 妖禽 2/3 → 3/4(2026-12-06, 飞舟改分部件楼船那一轮): 挂机测试扩到 40 个种子后, 改版前就有「主角不在场同门破阵」4/40; 船员与床弩上船后同门站位散开仍有 1/40 破阵、1/40 挂机主角拖过 90 秒。
+        /// 实测(N=40): 妖禽 3/4 → 挂机 40/40 战死、不在场 40/40 破不了; 代打胜率 43% → 35%。只改妖禽(3/3 或 2/4)各自仍有 1~2 个种子破阵; 阵震 .09→.12 胜率掉到 17%。</summary>
+        public static int KEEPERS = 3, BEASTS = 3, BEAST_CAP = 4;
         /// <summary>阵眼唤兽间隔(秒)。</summary>
         public static float SPAWN_T = 40f;
         /// <summary>AI 水平: 筑基守阵邪修 / 结丹执事 / 厉枭 / 妖禽。</summary>
@@ -60,8 +62,9 @@ namespace Qingyun.Core
         // ---- 追杀(厉枭点将: 用的是原本守眼的血羽执事, 不另加人) ----
         /// <summary>点几人去追杀主角(含厉枭) / 碎了几眼厉枭就坐不住、点将追杀(≥6 = 不因碎眼出动)。</summary>
         public static int HUNTERS = 3, HUNT_EYES = 6;
-        /// <summary>主角连续这么多秒不在任何一眼 FOCUS_R 内(躲在后面/站着不动) → 厉枭点将追杀他。</summary>
-        public static float HUNT_IDLE_T = 30f;
+        /// <summary>主角连续这么多秒不在任何一眼 FOCUS_R 内(躲在后面/站着不动) → 厉枭点将追杀他。
+        /// 30 → 25(2026-12-06, 飞舟改分部件楼船那一轮): 妖禽 3/4 后挂机仍有 1/40(种子 5182)主角靠船员护着拖到 110 秒; 改 25 后挂机 40/40 在 90 秒内战死、不在场 40/40 破不了阵, 代打胜率 32%(13/40)。</summary>
+        public static float HUNT_IDLE_T = 25f;
         /// <summary>厉枭亲自出手(算在 HUNTERS 里)。</summary>
         public static bool HUNT_BOSS = true;
 
@@ -73,6 +76,22 @@ namespace Qingyun.Core
         public static float REBAL_T = 3f;
         /// <summary>主角在某阵眼此半径内时算作该队战力。</summary>
         public const float HERO_NEAR = 40f;
+
+        // ---- 飞舟「青鸾号」(部件表 RescueShipPlan, 玩法 Sim.RescueShip.cs; 部件耐久写在 RescueShipPlan 顶部) ----
+        /// <summary>护舟凡人十人队的编成(用户定的编制: 十人一队、一名筑基队正): 床弩手 / 弓手 / 刀盾 / 长枪。兵种数值同观星楼、皇城(GxTune), 不另调。</summary>
+        public static int SHIP_CREW_BALLISTA = 4, SHIP_CREW_ARCHER = 3, SHIP_CREW_SHIELD = 2, SHIP_CREW_SPEAR = 1;
+        /// <summary>护舟队正(青云筑基): 小境界 / 心法层数 / AI 水平(同观星楼、皇城的什长: MortalCadreAi)。</summary>
+        public static int SHIP_CAPT_STAGE = 1, SHIP_CAPT_GF = 2; public static float SHIP_CAPT_SKILL = .6f;
+        /// <summary>桅上望斗有人瞭望时床弩认敌的距离(米; 床弩射程 85)。两根桅都断了只剩凡人目力 MortalTune.Sense(55)。</summary>
+        public static float SHIP_SENSE_MAST = 85f;
+        /// <summary>船员离岗多远就不再追(米; 不下船)。</summary>
+        public static float SHIP_CREW_LEASH = 6f;
+        /// <summary>灵核气血(舱底中段, 不走 AI 的 Actor; 没有护罩、不回血) / 炸裂半径 / 炸裂伤害(半径内敌我都挨, 先由护体真气吸收)。</summary>
+        public static float SHIP_CORE_HP = 420f, SHIP_CORE_BLAST_R = 7f, SHIP_CORE_BLAST_DMG = 40f;
+        /// <summary>灵核碎了床弩的灵力绞盘停转, 改手摇上弦: 每发多花的秒数(GxTune.BallistaCd 之外)。</summary>
+        public static float SHIP_HAND_CD = 8f;
+        /// <summary>血羽会分兵登船: 每批几名筑基守阵邪修 / 开战多少秒后或床弩射中守阵邪修几次就派第一批 / 一批打光后隔多久再派。0 人 = 不登船。</summary>
+        public static int BOARDERS = 2, BOARD_HITS = 3; public static float BOARD_T = 45f, BOARD_CD = 50f;
 
         // ---- 开场 ----
         /// <summary>过涧航行 / 被拽落的时长(秒)。</summary>

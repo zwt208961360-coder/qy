@@ -247,6 +247,16 @@ namespace Qingyun.Game
                 return "";
             }
             if (c == "rskeepers" && a.Length > 1) { var e = R.Eyes[int.Parse(a[1])]; foreach (var k in e.Keepers) if (!k.Dead) Sim.KillActor(k); return ""; }
+            if (c == "rsbreak" && a.Length > 1)
+            {   // rsbreak 名字前缀…: 打坏飞舟上名字以此开头的部件(走 Core 的 DamageStructure, 连带的塌落照常发生)
+                int n = 0; for (int i = 1; i < a.Length; i++) foreach (var s in Sim.Env.Structures) if (s.Name.StartsWith(a[i]) && !s.Indestructible && s.State != StructState.Destroyed && s.Id >= RescueShipPlan.IdBase) { Sim.DamageStructure(s, s.Hp + 1, null); n++; }
+                return "rsbreak " + n + " | ";
+            }
+            if (c == "rsship")
+            {
+                var S = Sim.Ship; var v = _sceneRoot != null ? _sceneRoot.GetComponent<RescueView>() : null;
+                return S == null ? "no ship | " : "ship unityPos=" + U.V(S.Pos).ToString("0.0") + " yaw=" + S.Yaw.ToString("0.00") + " mounts=" + S.MountsAlive + " crew=" + S.CrewAlive + "/" + S.Crew.Count + " core=" + (S.Core != null ? S.Core.Hp.ToString("0") : "-") + " boarders=" + S.Boarders.Count + " waves=" + S.BoardWaves + " hits=" + S.BoltHits + " lost=" + S.PartsLost + " " + (v != null ? v.ShipInfo() : "") + " | ";
+            }
             if (c == "rstime" && a.Length > 1) { R.Elapsed = R.Limit - float.Parse(a[1]); return ""; }
             if (c == "rspulse") { R.PulseIn = RT.PULSE_WARN - .01f; return ""; }
             if (c == "rswin") { foreach (var e in R.Eyes) if (!e.Broken) { foreach (var k in e.Keepers) if (!k.Dead) Sim.KillActor(k); Sim.KillActor(e.A); } return ""; }

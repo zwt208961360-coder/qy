@@ -76,5 +76,34 @@ namespace Qingyun.Core
             sb.Append("\n}\n");
             return sb.ToString();
         }
+
+        /// <summary>第五章飞舟「青鸾号」: 部件清单(船体局部坐标) + 船形常数 + 床弩座位与射界 + 桅 + 灵核 + 甲板站位(网页里摆等身人当尺度参照)。</summary>
+        public static string RescueShipJson()
+        {
+            var sb = new StringBuilder(1 << 15);
+            sb.Append("{\n\"scene\":\"rescue_ship\",\n\"plan\":{");
+            Num(sb, "len", RescueShipPlan.Len); Num(sb, "deckY", RescueShipPlan.DeckY); Num(sb, "deckT", RescueShipPlan.DeckT); Num(sb, "holdY", RescueShipPlan.HoldY);
+            Num(sb, "bulH", RescueShipPlan.BulH); Num(sb, "bulT", RescueShipPlan.BulT); Num(sb, "hullT", RescueShipPlan.HullT); Num(sb, "castleY", RescueShipPlan.CastleY); Num(sb, "castleZ", RescueShipPlan.CastleZ);
+            Num(sb, "roofT", RescueShipPlan.RoofT); Num(sb, "railH", RescueShipPlan.RailH); Num(sb, "groundY", RescueShipPlan.GroundY);
+            Num(sb, "gateZ", RescueShipPlan.GateZ); Num(sb, "gateW", RescueShipPlan.GateW); Num(sb, "doorZ", RescueShipPlan.DoorZ); Num(sb, "doorW", RescueShipPlan.DoorW); Num(sb, "doorTop", RescueShipPlan.DoorTop);
+            Num(sb, "platH", RescueShipPlan.PlatH); Num(sb, "bowH", RescueShipPlan.BowH);
+            sb.Append("\"stZ\":["); for (int i = 0; i < RescueShipPlan.StZ.Length; i++) { if (i > 0) sb.Append(','); sb.Append(F(RescueShipPlan.StZ[i])); }
+            sb.Append("],\"stB\":["); for (int i = 0; i < RescueShipPlan.StB.Length; i++) { if (i > 0) sb.Append(','); sb.Append(F(RescueShipPlan.StB[i])); }
+            sb.Append("],\"core\":"); V3(sb, RescueShipPlan.CorePos);
+            sb.Append("},\n\"mounts\":[");
+            for (int i = 0; i < RescueShipPlan.Mounts.Length; i++)
+            {
+                var m = RescueShipPlan.Mounts[i]; if (i > 0) sb.Append(',');
+                sb.Append("{\"name\":").Append(Q(m.Name)).Append(",\"x\":").Append(F(m.X)).Append(",\"z\":").Append(F(m.Z)).Append(",\"floor\":").Append(F(m.Floor)).Append(",\"face\":").Append(F(m.Face)).Append(",\"arc\":").Append(F(m.Arc)).Append('}');
+            }
+            sb.Append("],\n\"masts\":[");
+            for (int i = 0; i < RescueShipPlan.Masts.Length; i++) { var m = RescueShipPlan.Masts[i]; if (i > 0) sb.Append(','); sb.Append("{\"name\":").Append(Q(m.Name)).Append(",\"z\":").Append(F(m.Z)).Append(",\"top\":").Append(F(m.Top)).Append('}'); }
+            sb.Append("],\n\"slots\":[");
+            for (int i = 0; i < 26; i++) { if (i > 0) sb.Append(','); V3(sb, SuolongGorge.DeckSlot(i)); }
+            sb.Append("],\n\"parts\":");
+            Structures(sb, RescueShipPlan.Build(), RescueShipPlan.PartFloor);
+            sb.Append("\n}\n");
+            return sb.ToString();
+        }
     }
 }

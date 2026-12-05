@@ -27,6 +27,19 @@ namespace Qingyun.Core.Tests
         public void Guanxing_json_is_up_to_date() => Check("guanxing.json", BuildExport.GuanxingJson());
 
         [Fact]
+        public void Rescue_ship_json_is_up_to_date() => Check("rescue_ship.json", BuildExport.RescueShipJson());
+
+        [Fact]
+        public void Rescue_ship_export_lists_every_part_once()
+        {
+            var json = BuildExport.RescueShipJson(); var L = RescueShipPlan.Build();
+            foreach (var s in L) Assert.Contains("{\"id\":" + s.Id + ",", json);
+            Assert.Equal(L.Count, json.Split(new[] { "{\"id\":" }, StringSplitOptions.None).Length - 1);
+            Assert.All(L, s => Assert.InRange(RescueShipPlan.PartFloor(s), 0, 2));
+            Assert.Equal(2, RescueShipPlan.PartFloor(L.First(s => s.Name == "床弩·艉楼")));
+        }
+
+        [Fact]
         public void Guanxing_export_lists_every_part_once_with_its_boxes()
         {
             var json = BuildExport.GuanxingJson(); var L = GuanxingPlan.Build();
