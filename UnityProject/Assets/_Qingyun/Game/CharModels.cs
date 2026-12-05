@@ -171,6 +171,7 @@ namespace Qingyun.Game
         public static string PickId(Actor a, Look L, out bool recolor)
         {
             recolor = false;
+            if (a.DecoyOf != null) a = a.DecoyOf;      // 匿众纱影子: 与本人同一个模型
             if (a.Kind == "blood_bird" || a.Kind == Sim.PhantomKind) return null;
             string sid; if (SiegeLooks.TryModel(a, out sid, out recolor)) return sid;      // 邪道第五章 皇城(SiegeLooks.cs)
             switch (a.Tag)

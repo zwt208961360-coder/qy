@@ -198,6 +198,7 @@ namespace Qingyun.Game
             // 标记
             DrawMarkers(P, s);
             DrawXindeng(P, W0, H0, s);      // 心灯庙: 神通冷却 / 身法被镇(Hud.Xindeng.cs)
+            DrawNewFabao(P, W0, H0, s);     // 新法宝: 被判书指向的箭头 / 提示(Hud.NewFabao.cs)
             DrawFengyu(P, W0, H0, s);       // 风雨楼: 飘摇 / 幽冥刺蓄力环 / 羽灯 / 听雨蓄势(Hud.Fengyu.cs)
             if (Sim.Mode == GameMode.Dead || P.Dead) { Text(new Rect(0, H0 * .4f, W0, 100), "败", _big, new Color(.9f, .2f, .2f), TextAnchor.MiddleCenter); Text(new Rect(0, H0 * .4f + 90, W0, 30), "按 R 重来", _title, Color.white, TextAnchor.MiddleCenter); }
             if (Sim.Ready > 0) Text(new Rect(0, H0 * .3f, W0, 80), Mathf.CeilToInt(Sim.Ready).ToString(), _big, new Color(1f, .9f, .6f, .8f), TextAnchor.MiddleCenter);
@@ -237,8 +238,9 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = KeyBinds.Label("spell1"), Name = L.Nianhua ? "拈花指" : "破雾", Has = L.Pofog > 0 || L.Nianhua, Cd = P.BeamCd, CdMax = L.Nianhua ? T.Finger.Cd : T.Pofog.Cd, Dur = 1 });
             slots.Add(new Slot { Key = KeyBinds.Label("spell2"), Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = KeyBinds.Label("blood"), Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
+            AddNewFabaoSlots(P, L, T);      // 新法宝六件(Hud.NewFabao.cs)
             slots.Add(new Slot { Key = KeyBinds.Label("qichan"), Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
-            float sw = 62 * s, gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;
+            float sw = Mathf.Min(62 * s, (W0 - 24) / slots.Count - 6 * s), gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;
             foreach (var sl in slots)
             {
                 var r = new Rect(x, y, sw, 70 * s); Box(r, sl.Has ? new Color(.05f, .05f, .08f, .8f) : new Color(.05f, .05f, .05f, .4f)); Frame(r, sl.Active ? new Color(1f, .95f, .5f) : sl.Has ? Gold : new Color(.4f, .4f, .4f), sl.Active ? 3 : 1.2f);

@@ -219,6 +219,13 @@ namespace Qingyun.Game
                         case SectAct.Seal: if (!ctl) sim.KeySeal(A); break;
                         case SectAct.Roar: if (!ctl) sim.KeyRoar(A); break;
                         case SectAct.Vajra: if (!ctl) sim.KeyVajra(A); break;
+                        case SectAct.Xuefu: if (!ctl) sim.KeyXuefu(A); break;
+                        case SectAct.Panshu: if (!ctl) sim.KeyPanshu(A); break;
+                        case SectAct.Tiyun: if (!ctl) sim.KeyTiyun(A); break;
+                        case SectAct.Jiangang: if (!ctl) sim.KeyJiangang(A); break;
+                        case SectAct.Nizhong: if (!ctl) sim.KeyNizhong(A); break;
+                        case SectAct.XuefuUp: if (A.Loadout.Xuefu) sim.KeyXuefuCount(A, 1); break;
+                        case SectAct.XuefuDown: if (A.Loadout.Xuefu) sim.KeyXuefuCount(A, -1); break;
                     }
                     break;
                 case ActionKind.Melee:

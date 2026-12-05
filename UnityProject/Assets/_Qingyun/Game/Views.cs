@@ -79,6 +79,7 @@ namespace Qingyun.Game
 
         public static Look LookOf(Actor a)
         {
+            if (a.DecoyOf != null) a = a.DecoyOf;      // 匿众纱影子: 按本人的外观画
             Look sl; if (SiegeLooks.TryLook(a, out sl)) return sl;      // 邪道第五章 皇城的有名角色(SiegeLooks.cs)
             switch (a.Tag)      // 邪道线角色(campaign): 按 ActorSpec.Look 取外观
             {
@@ -528,13 +529,18 @@ namespace Qingyun.Game
     {
         public GameObject Root; public Weapon W; Renderer[] _rs; TrailRenderer _trail; Material _m; Material _trailM; Color _lastC = new Color(-1, 0, 0);
         static readonly int IdBase = Shader.PropertyToID("_BaseColor");
-        Transform _core; Transform[] _rip;
+        Transform _core; Transform[] _rip; Transform _batL, _batR;
         public WeaponView(Weapon w, Transform parent)
         {
             W = w; Root = new GameObject("W_" + w.Name); Root.transform.SetParent(parent, false);
             bool ours = w.Team == Team.Player;
             Color tint = ours ? new Color(.7f, .9f, 1f) : new Color(.85f, .6f, 1f);
-            if (w.IsPalm)
+            if (w.Bat)
+            {
+                // 血蝠: 暗红小蝙蝠(BatArt, NewFabaoFx.cs), 翼在 Update 里扑动
+                var root = Prim.Empty("bat", Root.transform); _core = root.transform; BatArt.Build(root.transform, out _batL, out _batR); _m = Mats.Glow(new Color(.5f, .03f, .06f), .8f, false);
+            }
+            else if (w.IsPalm)
             {
                 // 破雾掌: 白青色灵光手掌 + 向前扩散的水纹环 + 柔光晕
                 var hand = Mats.Glow(new Color(.35f, .85f, 1f, .5f), 1.15f, false);
@@ -630,9 +636,10 @@ namespace Qingyun.Game
             _rs = Root.GetComponentsInChildren<Renderer>();
             if (w.Kind == WeaponKind.Sword && !w.IsBeam && !w.IsPalm)
             {
-                _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
+                _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.Bat ? .06f * w.VisualScale : w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
+                if (w.Bat) tint = new Color(.8f, .05f, .08f);      // 血蝠拖细细的血丝
                 _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
-                if (FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
+                if (!w.Bat && FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
             }
         }
 
@@ -663,7 +670,8 @@ namespace Qingyun.Game
                 if (_core != null) _core.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.time * 9f) * 4f) * Quaternion.Euler(-90, 0, 0);
             }
             else if (w.Kind == WeaponKind.Wave && !w.IsPalm) _core.localScale = new Vector3(2.8f, .07f, .7f) * w.VisualScale;
-            if (w.Kind == WeaponKind.Sword && !w.IsOrb && !w.IsBeam && !w.IsFinger) Root.transform.localScale = Vector3.one * (w.State == WState.Orbit ? .32f : .67f);
+            if (w.Bat) { Root.transform.localScale = Vector3.one * Mathf.Max(.5f, w.VisualScale) * 1.1f; BatArt.Flap(_batL, _batR, Time.time, (w.GetHashCode() & 7) * .7f); }
+            else if (w.Kind == WeaponKind.Sword && !w.IsOrb && !w.IsBeam && !w.IsFinger) Root.transform.localScale = Vector3.one * (w.State == WState.Orbit ? .32f : .67f);
             if (w.Broken || w.State == WState.Down || w.Tint)
             {
                 Color c = w.Broken || w.State == WState.Down ? new Color(.35f, .35f, .4f, .9f) : new Color(1f, .8f, .4f, 1f);

@@ -144,7 +144,15 @@ namespace Qingyun.Net.Wire
         public const short Roar = 6;           // "roar"   -> Sim.KeyRoar
         public const short Vajra = 7;          // "vajra"  -> Sim.KeyVajra
 
-        private static readonly string[] Names = { null, "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra" };
+        public const short Xuefu = 8;          // "xuefu"   -> Sim.KeyXuefu
+        public const short Panshu = 9;         // "panshu"  -> Sim.KeyPanshu
+        public const short Tiyun = 10;         // "tiyun"   -> Sim.KeyTiyun (上/下由输入帧的 Down 位决定)
+        public const short Jiangang = 11;      // "jiangang"-> Sim.KeyJiangang
+        public const short Nizhong = 12;       // "nizhong" -> Sim.KeyNizhong
+        public const short XuefuUp = 13;       // "xfn+"    -> Sim.KeyXuefuCount(+1)
+        public const short XuefuDown = 14;     // "xfn-"    -> Sim.KeyXuefuCount(-1)
+
+        private static readonly string[] Names = { null, "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra", "xuefu", "panshu", "tiyun", "jiangang", "nizhong", "xfn+", "xfn-" };
 
         /// <summary>动作字符串 -> Arg; 不是门派动作返回 0。</summary>
         public static short FromString(string a)

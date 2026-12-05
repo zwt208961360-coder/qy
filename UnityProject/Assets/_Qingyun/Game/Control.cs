@@ -117,6 +117,11 @@ namespace Qingyun.Game
             if (Pressed("blood") && !ctl) Do("blood", (s, a) => s.KeyBlood(a));
             if (Pressed("spell2") && !ctl) Do("spell2+", (s, a) => s.BeginSkillCharge(a, true));
             if (Released("spell2")) Do("spell2-", (s, a) => s.ReleaseSkillCharge(a, true));
+            if (Pressed("xuefu") && !ctl) Do("xuefu", (s, a) => s.KeyXuefu(a));          // 新法宝: 血蝠
+            if (Pressed("panshu") && !ctl) Do("panshu", (s, a) => s.KeyPanshu(a));        // 判书
+            if (Pressed("tiyun") && !ctl) Do("tiyun", (s, a) => s.KeyTiyun(a));          // 梯云纵(按住下降键 = 向下, Core 读 Input.Down)
+            if (Pressed("jiangang") && !ctl) Do("jiangang", (s, a) => s.KeyJiangang(a));  // 护体剑罡(开/关)
+            if (Pressed("nizhong") && !ctl) Do("nizhong", (s, a) => s.KeyNizhong(a));    // 匿众纱
             if (Pressed("mist") && !ctl) Do("mist", (s, a) => s.KeyMist(a));
             if (Pressed("sword") && !ctl) Do("sword", (s, a) => s.PressAct(a, "sword"));
             if (Pressed("guard") && !ctl) Do("gd+K", (s, a) => s.GuardDown(a, DefKind.Sword)); if (Released("guard")) Do("gd-K", (s, a) => s.GuardUp(a, DefKind.Sword));
@@ -135,7 +140,9 @@ namespace Qingyun.Game
             if ((CursorLocked || !KeyBinds.UsesMouse("lock")) && Pressed("lock")) Do("lock", (s, a) => s.LockPress(a));
             if (CursorLocked)
             {
-                float sc = mouse.scroll.ReadValue().y; if (Mathf.Abs(sc) > .01f && (P.CtlW != null || P.MergeT > 0)) { if (OnAct != null) OnAct(sc > 0 ? "wheel+" : "wheel-"); else Sim.CtlWheel(P, -sc); }
+                float sc = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(sc) > .01f && P.Loadout.Xuefu && P.CtlW == null && P.MergeT <= 0) { if (sc > 0) Do("xfn+", (s, a) => s.KeyXuefuCount(a, 1)); else Do("xfn-", (s, a) => s.KeyXuefuCount(a, -1)); }      // 血蝠分化数(御剑/人剑合一时滚轮另有用途)
+                else if (Mathf.Abs(sc) > .01f && (P.CtlW != null || P.MergeT > 0)) { if (OnAct != null) OnAct(sc > 0 ? "wheel+" : "wheel-"); else Sim.CtlWheel(P, -sc); }
             }
             // 沙盒/调试键(同网页, 仅演武场)
             if (Sim.Sandbox)
