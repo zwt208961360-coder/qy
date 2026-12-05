@@ -23,8 +23,9 @@ namespace Qingyun.Game
         // ---------------- 材质表(JS 的 M) ----------------
         static readonly Dictionary<string, MatDef> M = new Dictionary<string, MatDef>
         {
-            ["brick"] = new MatDef(2, 0x6f6c68, .48f, .13f, 1.6f), ["plinth"] = new MatDef(2, 0x8a857c, 1.3f, .45f, 2), ["plaster"] = new MatDef(16, 0x7c2a1f),
-            ["paving"] = new MatDef(2, 0x77736c, .62f, .62f, 1.4f), ["pave2"] = new MatDef(2, 0x807b73, 1.6f, .8f, 1.6f), ["earth"] = new MatDef(0, 0x3f3a35), ["deck"] = new MatDef(2, 0x8d887f, .8f, .8f, 1.4f),
+            ["brick"] = new MatDef(17, 0x6f6c68, .48f, .13f, 1.6f), ["plinth"] = new MatDef(2, 0x8a857c, 1.3f, .45f, 2), ["plaster"] = new MatDef(16, 0x7c2a1f, 9, 1.2f),
+            ["paving"] = new MatDef(18, 0x77736c, .62f, .62f, 1.6f), ["pave2"] = new MatDef(18, 0x807b73, 1.6f, .8f, 1.8f), ["earth"] = new MatDef(0, 0x3f3a35), ["deck"] = new MatDef(18, 0x8d887f, .8f, .8f, 1.4f),
+            ["city"] = new MatDef(0, 0x6a6258), ["cityRoof"] = new MatDef(15, 0x2b2f33), ["hill"] = new MatDef(5, 0x4a4540, bump: 1.3f),
             ["stone"] = new MatDef(0, 0xb9b4aa), ["tile"] = new MatDef(15, 0xa8842c, bump: 1.2f, two: true), ["ridge"] = new MatDef(4, 0x8a631c),
             ["wood"] = new MatDef(4, 0x6a1a11), ["woodDark"] = new MatDef(4, 0x42291a), ["floor"] = new MatDef(12, 0x70502f, 3.6f, .3f, 1.2f), ["door"] = new MatDef(4, 0x7a1d13),
             ["paintG"] = new MatDef(14, 0x22483e), ["paintB"] = new MatDef(14, 0x1e3357), ["gold"] = new MatDef(6, 0xc79a3a), ["bronze"] = new MatDef(6, 0x5a4424), ["iron"] = new MatDef(6, 0x2a2622),
@@ -123,7 +124,7 @@ namespace Qingyun.Game
             float sx = x < tx ? 1 : -1;      // 柱上挂一盏灯(朝楼心一侧): 铁钩 + 纱灯
             Put("iron", Box(.5f, .05f, .05f), x + sx * .7f, y0 + 3.6f, z); Put("glow", Box(.26f, .36f, .26f), x + sx * .88f, y0 + 3.36f, z); Put("woodDark", Box(.3f, .05f, .3f), x + sx * .88f, y0 + 3.56f, z);
         }
-        static void DoorLeaves(float cx, float cz, float w, float h, float leafH, int rows, int cols, string plaqueKey)
+        static void DoorLeaves(float cx, float cz, float w, float h, float leafH, int rows, int cols, string plaqueKey, float[] bars)
         {
             float lw = w / 2 - .22f;
             foreach (int sd in new[] { -1, 1 })
@@ -132,10 +133,12 @@ namespace Qingyun.Game
                 Put("door", Box(lw, leafH, .26f), lx, leafH / 2, cz);
                 for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) Put("gold", Ball(.085f, 6, 4), cx + sd * (.45f + c * (lw - .7f) / (cols - 1)), .7f + r * (leafH - 1.4f) / (rows - 1), cz + .14f);
                 Put("gold", Cyl(.2f, .2f, .06f, 12), cx + sd * .42f, leafH * .46f, cz + .16f, 0, PI / 2); Put("gold", Torus(.16f, .025f, 6, 16), cx + sd * .42f, leafH * .46f - .12f, cz + .2f);
-                foreach (float yy in new[] { .9f, leafH * .5f, leafH - .9f }) Put("woodDark", Box(lw - .1f, .22f, .12f), lx, yy, cz - .18f);
+                for (int k = 0; k < 5; k++) Put("door", Box(lw - .12f, .16f, .1f), lx, .55f + k * (leafH - 1.1f) / 4, cz - .17f);      // 门背后的穿带: 五道横木, 与门板同漆
+                Put("door", Box(.2f, leafH, .12f), cx + sd * (w / 2 - .34f), leafH / 2, cz - .17f);      // 门轴一侧的大边
                 Put("wood", Box(.2f, h, .5f), cx + sd * (w / 2 - .1f), h / 2, cz);
             }
-            Put("woodDark", Box(w * .82f, .3f, .26f), cx, leafH * .5f, cz - .34f); Put("stone", Box(w, .22f, .5f), cx, .11f, cz);
+            foreach (float yb in bars) { Put("woodDark", Box(w * .9f, .24f, .22f), cx, yb, cz - .36f); foreach (float bx in new[] { -.36f, -.14f, .14f, .36f }) Put("iron", Box(.1f, .42f, .36f), cx + bx * w, yb, cz - .31f); }      // 门闩: 齐胸高的横木, 搭在门扇背后的铁闩架里(大门上下两道)
+            Put("stone", Box(w, .22f, .5f), cx, .11f, cz);      // 门槛
             if (h - leafH > .3f)
             {
                 Put("wood", Box(w - .4f, h - leafH, .2f), cx, (h + leafH) / 2, cz); Put("wood", Box(w - .4f, .2f, .4f), cx, leafH + .1f, cz);
@@ -221,27 +224,53 @@ namespace Qingyun.Game
             // 内层三道环 + 窥管: 游戏里是转动的, 由 GuanxingView 单独画(Rings()); 网页上摆的是一个静止的姿态
         }
 
-        /// <summary>JS ruin(): 部件打坏后的残骸。一层的部件 = Core 留下的瓦砾盒(占地 84%、高 1.2 米); 楼上的 = 落在本层楼板内侧的碎块(纯外观)。</summary>
-        static void Ruin(Structure s, params string[] keys)
+        // ---- JS ruin() 的几个小工具(随机数的取用顺序与 JS 一致) ----
+        static void Bricks(int n, float cx, float cz, float rx, float rz, float yb, string key) { for (int i = 0; i < n; i++) Put(key, Box(.46f, .12f, .22f), cx + (Rnd() - .5f) * rx, yb + .06f + Rnd() * Rnd() * .5f, cz + (Rnd() - .5f) * rz, Rnd() * 3.1f, (Rnd() - .5f) * .9f, (Rnd() - .5f) * .6f); }
+        static void Sticks(int n, float cx, float cz, float rx, float rz, float yb, string key, float len)
         {
-            Reseed(1000 + s.Id); float y0 = Min0(s), fy = (float)Math.Floor((y0 + .5f) / SH) * SH; bool ground = fy < 1, alongX = s.W >= s.D; float L = Mathf.Max(s.W, s.D), T = Mathf.Min(s.W, s.D);
+            for (int i = 0; i < n; i++)
+            {
+                float l = len * (.5f + Rnd() * .7f), a = Rnd() * 3.1f, px = cx + (Rnd() - .5f) * rx, pz = cz + (Rnd() - .5f) * rz, h = Rnd() * .5f, ca = Mathf.Cos(a) * l / 2, sa = Mathf.Sin(a) * l / 2;
+                Bar(key, new Vector3(px - ca, yb + .08f + h * .2f, pz - sa), new Vector3(px + ca, yb + .1f + h, pz + sa), .1f + Rnd() * .1f, .1f + Rnd() * .08f);
+            }
+        }
+        static void Flats(int n, float cx, float cz, float rx, float rz, float yb, string key, float a, float b) { for (int i = 0; i < n; i++) Put(key, Box(a * (.6f + Rnd() * .8f), .04f, b * (.6f + Rnd() * .8f)), cx + (Rnd() - .5f) * rx, yb + .03f + Rnd() * .22f, cz + (Rnd() - .5f) * rz, Rnd() * 3.1f, (Rnd() - .5f) * .5f, (Rnd() - .5f) * .5f); }
+        static void Stump(float x, float y, float z)
+        {
+            Put("stone", Box(1.3f, .3f, 1.3f), x, y + .15f, z); Put("wood", Cyl(.5f, .56f, .7f, 14), x, y + .65f, z); Put("woodDark", Cyl(.16f, .5f, .28f, 7), x, y + 1.06f, z);
+            Put("wood", Cyl(.5f, .5f, 1.2f, 12), x + .95f, y + .5f, z + .5f, Rnd() * 3.1f, 0, PI / 2); Put("wood", Cyl(.5f, .5f, .8f, 12), x - .7f, y + .5f, z - 1.0f, Rnd() * 3.1f, 0, PI / 2);
+        }
+        /// <summary>
+        /// JS ruin(): 部件打坏后的残骸, 按部件类型出。一层的部件 = Core 留下的瓦砾盒(占地 84%、高 1.2 米): 砖墙是两头阶梯状的断茬 + 中间一堆碎砖, 木构是折断的木料, 柱是残桩和滚落的柱段;
+        /// 楼上的部件 = 落在本层楼板内侧的碎砖、灰皮、断椽、碎瓦(纯外观)。type: brick / wall / wallUp / window / pillar / door / wood。
+        /// </summary>
+        static void Ruin(Structure s, string type)
+        {
+            Reseed(1000 + s.Id); float y0 = Min0(s), fy = (float)Math.Floor((y0 + .5f) / SH) * SH; bool ground = fy < 1, alongX = s.W >= s.D; float L = Mathf.Max(s.W, s.D);
             if (ground)
             {
                 Placed(s.X, 0, s.Z, s.Yaw, () =>
                 {
-                    Put(keys[0], Frust(s.W * .84f, .6f, s.D * .84f, s.W * .62f, s.D * .5f), 0, .3f, 0);
-                    int n = Math.Min(22, Math.Max(5, JsRound(L * T * .9)));
-                    for (int i = 0; i < n; i++) { float sz = .35f + Rnd() * .55f, px = (Rnd() - .5f) * s.W * .7f, pz = (Rnd() - .5f) * s.D * .6f; Put(keys[i % keys.Length], Box(sz * (1 + Rnd()), sz * .7f, sz * (.8f + Rnd() * .6f)), px, .5f + Rnd() * .35f, pz, Rnd() * 3, (Rnd() - .5f) * .7f, (Rnd() - .5f) * .7f); }
+                    float w = s.W * .84f, d = s.D * .84f; bool ax = s.W >= s.D;
+                    if (type == "brick" || type == "wall")
+                    {
+                        Put("brick", Frust(w, .5f, d, w * .7f, d * .55f), 0, .25f, 0);
+                        foreach (int e in new[] { -1, 1 }) for (int k = 0; k < 3; k++) { float al = (ax ? w : d) / 2 - .25f - k * .5f, hh = 1.15f - k * .32f; Put("brick", ax ? Box(.5f, hh, d * .96f) : Box(w * .96f, hh, .5f), ax ? e * al : 0, hh / 2, ax ? 0 : e * al); }
+                        Bricks(Math.Min(60, JsRound(w * d * 2.2)), 0, 0, w * .8f, d * .8f, .45f, "brick");
+                        if (type == "wall") { Sticks(4, 0, 0, w * .7f, d * .7f, .6f, "wood", 2.4f); Flats(14, 0, 0, w * .8f, d * .8f, .6f, "tile", .24f, .3f); }
+                    }
+                    else if (type == "pillar") Stump(0, 0, 0);
+                    else { Sticks(Math.Min(26, Math.Max(8, JsRound(w * d * 1.5))), 0, 0, w * .9f, d * .9f, 0, "woodDark", Mathf.Min(2.6f, L * .5f)); if (type == "door") Flats(8, 0, 0, w * .8f, d * 1.2f, .1f, "door", 1.3f, .45f); }
                 });
             }
+            else if (type == "pillar") Stump(s.X, fy, s.Z);
             else
             {
-                float inS = alongX ? -Mathf.Sign(s.Z - tz) : -Mathf.Sign(s.X - tx); bool inner = Mathf.Abs(alongX ? s.Z - tz : s.X - tx) < TH - 3; int n = Math.Min(14, Math.Max(5, JsRound(L * 1.2)));
-                for (int i = 0; i < n; i++)
-                {
-                    float sz = .3f + Rnd() * .5f, u = (Rnd() - .5f) * L * .9f, v = inner ? (Rnd() - .5f) * 2.4f : (.6f + Rnd() * 2.2f) * inS;
-                    Put(keys[i % keys.Length], Box(sz * (1 + Rnd()), sz * .6f, sz * (.8f + Rnd() * .6f)), s.X + (alongX ? u : v), fy + sz * .3f, s.Z + (alongX ? v : u), Rnd() * 3, (Rnd() - .5f) * .5f, (Rnd() - .5f) * .5f);
-                }
+                float inS = alongX ? -Mathf.Sign(s.Z - tz) : -Mathf.Sign(s.X - tx); bool inner = Mathf.Abs(alongX ? s.Z - tz : s.X - tx) < TH - 3; float off = inner ? 0 : 1.7f * inS;
+                float cx = s.X + (alongX ? 0 : off), cz = s.Z + (alongX ? off : 0), rx = alongX ? L * .9f : 2.4f, rz = alongX ? 2.4f : L * .9f;
+                if (type == "wallUp") { Bricks(Math.Min(26, JsRound(L * 2.2)), cx, cz, rx, rz, fy, "brick"); Flats(6, cx, cz, rx, rz, fy, "plaster", .6f, .5f); Sticks(3, cx, cz, rx, rz, fy, "wood", 2.2f); Flats(10, cx, cz, rx, rz, fy, "tile", .24f, .3f); }
+                else if (type == "window") { Sticks(7, cx, cz, rx, rz, fy, "wood", 1.6f); Flats(4, cx, cz, rx, rz, fy, "wood", .7f, .5f); }
+                else Sticks(12, cx, cz, rx, rz, fy, "woodDark", 2.2f);
             }
         }
 
@@ -253,15 +282,15 @@ namespace Qingyun.Game
             {
                 string n = s.Name ?? ""; int ix = 0; if (!s.Indestructible) { ix = next++; PartIx[s.Id] = ix; }
                 SetPart(ix);
-                if (n.StartsWith("院墙")) { CourtWall(s); SetPart(ix, true); Ruin(s, "brick", "brick", "plinth"); }
-                else if (n.StartsWith("楼墙")) { TowerWall(s); SetPart(ix, true); if (n.Contains("墩") || n.Contains("窗")) Ruin(s, "plaster", "brick", "tile", "woodDark"); else Ruin(s, "brick", "brick", "tile", "woodDark"); }
-                else if (n.StartsWith("窗·")) { WindowPart(s); SetPart(ix, true); Ruin(s, "wood", "woodDark"); }
-                else if (n.StartsWith("大柱")) { Pillar(s); SetPart(ix, true); Ruin(s, "wood", "stone", "wood"); }
-                else if (n.StartsWith("木梯")) { StairPart(s); SetPart(ix, true); Ruin(s, "woodDark"); }
-                else if (n == "拒马") { Barricade(s); SetPart(ix, true); Ruin(s, "woodDark"); }
-                else if (n.StartsWith("床弩")) { Ballista(s); SetPart(ix, true); Ruin(s, "woodDark", "woodDark", "iron"); }
-                else if (n == "观星门") { DoorLeaves(s.X, s.Z, P.GateW, P.GateH, P.GateH, 9, 7, null); SetPart(ix, true); Ruin(s, "door", "woodDark"); }
-                else if (n == "楼门") { DoorLeaves(s.X, s.Z + .3f, P.DoorW, P.DoorH, 5.9f, 7, 6, "plaque2"); SetPart(ix, true); Ruin(s, "door", "woodDark"); }
+                if (n.StartsWith("院墙")) { CourtWall(s); SetPart(ix, true); Ruin(s, "brick"); }
+                else if (n.StartsWith("楼墙")) { TowerWall(s); SetPart(ix, true); Ruin(s, Min0(s) < SH - 1 ? "wall" : "wallUp"); }
+                else if (n.StartsWith("窗·")) { WindowPart(s); SetPart(ix, true); Ruin(s, "window"); }
+                else if (n.StartsWith("大柱")) { Pillar(s); SetPart(ix, true); Ruin(s, "pillar"); }
+                else if (n.StartsWith("木梯")) { StairPart(s); SetPart(ix, true); Ruin(s, "wood"); }
+                else if (n == "拒马") { Barricade(s); SetPart(ix, true); Ruin(s, "wood"); }
+                else if (n.StartsWith("床弩")) { Ballista(s); SetPart(ix, true); Ruin(s, "wood"); }
+                else if (n == "观星门") { DoorLeaves(s.X, s.Z, P.GateW, P.GateH, P.GateH, 9, 7, null, new[] { 1.3f, 2.7f }); SetPart(ix, true); Ruin(s, "door"); }
+                else if (n == "楼门") { DoorLeaves(s.X, s.Z + .3f, P.DoorW, P.DoorH, 5.9f, 7, 6, "plaque2", new[] { 1.3f }); SetPart(ix, true); Ruin(s, "door"); }
                 else if (n == "门楼") GateTower(s);
                 else if (n.StartsWith("楼板") || n == "观星台") Slab(s);
                 else if (n == "台沿") Parapet(s);
@@ -274,6 +303,17 @@ namespace Qingyun.Game
             { var g = Plane(900, 900); Apply(g, RotX(-PI / 2)); Put("earth", g, 0, -.06f, 30); }
             Put("paving", Box(P.CX1 - P.CX0, .1f, P.CZ1 - P.CZ0), 0, -.05f, (P.CZ0 + P.CZ1) / 2); Put("pave2", Box(P.PlazaHX * 2 + 8, .1f, P.PlazaZ1 - P.CZ1 + 6), 0, -.045f, (P.PlazaZ1 + P.CZ1) / 2 + 3);
             Put("plinth", Box(7, .1f, P.PlazaZ1 - (tz + TH)), 0, -.03f, (P.PlazaZ1 + tz + TH) / 2);
+            foreach (int sd in new[] { -1, 1 })
+            {
+                Put("stone", Box(.32f, .1f, P.PlazaZ1 - (tz + TH)), sd * 3.66f, -.025f, (P.PlazaZ1 + tz + TH) / 2);      // 御路两侧的牙子石
+                Put("plinth", Box(.8f, .1f, P.CZ1 - P.CZ0 - 6), sd * (P.CX1 - 2.6f), -.035f, (P.CZ0 + P.CZ1) / 2);      // 院墙根的排水明沟盖石
+            }
+            foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { 0, 1 })
+            {      // 院墙四角的角台
+                float x = sx * P.CX1, z = sz != 0 ? P.CZ1 : P.CZ0, h = P.CWallH + .9f;
+                Put("brick", Frust(5.2f, h, 5.2f, 4.8f, 4.8f), x, h / 2, z); Put("plinth", Box(5.6f, 1.1f, 5.6f), x, .55f, z); Put("plinth", Box(5.1f, .3f, 5.1f), x, h + .05f, z);
+                foreach (var d in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) }) Put("brick", Box(1.4f, 1.0f, 1.4f), x + d.x * 1.7f, h + .7f, z + d.y * 1.7f);
+            }
             Put("pave2", Box(TH * 2 - WT * 2, .12f, TH * 2 - WT * 2), tx, -.03f, tz);
             for (int lv = 1; lv <= P.Storeys; lv++)
             {
@@ -302,6 +342,37 @@ namespace Qingyun.Game
             foreach (float z in new[] { 72f, 86f, 100f, 114f, 128f }) foreach (int sd in new[] { -1, 1 }) Lantern(sd * 6.4f, z);
             foreach (float z in new[] { 20f, 34f, 48f }) foreach (int sd in new[] { -1, 1 }) Lantern(sd * 6.4f, z);
             foreach (int sd in new[] { -1, 1 }) { Put("stone", Box(1.6f, 1.3f, 1.9f), sd * 6.6f, .65f, P.CZ1 + 2.4f); Put("stone", Lathe(new float[,] { { 0, 0 }, { .62f, .05f }, { .7f, .5f }, { .5f, .9f }, { .26f, 1.2f }, { 0, 1.3f } }, 14), sd * 6.6f, 1.3f, P.CZ1 + 2.4f); }
+            // ---------------- 远景: 四周的坊市与远山(JS 同一段; rnd 的取用顺序照搬) ----------------
+            Reseed(99);
+            for (int gx = -9; gx <= 9; gx++) for (int gz = -8; gz <= 9; gz++)
+            {
+                float cx = gx * 34 + (Rnd() - .5f) * 6, cz = 30 + gz * 30 + (Rnd() - .5f) * 6;
+                if ((Mathf.Abs(cx) < P.CX1 + 22 && cz > P.CZ0 - 22 && cz < P.PlazaZ1 + 24) || Mathf.Sqrt(cx * cx + (cz - 30) * (cz - 30)) > 330) continue;
+                int n = 2 + (int)Math.Floor(Rnd() * 2);
+                for (int k = 0; k < n; k++)
+                {
+                    float w = 9 + Rnd() * 9, d = 6 + Rnd() * 5, h = 3.4f + Rnd() * 2.6f, x = cx + (k - (n - 1) / 2f) * 11 + (Rnd() - .5f) * 2, z = cz + (Rnd() - .5f) * 8, rh = 1.8f + Rnd() * 1.4f, ry = Rnd() < .5f ? 0 : PI / 2;
+                    Put("city", Box(w, h, d), x, h / 2, z, ry); Put("cityRoof", Frust(w + 1.2f, rh, d + 1.6f, w + 1.2f, .3f), x, h + rh / 2, z, ry);
+                    if (Rnd() < .25f) Put("glow", Box(.6f, .5f, .1f), x + (ry != 0 ? d / 2 + .06f : 0), 1.8f, z + (ry != 0 ? 0 : d / 2 + .06f), ry);
+                }
+            }
+            for (int i = 0; i < 22; i++) { float a = i / 22f * 6.283f + Rnd() * .3f, r = 560 + Rnd() * 300; Peak("hill", Mathf.Cos(a) * r, -6, Mathf.Sin(a) * r + 30, 190 + Rnd() * 170, 45 + Rnd() * 85, i * 3.7f); }
+        }
+
+        /// <summary>接触暗影与灯(JS 文件末尾 setAO / setLamps 的同一组数): 进场景时设(GuanxingScene.Dusk), 离场 BuildKit.ClearFx()。</summary>
+        public static void ApplyFx()
+        {
+            var ao = new List<float[]>();
+            for (int st = 0; st < 4; st++) ao.Add(new[] { 0f, tx, tz, TH, TH, 0, st * SH + 8.9f, .5f, 3.2f, 4.2f });      // 四层腰檐的檐下
+            ao.Add(new[] { 0f, 0, P.CZ1, 7.2f, 2.2f, 0, P.CWallH + 5.3f, .45f, 1.6f, 2.6f });      // 城门楼檐下
+            ao.Add(new[] { 1f, tx, tz, TH, TH, 0, 0, .38f, 2.4f, 2.2f });      // 楼脚
+            ao.Add(new[] { 1f, 0, (P.CZ0 + P.CZ1) / 2, (P.CX1 - P.CX0) / 2, (P.CZ1 - P.CZ0) / 2, 0, 0, .34f, 3.4f, 2.4f });      // 院墙脚
+            ao.Add(new[] { 2f, tx, tz, TH - WT, TH - WT, 0, P.SummitY - .9f, .3f, SH, 2.4f, .3f });      // 楼内
+            SetAO(ao.ToArray());
+            var pil = new[] { new Vector2(-10.5f, -10.5f), new Vector2(10.5f, -10.5f), new Vector2(-10.5f, 10.5f), new Vector2(10.5f, 10.5f), new Vector2(-10.5f, 0), new Vector2(10.5f, 0), new Vector2(0, -10.5f), new Vector2(0, 10.5f), new Vector2(-21, -21), new Vector2(21, -21), new Vector2(-21, 21), new Vector2(21, 21) };
+            var lamps = new List<Vector4>(); foreach (var q in pil) lamps.Add(new Vector4(tx + q.x + (q.x < 0 ? .88f : -.88f), tz + q.y, 3.36f, 12));
+            var outL = new List<Vector4>(); foreach (float z in new[] { 72f, 86f, 100f, 114f, 128f, 20f, 34f, 48f }) foreach (int sd in new[] { -1, 1 }) outL.Add(new Vector4(sd * 6.4f, 1.7f, z, 6.5f));
+            SetLamps(lamps, new Vector4(tx, tz, TH - WT, TH - WT), 0, SH, P.Storeys, 3.6f, new Color(1f, .62f, .3f), outL);
         }
 
         static void EnsureMeshes()

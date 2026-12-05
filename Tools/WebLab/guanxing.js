@@ -9,7 +9,7 @@
 //        每层墙头出一圈腰檐(额枋 → 平板枋 → 斗拱 → 檐椽 → 黄琉璃筒瓦, 翼角起翘, 戗脊), 上一层的槛墙压着下一层的围脊;
 //        楼内每层 12 根朱漆大柱(柱础 / 栌斗 / 替木)托着楼板梁架, 中间 16×16 的天井围栏杆; 西南角两跑转角木梯。
 //   观星台 = 楼顶露天平台: 方砖墁地, 四周砖砌女墙压面石, 北侧须弥座上立浑天仪(四龙柱托地平环, 子午环, 赤道环, 内套三辰仪 / 四游仪 / 窥管), 另有圭表与日晷。
-import { THREE, scene, setU, surfMat, put, part, placed, limb, box, cyl, lathe, ball, torus, frust, panel, bar, tube, lerp, rnd, reseed, roofAt, dougongLine, balustrade, lantern, eave,
+import { THREE, scene, setU, setAO, setLamps, surfMat, put, part, placed, limb, box, cyl, lathe, ball, torus, frust, panel, bar, tube, peak, lerp, rnd, reseed, roofAt, dougongLine, balustrade, lantern, eave,
   finish, setDead, dead, makeLights, makePost, startLab } from './kit.js';
 
 const D = await (await fetch('data/guanxing.json')).json();
@@ -21,12 +21,12 @@ setU({ uSunDir: [-0.70, 0.34, 0.63], uSunCol: [2.3, 1.2, 0.6], uFogCol: [0.30, 0
 
 // ---------------- 材质表(Unity: GuanxingModel.M) ----------------
 const M = {
-  brick: surfMat(2, 0x6f6c68, { blk: [.48, .13], bump: 1.6 }), plinth: surfMat(2, 0x8a857c, { blk: [1.3, .45], bump: 2 }), plaster: surfMat(16, 0x7c2a1f),
-  paving: surfMat(2, 0x77736c, { blk: [.62, .62], bump: 1.4 }), pave2: surfMat(2, 0x807b73, { blk: [1.6, .8], bump: 1.6 }), earth: surfMat(0, 0x3f3a35), deck: surfMat(2, 0x8d887f, { blk: [.8, .8], bump: 1.4 }),
+  brick: surfMat(17, 0x6f6c68, { blk: [.48, .13], bump: 1.6 }), plinth: surfMat(2, 0x8a857c, { blk: [1.3, .45], bump: 2 }), plaster: surfMat(16, 0x7c2a1f, { blk: [9, 1.2] }),
+  paving: surfMat(18, 0x77736c, { blk: [.62, .62], bump: 1.6 }), pave2: surfMat(18, 0x807b73, { blk: [1.6, .8], bump: 1.8 }), earth: surfMat(0, 0x3f3a35), deck: surfMat(18, 0x8d887f, { blk: [.8, .8], bump: 1.4 }),
   stone: surfMat(0, 0xb9b4aa), tile: surfMat(15, 0xa8842c, { side: THREE.DoubleSide, bump: 1.2 }), ridge: surfMat(4, 0x8a631c),
   wood: surfMat(4, 0x6a1a11), woodDark: surfMat(4, 0x42291a), floor: surfMat(12, 0x70502f, { blk: [3.6, .3], bump: 1.2 }), door: surfMat(4, 0x7a1d13),
   paintG: surfMat(14, 0x22483e), paintB: surfMat(14, 0x1e3357), gold: surfMat(6, 0xc79a3a), bronze: surfMat(6, 0x5a4424), iron: surfMat(6, 0x2a2622),
-  win: surfMat(13, 0x64180f, { blk: [1.25, 4.3], emit: 0.6, side: THREE.DoubleSide }), city: surfMat(0, 0x4a423c), cityRoof: surfMat(3, 0x2b2f33, { side: THREE.DoubleSide }),
+  win: surfMat(13, 0x64180f, { blk: [1.25, 4.3], emit: 0.6, side: THREE.DoubleSide }), city: surfMat(0, 0x6a6258), cityRoof: surfMat(15, 0x2b2f33), hill: surfMat(5, 0x4a4540, { bump: 1.3 }),
   glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 0.95, 0.4) }),
 };
 function plaqueMat(text) {      // 匾额: 深蓝底金框金字(Unity: BuildKit.PlaqueTex)
@@ -110,17 +110,19 @@ function pillar(s) {
   put('iron', box(.5, .05, .05), x + sx * .7, y0 + 3.6, z); put('glow', box(.26, .36, .26), x + sx * .88, y0 + 3.36, z); put('woodDark', box(.3, .05, .3), x + sx * .88, y0 + 3.56, z);
 }
 /** 两扇板门(门钉、铺首、门闩) + 抱框门槛 + 上方走马板(可挂匾)。cx,cz 门心; w,h 门洞; face 门外一侧(+1 = 南); th 门扇所在的进深位置。 */
-function doorLeaves(cx, cz, w, h, leafH, rows, cols, plaqueKey) {
+function doorLeaves(cx, cz, w, h, leafH, rows, cols, plaqueKey, bars) {
   const lw = w / 2 - .22;
   for (const sd of [-1, 1]) {
     const lx = cx + sd * (lw / 2 + .03);
     put('door', box(lw, leafH, .26), lx, leafH / 2, cz);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) put('gold', ball(.085, 6, 4), cx + sd * (.45 + c * (lw - .7) / (cols - 1)), .7 + r * (leafH - 1.4) / (rows - 1), cz + .14);
     put('gold', cyl(.2, .2, .06, 12), cx + sd * .42, leafH * .46, cz + .16, 0, PI / 2); put('gold', torus(.16, .025, 6, 16), cx + sd * .42, leafH * .46 - .12, cz + .2);      // 铺首衔环
-    for (const yy of [.9, leafH * .5, leafH - .9]) put('woodDark', box(lw - .1, .22, .12), lx, yy, cz - .18);      // 门背后的穿带
+    for (let k = 0; k < 5; k++) put('door', box(lw - .12, .16, .1), lx, .55 + k * (leafH - 1.1) / 4, cz - .17);      // 门背后的穿带: 五道横木, 与门板同漆(钉住竖板的)
+    put('door', box(.2, leafH, .12), cx + sd * (w / 2 - .34), leafH / 2, cz - .17);      // 门轴一侧的大边
     put('wood', box(.2, h, .5), cx + sd * (w / 2 - .1), h / 2, cz);      // 抱框
   }
-  put('woodDark', box(w * .82, .3, .26), cx, leafH * .5, cz - .34); put('stone', box(w, .22, .5), cx, .11, cz);      // 门闩 / 门槛
+  for (const yb of bars) { put('woodDark', box(w * .9, .24, .22), cx, yb, cz - .36); for (const bx of [-.36, -.14, .14, .36]) put('iron', box(.1, .42, .36), cx + bx * w, yb, cz - .31); }      // 门闩: 齐胸高的横木, 搭在门扇背后的铁闩架里(大门上下两道)
+  put('stone', box(w, .22, .5), cx, .11, cz);      // 门槛
   if (h - leafH > .3) {      // 走马板 + 匾
     put('wood', box(w - .4, h - leafH, .2), cx, (h + leafH) / 2, cz); put('wood', box(w - .4, .2, .4), cx, leafH + .1, cz);
     if (plaqueKey) { put(plaqueKey, new THREE.PlaneGeometry(3.3, 1.2), cx, (h + leafH) / 2 + .05, cz + .5, 0, .12); put('gold', box(3.5, 1.4, .08), cx, (h + leafH) / 2 + .05, cz + .44, 0, .12); }
@@ -201,21 +203,36 @@ function armillary(s) {
   bar('bronze', [x - 1.2, hub - .9, z + .9], [x + 1.2, hub + .9, z - .9], .13, .13);
 }
 
-// ---------------- 残骸: 部件打坏后露出来(part(id, true))。地面的部件 = Core 留下的瓦砾盒(占地 84%、高 1.2 米, 人翻不过去); 楼上的 = 落在本层楼板内侧的碎块(纯外观) ----------------
-function ruin(s, keys) {
-  reseed(1000 + s.id); const y0 = min0(s), fy = Math.floor((y0 + .5) / SH) * SH, ground = fy < 1, alongX = s.w >= s.d, L = Math.max(s.w, s.d), T = Math.min(s.w, s.d), yaw = s.yaw || 0;
+// ---------------- 残骸: 部件打坏后露出来(part(id, true))。按部件类型出, 不是一堆随机方块 ----------------
+// 一层的部件 = Core 留下的瓦砾盒(占地 84%、高 1.2 米, 人翻不过去): 砖墙是两头阶梯状的断茬(露出墙芯) + 中间一堆碎砖; 木构是折断的木料; 柱是残桩和滚落的柱段。
+// 楼上的部件 = 落在本层楼板内侧的碎砖、灰皮、断椽、碎瓦(纯外观, 楼上那一段墙打掉后是通的)。
+// type: brick 院墙 / wall 一层楼墙(带塌下来的檐) / wallUp 楼上的墙 / window 窗 / pillar 柱 / door 门 / wood 其它木构(木梯、拒马、床弩)
+function ruin(s, type) {
+  reseed(1000 + s.id); const y0 = min0(s), fy = Math.floor((y0 + .5) / SH) * SH, ground = fy < 1, alongX = s.w >= s.d, L = Math.max(s.w, s.d);
+  const bricks = (n, cx, cz, rx, rz, yb, key) => { for (let i = 0; i < n; i++) put(key, box(.46, .12, .22), cx + (rnd() - .5) * rx, yb + .06 + rnd() * rnd() * .5, cz + (rnd() - .5) * rz, rnd() * 3.1, (rnd() - .5) * .9, (rnd() - .5) * .6); };
+  const sticks = (n, cx, cz, rx, rz, yb, key, len) => { for (let i = 0; i < n; i++) { const l = len * (.5 + rnd() * .7), a = rnd() * 3.1, px = cx + (rnd() - .5) * rx, pz = cz + (rnd() - .5) * rz, h = rnd() * .5, ca = Math.cos(a) * l / 2, sa = Math.sin(a) * l / 2;
+      bar(key, [px - ca, yb + .08 + h * .2, pz - sa], [px + ca, yb + .1 + h, pz + sa], .1 + rnd() * .1, .1 + rnd() * .08); } };
+  const flats = (n, cx, cz, rx, rz, yb, key, a, b) => { for (let i = 0; i < n; i++) put(key, box(a * (.6 + rnd() * .8), .04, b * (.6 + rnd() * .8)), cx + (rnd() - .5) * rx, yb + .03 + rnd() * .22, cz + (rnd() - .5) * rz, rnd() * 3.1, (rnd() - .5) * .5, (rnd() - .5) * .5); };
+  const stump = (x, y, z) => { put('stone', box(1.3, .3, 1.3), x, y + .15, z); put('wood', cyl(.5, .56, .7, 14), x, y + .65, z); put('woodDark', cyl(.16, .5, .28, 7), x, y + 1.06, z);      // 残桩: 柱础 + 一截柱身 + 劈裂的断口
+    put('wood', cyl(.5, .5, 1.2, 12), x + .95, y + .5, z + .5, rnd() * 3.1, 0, PI / 2); put('wood', cyl(.5, .5, .8, 12), x - .7, y + .5, z - 1.0, rnd() * 3.1, 0, PI / 2); };      // 滚落的柱段
   if (ground) {
-    placed(s.x, 0, s.z, yaw, () => {
-      put(keys[0], frust(s.w * .84, .6, s.d * .84, s.w * .62, s.d * .5), 0, .3, 0);
-      const n = Math.min(22, Math.max(5, Math.round(L * T * .9)));
-      for (let i = 0; i < n; i++) { const sz = .35 + rnd() * .55, px = (rnd() - .5) * s.w * .7, pz = (rnd() - .5) * s.d * .6; put(keys[i % keys.length], box(sz * (1 + rnd()), sz * .7, sz * (.8 + rnd() * .6)), px, .5 + rnd() * .35, pz, rnd() * 3, (rnd() - .5) * .7, (rnd() - .5) * .7); }
+    placed(s.x, 0, s.z, s.yaw || 0, () => {
+      const w = s.w * .84, d = s.d * .84, ax = s.w >= s.d;
+      if (type == 'brick' || type == 'wall') {
+        put('brick', frust(w, .5, d, w * .7, d * .55), 0, .25, 0);
+        for (const e of [-1, 1]) for (let k = 0; k < 3; k++) { const al = (ax ? w : d) / 2 - .25 - k * .5, hh = 1.15 - k * .32; put('brick', ax ? box(.5, hh, d * .96) : box(w * .96, hh, .5), ax ? e * al : 0, hh / 2, ax ? 0 : e * al); }
+        bricks(Math.min(60, Math.round(w * d * 2.2)), 0, 0, w * .8, d * .8, .45, 'brick');
+        if (type == 'wall') { sticks(4, 0, 0, w * .7, d * .7, .6, 'wood', 2.4); flats(14, 0, 0, w * .8, d * .8, .6, 'tile', .24, .3); }
+      } else if (type == 'pillar') stump(0, 0, 0);
+      else { sticks(Math.min(26, Math.max(8, Math.round(w * d * 1.5))), 0, 0, w * .9, d * .9, 0, 'woodDark', Math.min(2.6, L * .5)); if (type == 'door') flats(8, 0, 0, w * .8, d * 1.2, .1, 'door', 1.3, .45); }
     });
-  } else {
-    const inS = alongX ? -Math.sign(s.z - tz) : -Math.sign(s.x - tx), inner = Math.abs(alongX ? s.z - tz : s.x - tx) < TH - 3, n = Math.min(14, Math.max(5, Math.round(L * 1.2)));
-    for (let i = 0; i < n; i++) {
-      const sz = .3 + rnd() * .5, u = (rnd() - .5) * L * .9, v = inner ? (rnd() - .5) * 2.4 : (.6 + rnd() * 2.2) * inS;
-      put(keys[i % keys.length], box(sz * (1 + rnd()), sz * .6, sz * (.8 + rnd() * .6)), s.x + (alongX ? u : v), fy + sz * .3, s.z + (alongX ? v : u), rnd() * 3, (rnd() - .5) * .5, (rnd() - .5) * .5);
-    }
+  } else if (type == 'pillar') stump(s.x, fy, s.z);
+  else {
+    const inS = alongX ? -Math.sign(s.z - tz) : -Math.sign(s.x - tx), inner = Math.abs(alongX ? s.z - tz : s.x - tx) < TH - 3, off = inner ? 0 : 1.7 * inS;
+    const cx = s.x + (alongX ? 0 : off), cz = s.z + (alongX ? off : 0), rx = alongX ? L * .9 : 2.4, rz = alongX ? 2.4 : L * .9;
+    if (type == 'wallUp') { bricks(Math.min(26, Math.round(L * 2.2)), cx, cz, rx, rz, fy, 'brick'); flats(6, cx, cz, rx, rz, fy, 'plaster', .6, .5); sticks(3, cx, cz, rx, rz, fy, 'wood', 2.2); flats(10, cx, cz, rx, rz, fy, 'tile', .24, .3); }
+    else if (type == 'window') { sticks(7, cx, cz, rx, rz, fy, 'wood', 1.6); flats(4, cx, cz, rx, rz, fy, 'wood', .7, .5); }
+    else sticks(12, cx, cz, rx, rz, fy, 'woodDark', 2.2);
   }
 }
 
@@ -223,15 +240,15 @@ function ruin(s, keys) {
 for (const s of D.parts) {
   const n = s.name, solid = s.solid;
   part(solid ? -1 : s.id);
-  if (n.startsWith('院墙')) { courtWall(s); part(s.id, true); ruin(s, ['brick', 'brick', 'plinth']); }
-  else if (n.startsWith('楼墙')) { towerWall(s); part(s.id, true); ruin(s, n.includes('墩') || n.includes('窗') ? ['plaster', 'brick', 'tile', 'woodDark'] : ['brick', 'brick', 'tile', 'woodDark']); }
-  else if (n.startsWith('窗·')) { windowPart(s); part(s.id, true); ruin(s, ['wood', 'woodDark']); }
-  else if (n.startsWith('大柱')) { pillar(s); part(s.id, true); ruin(s, ['wood', 'stone', 'wood']); }
-  else if (n.startsWith('木梯')) { stairPart(s); part(s.id, true); ruin(s, ['woodDark']); }
-  else if (n == '拒马') { barricade(s); part(s.id, true); ruin(s, ['woodDark']); }
-  else if (n.startsWith('床弩')) { ballista(s); part(s.id, true); ruin(s, ['woodDark', 'woodDark', 'iron']); }
-  else if (n == '观星门') { doorLeaves(s.x, s.z, P.gateW, P.gateH, P.gateH, 9, 7, null); part(s.id, true); ruin(s, ['door', 'woodDark']); }
-  else if (n == '楼门') { doorLeaves(s.x, s.z + .3, P.doorW, P.doorH, 5.9, 7, 6, 'plaque2'); part(s.id, true); ruin(s, ['door', 'woodDark']); }
+  if (n.startsWith('院墙')) { courtWall(s); part(s.id, true); ruin(s, 'brick'); }
+  else if (n.startsWith('楼墙')) { towerWall(s); part(s.id, true); ruin(s, min0(s) < SH - 1 ? 'wall' : 'wallUp'); }
+  else if (n.startsWith('窗·')) { windowPart(s); part(s.id, true); ruin(s, 'window'); }
+  else if (n.startsWith('大柱')) { pillar(s); part(s.id, true); ruin(s, 'pillar'); }
+  else if (n.startsWith('木梯')) { stairPart(s); part(s.id, true); ruin(s, 'wood'); }
+  else if (n == '拒马') { barricade(s); part(s.id, true); ruin(s, 'wood'); }
+  else if (n.startsWith('床弩')) { ballista(s); part(s.id, true); ruin(s, 'wood'); }
+  else if (n == '观星门') { doorLeaves(s.x, s.z, P.gateW, P.gateH, P.gateH, 9, 7, null, [1.3, 2.7]); part(s.id, true); ruin(s, 'door'); }
+  else if (n == '楼门') { doorLeaves(s.x, s.z + .3, P.doorW, P.doorH, 5.9, 7, 6, 'plaque2', [1.3]); part(s.id, true); ruin(s, 'door'); }
   else if (n == '门楼') gateTower(s);
   else if (n.startsWith('楼板') || n == '观星台') slab(s);
   else if (n == '台沿') parapet(s);
@@ -244,6 +261,13 @@ part(-1);
 put('earth', new THREE.PlaneGeometry(900, 900).rotateX(-PI / 2), 0, -.06, 30);
 put('paving', box(P.cx1 - P.cx0, .1, P.cz1 - P.cz0), 0, -.05, (P.cz0 + P.cz1) / 2); put('pave2', box(P.plazaHX * 2 + 8, .1, P.plazaZ1 - P.cz1 + 6), 0, -.045, (P.plazaZ1 + P.cz1) / 2 + 3);
 put('plinth', box(7, .1, P.plazaZ1 - (tz + TH)), 0, -.03, (P.plazaZ1 + tz + TH) / 2);      // 御路: 广场 → 观星门 → 楼门
+for (const sd of [-1, 1]) { put('stone', box(.32, .1, P.plazaZ1 - (tz + TH)), sd * 3.66, -.025, (P.plazaZ1 + tz + TH) / 2);      // 御路两侧的牙子石
+  put('plinth', box(.8, .1, P.cz1 - P.cz0 - 6), sd * (P.cx1 - 2.6), -.035, (P.cz0 + P.cz1) / 2); }      // 院墙根的排水明沟盖石
+for (const sx of [-1, 1]) for (const sz of [0, 1]) {      // 院墙四角的角台: 比墙厚一圈的砖墩, 顶上四个垛
+  const x = sx * P.cx1, z = sz ? P.cz1 : P.cz0, h = P.cWallH + .9;
+  put('brick', frust(5.2, h, 5.2, 4.8, 4.8), x, h / 2, z); put('plinth', box(5.6, 1.1, 5.6), x, .55, z); put('plinth', box(5.1, .3, 5.1), x, h + .05, z);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('brick', box(1.4, 1.0, 1.4), x + dx * 1.7, h + .7, z + dz * 1.7);
+}
 // 楼内: 一层地面条石; 各层梁(柱网之间, 托着楞木); 天井栏杆; 梯井口栏杆
 put('pave2', box(TH * 2 - WT * 2, .12, TH * 2 - WT * 2), tx, -.03, tz);
 for (let lv = 1; lv <= P.storeys; lv++) {
@@ -274,14 +298,34 @@ for (const z of [20, 34, 48]) for (const s of [-1, 1]) lantern(s * 6.4, z);
 // 观星门两侧的门墩石与上马石
 for (const s of [-1, 1]) { put('stone', box(1.6, 1.3, 1.9), s * 6.6, .65, P.cz1 + 2.4); put('stone', lathe([[0, 0], [.62, .05], [.7, .5], [.5, .9], [.26, 1.2], [0, 1.3]], 14), s * 6.6, 1.3, P.cz1 + 2.4); }
 
-// ---------------- 仅网页: 远处的坊市剪影与尺度参照(Unity 里远景是 CityScene.BuildBackdrop, 人是 MortalCrowd) ----------------
+// ---------------- 远景(两边共用): 四周的坊市(按街坊成排的硬山小屋, 零星亮着灯的窗)与远山 ----------------
 reseed(99);
-for (let i = 0; i < 90; i++) {
-  const a = rnd() * 6.283, r = 150 + rnd() * 330, x = Math.cos(a) * r, z = Math.sin(a) * r + 30, w = 12 + rnd() * 20, d = 9 + rnd() * 12, h = 4 + rnd() * 5;
-  if (Math.abs(x) < P.plazaHX + 16 && z > P.cz1 - 4 && z < P.plazaZ1 + 20) continue;
-  const rh = 2.2 + rnd() * 1.6; put('city', box(w, h, d), x, h / 2, z); put('cityRoof', frust(w + 2.4, rh, d + 2.4, w * .5, .4), x, h + rh / 2, z);
+for (let gx = -9; gx <= 9; gx++) for (let gz = -8; gz <= 9; gz++) {
+  const cx = gx * 34 + (rnd() - .5) * 6, cz = 30 + gz * 30 + (rnd() - .5) * 6;
+  if ((Math.abs(cx) < P.cx1 + 22 && cz > P.cz0 - 22 && cz < P.plazaZ1 + 24) || Math.hypot(cx, cz - 30) > 330) continue;      // 让开外院与广场; 太远的不排
+  const n = 2 + Math.floor(rnd() * 2);
+  for (let k = 0; k < n; k++) {
+    const w = 9 + rnd() * 9, d = 6 + rnd() * 5, h = 3.4 + rnd() * 2.6, x = cx + (k - (n - 1) / 2) * 11 + (rnd() - .5) * 2, z = cz + (rnd() - .5) * 8, rh = 1.8 + rnd() * 1.4, ry = rnd() < .5 ? 0 : PI / 2;
+    put('city', box(w, h, d), x, h / 2, z, ry); put('cityRoof', frust(w + 1.2, rh, d + 1.6, w + 1.2, .3), x, h + rh / 2, z, ry);
+    if (rnd() < .25) put('glow', box(.6, .5, .1), x + (ry ? d / 2 + .06 : 0), 1.8, z + (ry ? 0 : d / 2 + .06), ry);
+  }
 }
+for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rnd() * .3, r = 560 + rnd() * 300; peak('hill', Math.cos(a) * r, -6, Math.sin(a) * r + 30, 190 + rnd() * 170, 45 + rnd() * 85, i * 3.7); }      // 一圈连绵的矮山
+
+// ---------------- 接触暗影与灯(Unity: GuanxingScene 里同一组数) ----------------
+setAO([
+  ...[0, 1, 2, 3].map(st => [0, tx, tz, TH, TH, 0, st * SH + 8.9, .5, 3.2, 4.2]),      // 四层腰檐的檐下
+  [0, 0, P.cz1, 7.2, 2.2, 0, P.cWallH + 5.3, .45, 1.6, 2.6],      // 城门楼檐下
+  [1, tx, tz, TH, TH, 0, 0, .38, 2.4, 2.2],      // 楼脚
+  [1, 0, (P.cz0 + P.cz1) / 2, (P.cx1 - P.cx0) / 2, (P.cz1 - P.cz0) / 2, 0, 0, .34, 3.4, 2.4],      // 院墙脚(矩形取院墙中线, 内外两侧都压)
+  [2, tx, tz, TH - WT, TH - WT, 0, P.summitY - .9, .3, SH, 2.4, .3],      // 楼内
+]);
+{ const pil = [[-10.5, -10.5], [10.5, -10.5], [-10.5, 10.5], [10.5, 10.5], [-10.5, 0], [10.5, 0], [0, -10.5], [0, 10.5], [-21, -21], [21, -21], [-21, 21], [21, 21]], out = [];
+  for (const z of [72, 86, 100, 114, 128, 20, 34, 48]) for (const sd of [-1, 1]) out.push([sd * 6.4, 1.7, z, 6.5]);
+  setLamps(pil.map(([px, pz]) => [tx + px + (px < 0 ? .88 : -.88), tz + pz, 3.36, 12]), [tx, tz, TH - WT, TH - WT], 0, SH, P.storeys, 3.6, out); }
+
 finish(M);
+// 仅网页: 等身人当尺度参照(Unity 里是 MortalCrowd)
 const men = new THREE.Group(); scene.add(men);
 { const mg = new THREE.CapsuleGeometry(.24, 1.27, 4, 8), mm = new THREE.MeshStandardMaterial({ color: 0x24201f, roughness: .8 }), am = new THREE.MeshStandardMaterial({ color: 0xb8902e, roughness: .6 });
   for (const q of D.posts) { const y = q.floor == 0 ? (Math.abs(q.z - P.cz1) < 2 ? P.cWallH : 0) : q.floor >= 5 ? P.summitY : (q.floor - 1) * SH; const m = new THREE.Mesh(mg, mm); m.position.set(q.x, y + .875, q.z); m.castShadow = true; men.add(m); }

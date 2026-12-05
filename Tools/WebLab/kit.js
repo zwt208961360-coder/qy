@@ -35,6 +35,22 @@ export const U = {
   uSkyTop: { value: new THREE.Color(0.13, 0.34, 0.74) }, uSkyHor: { value: new THREE.Color(0.62, 0.78, 0.95) },
   uCloudLit: { value: new THREE.Color(1.15, 1.1155, 1.058) }, uCloudDark: { value: new THREE.Color(0.6, 0.66, 0.77) }, uCloudCov: { value: 0 },      // 云: 受光面 / 背光面 / 云量偏移(默认 = 山门白昼)
 };
+const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4());
+// 建筑的接触暗影与灯(每座建筑在搭建时用 setAO / setLamps 填; 不填 = 没有, 画面不变)。Unity: 全局数组 _QYAoA/B/C、_QYLamp…(BuildKit.SetAO / SetLamps)
+Object.assign(U, { uAoN: { value: 0 }, uAoA: { value: v4s(8) }, uAoB: { value: v4s(8) }, uAoC: { value: v4s(8) },
+  uLampN: { value: 0 }, uLamp: { value: v4s(16) }, uLampBox: { value: new THREE.Vector4() }, uLampY: { value: new THREE.Vector4() }, uLampCol: { value: new THREE.Color(1, .62, .3) },
+  uLampOutN: { value: 0 }, uLampOut: { value: v4s(16) } });
+/** 接触暗影(廉价 AO): 最多 8 条, 每条 [类型, cx, cz, hx, hz, y0, y1, 强度, p1, p2, p3]。矩形 (cx,cz,hx,hz) 是墙面线。
+ *  类型 0 挑檐: 檐底高 y1, p1 = 出檐, p2 = 向下淡出的高度 —— 檐下贴墙处(朝下 / 朝外的面)压暗;
+ *  类型 1 接地: 底面高 y0, p1 = 水平范围, p2 = 竖向范围 —— 墙脚与墙根地面压暗;
+ *  类型 2 室内: y0..y1, p1 = 层高, p2 = 顶棚压暗的高度, p3 = 顶棚再压暗多少 —— 屋里少了天光, 整体压暗 `强度`。 */
+export function setAO(list) { U.uAoN.value = list.length; list.forEach((a, i) => { U.uAoA.value[i].set(a[1], a[2], a[3], a[4]); U.uAoB.value[i].set(a[5], a[6], a[0], a[7]); U.uAoC.value[i].set(a[8] ?? 0, a[9] ?? 0, a[10] ?? 0, 0); }); }
+/** 灯: 室内灯 lamps = [[x, z, 离本层楼面的高度, 照射半径], …](每层同一组位置, 只照本层), box = [cx, cz, hx, hz](楼的内轮廓), y0 / storeyH / storeys, 亮度;
+ *  室外灯 out = [[x, y, z, 半径], …](只照楼外)。最多各 16 盏。 */
+export function setLamps(lamps, box, y0, storeyH, storeys, intensity, out = []) {
+  U.uLampN.value = lamps.length; lamps.forEach((l, i) => U.uLamp.value[i].set(...l)); U.uLampBox.value.set(...box); U.uLampY.value.set(y0, storeyH, storeys, intensity);
+  U.uLampOutN.value = out.length; out.forEach((l, i) => U.uLampOut.value[i].set(...l));
+}
 /** 改共享参数: 数 / [r,g,b] / [x,y,z,w]; uSunDir 自动归一化。 */
 export function setU(o) { for (const k in o) { const u = U[k], v = o[k]; if (!u) continue; if (typeof v === 'number') u.value = v; else if (u.value.isColor) u.value.setRGB(v[0], v[1], v[2]); else if (k === 'uSunDir') u.value.set(v[0], v[1], v[2]).normalize(); else u.value.fromArray(v); } }
 export const COMMON = /* glsl */`
@@ -55,7 +71,7 @@ vec3 qyApplyFog(vec3 c, vec3 wp){ return mix(c, qyFogColor(normalize(wp - camera
 // ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
 // ---------------- 程序化表面: 花纹只依赖世界坐标 / 米制 uv ----------------
 // uKind: 0 素面石 1 广场环形铺地 2 条石/砖砌体(按法线选面) 3 筒瓦(uv 米制) 4 油饰木 5 山岩(平处长草) 6 青铜 7 松针 8 条石砌体(uv 米制)
-//        11 青绿彩画枋(沿 x) 14 青绿彩画枋(沿 x 或 z) 15 筒瓦(远处淡出) 16 抹灰墙 12 木地板 13 槅扇窗(uv 米制, 窗纸透光 uEmit)。Unity 侧: QYSurf.shader 的 _Kind(另有 9 贴图 / 10 自发光)
+//        11 青绿彩画枋(沿 x) 14 青绿彩画枋(沿 x 或 z) 15 筒瓦(远处淡出, 釉面风化) 16 抹灰墙 17 城砖墙 18 墁地 12 木地板 13 槅扇窗(uv 米制, 窗纸透光 uEmit)。Unity 侧: QYSurf.shader 的 _Kind(另有 9 贴图 / 10 自发光)
 export const SURF = /* glsl */`
 uniform int uKind; uniform vec2 uBlk; uniform float uBump, uCloudShade, uEmit;
 varying vec3 vWp; varying vec3 vNw; varying vec2 vUvQ;
@@ -66,6 +82,28 @@ vec3 qyAerial(vec3 c, vec3 wp){ vec3 d = normalize(wp - cameraPosition); float a
   vec3 sky = mix(mix(uSkyHor, uFogCol, 0.7), uFogScat, pow(clamp(dot(d, uSunDir), 0.0, 1.0), uFogScatPow));
   return c * T + sky * (1.0 - T); }
 float qyH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+uniform int uAoN, uLampN, uLampOutN; uniform vec4 uAoA[8], uAoB[8], uAoC[8], uLamp[16], uLampOut[16], uLampBox, uLampY; uniform vec3 uLampCol;
+float qySdRect(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }      // 到矩形边线的带符号距离(里面为负)
+// 接触暗影(setAO 的说明): 返回 0..1 的遮蔽系数, 乘在底色上
+float qyAO(vec3 p, vec3 n){
+  float ao = 1.0;
+  for (int i = 0; i < 8; i++) { if (i >= uAoN) break;
+    vec4 A = uAoA[i], B = uAoB[i], C = uAoC[i]; float d = qySdRect(p.xz, A.xy, A.zw);
+    if (B.z < 0.5) ao *= 1.0 - B.w * smoothstep(C.y, 0.0, B.y - p.y) * step(p.y, B.y + 0.3) * smoothstep(C.x, C.x * 0.25, d) * smoothstep(-0.6, -0.1, d) * (1.0 - smoothstep(0.2, 0.6, n.y));
+    else if (B.z < 1.5) ao *= 1.0 - B.w * smoothstep(C.x, 0.0, abs(d)) * smoothstep(C.y, 0.0, p.y - B.x) * step(B.x - 0.3, p.y);
+    else { float inside = smoothstep(0.3, -0.3, d) * step(B.x - 0.2, p.y) * step(p.y, B.y), yr = mod(p.y - B.x, C.x); ao *= 1.0 - inside * (B.w + C.z * smoothstep(C.x - C.y, C.x, yr)); }
+  }
+  return ao;
+}
+float qyLampAtt(vec3 L, vec3 n, float r){ float d2 = dot(L, L), a = max(0.0, 1.0 - d2 / (r * r)); return a * a / (1.0 + d2 * 0.12) * (0.35 + 0.65 * max(dot(n, L * inversesqrt(d2 + 1e-4)), 0.0)); }
+// 灯(setLamps 的说明): 返回照到这一点的灯光(已乘颜色与亮度), 乘底色后加进自发光
+vec3 qyLamps(vec3 p, vec3 n){
+  float sum = 0.0, dbox = qySdRect(p.xz, uLampBox.xy, uLampBox.zw);
+  if (dbox < 0.0) { float fl = floor((p.y - uLampY.x + 0.3) / max(uLampY.y, 0.01));
+    if (fl >= 0.0 && fl < uLampY.z) for (int i = 0; i < 16; i++) { if (i >= uLampN) break; sum += qyLampAtt(vec3(uLamp[i].x, uLampY.x + fl * uLampY.y + uLamp[i].z, uLamp[i].y) - p, n, uLamp[i].w); } }
+  else for (int i = 0; i < 16; i++) { if (i >= uLampOutN) break; sum += qyLampAtt(uLampOut[i].xyz - p, n, uLampOut[i].w); }
+  return uLampCol * (sum * uLampY.w);
+}
 float qyJoint(float d, float w){ return smoothstep(w * 0.5, w * 0.5 + 0.012, d); }
 QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
   QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0; s.emit = vec3(0.0);
@@ -111,8 +149,11 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     if (uKind == 15) hs = mix(hs, 0.5, smoothstep(0.07, 0.22, fwidth(uv.x)));
     float valley = 1.0 - smoothstep(0.0, 0.5, tube);
     vec3 glaze = base * (0.72 + 0.56 * hs);
+    if (uKind == 15) { float far = smoothstep(0.07, 0.22, fwidth(uv.x)), ridgeV = qyH2(vec2(floor(uv.x / 0.26), 2.0)), stain = smoothstep(0.5, 0.85, qyNoise(vec3(uv.x * 0.9, uv.y * 0.25, 5.0))), worn = smoothstep(0.58, 0.72, qyFbm(p * 0.5 + 3.0));
+      glaze *= (0.86 + 0.28 * mix(ridgeV, 0.5, far)) * (1.0 - 0.3 * stain); glaze = mix(glaze, glaze * 0.55 + vec3(0.05, 0.045, 0.035), worn * 0.7); }      // 逐垄深浅 / 顺坡淌下的黑水痕 / 釉面剥蚀发乌
     s.alb = mix(glaze, glaze * 0.42 + vec3(0.03, 0.05, 0.02) * smoothstep(0.4, 0.7, mott), valley);
     s.rough = mix(0.26 + 0.25 * hs, 0.92, valley); s.h = tube * 0.045 + (1.0 - lap) * 0.014 + fine * 0.001;
+    if (uKind == 15) s.rough = mix(s.rough, 0.9, smoothstep(0.58, 0.72, qyFbm(p * 0.5 + 3.0)) * 0.7);
   } else if (uKind == 4) {
     float grain = qyNoise(vec3(p.x * 3.0, p.y * 40.0, p.z * 3.0)), weather = smoothstep(0.45, 0.8, qyFbm(p * 0.8 + 5.0));
     s.alb = base * (0.86 + 0.24 * grain); s.alb = mix(s.alb, s.alb * 0.62 + vec3(0.05, 0.04, 0.035), weather * 0.55);
@@ -151,11 +192,43 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     vec3 paper = vec3(0.74, 0.66, 0.5) * (0.75 + 0.25 * soot);
     s.alb = mix(paper, wood, woodM); s.rough = mix(0.9, 0.42 + 0.38 * weather, woodM); s.h = woodM * 0.012 + fld * 0.006 + grain * 0.0012;
     s.emit = vec3(1.0, 0.56, 0.24) * uEmit * lamp * (0.55 + 0.45 * soot) * (1.0 - woodM);
-  } else if (uKind == 16) {      // 抹灰墙(红墙): 大片深浅不匀 + 细砂粒 + 淡淡的雨痕 + 局部褪色
+  } else if (uKind == 16) {      // 抹灰墙(红墙): 大片深浅不匀 + 细砂粒 + 雨痕 + 局部褪色; uBlk = (层高, 墙裙高): 墙裙之上溅水泛白, 零星剥落露出灰泥底(层高 ≤ 2 = 不分层)
     float cloud = qyFbm(p * 0.45 + 7.0), streak = an.y < 0.6 ? smoothstep(0.62, 0.92, qyNoise(vec3((p.x + p.z) * 1.7, p.y * 0.12, 3.0))) : 0.0;
-    s.alb = base * (0.8 + 0.34 * cloud) * (0.93 + 0.14 * fine) * (1.0 - 0.16 * streak);
+    float yr = uBlk.x > 2.0 ? mod(p.y, uBlk.x) : p.y, splash = smoothstep(uBlk.y + 1.5, uBlk.y, yr) * step(an.y, 0.6);
+    s.alb = base * (0.8 + 0.34 * cloud) * (0.93 + 0.14 * fine) * (1.0 - 0.2 * streak);
     s.alb = mix(s.alb, s.alb * vec3(1.06, 0.9, 0.86) + 0.025, smoothstep(0.55, 0.8, big) * 0.5);
-    s.rough = 0.84 + 0.12 * fine; s.h = mott * 0.002 + fine * 0.001;
+    s.alb = mix(s.alb, s.alb * 0.8 + vec3(0.11, 0.095, 0.085), splash * (0.35 + 0.4 * mott));
+    float peel = smoothstep(0.735, 0.76, qyFbm(p * 0.8 + 31.0) + 0.1 * splash) * step(an.y, 0.6);
+    s.alb = mix(s.alb, vec3(0.3, 0.27, 0.245) * (0.8 + 0.3 * fine), peel * 0.85);
+    s.rough = 0.84 + 0.12 * fine; s.h = mott * 0.002 + fine * 0.001 - peel * 0.005;
+  } else if (uKind == 17) {      // 城砖墙: 错缝 + 白灰缝; 逐块深浅(过火砖青黑, 后补的砖偏黄), 成片修补, 墙根返潮发黑, 淌下来的水痕; 远处按像素大小淡出砖缝
+    vec2 q = an.y > 0.6 ? p.xz : (an.x > an.z ? vec2(p.z, p.y) : vec2(p.x, p.y));
+    float row = floor(q.y / uBlk.y), u = q.x / uBlk.x + mod(row, 2.0) * 0.5 + qyH2(vec2(row, 1.3)) * 0.12, id = row * 17.0 + floor(u);
+    float fv = fract(q.y / uBlk.y), dj = min(min(fract(u), 1.0 - fract(u)) * uBlk.x, min(fv, 1.0 - fv) * uBlk.y);
+    float lod = smoothstep(0.02, 0.09, fwidth(q.x) + fwidth(q.y));
+    float hs = qyH2(vec2(id, id * 0.61 + 3.3)), hb = qyH2(vec2(id * 1.7, 9.1)), jm = mix(qyJoint(dj, 0.016), 0.9, lod);
+    vec3 blk = base * (0.78 + 0.4 * mix(hs, 0.5, lod)) * (0.88 + 0.24 * mott);
+    blk = mix(blk, blk * vec3(0.62, 0.66, 0.74), step(0.86, hb) * (1.0 - lod)); blk = mix(blk, blk * vec3(1.18, 1.08, 0.9), step(hb, 0.1) * (1.0 - lod));
+    blk = mix(blk, blk * vec3(1.1, 1.04, 0.94) + 0.012, smoothstep(0.6, 0.66, qyFbm(p * 0.09 + 17.0)) * 0.6);
+    float wallF = step(an.y, 0.6), damp = smoothstep(2.6, 0.2, p.y + (qyNoise(vec3(q.x * 0.35, 0.0, 3.0)) - 0.5) * 1.6) * wallF, streak = wallF * smoothstep(0.55, 0.9, qyNoise(vec3(q.x * 1.9, q.y * 0.16, 7.0)));
+    blk *= (1.0 - 0.42 * damp) * (1.0 - 0.22 * streak);
+    s.alb = mix(mix(vec3(0.5, 0.48, 0.44), base * 0.3, 0.35 + 0.5 * damp), blk, jm);
+    s.rough = mix(0.95, 0.78 + 0.16 * hs - 0.2 * damp, jm); s.h = jm * 0.012 + (hs - 0.5) * 0.005 * jm * (1.0 - lod) + fine * 0.0015 + mott * 0.003;
+  } else if (uKind == 18) {      // 墁地(院落 / 广场): 砖石错缝(uBlk) + 高低不平 + 走出来的磨白 + 开裂的砖 + 积灰浮土 + 潮斑 + 烟熏 + 零星血迹
+    vec2 q = p.xz; float row = floor(q.y / uBlk.y), u = q.x / uBlk.x + mod(row, 2.0) * 0.5, id = row * 17.0 + floor(u);
+    float fv = fract(q.y / uBlk.y), dj = min(min(fract(u), 1.0 - fract(u)) * uBlk.x, min(fv, 1.0 - fv) * uBlk.y);
+    float lod = smoothstep(0.03, 0.14, fwidth(q.x) + fwidth(q.y));
+    float hs = qyH2(vec2(id, id * 0.61 + 3.3)), hb = qyH2(vec2(id * 1.3, 4.7)), jm = mix(qyJoint(dj, 0.018 + 0.02 * hb), 0.92, lod);
+    float wear = qyFbm(p * 0.07 + 2.0), dust = smoothstep(0.45, 0.75, qyFbm(p * 0.21 + 9.0)), damp = smoothstep(0.58, 0.8, big);
+    vec3 slab = base * (0.8 + 0.36 * mix(hs, 0.5, lod)) * (0.86 + 0.26 * mott);
+    slab = mix(slab, slab * vec3(1.08, 1.0, 0.88), step(0.7, hb) * (1.0 - lod));
+    float crack = step(0.9, hs) * (1.0 - lod) * (1.0 - smoothstep(0.0, 0.03, abs((fract(u) - 0.5) * uBlk.x + (qyNoise(vec3(q * 3.0, 1.0)) - 0.5) * 0.3)));
+    slab = mix(slab, slab * 1.22 + 0.02, smoothstep(0.5, 0.75, wear) * 0.5); slab = mix(slab, vec3(0.36, 0.31, 0.25), dust * 0.45); slab *= 1.0 - 0.22 * damp;
+    float blood = smoothstep(0.74, 0.8, qyFbm(p * 0.33 + 41.0)) * smoothstep(0.3, 0.6, qyNoise(p * 2.1 + 3.0)), soot = smoothstep(0.7, 0.85, qyFbm(p * 0.045 + 77.0));
+    slab = mix(slab, vec3(0.2, 0.035, 0.03), blood * 0.7) * (1.0 - 0.45 * soot);
+    s.alb = mix(mix(base * 0.24, vec3(0.3, 0.26, 0.2), dust), slab, jm * (1.0 - crack));
+    s.rough = mix(0.96, clamp(0.7 + 0.2 * hs - 0.25 * damp + 0.15 * dust - 0.3 * blood, 0.2, 1.0), jm);
+    s.h = jm * 0.014 + ((hs - 0.5) * 0.008 + (hb - 0.5) * 0.006) * jm * (1.0 - lod) + fine * 0.0015 + mott * 0.003 - crack * 0.01;
   } else if (uKind == 5) {
     float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(vec3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
     vec3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = mix(rock, rock * vec3(1.12, 0.97, 0.8), big);
@@ -180,6 +253,8 @@ QS qySurf(vec3 base, vec3 p, vec2 uv, vec3 n){
     s.alb = base * (0.84 + 0.32 * mott) * (1.0 - 0.18 * smoothstep(0.5, 0.8, big)) * (1.0 - 0.25 * streak); s.rough = 0.78 + 0.18 * fine; s.h = mott * 0.004 + fine * 0.0012;
   }
   s.alb *= 1.0 - uCloudShade * smoothstep(0.5, 0.74, qyFbm(vec3(p.xz * 0.0042 + uTime * 0.004, 9.0)));      // 云影
+  if (uAoN > 0) s.alb *= qyAO(p, n);      // 接触暗影
+  if (uLampN + uLampOutN > 0) s.emit += s.alb * (1.0 - s.metal) * qyLamps(p, n);      // 灯照亮周围
   return s;
 }`;
 
@@ -316,6 +391,13 @@ export function bar(key, a, b, w, h) {
 }
 /** 沿折线的圆管(戗脊)。 */
 export const tube = (pts, r, seg = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, 6);
+/** 远山: 一座石峰(山门远峰的做法, 简化)。rb 山脚半径, hgt 高, sd 噪声种子。 */
+export function peak(key, cx, y0, cz, rb, hgt, sd) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 28, 12, true), p = g.attributes.position;
+  for (let k = 0; k < p.count; k++) { const an = Math.atan2(p.getZ(k), p.getX(k)), t = p.getY(k) + .5, ca = Math.cos(an), sa = Math.sin(an);
+    const rad = rb * (.03 + .97 * (1 - t) ** .85) * (.45 + 1.1 * fbm2(ca * 1.1 + sd, sa * 1.1 + t * 1.5)); p.setXYZ(k, ca * rad, t * hgt * (.75 + .5 * fbm2(ca * 2 + sd * 1.3, sa * 2)), sa * rad); }      // 山脊高低不齐, 山脚进退不一
+  g.computeVertexNormals(); return put(key, g, cx, y0, cz);
+}
 /** 一排斗拱, 从 A 到 B(水平任意方向), sc 整体放大; 每攒: 坐斗 → 拱/翘 → 三升 → 上层拱/翘。攒距约 .86×sc, 两端各留半个攒距(相邻两段接起来不重叠)。 */
 export function dougongLine(ax, az, bx, bz, y, sc = 1) {
   const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), ry = Math.atan2(-dz, dx), n = Math.max(1, Math.round(len / (.86 * sc))), ux = dx / len, uz = dz / len;

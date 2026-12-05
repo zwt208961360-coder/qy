@@ -10,7 +10,7 @@ namespace Qingyun.Game
     /// 画面由流水线生成(Docs/BUILD_KIT.md): Core 部件清单(GuanxingPlan.Build) → GuanxingModel(guanxing.js 的移植, 用 BuildKit 建模) → 每个材质一个网格;
     /// 部件打坏后的显隐由 GuanxingParts 改「已毁部件表」完成(与 Core 的部件按 id 一一对应)。这里不再手写任何楼体几何。
     /// GuanxingView 只管会动的东西: 凡人兵、箭、浑天仪的转环、血星、过场镜头。
-    /// 远景复用邪道第五章的皇城远景(CityScene.BuildBackdrop, 只读调用) + 禁军与魔教拼杀的布景人群(CitySkirmish.Spawn)。
+    /// 远景(四周的坊市与远山)也在 GuanxingModel 里用构件库建; 这里只加火光(CityFires)与禁军、魔教拼杀的布景人群(CitySkirmish.Spawn)。
     /// 天光: Dusk()(由 EnvPolish.Apply 在换场景的全局复位之后调用), 与网页 guanxing.js 的 setU 同一组参数、与山门同一套大气/光照/着色器。
     /// </summary>
     public static class GuanxingScene
@@ -27,8 +27,6 @@ namespace Qingyun.Game
             GuanxingModel.Build(t);
             var fires = root.AddComponent<CityFires>();
             var spots = SkirmishSpots();
-            var clear = Rect.MinMaxRect(GuanxingPlan.CX0 - 14, GuanxingPlan.CZ0 - 14, GuanxingPlan.CX1 + 14, GuanxingPlan.PlazaZ1 + 6);
-            CityScene.BuildBackdrop(t, Vector3.zero, 11, 760f, clear, spots, fires);
             // 近处几处着火的街坊(广场两侧外)
             foreach (var (x, z, s) in new[] { (-104f, 96f, 5f), (112f, 70f, 6f), (-96f, -30f, 4.5f), (118f, -60f, 5f), (-40f, 178f, 5.5f), (52f, 190f, 4f) }) fires.Add(P(x, 3.5f, z), s, true);
             CitySkirmish.Spawn(t, spots, 11, 1);
@@ -62,6 +60,7 @@ namespace Qingyun.Game
         {
             if (root == null) return;
             var d = DuskParams(); MeadowKit.ApplyDay(d);
+            GuanxingModel.ApplyFx();      // 接触暗影 + 灯(全局量, DuskDriver 销毁时清掉)
             var sun = Scenery.Sun;
             if (sun != null)
             {
@@ -87,6 +86,7 @@ namespace Qingyun.Game
             {
                 if (Sky != null) { if (RenderSettings.skybox == Sky) RenderSettings.skybox = SavedSky; Destroy(Sky); }
                 if (SunSet && RenderSettings.sun == Scenery.Sun) RenderSettings.sun = SavedSun;
+                BuildKit.ClearFx();
             }
         }
 

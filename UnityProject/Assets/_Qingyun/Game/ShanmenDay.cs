@@ -59,7 +59,7 @@ namespace Qingyun.Game
         /// <summary>每次换场景先调(EnvPolish.Apply): 还原天空盒, 关掉布景云影(_QYSunCol.a), 旧草地停画(资源随旧场景根销毁释放)。</summary>
         public static void Off()
         {
-            if (_cur != null) { if (RenderSettings.skybox == _cur.Sky && _cur.SavedSky != null) RenderSettings.skybox = _cur.SavedSky; _cur.Active = false; _cur = null; }
+            if (_cur != null) { if (RenderSettings.skybox == _cur.Sky && _cur.SavedSky != null) RenderSettings.skybox = _cur.SavedSky; if (_cur.SunSet && RenderSettings.sun == Scenery.Sun) { RenderSettings.sun = _cur.SavedSun; _cur.SunSet = false; } _cur.Active = false; _cur = null; }
             Shader.SetGlobalVector("_QYSunCol", Vector4.zero);
         }
 
@@ -95,6 +95,8 @@ namespace Qingyun.Game
             }
 
             BuildPetals(drv, gshader);      // 石台上不长草: 草只由山岩着色器(QYSurf kind 5)画在山坡平处; 这里只留落花
+            // URP 投影用的主光取 RenderSettings.sun: 编辑器场景里自带的 "Directional Light"(正午角度)若占着它, 影子方向就与着色器里的太阳(Sun)对不上 → 指到 Scenery.Sun, 离场还原
+            if (sun != null && RenderSettings.sun != sun) { drv.SavedSun = RenderSettings.sun; drv.SunSet = true; RenderSettings.sun = sun; }
             _cur = drv; drv.Active = true;
             Debug.Log("[ShanmenDay] grass=" + drv.GrassCount + " flowers=" + drv.FlowerCount + " in " + sw.ElapsedMilliseconds + "ms");
         }
@@ -111,7 +113,7 @@ namespace Qingyun.Game
         [DefaultExecutionOrder(5000)]
         class Driver : MonoBehaviour
         {
-            public bool Active; public Material Sky, SavedSky, Petal; public int GrassCount, FlowerCount;
+            public bool Active; public Material Sky, SavedSky, Petal; public int GrassCount, FlowerCount; public Light SavedSun; public bool SunSet;
             public readonly List<MeadowKit.Layer> Layers = new List<MeadowKit.Layer>(); public readonly List<Object> Owned = new List<Object>();
             void LateUpdate()
             {
@@ -127,6 +129,7 @@ namespace Qingyun.Game
                 foreach (var l in Layers) l.Dispose(); Layers.Clear();
                 foreach (var o in Owned) if (o != null) Destroy(o);
                 if (Sky != null) { if (RenderSettings.skybox == Sky) RenderSettings.skybox = SavedSky; Destroy(Sky); }
+                if (SunSet && RenderSettings.sun == Scenery.Sun) RenderSettings.sun = SavedSun;
             }
         }
     }

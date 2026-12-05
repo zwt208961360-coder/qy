@@ -456,6 +456,49 @@ namespace Qingyun.Game
             return g;
         }
 
+        /// <summary>JS peak(): 远山, 一座石峰(山门远峰的做法, 简化)。</summary>
+        public static Geo Peak(string key, float cx, float y0, float cz, float rb, float hgt, float sd)
+        {
+            var g = Cyl(1, 1, 1, 28, 12, true);
+            for (int k = 0; k < g.V.Count; k++)
+            {
+                var p = g.V[k]; double an = Math.Atan2(p.z, p.x), t = p.y + .5, ca = Math.Cos(an), sa = Math.Sin(an);
+                double rad = rb * (.03 + .97 * Math.Pow(1 - t, .85)) * (.45 + 1.1 * Fbm2(ca * 1.1 + sd, sa * 1.1 + t * 1.5));
+                g.V[k] = new Vector3((float)(ca * rad), (float)(t * hgt * (.75 + .5 * Fbm2(ca * 2 + sd * 1.3, sa * 2))), (float)(sa * rad));
+            }
+            Normals(g); WeldSeam(g, 0, 13, 28); return Put(key, g, cx, y0, cz);
+        }
+
+        // ================= 接触暗影与灯(JS setAO / setLamps; 着色器: QYSurf 的 qyAO / qyLamps) =================
+        static readonly Vector4[] _aoA = new Vector4[8], _aoB = new Vector4[8], _aoC = new Vector4[8], _lamp = new Vector4[16], _lampOut = new Vector4[16];
+        /// <summary>
+        /// 接触暗影(廉价 AO, 不用改渲染器资产): 最多 8 条, 每条 { 类型, cx, cz, hx, hz, y0, y1, 强度, p1, p2, p3 }(web 空间; 矩形是墙面线)。
+        /// 类型 0 挑檐(檐底高 y1, p1 出檐, p2 向下淡出的高度) / 1 接地(底面高 y0, p1 水平范围, p2 竖向范围) / 2 室内(y0..y1, p1 层高, p2 顶棚压暗高度, p3 顶棚再压暗多少)。
+        /// 是全局量: 离开这个场景时必须 ClearFx(), 否则会压到别的场景头上。
+        /// </summary>
+        public static void SetAO(float[][] list)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                if (i >= list.Length) { _aoA[i] = _aoB[i] = _aoC[i] = Vector4.zero; continue; }
+                var a = list[i]; _aoA[i] = new Vector4(a[1], a[2], a[3], a[4]); _aoB[i] = new Vector4(a[5], a[6], a[0], a[7]); _aoC[i] = new Vector4(a.Length > 8 ? a[8] : 0, a.Length > 9 ? a[9] : 0, a.Length > 10 ? a[10] : 0, 0);
+            }
+            Shader.SetGlobalVectorArray("_QYAoA", _aoA); Shader.SetGlobalVectorArray("_QYAoB", _aoB); Shader.SetGlobalVectorArray("_QYAoC", _aoC); Shader.SetGlobalFloat("_QYAoN", Mathf.Min(8, list.Length));
+        }
+        /// <summary>
+        /// 灯真的照亮周围: 室内灯 lamps = (x, z, 离本层楼面的高度, 照射半径)(每层同一组位置, 只照本层; 楼板不用投影就挡住了), box = 楼的内轮廓 (cx, cz, hx, hz);
+        /// 室外灯 outLamps = (x, y, z, 半径)(只照楼外)。各最多 16 盏。web 空间。同样是全局量, 离场 ClearFx()。
+        /// </summary>
+        public static void SetLamps(IList<Vector4> lamps, Vector4 box, float y0, float storeyH, int storeys, float intensity, Color col, IList<Vector4> outLamps)
+        {
+            for (int i = 0; i < 16; i++) { _lamp[i] = i < lamps.Count ? lamps[i] : Vector4.zero; _lampOut[i] = outLamps != null && i < outLamps.Count ? outLamps[i] : Vector4.zero; }
+            Shader.SetGlobalVectorArray("_QYLamp", _lamp); Shader.SetGlobalVectorArray("_QYLampOut", _lampOut); Shader.SetGlobalVector("_QYLampBox", box);
+            Shader.SetGlobalVector("_QYLampY", new Vector4(y0, storeyH, storeys, intensity)); Shader.SetGlobalVector("_QYLampCol", new Vector4(col.r, col.g, col.b, 1));
+            Shader.SetGlobalFloat("_QYLampN", Mathf.Min(16, lamps.Count)); Shader.SetGlobalFloat("_QYLampOutN", outLamps != null ? Mathf.Min(16, outLamps.Count) : 0);
+        }
+        /// <summary>关掉接触暗影与灯(场景销毁时调)。</summary>
+        public static void ClearFx() { Shader.SetGlobalFloat("_QYAoN", 0); Shader.SetGlobalFloat("_QYLampN", 0); Shader.SetGlobalFloat("_QYLampOutN", 0); }
+
         // ================= 部件显隐: 已毁部件表 =================
         /// <summary>
         /// 一个场景的「已毁部件表」: 1024×1 的 R8 贴图, 第 ix 个像素 = 部件 ix 是否已毁(设成全局 _QYPartTex)。
