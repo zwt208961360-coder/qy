@@ -56,7 +56,7 @@ namespace Qingyun.Core
             w.Speed = F.Speed * A.St.Wspd * SpdK(q); w.Dmg = F.Dmg * A.St.Pow * A.St.SwordK * (w.IsOrb ? A.St.WaterK : 1) * DmgK(q); w.AtkPow = A.St.Pow * A.St.SwordK;
             bool assistOff = (A.IsPlayer ? !SenseAim(A) : (A.Ai != null && A.Lock == null)) && interceptW == null;
             w.Steer = assistOff ? .4f : 1;
-            w.Smart = interceptW == null && tgtAct != null && A.Lock == tgtAct; w.Target = interceptW; w.TgtAct = interceptW != null ? null : tgtAct; w.HomeT = (interceptW != null || tgtAct != null) ? (assistOff ? .3f : .9f) * F.HomeK * T.MISC.HOME_T_K : 0;
+            w.Smart = interceptW == null && tgtAct != null && A.Lock == tgtAct; w.Target = interceptW; w.TgtAct = interceptW != null ? null : tgtAct; w.HomeT = (interceptW != null || tgtAct != null) ? (assistOff ? .3f : .9f) * F.HomeK * T.MISC.HOME_T_K : 0; w.Aimed = false;
             w.HasTgtPos = point.HasValue; if (point.HasValue) w.TgtPos = point.Value;
             Vec3 tp = (interceptW != null ? interceptW.Pos : (point ?? A.Chest)) - w.Pos;
             if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); w.Dir = tp.Normalized();
@@ -85,7 +85,7 @@ namespace Qingyun.Core
             Vec3 tp = point - A.Chest; if (tp.LengthSq < 1e-4f) tp = new Vec3(0, 0, 1); tp = tp.Normalized();
             w.Pos = A.Chest + tp * (palm ? 2.8f : 1.4f); w.Dir = tp; w.State = WState.Fly; w.Team = A.Team; w.Speed = F.Speed * A.St.Wspd; w.Life = T.MISC.WAVE_RANGE; w.VisualScale = scale;
             w.R = (palm ? T.Palm.R : MathF.Max(1.3f, T.Wave.R)) * scale;
-            w.Dmg = F.Dmg * scale * A.St.Pow * A.St.SwordK * (palm && GongfaLv(A, "chuandeng") > 0 ? XD.PALM_K : 1); w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = (A.IsPlayer && !SenseAim(A) ? .12f : .25f) * T.MISC.HOME_T_K; w.Hit.Clear(); w.Age = 0; w.DetourT = 0;
+            w.Dmg = F.Dmg * scale * A.St.Pow * A.St.SwordK * (palm && GongfaLv(A, "chuandeng") > 0 ? XD.PALM_K : 1); w.AtkPow = A.St.Pow * A.St.SwordK; w.Smart = tgtAct != null && A.Lock == tgtAct; w.TgtAct = tgtAct; w.Steer = A.IsPlayer && !SenseAim(A) ? .4f : 1; w.HomeT = (A.IsPlayer && !SenseAim(A) ? .12f : .25f) * T.MISC.HOME_T_K; w.Hit.Clear(); w.Age = 0; w.DetourT = 0; w.Aimed = false;
             if (palm)      // 高级雾都心法: 破雾掌掌风范围(命中半径/宽度/散雾)与威力大增
             {
                 bool adv = GongfaAdv(A, "wudu"); float k = adv ? AdvK(T.Palm.AdvR) : 1;

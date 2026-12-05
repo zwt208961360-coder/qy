@@ -78,8 +78,9 @@ namespace Qingyun.Core
         public Vec3 A, B;                     // 碰撞线段端点(segOf)
         public Weapon Target; public Actor TgtAct; public Vec3 TgtPos; public bool HasTgtPos;
         public float HomeT, Steer = 1;
-        public float DetourT; public Vec3 DetourP; public bool DetourBl;      // 绕障结果缓存(Sim.Weapons Advance; 每 ~.08s 重算)
+        public float DetourT; public Vec3 DetourP; public bool DetourBl; public int DetourSide;      // 绕障结果缓存(Sim.Weapons Advance; 每 ~.08s 重算); DetourSide: 正在从哪一侧绕(+1 左 / -1 右, 防左右反复横跳)
         public bool Warned, Tint, SlowR, Passed;
+        public bool Aimed;                    // 这次追踪中剑曾正对过目标(之后目标落到身后 = 飞过头, 不再回头追; Sim.Weapons Home)
         public CtlState Ctl;
         public WStyle Style;
         public bool IsBeam => Style == WStyle.Beam;

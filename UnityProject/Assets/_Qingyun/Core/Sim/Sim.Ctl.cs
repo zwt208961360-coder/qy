@@ -47,9 +47,35 @@ namespace Qingyun.Core
             CtlClear(w);
             if (live && home && tg != null && !tg.Dead && !tg.Gone && (!A.IsPlayer || LockValid(A, tg)))
             {
-                var F = WeaponF(w); w.TgtAct = tg; w.HomeT = 2.5f; w.Steer = 1.8f; w.HasTgtPos = false; w.Speed = F.Speed * A.St.Wspd * SpdK(w.Q); return;
+                var F = WeaponF(w); w.TgtAct = tg; w.HomeT = 2.5f; w.Aimed = false; w.DetourT = 0; w.Steer = 1.8f; w.HasTgtPos = false; w.Speed = F.Speed * A.St.Wspd * SpdK(w.Q); return;
             }
             if (live) EndFly(w);
+        }
+
+        /// <summary>御剑轻度辅助转向的速率(占 turn 的比例) / 无锁定时剑尖前方吸附锥半角(弧度) / 锁定目标在操控中仍吸附的锥半角。</summary>
+        public const float CTL_ASSIST = .15f, CTL_CONE = .2f, CTL_LOCK_CONE = .35f;
+
+        /// <summary>
+        /// 御剑(玩家)当前的辅助目标(画面层可用来画准星吸附/锁定标记): 需神识辅助。
+        /// 有效锁定: 鼠标无输入时总是它; 正在操控时只在剑尖 CTL_LOCK_CONE 内才算。无锁定: 剑尖 CTL_CONE 内、锁定距离内角度最小的敌人。
+        /// </summary>
+        public Actor CtlAssistTarget(Actor A, Weapon w)
+        {
+            if (w == null || !A.IsPlayer || !SenseAim(A)) return null;
+            bool idle = A.Input.CamMt <= 0 && (w.Ctl == null || MathF.Sqrt(w.Ctl.Py * w.Ctl.Py + w.Ctl.Pp * w.Ctl.Pp) < .02f);
+            if (A.Lock != null && LockValid(A, A.Lock))
+            {
+                if (idle || (A.Lock.Chest - w.Pos).Normalized().AngleTo(w.Dir) < CTL_LOCK_CONE) return A.Lock;
+                return null;      // 有锁定但玩家正把剑往别处带: 不吸别人, 也不拽回锁定目标
+            }
+            Actor best = null; float ba = CTL_CONE, r2 = T.MISC.LOCK_R * T.MISC.LOCK_R;
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var B = Actors[i]; if (B.Team == A.Team || B.Phantom || !LockValid(A, B)) continue;
+                Vec3 v = B.Chest - w.Pos; if (v.LengthSq > r2 || v.LengthSq < 1) continue;
+                float a = v.Normalized().AngleTo(w.Dir); if (a < ba) { ba = a; best = B; }
+            }
+            return best;
         }
 
         /// <summary>每个子步: 玩家按待转角度(受 turn 限速)转向; AI 朝目标追击曲线转向(同样限速)。</summary>
@@ -66,13 +92,14 @@ namespace Qingyun.Core
                     if (dp != 0) { Vec3 cr = w.Dir.Cross(c.Up).Normalized(); w.Dir = w.Dir.RotatedAxis(cr, dp); c.Up = c.Up.RotatedAxis(cr, dp); }
                     w.Dir = w.Dir.Normalized(); c.Up = (c.Up - w.Dir * c.Up.Dot(w.Dir)).Normalized();
                 }
-                if (A.Lock != null && LockValid(A, A.Lock) && A.Input.CamMt <= 0 && m < .02f)          // 锁定的软追踪: 鼠标无输入时朝目标偏转(速率 0.45×turn)
+                var at = CtlAssistTarget(A, w); bool idle = A.Input.CamMt <= 0 && m < .02f;
+                if (at != null)          // 御剑辅助转向(需神识): 锁定目标且鼠标无输入 → 软追踪 0.45×turn(原有); 其余(正在操控 / 剑尖小锥角内的敌人)只轻吸 CTL_ASSIST×turn
                 {
-                    Vec3 cd = (A.Lock.Chest - w.Pos).Normalized(); float ang = w.Dir.AngleTo(cd);
-                    if (ang > 1e-3f)
+                    Vec3 cd = (at.Chest - w.Pos).Normalized(); float ang = w.Dir.AngleTo(cd);
+                    if (ang > 1e-3f && cd.LengthSq > .5f)
                     {
-                        Vec3 cr = w.Dir.Cross(cd).Normalized(); float st = MathF.Min(ang, lim * .45f);
-                        w.Dir = w.Dir.RotatedAxis(cr, st); c.Up = c.Up.RotatedAxis(cr, st); w.Dir = w.Dir.Normalized(); c.Up = (c.Up - w.Dir * c.Up.Dot(w.Dir)).Normalized();
+                        Vec3 cr = w.Dir.Cross(cd); float st = MathF.Min(ang, lim * (at == A.Lock && idle ? .45f : CTL_ASSIST));
+                        if (cr.LengthSq > 1e-8f) { cr = cr.Normalized(); w.Dir = w.Dir.RotatedAxis(cr, st); c.Up = c.Up.RotatedAxis(cr, st); w.Dir = w.Dir.Normalized(); c.Up = (c.Up - w.Dir * c.Up.Dot(w.Dir)).Normalized(); }
                     }
                 }
                 if (c.Up.Y > .05f && MathF.Abs(w.Dir.Y) < .96f)          // 自动摆正(翻到背面的大回环中不干预)

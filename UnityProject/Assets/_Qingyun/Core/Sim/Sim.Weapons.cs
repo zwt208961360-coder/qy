@@ -25,7 +25,7 @@ namespace Qingyun.Core
             if (w.IsPalm) Disperse(w.Pos, T.Palm.Disperse * MathF.Max(1, w.Hl / T.Palm.Hl), w.Team);      // 高级雾都心法放大的掌风: 散雾范围同比放大
             if (w.Kind == WeaponKind.Wave) { w.State = WState.Idle; return; }
             if (w.Reflected) { w.Reflected = false; w.Team = w.Owner.Team; }
-            w.State = WState.Return; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.Hit.Clear(); w.DetourT = 0;
+            w.State = WState.Return; w.Target = null; w.TgtAct = null; w.HomeT = 0; w.Hit.Clear(); w.DetourT = 0; w.Aimed = false; w.Age = 0;
         }
 
         public void KnockDown(Weapon w, float t = -1)
@@ -34,7 +34,7 @@ namespace Qingyun.Core
             if (w.Ctl != null) CtlClear(w);
             if (w.Kind == WeaponKind.Wave) { EndFly(w); return; }
             w.State = WState.Down; w.DownT = t; w.Vel = w.Dir * 2; w.Vel.X += Rng.Range(-1, 1); w.Vel.Y += 4; w.Vel.Z += Rng.Range(-1, 1);
-            w.Reflected = false; w.Team = w.Owner.Team; w.Target = null; w.TgtAct = null;
+            w.Reflected = false; w.Team = w.Owner.Team; w.Target = null; w.TgtAct = null; w.Aimed = false;
             Burst(w.Pos, 0xffffff, 10, 6, .35f, .45f);
         }
 
@@ -47,7 +47,7 @@ namespace Qingyun.Core
             var T2 = NearestFoe(X, w.Pos);
             w.Team = X.Team; w.Reflected = true; w.State = WState.Fly; w.Speed = 32 * X.St.Wspd; w.Life = 40; w.Hit.Clear(); w.DetourT = 0;
             w.Dir = T2 != null ? (T2.Chest - w.Pos).Normalized() : -w.Dir;
-            w.Dmg = T.MISC.REFLECT_DMG * X.St.Pow; w.AtkPow = X.St.Pow; w.Target = null; w.TgtAct = T2; w.HomeT = .6f;
+            w.Dmg = T.MISC.REFLECT_DMG * X.St.Pow; w.AtkPow = X.St.Pow; w.Target = null; w.TgtAct = T2; w.HomeT = .6f; w.Aimed = false;
         }
 
         /// <summary>
@@ -81,7 +81,7 @@ namespace Qingyun.Core
             float dx = o.X - w.Pos.X, dy = o.Y - w.Pos.Y, dz = o.Z - w.Pos.Z, d = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
             if (d < .45f) { w.State = WState.Orbit; w.SlowR = false; w.Tint = false; return; }
             float sp = (22 + d * 2.2f) / (w.SlowR || w.Owner.RecallSlow > 0 ? T.MISC.RIDER_SLOW_K : 1);
-            w.Dir = new Vec3(dx / d, dy / d, dz / d); w.Pos += w.Dir * MathF.Min(d, sp * dt);
+            w.Dir = new Vec3(dx / d, dy / d, dz / d); w.Pos += w.Dir * MathF.Min(d, sp * dt);      // 回袖仍直线穿回(试过绕障回袖: 回袖变慢, 锁龙涧「主角不在场必败」翻一个种子、撼山兕胜率出区间, 先不改, 见 SwordPathTests.Recall)
         }
 
         void MoveDown(Weapon w, float dt)
@@ -110,21 +110,59 @@ namespace Qingyun.Core
             }
             if (w.HomeT > 0 && MistN > 0)
                 foreach (var m in Mists) if (m.On && m != w.Owner.InMist && m.Live && w.Pos.DistanceSq(m.C) < m.R2) { w.HomeT = 0; break; }      // 穿过云团: 丢失追踪
-            if (w.HomeT > 0)
-            {
-                w.HomeT -= h; bool has = false; Vec3 tp = Vec3.Zero; float rate = 11;
-                if (w.Kind == WeaponKind.Sword)
-                {
-                    if (w.Target != null && w.Target.State == WState.Fly) { var t = w.Target; float tt = w.Pos.DistanceTo(t.Pos) / (w.Speed + t.Speed); tp = t.Pos + t.Dir * (t.Speed * tt); has = true; }
-                    else if (w.TgtAct != null && !w.TgtAct.Dead) { tp = w.TgtAct.Chest; has = true; if (w.Smart) { tp = DetourCached(w, tp, h, out bool bl); if (bl) { w.HomeT = MathF.Max(w.HomeT, .6f); rate = 34; } } }
-                    else if (w.HasTgtPos) { tp = w.TgtPos; has = true; }
-                    if (has) { tp = (tp - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * rate * w.Steer)).Normalized(); }
-                }
-                else if (w.TgtAct != null && !w.TgtAct.Dead) { Vec3 aim = w.TgtAct.Chest; if (w.Smart) { aim = DetourCached(w, aim, h, out bool bl); if (bl) w.HomeT = MathF.Max(w.HomeT, .6f); } tp = (aim - w.Pos).Normalized(); w.Dir = Vec3.Lerp(w.Dir, tp, MathF.Min(1, h * 5 * w.Steer)).Normalized(); }
-            }
+            if (w.HomeT > 0) Home(w, h);
             w.Pos += w.Dir * (w.Speed * h); w.Life -= w.Speed * h; w.Age += h;
             if (w.IsPalm) Disperse(w.Pos, w.Hl, w.Team);
             if (w.Life <= 0) EndFly(w);
+        }
+
+        /// <summary>飞剑「飞过头就不再回头」: 目标落到剑身后(与航向夹角 &gt; ~100°)且这次追踪中剑曾正对过它 → 放弃追踪, 沿当前方向飞完。</summary>
+        const float PASS_COS = -.17f;
+        /// <summary>转向角速度上限(弧度/秒): 普通追踪 / 绕障。追踪本身仍是指数逼近(手感不变), 只在大角度时封顶, 防止贴脸甩尾。</summary>
+        const float HOME_CAP = 9, DETOUR_CAP = 12;
+
+        /// <summary>
+        /// 追踪一个子步(玩家与 AI 同一规则)。
+        /// 目标: 拦截的法宝(按相遇时间预判) / 敌人(胸口 + 速度×剩余飞行时间的提前量, 最多 5 米; 横移目标不再追成弧线) / 出手瞄点。
+        /// 目标失效(死/隐没/被拦的法宝落了): 不追别的、也不回头找出手时的瞄点, 沿当前方向飞完。
+        /// 神识锁定(Smart): 直线被挡时朝绕障点飞(Detour)。
+        /// </summary>
+        void Home(Weapon w, float h)
+        {
+            w.HomeT -= h; bool sword = w.Kind == WeaponKind.Sword; Vec3 raw;
+            var B = w.TgtAct;
+            if (B != null && (B.Dead || B.Gone)) { StopHoming(w); return; }
+            if (sword && w.Target != null)
+            {
+                if (w.Target.State != WState.Fly) { StopHoming(w); return; }
+                var t = w.Target; float tt = w.Pos.DistanceTo(t.Pos) / (w.Speed + t.Speed); raw = t.Pos + t.Dir * (t.Speed * tt);
+            }
+            else if (B != null) raw = B.Chest;      // 仍是纯追击(试过加提前量: 横移目标命中率↑, 青云 dps 约 +12%, 等于暗改平衡, 已撤回)
+            else if (sword && w.HasTgtPos) raw = w.TgtPos;
+            else return;
+            bool bl = false; Vec3 aim = raw;
+            if (w.Smart && B != null) aim = DetourCached(w, raw, h, out bl);
+            Vec3 to = raw - w.Pos; float tl = to.Length; if (tl < 1e-3f) return; float cs = to.Dot(w.Dir) / tl;
+            if (cs > .7f) w.Aimed = true;
+            if (!bl && w.Aimed && cs < PASS_COS) { StopHoming(w); return; }      // 飞过头: 不回头
+            if (bl) w.HomeT = MathF.Max(w.HomeT, .6f);
+            float rate = (sword ? (bl ? 20 : 11) : 5) * w.Steer, cap = (bl ? DETOUR_CAP : HOME_CAP) * MathF.Max(1, w.Steer);
+            Vec3 want = aim - w.Pos; if (want.LengthSq < 1e-6f) return;
+            SteerToward(w, want.Normalized(), MathF.Min(1, h * rate), cap * h);
+        }
+
+        void StopHoming(Weapon w) { w.HomeT = 0; w.TgtAct = null; w.Target = null; w.HasTgtPos = false; w.DetourBl = false; w.DetourSide = 0; }
+
+        /// <summary>朝 want 指数逼近(比例 k), 单步转角不超过 lim 弧度; 正好反向时绕水平轴转。</summary>
+        static void SteerToward(Weapon w, Vec3 want, float k, float lim)
+        {
+            float ang = w.Dir.AngleTo(want); if (ang < 1e-5f) return;
+            float step = MathF.Min(ang * k, lim);
+            if (ang - step < 1e-5f) { w.Dir = want; return; }
+            Vec3 ax = w.Dir.Cross(want);
+            if (ax.LengthSq < 1e-3f && ang > 1.5f) ax = MathF.Abs(w.Dir.Y) < .95f ? Vec3.Up : new Vec3(1, 0, 0);      // 几乎正后方: 水平掉头(绕竖轴), 不往地里/天上翻
+            if (ax.LengthSq < 1e-8f) ax = new Vec3(1, 0, 0);
+            w.Dir = w.Dir.RotatedAxis(ax.Normalized(), step).Normalized();
         }
 
         /// <summary>Detour 的节流版: 每 ~.08s(模拟时间)重算一次; 期间未绕行则直接用目标当前位置, 绕行则沿用缓存的绕行点。发射/召回时 DetourT 清零。</summary>
@@ -132,42 +170,116 @@ namespace Qingyun.Core
         {
             w.DetourT -= h;
             if (w.DetourBl && (w.DetourP - w.Pos).Dot(w.Dir) < 0) w.DetourT = 0;      // 已飞过缓存的绕行点: 立即重算, 不回头去追旧点
-            if (w.DetourT <= 0) { w.DetourP = Detour(w.Pos, to, w.R, out w.DetourBl); w.DetourT = .08f; }
+            if (w.DetourT <= 0) { w.DetourP = Detour(w.Pos, to, w.R, ref w.DetourSide, out w.DetourBl); w.DetourT = .08f; if (!w.DetourBl) w.DetourSide = 0; }
             blocked = w.DetourBl; return blocked ? w.DetourP : to;
         }
 
-        /// <summary>神识锁定的飞剑: 若到目标的直线被障碍(竖直圆柱)挡住, 先朝绕过障碍的切点飞。blocked=true 表示正在绕行。</summary>
-        Vec3 Detour(Vec3 from, Vec3 to, float r, out bool blocked)
+        // 绕障障碍编号: ≥0 = 空间网格里的结构盒子 id; &lt;0 = Env.Colliders[-1-k](竖直圆柱)
+        readonly System.Collections.Generic.List<int> _dtCand = new System.Collections.Generic.List<int>(96), _dtSet = new System.Collections.Generic.List<int>(16);
+        const float DT_INF = .35f, DT_PUSH = .35f;      // 障碍按 剑半径+INF 膨胀判挡; 绕行点再往外 PUSH
+
+        /// <summary>
+        /// 神识锁定的飞剑绕障: 竖直圆柱(Env.Colliders)和盒子(建筑部件: 墙段/柱/门窗, 走空间网格)都按真实形状算。
+        /// 取直线上第一个挡路的障碍, 连同「绕过去的路上又挡着的」障碍并成一组(连成一片的墙段、柱廊会合在一起),
+        /// 从剑的位置看这一组的左右两个最外角, 走路程更短的一侧(上次选的一侧有 30% 的偏好, 防左右横跳)。
+        /// 门洞/柱间空隙够宽就直接穿过(不会被当成一整块)。目标贴着墙时最后 1.2 米不算挡; 空壳建筑里/从空壳建筑里出手时不绕这座建筑。
+        /// </summary>
+        Vec3 Detour(Vec3 from, Vec3 to, float r, ref int side, out bool blocked)
         {
-            blocked = false; Vec3 best = to; float bestT = 2f;
-            float lo = MathF.Min(from.Y, to.Y) - .5f, hi = MathF.Max(from.Y, to.Y) + .5f;
+            blocked = false;
             float dx = to.X - from.X, dz = to.Z - from.Z, l2 = dx * dx + dz * dz; if (l2 < 1e-4f) return to;
-            foreach (var c in Env.Colliders)
+            float L = MathF.Sqrt(l2); Vec3 end = to - (to - from) * (MathF.Min(1.2f, L * .5f) / L);
+            // 候选: 线段附近(含两侧 14 米)的盒子与圆柱
+            _dtCand.Clear(); const float pad = 14;
+            float x0 = MathF.Min(from.X, to.X) - pad, x1 = MathF.Max(from.X, to.X) + pad, z0 = MathF.Min(from.Z, to.Z) - pad, z1 = MathF.Max(from.Z, to.Z) + pad;
+            if (Env.Structures != null && Env.Structures.Count > 0)
             {
-                if (hi < c.Y0 || lo > c.Y1) continue;
-                float t = MathUtil.Clamp(((c.X - from.X) * dx + (c.Z - from.Z) * dz) / l2, 0, 1);
-                float cx = from.X + dx * t, cz = from.Z + dz * t, rx = cx - c.X, rz = cz - c.Z, d2 = rx * rx + rz * rz, m = c.R + r + 1.3f;
-                if (d2 >= m * m || t >= bestT) continue;
-                if (to.DistanceSq(new Vec3(c.X, to.Y, c.Z)) < (c.R + .3f) * (c.R + .3f)) continue;      // 目标就贴着障碍: 不绕
-                float d = MathF.Sqrt(d2); float nx, nz; if (d < .05f) { nx = -dz; nz = dx; float nl = MathF.Sqrt(nx * nx + nz * nz); nx /= nl; nz /= nl; } else { nx = rx / d; nz = rz / d; }
-                float sg = (nx * dz - nz * dx) >= 0 ? 1 : -1;       // 往"目标一侧"绕: 切线方向
-                float tx = -nz * sg, tz = nx * sg;
-                best = new Vec3(c.X + nx * m * 1.7f + tx * m * .3f, from.Y + (to.Y - from.Y) * t, c.Z + nz * m * 1.7f + tz * m * .3f); bestT = t; blocked = true;
+                Grid.Sync(Env); Grid.Query(x0, z0, x1, z1, _gq);
+                foreach (int id in _gq)
+                {
+                    var s = Grid.Owner[id]; if (s != null && (s.State == StructState.Destroyed || (s.Hollow && (InFoot(s, from) || InFoot(s, to))))) continue;
+                    if (!_dtCand.Contains(id)) _dtCand.Add(id);
+                }
             }
-            // 结构: 整座建筑按外接圆绕(空壳建筑的每面墙单独绕会来回抖); 目标在建筑里/贴着建筑时不绕
-            foreach (var st in StructuresAlong(from, to, r + 1.3f))      // 空间网格: 只取线段附近的建筑
+            for (int i = 0; i < Env.Colliders.Count; i++) { var c = Env.Colliders[i]; if (c.X + c.R >= x0 && c.X - c.R <= x1 && c.Z + c.R >= z0 && c.Z - c.R <= z1) _dtCand.Add(-1 - i); }
+            if (_dtCand.Count == 0) return to;
+            int first = 0; float ft = 2;
+            foreach (int k in _dtCand) { float t = ObsHit(k, from, end, r, DT_INF); if (t >= 0 && t < ft) { ft = t; first = k; } }
+            if (ft > 1) return to;
+            _dtSet.Clear(); _dtSet.Add(first);
+            float bx = dx / L, bz = dz / L; Vec3 wp = to; int s0 = side;
+            for (int it = 0; it < 6; it++)
             {
-                if (st.Boxes.Count == 0 || st.State == StructState.Destroyed) continue; var sb = BoundOf(st); if (lo > sb.Top) continue;
-                float R = MathF.Min(sb.R, MathF.Sqrt(st.W * st.W + st.D * st.D) * .5f + .6f);
-                if (to.DistanceSq(new Vec3(st.X, to.Y, st.Z)) < (R + .6f) * (R + .6f)) continue;
-                float m = R + r + 1.3f, t = MathUtil.Clamp(((st.X - from.X) * dx + (st.Z - from.Z) * dz) / l2, 0, 1);
-                float cx = from.X + dx * t, cz = from.Z + dz * t, rx = cx - st.X, rz = cz - st.Z, d2 = rx * rx + rz * rz;
-                if (d2 >= m * m || t >= bestT) continue;
-                float d = MathF.Sqrt(d2); float nx, nz; if (d < .05f) { nx = -dz; nz = dx; float nl = MathF.Sqrt(nx * nx + nz * nz); nx /= nl; nz /= nl; } else { nx = rx / d; nz = rz / d; }
-                float sg = (nx * dz - nz * dx) >= 0 ? 1 : -1; float tx = -nz * sg, tz = nx * sg;
-                best = new Vec3(st.X + nx * m * 1.7f + tx * m * .3f, from.Y + (to.Y - from.Y) * t, st.Z + nz * m * 1.7f + tz * m * .3f); bestT = t; blocked = true;
+                float aL = -9, aR = 9; Vec3 pL = to, pR = to;
+                foreach (int k in _dtSet)
+                    for (int j = 0, n = k < 0 ? 8 : 4; j < n; j++)
+                    {
+                        Vec3 p = ObsPoint(k, j, r + DT_INF + DT_PUSH); float vx = p.X - from.X, vz = p.Z - from.Z;
+                        float a = MathF.Atan2(bx * vz - bz * vx, bx * vx + bz * vz);
+                        if (a > aL) { aL = a; pL = p; }
+                        if (a < aR) { aR = a; pR = p; }
+                    }
+                float lenL = Xz(from, pL) + Xz(pL, to), lenR = Xz(from, pR) + Xz(pR, to);
+                int sd = s0 > 0 && lenL <= lenR * 1.3f ? 1 : s0 < 0 && lenR <= lenL * 1.3f ? -1 : lenL <= lenR ? 1 : -1;
+                wp = sd > 0 ? pL : pR; side = sd;
+                int added = 0;
+                foreach (int k in _dtCand)
+                {
+                    if (_dtSet.Contains(k)) continue;
+                    if (ObsHit(k, from, wp, r, DT_INF) >= 0 || ObsHit(k, wp, end, r, DT_INF) >= 0) { _dtSet.Add(k); added++; }
+                }
+                if (added == 0) break;
             }
-            return best;
+            float tp = MathUtil.Clamp(((wp.X - from.X) * dx + (wp.Z - from.Z) * dz) / l2, 0, 1);
+            wp.Y = from.Y + (to.Y - from.Y) * tp; blocked = true; return wp;
+        }
+
+        static float Xz(Vec3 a, Vec3 b) { float x = a.X - b.X, z = a.Z - b.Z; return MathF.Sqrt(x * x + z * z); }
+        static bool InFoot(Structure s, Vec3 p) { float hr = MathF.Min(s.W, s.D) * .5f, x = p.X - s.X, z = p.Z - s.Z; return x * x + z * z < hr * hr; }
+
+        /// <summary>障碍 k 膨胀 inf 后的第 j 个外角(盒子 4 个角; 圆柱取外切正八边形的 8 个角)。</summary>
+        Vec3 ObsPoint(int k, int j, float inf)
+        {
+            if (k < 0)
+            {
+                var c = Env.Colliders[-1 - k]; float R = (c.R + inf) / MathF.Cos(MathF.PI / 8), a = j * MathF.PI / 4 + MathF.PI / 8;
+                return new Vec3(c.X + MathF.Cos(a) * R, 0, c.Z + MathF.Sin(a) * R);
+            }
+            var b = Grid.Box[k]; float cs = Grid.Cos[k], sn = Grid.Sin[k];
+            float lx = (j == 0 || j == 3 ? -1 : 1) * (b.HW + inf), lz = (j < 2 ? -1 : 1) * (b.HD + inf);
+            return new Vec3(b.X + lx * cs + lz * sn, 0, b.Z - lx * sn + lz * cs);
+        }
+
+        /// <summary>线段 a→b(按剑半径 r + inf 膨胀障碍)第一次进入障碍 k 的参数 t∈[0,1]; 不相交(含高度错开)返回 -1。</summary>
+        float ObsHit(int k, Vec3 a, Vec3 b, float r, float inf)
+        {
+            float dx = b.X - a.X, dz = b.Z - a.Z, t0, t1, y0, y1;
+            if (k < 0)
+            {
+                var c = Env.Colliders[-1 - k]; float R = c.R + r + inf, fx = a.X - c.X, fz = a.Z - c.Z;
+                float A = dx * dx + dz * dz, Bq = fx * dx + fz * dz, C = fx * fx + fz * fz - R * R;
+                if (A < 1e-8f) { if (C > 0) return -1; t0 = 0; t1 = 1; }
+                else { float disc = Bq * Bq - A * C; if (disc < 0) return -1; float sq = MathF.Sqrt(disc); t0 = (-Bq - sq) / A; t1 = (-Bq + sq) / A; if (t1 < 0 || t0 > 1) return -1; t0 = MathF.Max(0, t0); t1 = MathF.Min(1, t1); }
+                y0 = c.Y0; y1 = c.Y1;
+            }
+            else
+            {
+                var bx = Grid.Box[k]; float cs = Grid.Cos[k], sn = Grid.Sin[k];
+                float ox = a.X - bx.X, oz = a.Z - bx.Z, lx = ox * cs - oz * sn, lz = ox * sn + oz * cs, ldx = dx * cs - dz * sn, ldz = dx * sn + dz * cs;
+                t0 = 0; t1 = 1;
+                if (!Slab(lx, ldx, bx.HW + r + inf, ref t0, ref t1) || !Slab(lz, ldz, bx.HD + r + inf, ref t0, ref t1)) return -1;
+                y0 = bx.Y0; y1 = bx.Y1;
+            }
+            float ya = a.Y + (b.Y - a.Y) * t0, yb = a.Y + (b.Y - a.Y) * t1;
+            if (MathF.Max(ya, yb) + r < y0 - .1f || MathF.Min(ya, yb) - r > y1 + .1f) return -1;
+            return t0;
+        }
+
+        static bool Slab(float o, float d, float e, ref float t0, ref float t1)
+        {
+            if (MathF.Abs(d) < 1e-8f) return MathF.Abs(o) <= e;
+            float ta = (-e - o) / d, tb = (e - o) / d; if (ta > tb) { float x = ta; ta = tb; tb = x; }
+            t0 = MathF.Max(t0, ta); t1 = MathF.Min(t1, tb); return t0 <= t1;
         }
 
         bool HitsCollider(Weapon w)

@@ -449,7 +449,7 @@ namespace Qingyun.Core
             if (O == null || O.Dead || O.Gone) { KnockDown(w); return true; }
             w.Team = B.Team; w.Reflected = true; w.State = WState.Fly; w.Life = 60; w.Hit.Clear(); w.Age = 0;
             w.Speed = MathF.Max(w.Speed, XD.REFLECT_SPEED * B.St.Wspd); w.Dmg *= XD.REFLECT_K; w.AtkPow = B.St.Pow;
-            w.Target = null; w.TgtAct = O; w.HomeT = 3f; w.Steer = 1.6f; w.Smart = false; w.HasTgtPos = false;
+            w.Target = null; w.TgtAct = O; w.HomeT = 3f; w.Aimed = false; w.Steer = 1.6f; w.Smart = false; w.HasTgtPos = false;
             w.Dir = (O.Chest - w.Pos).Normalized(); w.Tint = true;
             Text(w.Pos + new Vec3(0, .5f, 0), "反照", "parry"); Burst(w.Pos, 0xffb040, 26, 8, .6f, .8f);
             Events.XdLampReflect(B, w);

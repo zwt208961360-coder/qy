@@ -29,10 +29,20 @@ namespace Qingyun.Core
 
         public void LockDrop(Actor P, bool msg) { if (P.Lock != null && msg) Text(P.Chest, "脱锁", "hurt"); P.Lock = null; }
 
-        /// <summary>准星(镜头中心)附近最近的敌人: 锥 .6 弧度</summary>
+        /// <summary>
+        /// 选目标的视点: 平时是人物镜头(位置 + 准星方向); 御剑中是剑本身(剑的位置 + 剑尖朝向) ——
+        /// 御剑时玩家看的是剑的视角, 人物镜头的朝向是冻结的, 按它选目标会选到人物面前而不是剑前方的敌人。
+        /// </summary>
+        public void AimView(Actor P, out Vec3 o, out Vec3 f)
+        {
+            var w = P.CtlW; if (w != null && w.State == WState.Fly) { o = w.Pos; f = w.Dir; return; }
+            o = P.Input.CamPos; f = P.AimDir;
+        }
+
+        /// <summary>准星(镜头中心; 御剑中为剑尖)附近最近的敌人: 锥 .6 弧度</summary>
         public Actor LockPick(Actor P)
         {
-            Vec3 f = P.AimDir, o = P.Input.CamPos; Actor best = null; float ba = .6f;
+            AimView(P, out var o, out var f); Actor best = null; float ba = .6f;
             for (int i = 0; i < Actors.Count; i++)
             {
                 var B = Actors[i]; if (B.Team == P.Team || B.Phantom || !LockValid(P, B)) continue;      // 羽灯鸟妖不可锁定
@@ -55,7 +65,7 @@ namespace Qingyun.Core
         /// <summary>准星对准敌人(神识辅助锥内)则瞄其胸口, 否则打向 40 米外; 已锁定则瞄锁定目标(带提前量)</summary>
         public AimResult AimPoint(Actor P)
         {
-            Vec3 f = P.AimDir, o = P.Input.CamPos;
+            AimView(P, out var o, out var f);
             if (P.Lock != null && LockValid(P, P.Lock)) { var B = P.Lock; float t = o.DistanceTo(B.Chest) / 40 * .5f; return new AimResult { P = B.Chest + B.Vel * t, Act = B }; }
             Actor best = null; float ba = SenseAim(P) ? AimCone(P) : .09f;
             for (int i = 0; i < Actors.Count; i++)
