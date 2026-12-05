@@ -19,10 +19,10 @@ namespace Qingyun.Game
         {
             switch (sect)
             {
-                case "xindeng": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 金刚杵  右键 法力团\nQ 玉盾  X 禅定  1 拈花指  2 破雾掌  6 镇心印  7 狮子吼  8 金刚定  G 神识  V 视角";
-                case "wudu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 人剑合一  X 聚云  1 破雾  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角";
-                case "fengyu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 蛰伏  1 破雾  2 破雾掌  4 汲血  5 羽灯  G 神识  V 视角";
-                default: return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  E 人剑合一  R 剑气  X 调息  1 破雾  2 破雾掌  G 神识  V 视角";
+                case "xindeng": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 金刚杵  右键 法力团\nQ 玉盾  X 禅定  1 拈花指  2 五行掌诀  6 镇心印  7 狮子吼  8 金刚定  G 神识  V 视角";
+                case "wudu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 人剑合一  X 聚云  1 五行妙诀  2 五行掌诀  4 汲血  5 羽灯  G 神识  V 视角";
+                case "fengyu": return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 控水珠  右键 法力团  Z 黑煞\nE 飘摇  R 幽冥刺(按住蓄力)  X 蛰伏  1 五行妙诀  2 五行掌诀  4 汲血  5 羽灯  G 神识  V 视角";
+                default: return "WASD 移动  空格 跳  F 腾云/落云  Shift 遁  左键 飞剑(按住御剑)  右键 近身斩/随身剑\nQ 玉盾  E 人剑合一  R 剑气  X 调息  1 五行妙诀  2 五行掌诀  G 神识  V 视角";
             }
         }
 

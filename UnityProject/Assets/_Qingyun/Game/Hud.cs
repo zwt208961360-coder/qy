@@ -235,8 +235,8 @@ namespace Qingyun.Game
             else if (xk == 3) slots.Add(new Slot { Key = KeyBinds.Label("mist"), Name = "蛰伏", Has = L.Mist, Active = P.ZhefuT > 0, Cd = P.ZhefuT > 0 ? 0 : P.MistCd, CdMax = Sim.ZhefuCd, Dur = P.ZhefuT > 0 ? P.ZhefuT / Sim.ZhefuDur : 1, Sub = P.ZhefuT > 0 ? P.ZhefuT.ToString("0.0") + "秒" : "0" });
             else if (xk == 1) slots.Add(new Slot { Key = KeyBinds.Label("mist"), Name = "调息", Has = L.Mist, Active = P.TiaoxiT > 0, Cd = P.TiaoxiT > 0 ? 0 : P.MistCd, CdMax = Sim.TiaoxiCd, Dur = P.TiaoxiT > 0 ? P.TiaoxiT / Sim.TiaoxiDur : 1, Sub = P.TiaoxiT > 0 ? P.TiaoxiT.ToString("0.0") + "秒" : "0" });
             else slots.Add(new Slot { Key = KeyBinds.Label("mist"), Name = "聚云", Has = L.Mist, Cd = P.MistCd, CdMax = T.MistF.Cd, Dur = 1, Sub = "0" });
-            slots.Add(new Slot { Key = KeyBinds.Label("spell1"), Name = L.Nianhua ? "拈花指" : "破雾", Has = L.Pofog > 0 || L.Nianhua, Cd = P.BeamCd, CdMax = L.Nianhua ? T.Finger.Cd : T.Pofog.Cd, Dur = 1 });
-            slots.Add(new Slot { Key = KeyBinds.Label("spell2"), Name = "破雾掌", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
+            slots.Add(new Slot { Key = KeyBinds.Label("spell1"), Name = L.Nianhua ? "拈花指" : "五行妙诀", Has = L.Pofog > 0 || L.Nianhua, Cd = P.BeamCd, CdMax = L.Nianhua ? T.Finger.Cd : T.Pofog.Cd, Dur = 1 });
+            slots.Add(new Slot { Key = KeyBinds.Label("spell2"), Name = "五行掌诀", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = KeyBinds.Label("blood"), Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
             AddNewFabaoSlots(P, L, T);      // 新法宝六件(Hud.NewFabao.cs)
             slots.Add(new Slot { Key = KeyBinds.Label("qichan"), Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
