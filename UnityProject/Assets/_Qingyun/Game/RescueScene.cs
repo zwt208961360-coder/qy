@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Qingyun.Core;
+using K = Qingyun.Game.BuildKit;
+using N = Qingyun.Game.NatureKit;
 
 namespace Qingyun.Game
 {
@@ -24,9 +26,7 @@ namespace Qingyun.Game
             Scenery.SetupLight(t, new Color(1f, .72f, .52f), 1.35f, new Color(.36f, .40f, .50f), new Color(.30f, .36f, .46f), .0032f, new Color(.22f, .32f, .5f));
             if (Scenery.Sun != null) Scenery.Sun.transform.rotation = Quaternion.Euler(22, 212, 0);
             EnvPolish.Sky(new Color(.07f, .10f, .22f), new Color(.30f, .34f, .48f), new Color(.92f, .58f, .40f), .25f);
-            BuildTerrain(t);
-            BuildStream(t);
-            BuildRocks(t);
+            BuildNature(root);      // 地表 / 溪 / 石 / 草 / 落叶(NatureKit, 与 nature 演示台同一套); 碰撞仍是 SuolongGorge 那一份, 这里只换外观
             BuildTrees(t);
             BuildEyeAltars(t);
             BuildCity(t);
@@ -39,85 +39,171 @@ namespace Qingyun.Game
             return info;
         }
 
-        // ------------------------------------------------------------ 地形
-        static void BuildTerrain(Transform t)
-        {
-            const float x0 = -240, x1 = 240, z0 = -330, z1 = 330, step = 4f;
-            int nx = Mathf.CeilToInt((x1 - x0) / step) + 1, nz = Mathf.CeilToInt((z1 - z0) / step) + 1;
-            var v = new Vector3[nx * nz]; var col = new Color[nx * nz]; var hs = new float[nx * nz];
-            Color gravel = new Color(.40f, .38f, .34f), gravel2 = new Color(.33f, .32f, .30f), moss = new Color(.24f, .30f, .20f), wet = new Color(.20f, .22f, .22f);
-            Color rock = new Color(.30f, .30f, .31f), high = new Color(.40f, .41f, .44f), pineSlope = new Color(.18f, .24f, .18f);
-            for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++)
-                {
-                    float x = x0 + i * step, z = z0 + j * step, h = SuolongGorge.Height(x, z); hs[j * nx + i] = h; v[j * nx + i] = P(x, h, z);
-                    float n = Mathf.PerlinNoise(x * .03f + 5.1f, z * .03f + 2.7f), n2 = Mathf.PerlinNoise(x * .11f, z * .11f);
-                    Color c = Color.Lerp(gravel, gravel2, n2);
-                    c = Color.Lerp(c, moss, Mathf.Clamp01((n - .55f) * 2.5f));
-                    float sx = SuolongGorge.StreamX(z), ds = Mathf.Abs(x - sx);
-                    if (ds < 9) c = Color.Lerp(wet, c, Mathf.Clamp01((ds - 4) / 5f));
-                    float side = Mathf.Abs(x - sx * .35f) - SuolongGorge.HalfWidth(z);
-                    if (side > 2) c = Color.Lerp(c, rock, Mathf.Clamp01((side - 2) / 14f));
-                    if (side > 20) c = Color.Lerp(c, pineSlope, Mathf.Clamp01((side - 20) / 30f) * .55f * n);
-                    if (h > 70) c = Color.Lerp(c, high, Mathf.Clamp01((h - 70) / 25f));
-                    c *= .88f + n2 * .2f; c.a = 1; col[j * nx + i] = c;
-                }
-            for (int j = 1; j < nz - 1; j++) for (int i = 1; i < nx - 1; i++)
-                {
-                    float gx = (hs[j * nx + i + 1] - hs[j * nx + i - 1]) / (2 * step), gz = (hs[(j + 1) * nx + i] - hs[(j - 1) * nx + i]) / (2 * step);
-                    float sl = Mathf.Sqrt(gx * gx + gz * gz); if (sl > .8f) col[j * nx + i] = Color.Lerp(col[j * nx + i], rock * (.8f + .12f * ((i + j) % 3)), Mathf.Clamp01((sl - .8f) * 1.4f));
-                }
-            var tris = new int[(nx - 1) * (nz - 1) * 6]; int q = 0;
-            for (int j = 0; j + 1 < nz; j++) for (int i = 0; i + 1 < nx; i++)
-                { int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; tris[q++] = a; tris[q++] = b; tris[q++] = c; tris[q++] = b; tris[q++] = d; tris[q++] = c; }
-            var m = new Mesh { indexFormat = IndexFormat.UInt32, vertices = v, colors = Lin(col), triangles = tris };
-            m.RecalculateNormals(); m.RecalculateBounds();
-            if (m.normals[nx * (nz / 2) + nx / 2].y < 0) { System.Array.Reverse(tris); m.triangles = tris; m.RecalculateNormals(); }
-            var g = new GameObject("terrain"); g.transform.SetParent(t, false);
-            g.AddComponent<MeshFilter>().sharedMesh = m; var mat = Mats.Toon(Color.white, 0f, null, .16f); if (mat.HasProperty("_Flat")) mat.SetFloat("_Flat", 1f);
-            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off;
-        }
+        // ------------------------------------------------------------ 自然外观(NatureKit / QYSurf 19~24, 与 nature 演示台同一套着色器)
+        // 地表 = 溪谷地表(kind 23: 平处土草、陡处自动转崖面 + 路 / 滩) + 近水湿痕 / 河床卵石 / 积叶(QY_WET); 崖脚巨石 = 崖(kind 22); 碰撞石 / 碎石 = 卵石块(kind 24)。
+        // 溪 = NatureKit 流水(沿 StreamX 每 2 米一个断面, 水面 = 溪床 + 0.45); 草 / 树冠 / 飘落叶 = GPU 实例化。全部是外观, 碰撞与站位仍取 SuolongGorge。
+        const float BAKE = 680; const int BAKE_N = 512;      // 烘焙图: 以原点为中心 680 米见方(盖住整条涧), 512² ≈ 1.33 米一格
+        static float SX(float z) => SuolongGorge.StreamX(z);
+        static float HT(float x, float z) => SuolongGorge.Height(x, z);
 
-        /// <summary>浅溪: 沿溪床的一条水面带(略高于溪床)。</summary>
-        static void BuildStream(Transform t)
+        static void BuildNature(GameObject root)
         {
-            var vs = new List<Vector3>(); var cs = new List<Color>(); var tri = new List<int>();
-            for (float z = -320; z <= 320; z += 4)
-            {
-                float sx = SuolongGorge.StreamX(z), w = 3.2f + .8f * Mathf.Sin(z * .05f);
-                float y = SuolongGorge.Height(sx, z) + .45f;
-                vs.Add(P(sx - w, y, z)); vs.Add(P(sx + w, y, z));
-                cs.Add(new Color(.10f, .20f, .24f)); cs.Add(new Color(.12f, .24f, .28f));
-            }
-            for (int i = 0; i + 3 < vs.Count; i += 2) { tri.Add(i); tri.Add(i + 2); tri.Add(i + 1); tri.Add(i + 1); tri.Add(i + 2); tri.Add(i + 3); }
-            var m = new Mesh { name = "stream" }; m.SetVertices(vs); m.SetColors(cs); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds();
-            if (m.normals[2].y < 0) { tri.Reverse(); m.SetTriangles(tri, 0); m.RecalculateNormals(); }
-            var g = new GameObject("stream"); g.transform.SetParent(t, false); g.AddComponent<MeshFilter>().sharedMesh = m;
-            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = TownKit.WaterMat; r.shadowCastingMode = ShadowCastingMode.Off;
-        }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); var t = root.transform; var drv = root.AddComponent<GorgeFx>(); var objs = drv.Objs;
+            N.ResetMR(905); N.SetWind(.15f, 1f, 1.6f, 4.5f);      // 风顺着涧走
+            // ---- 路与滩(全局 _QYRoad / _QYBeach; 种草摆石用同一份 RoadDist / BeachDist) ----
+            N.Road.Clear(); N.RoadW.Clear(); N.Beach.Clear(); N.Rocks.Clear();
+            N.AddRoad(0, 1.3f, .9f, -42, 56, -24, 34, -8, 20, -12, -8, -30, -30, -46, -42);      // 石板路: 飞舟落点 → 西岸两处阵眼
+            N.AddRoad(1, .9f, 1, -8, 20, 14, 2, 30, -16, 48, -30);      // 土路: 落点 → 涉溪 → 东岸阵眼
+            N.AddRoad(1, .9f, 1, -8, 20, 8, 48, 22, 74, 38, 92);
+            N.AddRoad(1, .9f, 1, -12, -8, -14, -40, -8, -72, 0, -100);
+            foreach (var b in new[] { new[] { -60f, 5, 8, 20 }, new[] { -20f, 4, 7, 18 }, new[] { 40f, 5, 6, 16 }, new[] { 110f, -4.5f, 7, 18 } }) N.AddBeach(SX(b[0]) + b[1], b[0], b[2], b[3]);      // 溪弯内侧的卵石滩
+            N.ApplyRoads();
+            bool Off(float x, float z, float m) => N.RoadDist(x, z) > m && N.BeachDist(x, z) > m * .5f;
 
-        static void BuildRocks(Transform t)
-        {
-            int ri = 0;
-            foreach (var c in SuolongGorge.Rocks())
-            {
-                Art.MeshObj("boulder", t, HuntScene.Boulder(ri), HuntScene.RockMat, P(c.X, c.Y0 + .6f, c.Z), new Vector3(c.R * 1.25f, c.R * 1.6f, c.R * 1.2f), Quaternion.Euler(0, ri * 47, 0)); ri++;
+            // ---- 溪的中心线: [x, z, 水面高, 半宽, 中心水深], 每 2 米一个 ----
+            var pts = new List<float[]>(); for (float z = -334; z <= 334; z += 2) { float sx = SX(z); pts.Add(new[] { sx, z, HT(sx, z) + .45f, 4.2f, .45f }); }
+            var STR = N.MakePath(pts.ToArray(), 2f);
+
+            // ---- 网格(BuildKit, web 空间) ----
+            K.Begin(905);
+            { var g = K.Plane(480, 660, 240, 330); K.Apply(g, K.RotX(-Mathf.PI / 2)); for (int i = 0; i < g.V.Count; i++) { var p = g.V[i]; g.V[i] = new Vector3(p.x, HT(p.x, p.z), p.z); } K.Normals(g); K.Put("ground", g); }
+            void Rock(float x, float y, float z, float r, float sq, string mk)
+            {      // 一块石头: 圆球按噪声捏出棱角(同 NatureScene.Rock)
+                var g = K.Ball(1, 18, 13, false); float sd = K.Rnd() * 50;
+                for (int i = 0; i < g.V.Count; i++) { var v = g.V[i]; float f = .7f + .6f * (float)K.Fbm2(v.x * 1.3 + sd + v.y, v.z * 1.3 + v.y * .7 + sd); g.V[i] = new Vector3(v.x * f * r, v.y * f * r * sq, v.z * f * r); }
+                K.Normals(g); K.Put(mk, g, x, y, z, K.Rnd() * 6);
             }
+            foreach (var c in SuolongGorge.Rocks()) Rock(c.X, c.Y0 + .8f, c.Z, c.R * 1.1f, 1.1f, "boulder");      // 碰撞石: 位置 / 大小同碰撞柱
             var rnd = new System.Random(77);
             for (int i = 0; i < 70; i++)
-            {
-                float z = -300 + (float)rnd.NextDouble() * 600, side = rnd.NextDouble() < .5 ? -1 : 1, x = SuolongGorge.StreamX(z) * .35f + side * (SuolongGorge.HalfWidth(z) + 4 + (float)rnd.NextDouble() * 50);
-                float h = SuolongGorge.Height(x, z), s = 3f + (float)rnd.NextDouble() * 8f;
-                var g = Art.MeshObj("crag", t, HuntScene.Boulder(i + 2), HuntScene.RockMat, P(x, h - s * .3f, z), new Vector3(s * 1.1f, s * 1.5f, s), Quaternion.Euler(0, i * 67, (float)rnd.NextDouble() * 14 - 7));
-                g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            {      // 崖脚的巨岩(位置同旧版)
+                float z = -300 + (float)rnd.NextDouble() * 600, side = rnd.NextDouble() < .5 ? -1 : 1, x = SX(z) * .35f + side * (SuolongGorge.HalfWidth(z) + 4 + (float)rnd.NextDouble() * 50);
+                float s = 3f + (float)rnd.NextDouble() * 8f; rnd.NextDouble(); Rock(x, HT(x, z) - s * .3f, z, s, 1.35f, "crag");
             }
-            // 涧底碎石(小)
             for (int i = 0; i < 60; i++)
-            {
-                float z = -120 + (float)rnd.NextDouble() * 240, x = SuolongGorge.StreamX(z) * .35f + ((float)rnd.NextDouble() * 2 - 1) * (SuolongGorge.HalfWidth(z) - 4);
-                float s = .5f + (float)rnd.NextDouble() * 1.2f, h = SuolongGorge.Height(x, z);
-                var g = Art.MeshObj("pebble", t, HuntScene.Boulder(i), HuntScene.RockMat, P(x, h - s * .2f, z), new Vector3(s, s * .6f, s * 1.1f), Quaternion.Euler(0, i * 37, 0));
-                g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            {      // 涧底碎石
+                float z = -120 + (float)rnd.NextDouble() * 240, x = SX(z) * .35f + ((float)rnd.NextDouble() * 2 - 1) * (SuolongGorge.HalfWidth(z) - 4), s = .5f + (float)rnd.NextDouble() * 1.2f;
+                if (Off(x, z, s)) Rock(x, HT(x, z) - s * .15f, z, s * .55f, .6f, "stone");
             }
+            foreach (var r in new[] { new[] { -96f, -.8f, .5f }, new[] { -52f, 1.1f, .45f }, new[] { -14f, -.6f, .55f }, new[] { 26f, .9f, .5f }, new[] { 62f, -1.0f, .6f }, new[] { 88f, .7f, .45f }, new[] { 118f, -.4f, .5f }, new[] { -128f, .5f, .5f } })
+            {      // 溪里几块石头(水面绕流 / 尾涡 / 白沫用 _QYRock)
+                float z = r[0], x = SX(z) + r[1]; N.Rocks.Add(new Vector4(x, z, r[2], 0)); Rock(x, HT(x, z) + .15f, z, r[2] * 1.12f, .75f, "stone");
+            }
+            N.FallA0 = N.FallA1 = new Vector4(0, 0, 1, 0); N.ApplyRocks();
+            // 崖脚几棵枫 / 银杏(纯外观): 涧底两侧贴着崖, 避开阵眼、飞舟落点、碰撞石
+            var LG = new N.LeafSet(); var LM = new N.LeafSet(); var cols = SuolongGorge.Rocks(); int nt = 0;
+            foreach (float tz in new[] { -112f, -78f, -44f, -8f, 28f, 64f, 98f })
+                foreach (float sd in new[] { -1f, 1f })
+                {
+                    float x = SX(tz) * .35f + sd * (SuolongGorge.HalfWidth(tz) - 2.5f), z = tz + sd * 9; if (x * x + z * z > 126 * 126) continue; bool bad = false;
+                    foreach (var e in SuolongGorge.EyePos) if ((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < 16 * 16) bad = true;
+                    foreach (var c in cols) if ((x - c.X) * (x - c.X) + (z - c.Z) * (z - c.Z) < 8 * 8) bad = true;
+                    if (bad) continue; bool gk = (nt++ % 2) == 0; N.Tree(gk ? "ginkgo" : "maple", x, HT(x, z) - .2f, z, gk ? 12.5f : 9.5f, gk ? LG : LM);
+                }
+            foreach (var b in LG.Blobs) b.col = new Vector3(.5f, .36f, .06f); foreach (var b in LM.Blobs) b.col = new Vector3(.36f, .09f, .035f);
+            var blobs = new List<N.Blob>(LG.Blobs); blobs.AddRange(LM.Blobs);
+
+            // ---- 烘焙(水位 / 遮挡顶高 / 俯视色) ----
+            var G = drv.G = N.Bake(0, 0, BAKE, BAKE_N, HT, new List<N.Path> { new N.Path { P = STR, Q = 2.2f } }, null, blobs,
+                (x, z, h, sl) => sl > .9f ? new Vector3(.2f, .19f, .17f) : new Vector3(.1f, .14f, .05f));
+            objs.Add(G.A); objs.Add(G.B);
+
+            // ---- 材质 ----
+            Material SM(string k, int kind, int hex, float bump) { var m = K.SurfMat("gorge_" + k, new K.MatDef(kind, hex, 1.2f, .4f, bump)); objs.Add(m); return m; }
+            var M = new Dictionary<string, Material>
+            {
+                ["ground"] = NatureScene.Wet(SM("ground", 23, 0x625c53, 1.3f), pebble: 1, litter: 1), ["crag"] = NatureScene.Wet(SM("crag", 22, 0x6a655c, 2.2f)), ["boulder"] = NatureScene.Wet(SM("boulder", 24, 0x77716a, 2.2f)),
+                ["stone"] = NatureScene.Wet(SM("stone", 24, 0x86807a, 2f)), ["barkG"] = SM("barkG", 0, 0x5a5146, 1.5f), ["barkM"] = SM("barkM", 0, 0x3d2f26, 1.5f),
+            };
+            var meshes = K.End("gorge_", out int nv);
+            foreach (var kv in meshes)
+            {
+                var go = new GameObject(kv.Key); go.transform.SetParent(t, false); go.AddComponent<MeshFilter>().sharedMesh = kv.Value; objs.Add(kv.Value);
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = M.TryGetValue(kv.Key, out var mm) ? mm : M["stone"];
+                mr.shadowCastingMode = kv.Key == "ground" || kv.Key == "crag" ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            }
+            // ---- 水 ----
+            var wm = new Material(Shader.Find("Qingyun/NatWater")) { name = "gorge_water" }; wm.EnableKeyword("_W_STREAM"); wm.renderQueue = 3002; objs.Add(wm);
+            { var mesh = N.MakeStream(STR, HT, 2.2f); objs.Add(mesh); var go = new GameObject("stream"); go.transform.SetParent(t, false); go.AddComponent<MeshFilter>().sharedMesh = mesh; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = wm; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; }
+
+            // ---- 树冠 / 草 / 飘落叶(GPU 实例化) ----
+            Vector3 gA = new Vector3(.72f, .48f, .05f), gB = new Vector3(.62f, .56f, .1f), gC = new Vector3(.34f, .4f, .08f), mA = new Vector3(.5f, .07f, .025f), mB = new Vector3(.68f, .26f, .04f), mC = new Vector3(.42f, .2f, .04f);
+            drv.CanG = N.MakeCanopy(LG, N.GinkgoGeo(), gA, gB, gC); drv.CanM = N.MakeCanopy(LM, N.MapleGeo(), mA, mB, mC);
+            var grass = new List<float>();
+            for (int k = 0, tries = 0; k < GRASS && tries < 3000000; tries++)
+            {      // 一片一片(噪声成丛), 崖脚更密; 避开路、滩、水、阵眼石台、飞舟落点
+                float x = (N.MR() * 2 - 1) * 128, z = (N.MR() * 2 - 1) * 128; if (x * x + z * z > 128 * 128) continue;
+                float off = Mathf.Abs(x - SX(z) * .35f) - SuolongGorge.HalfWidth(z); if (off > 4) continue;
+                float patch = (float)K.Fbm2(x * .045 + 3, z * .045 + 1) + (off > -10 ? .12f : 0); if (patch < .5f) continue;
+                if (Mathf.Abs(x - SX(z)) < 5.5f || !Off(x, z, .25f)) continue;
+                bool bad = (x - SuolongGorge.BoatRest.X) * (x - SuolongGorge.BoatRest.X) + (z - SuolongGorge.BoatRest.Z) * (z - SuolongGorge.BoatRest.Z) < 12 * 12;
+                foreach (var e in SuolongGorge.EyePos) if ((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < 8 * 8) bad = true;
+                if (bad) continue; G.Ground(x, z, 200); if (G.water || G.ny < .82f) continue;
+                grass.Add(x); grass.Add(HT(x, z)); grass.Add(z); k++;
+            }
+            drv.Grass = N.MakeGrass(grass);
+            drv.FallG = N.MakeLeafFall(N.GinkgoGeo(), 4000, .15f, new Vector2(40, 14), gA, gB, gC); drv.FallM = N.MakeLeafFall(N.MapleGeo(), 4000, .19f, new Vector2(40, 11), mA, mB, mC);
+            Debug.Log("[Gorge] nature verts=" + nv + " canopy=" + drv.CanG.Max + "+" + drv.CanM.Max + " grass=" + grass.Count / 3 + " trees=" + nt + " ms=" + sw.ElapsedMilliseconds);
+        }
+        const int GRASS = 160000;
+
+        /// <summary>每帧: 时间 / 风推给着色器, 画草、树冠、飘落叶; 场景销毁时释放缓冲、清掉路 / 滩 / 烘焙图(NatureKit.Clear), 还原天空盒与主光。</summary>
+        [DefaultExecutionOrder(5000)]
+        public class GorgeFx : MonoBehaviour
+        {
+            public N.Grid G; public N.Inst CanG, CanM, Grass, FallG, FallM; public readonly List<Object> Objs = new List<Object>();
+            public Material Sky, SavedSky; public Light SavedSun; public bool SunSet; static GorgeFx _cur;
+            /// <summary>AutoShot「gorgefx off|on」: 关掉草 / 树冠 / 飘落叶 / 溪水(测帧时间对照用)。</summary>
+            public static bool Skip;
+            void Awake() { _cur = this; }
+            void LateUpdate()
+            {
+                if (NatureScene.On) return;
+                N.PushGlobals(Time.time); var w = transform.Find("stream"); if (w != null) w.gameObject.SetActive(!Skip); if (Skip) return;
+                foreach (var I in new[] { CanG, CanM, Grass, FallG, FallM }) I?.Draw();
+            }
+            void OnDestroy()
+            {
+                foreach (var I in new[] { CanG, CanM, Grass, FallG, FallM }) I?.Dispose();
+                foreach (var o in Objs) if (o != null) Destroy(o);
+                if (Sky != null) { if (RenderSettings.skybox == Sky) RenderSettings.skybox = SavedSky; Destroy(Sky); }
+                if (SunSet && RenderSettings.sun == Scenery.Sun) RenderSettings.sun = SavedSun;
+                if (_cur == this) { _cur = null; N.Clear(); N.WindA = new Vector4(-0.72f, -0.69f, 2.0f, 6.5f); }      // 重进本关时新场景先建好、旧根后销毁: 只有当前这份才清全局
+            }
+        }
+
+        /// <summary>
+        /// EnvPolish.Apply(suolong_gorge) 调用(换场景的全局复位之后): 暮色天光 —— 冷青天 + 西南一线残阳(主光方向同旧版 Euler(22, 212, 0)),
+        /// 设 QYAtmo / 天空的全局量(MeadowKit.Day, 与山门 / 观星楼同一套), 主光交给 RenderSettings.sun(URP 投影取它), 天空盒换 KitSky。
+        /// </summary>
+        public static MeadowKit.Day DuskParams()
+        {
+            return new MeadowKit.Day
+            {
+                Sun = new Vector3(0.49f, 0.37f, 0.79f),      // Unity 空间(同 MeadowKit.Day 约定)
+                SunCol = new Color(1.55f, 1.0f, 0.64f), CloudShade = 0.15f,
+                AmbSky = new Color(0.30f, 0.35f, 0.48f), AmbGnd = new Color(0.17f, 0.17f, 0.17f),
+                Fog = new Color(0.30f, 0.34f, 0.46f), Density = 0.0011f, Scatter = new Color(1.0f, 0.6f, 0.38f), ScatterPow = 4f,
+                FogBase = 0f, FogFalloff = 0.035f, GroundFog = 0.002f, FogMax = 0.85f,
+                SkyTop = new Color(0.07f, 0.10f, 0.24f), SkyHor = new Color(0.66f, 0.54f, 0.50f),
+                Cloud = 0.45f, CloudSpeed = 0.01f, CloudScale = 1.0f, Horizon = 5f,
+                CloudCol = new Color(0.20f, 0.22f, 0.32f), CloudLit = new Color(1.2f, 0.66f, 0.45f),
+                WindDir = new Vector2(0.15f, 1f), Wind = 0.6f, Gust = 0.3f,
+            };
+        }
+        public static void Dusk(Transform root)
+        {
+            if (root == null) return; var drv = root.GetComponent<GorgeFx>(); if (drv == null) return;
+            var d = DuskParams(); MeadowKit.ApplyDay(d);
+            var sun = Scenery.Sun;
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.LookRotation(-d.Sun.normalized, Vector3.up); sun.color = new Color(1f, .72f, .52f); sun.intensity = 1.3f;
+                sun.shadows = LightShadows.Soft; sun.shadowStrength = 1f; sun.shadowBias = 0.06f; sun.shadowNormalBias = 0.5f;
+                if (RenderSettings.sun != sun) { if (!drv.SunSet) { drv.SavedSun = RenderSettings.sun; drv.SunSet = true; } RenderSettings.sun = sun; }
+            }
+            if (drv.Sky == null) { drv.SavedSky = RenderSettings.skybox; drv.Sky = K.KitSky(d.CloudLit, d.CloudCol, -0.03f); }
+            if (drv.Sky != null) RenderSettings.skybox = drv.Sky;
         }
 
         static void BuildTrees(Transform t)

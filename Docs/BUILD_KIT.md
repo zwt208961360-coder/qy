@@ -122,7 +122,7 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 | 古修洞府 `gu_palace`(`PalacePlan` + `PalaceScene.cs`) | 旧画法;地底宫阙 | 室内场景:洞壁(种类 5 的陡壁部分)、殿柱梁架、铺地、灯(`SetLamps` 正合适);分部件耐久照观星楼 | 2 轮 |
 | 山道 `mountain_path`(`MountainPath` + `EvilScenes.cs`) | 旧画法;长山路 | 地形网格换种类 5,路面用碎石土路(要给种类 18 加一个「土路」变体或新种类);树借山门的松 | 1 轮 |
 | 皇城 `imperial_city`(`CityPlan` + `CityScene.cs`) | 旧画法;城墙、宫城、坊市、护城河;另有三个子代理正在改玩法 | 等玩法那边收工再动:城墙城门(正阳门)按观星楼院墙 + 城门楼放大,宫殿按楼阁做,街面条石;体量最大 | 4 轮以上 |
-| 锁龙涧 `suolong_gorge`(`SuolongGorge` + `RescueScene.cs`) | 旧画法;峡谷、碎石滩、阵眼、飞舟 | **本轮没做**:崖壁层理、崩积、挂树(种类 5 + 高度场),谷底碎石滩与溪床,阵眼台地做成天然岩台;飞舟加大加器械(分部件耐久)也没做 | 2 轮(飞舟 1.5,场景 0.5~1) |
+| 锁龙涧 `suolong_gorge`(`SuolongGorge` + `RescueScene.cs`) | **地表已换(2026-12-06)**:溪谷地表(种类 23)+ 石板路 / 土路 / 卵石滩、崖面(陡处自动转崖)、溪水、草、崖脚枫与银杏 + 飘落叶 + 积叶,暮色天光走 `MeadowKit.Day`(见下文「自然效果 · Unity 侧」) | 阵眼台地做成天然岩台;崖上的松仍是旧画法(`TownKit.Pine`);崖脚巨岩是圆球捏的,陡坡上露出下半截;飞舟加大加器械(分部件耐久)没做 | 1.5 轮(飞舟 1.5,场景 0~0.5) |
 | 观星楼 `guanxing_tower` | 构件库;分部件耐久;天空已换 `KitSky` | 还差:城门楼后檐、浑天仪龙柱、旗帜兵器架、车辙;凡人兵的受光与雾要对齐(另一路在做) | 0.5 轮 |
 | 猎场 `beast_valley`(`HuntScene.cs`) | 旧画法 | 山谷地形与地面同云海的做法 | 1 轮 |
 
@@ -147,7 +147,7 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 | 溪谷地表 `_Kind 23` | 种类 5(山岩 + 草)之后叠:陡处换崖壁、石板路(两侧压一圈土)、土路、椭圆形卵石滩 | 全局 `uRoad[16]=(x0,z0,x1,z1)`、`uRoadW[16]=(半宽,类型 0 石板/1 土,块尺寸)`、`uBeach[4]=(x,z,半径x,半径z)` | C# 设成全局数组;**CPU 摆草 / 石头时用同一份数据避开路**(`surf_nature.js` 的 `roadDist/beachDist`) |
 | 河石 `_Kind 24` | 圆润的花岗:细粒斑点、石英脉、隐约的层、锈黄风化斑;`wetExt` 另加水线湿痕与青苔 | 底色 | 同上 `qyNatBoulder` |
 
-种类 19~24 的花纹代码在 `surf_nature.js`,用 `#ifdef QY_NAT` 只编进用到它的材质(`surfMat(kind>=19)` 自动加 define)——一个材质编译全部种类会让着色器编译慢到 GPU 超时。Unity 里对应做成 shader_feature 变体。
+种类 19~24 的花纹代码在 `surf_nature.js`,用 `#ifdef QY_NAT` 只编进用到它的材质(`surfMat(kind>=19)` 自动加 define)——一个材质编译全部种类会让着色器编译慢到 GPU 超时。Unity 里对应做成关键字变体 `QY_NAT`(用 `multi_compile_local_fragment` 而不是 `shader_feature`:材质都是运行时建的,`shader_feature` 的变体在打包时会被剔掉)。
 
 ### 踩过的坑(移植时别再踩)
 
@@ -169,3 +169,60 @@ Core 部件清单 ──导出──▶ JSON ──▶ 网页建模(kit.js + 场
 - 草比例偏大(叶片偏宽),近处像高草。
 - 布幡没有做(风场已可读,接口同树冠:顶点里读 `qyWind`)。
 - 天空 / 远山沿用 `kit.js`,远山表面还有一点像素格感。
+
+### Unity 侧(2026-12-06 移植完,截图 `cmd/out/nature_unity_*.png`)
+
+入口:AutoShot 命令 `nature`(演示台,1:1 对 `nature.js`)、`nature view a..m`(与网页 `LAB.view` 同一组镜头)、`nature time 秒`、`nature tier low|mid|high`、`nature info`、`nature off`;锁龙涧 `rescue god` / `ch5` 进关即是新外观。测帧:`vsync 0`(只改运行时)+ `perf 秒 标签`;锁龙涧另有 `gorgefx off|on`(关掉草 / 树冠 / 飘落叶 / 溪水作对照)。
+
+| 文件 | 内容 |
+|---|---|
+| `Resources/Shaders/QYSurfNat.hlsl` | 种类 19~24 的花纹(`qyVor / qyNatSlab / qyNatDirt / qyNatPebble / qyNatCliff / qyNatBoulder`)+ 溪谷地表 `qyNatGround`(路 / 滩 / 陡处转崖)。全局 `_QYRoad[16] / _QYRoadW[16] / _QYRoadN / _QYBeach[4] / _QYBeachN` |
+| `Resources/Shaders/QYSurfWet.hlsl` | `wetExt` 移植 `qyWet()`:水下卵石、水线湿痕、青苔、积叶(两层叶形格,远处只算平均色)、积水。材质参数 `_Pebble _Moss _Puddle _Litter _LitA _LitB` |
+| `Resources/Shaders/QYNature.hlsl` | 风场 `qyWindT / qyWindN`(全局 `_QYWindN / _QYWindN2`,时间 `_QYTime`)、烘焙图 `_QYFxMapA/B` + `_QYFxBox`、`fxTrace`(沿光线在高度图上步进)、`qyNatLit`;`qyAerial` 从 QYSurf 挪到这里 |
+| `Resources/Shaders/QYSurf.shader` | 加关键字 `QY_NAT`(种类 ≥19 才编)、`QY_WET`(湿 / 积叶);`fwidth` 在所有分支之前算好(`lw`)传进去 |
+| `Resources/Shaders/QYNatFx.shader` | 实例化的树冠 / 草 / GPU 飘落叶 / CPU 落叶(`_FX_CANOPY/_FX_GRASS/_FX_FALL/_FX_LEAVES`),`StructuredBuffer _Inst` + `RenderMeshIndirect`,含投影与深度 pass |
+| `Resources/Shaders/QYNatWater.shader` | 溪水(`_W_STREAM`:双相位流动、两层法线、绕石势流 + 尾涡 + 水枕白沫、跌水涟漪、浅处透底、岸边泡沫线、天空色 + 菲涅尔 + 高度图反射、水面阴影、日光碎金)与水帘(`_W_FALL`) |
+| `Resources/Shaders/QYNatSpray.shader` | 水珠 / 水雾(`_S_SPRAY/_S_MIST`),位置全在顶点里由时间算 |
+| `Game/NatureKit.cs` | C# 一侧:`Wind(x,z,t)`(与 `qyWindT` 逐项相同)、`PushGlobals`、`AddRoad/AddBeach/ApplyRoads/RoadDist/BeachDist`(与着色器同一份数据)、`MakePath/Nearest/FlowSpeed`、`Bake`、`MakeStream/MakeFall`、`Tree`、`MakeCanopy/MakeGrass/MakeLeafFall/MakeSpray`、`Leaves`(CPU 落叶)、`Inst`(实例化绘制)、`Clear()`(离场清全局) |
+| `Game/NatureScene.cs` | 演示台(`nature.js` 1:1),每帧的 `Driver` 推时间 / 风、更新 CPU 落叶、画实例 |
+| `Game/RescueScene.cs` | 锁龙涧换装(`BuildNature`)+ 暮色天光 `Dusk()` + 每帧 `GorgeFx` |
+| `Game/EnvPolish.cs` | `case "suolong_gorge"` → `RescueScene.Dusk` + 调色 |
+| `Game/AutoShot.cs` / `BuildKit.cs` / `ShanmenDay.cs` | 命令 `nature / vsync / gorgefx`;`SurfMat` 种类 ≥19 自动开 `QY_NAT`;演示台开着时山门落花不画 |
+
+命名:网页的 `uWind / qyWind` 在 Unity 叫 `_QYWindN / qyWindT`——`QYAtmo.hlsl` 里已经有草甸用的 `_QYWind / qyWind`(含义不同),不能重名。
+
+**锁龙涧参数**(全部只是外观,碰撞 / 站位 / Core 数据一字未改):地形网格 480×660 米、2 米一格(旧版 4 米),高度仍取 `SuolongGorge.Height`;材质 = 种类 23 + `QY_WET`(pebble 1、litter 1)。石板路 1 条(落点 → 西岸两处阵眼,半宽 1.3)、土路 3 条(涉溪去东岸、南北两头阵眼,半宽 0.9),共 14 段;卵石滩 4 处(溪弯内侧,6~8 × 16~20 米)。溪 = 沿 `StreamX` 每 2 米一个断面,水面 = 溪床 + 0.45、半宽 4.2、Q = 2.2;溪里 8 块小石(只外观,进 `_QYRock` 让水面绕流起白沫)。碰撞石 16 块按碰撞柱位置大小换成种类 24 的石头;崖脚 70 块巨岩换种类 22(位置同旧版);涧底碎石 60 块换种类 24。崖脚枫 / 银杏 10 棵(树冠叶 3.4 万 + 2.6 万片)、草 16 万丛(成片、避开路滩水和阵眼石台、飞舟落点)、飘落叶 4000 + 4000。烘焙图 680 米见方 512²(1.33 米一格)。风顺涧走 `SetWind(.15, 1, 1.6, 4.5)`。建场景多花约 1.4 秒。
+
+**帧时间**(本机,2560×1440,Ultra,`vsync 0`,编辑器里跑,另一个 Unity 编辑器同时开着;实例化的草 / 叶不计入三角形数):
+
+| 场景 / 镜头 | p50 | 说明 |
+|---|---|---|
+| 演示台 `nature view a`(tier mid) | 14.9 毫秒 | 42 SetPass、108 万三角形(不含实例) |
+| 锁龙涧 落点平视(战斗中) | 10.7 毫秒 | 关掉草 / 树冠 / 落叶 / 溪水 9.4 毫秒 → 这些约 1.3 毫秒 |
+| 锁龙涧 高处俯瞰全涧(战斗中) | 15.2 毫秒 | 关掉同上 13.8 毫秒 → 约 1.4 毫秒 |
+
+同一镜头不同时刻测过一次慢得多(81 毫秒,另一编辑器在编译),数字只在同一次连续测量里可比。地表着色器(种类 23 + 积叶)关不掉单测,网页上它占主场景约 60%,Unity 里已做的省法:路只在离路 1.5 米内算、滩先粗判椭圆、积叶远处不算叶形格、`QY_NAT / QY_WET` 不用的材质不编。
+
+### 各关地面 / 山换装清单与估计工作量
+
+照锁龙涧的做法:地形网格换种类 23(陡处自动成崖)+ `Wet()`,路 / 滩用 `AddRoad / AddBeach`,有水就 `MakePath + MakeStream + Bake`,石头换种类 22 / 24,草 / 树冠 / 落叶用 `NatureKit`,天光写一个 `Dusk / Day` 进 `EnvPolish.Apply`。都只动外观。
+
+| 关卡 | 地面 | 山 / 崖 | 水 | 草木落叶 | 估计 |
+|---|---|---|---|---|---|
+| 锁龙涧 `suolong_gorge` | 已换 | 已换(崖上松仍旧) | 已换 | 已加 | 剩 0.3 轮(松、岩台、巨岩嵌坡) |
+| 猎场 `beast_valley` | 谷地 → 种类 23 + 土路 | 山谷 `hT` → 种类 23 陡处成崖 | 若有溪按锁龙涧 | 草 + 枫 / 松 | 1 轮 |
+| 山道 `mountain_path` | 长路 → 土路 / 石板路(16 段不够要分段换全局) | 种类 23 | 无 | 草、挂树、落叶 | 1 轮 |
+| 云海 `cloud` / `cloudgroup` | 谷地 → 种类 23 | `hT` 换种类 23/5 | 村边小溪可选 | 草 | 1 轮 |
+| 断云谷 `duel` | 种类 23 | 同上 | 无 | 草 | 0.5 轮(要先有夜晚天光参数) |
+| 灵光寺 `lingguang_temple` | 台地石板 → 种类 19 | 崖 → 种类 22 / 23 | 无 | 银杏、积叶(寺院很合适) | 0.5 轮(建筑另算) |
+| 山门广场 `plaza` | 铺地不动 | 山已是种类 5,可换 23 加崖 | 山涧可选 | 落花已有;可加草 | 0.5 轮 |
+| 山门分场景 `herb` / `dock` / `quiet` | 药圃土路、码头卵石滩 | 借山门的山 | 码头可加溪 | 草、落叶 | 各 0.3 轮(建筑另算) |
+| 废城 `mortal_town` | 街面条石(种类 19 的方块变体)+ 车辙 | 远山 | 无 | 少量枯草 | 0.5 轮(建筑另算) |
+| 观星楼 / 皇城 / 古修洞府 | 城内铺地,不适用溪谷地表 | — | 皇城护城河可用 `MakeStream`(Q 很小) | 观星楼院内可加银杏积叶 | 各 0.2~0.5 轮 |
+
+### Unity 侧还没做到位的
+
+- 演示台:近处石板路的格子比网页清楚(分辨率高),远处反差偏大;院里 CPU 落叶在 tier mid 下少(1200);灯笼和球没有泛光;银杏树冠略偏粉。
+- 锁龙涧:崖脚巨岩是圆球捏的,陡坡上会露出悬空的下半截;崖上的松仍是旧画法;溪水远看偏灰白(天空反射为主);烘焙图 1.33 米一格,溪的反射 / 水面阴影比演示台粗;溪里 8 块小石没有碰撞(可穿过)。
+- 草在平坦处成片不明显(噪声阈值偏低),整片涧底偏绿。
+- 帧时间只在本机编辑器测过,没测打包后的目标机。

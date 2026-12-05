@@ -331,6 +331,7 @@ namespace Qingyun.Game
             var sh = Shader.Find("Qingyun/Surf"); if (sh == null) return null;
             var m = new Material(sh) { name = name };
             m.SetFloat("_Kind", d.Kind); m.SetVector("_Base", Lin(d.Hex)); m.SetVector("_Blk", d.Blk); m.SetFloat("_Bump", d.Bump); m.SetFloat("_Cull", d.Two ? 0 : 2); m.SetFloat("_Emit", d.Emit); m.SetFloat("_Parts", parts ? 1 : 0);
+            if (d.Kind >= 19) m.EnableKeyword("QY_NAT");      // 19+ 的花纹(QYSurfNat.hlsl)只编进用到它的材质(JS: m.defines = { QY_NAT })
             return m;
         }
 

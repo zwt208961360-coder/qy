@@ -18,13 +18,21 @@ Shader "Qingyun/Surf"
         _Metal ("Metalness (kind 9)", Float) = 0.2
         _Emit ("Emit (kind 13)", Float) = 0
         _Parts ("Parts (uv1 = part index, ruin)", Float) = 0
+        _Pebble ("Wet: riverbed pebbles", Float) = 0
+        _Moss ("Wet: moss above waterline", Float) = 1
+        _Puddle ("Wet: puddles", Float) = 0
+        _Litter ("Wet: leaf litter", Float) = 0
+        _LitA ("Litter colour A", Vector) = (0.62, 0.4, 0.06, 0)
+        _LitB ("Litter colour B", Vector) = (0.5, 0.1, 0.03, 0)
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "QYAtmo.hlsl"
+    #include "QYNature.hlsl"
     CBUFFER_START(UnityPerMaterial)
     float _Kind; float4 _Base; float4 _Blk; float _Bump; float _Cull; float4 _MainTex_ST; float _Rough; float _Metal; float _Emit; float _Parts;
+    float _Pebble; float _Moss; float _Puddle; float _Litter; float4 _LitA; float4 _LitB;
     CBUFFER_END
     TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
     TEXTURE2D(_QYPartTex);      // 已毁部件表(全局, BuildKit.PartTable)
@@ -64,6 +72,13 @@ Shader "Qingyun/Surf"
         return _QYLampCol.rgb * (sum * _QYLampY.w);
     }
     struct QS { float3 alb; float rough; float metal; float h; float3 emit; };
+    // 自然地表 19~24 与近水 / 积叶: 只编进 QY_NAT / QY_WET 变体(BuildKit.SurfMat 按种类开关键字; NatureKit.Wet 开 QY_WET)
+    #if defined(QY_NAT)
+    #include "QYSurfNat.hlsl"
+    #endif
+    #if defined(QY_WET)
+    #include "QYSurfWet.hlsl"
+    #endif
     // 部件显隐: 已毁部件的几何、未毁部件的残骸 → 顶点塌缩成同一点(三角形面积为零: 不出片元, 也不投影)
     bool qyPartHidden(float2 uv1)
     {
@@ -71,17 +86,10 @@ Shader "Qingyun/Surf"
         float dead = LOAD_TEXTURE2D_LOD(_QYPartTex, uint2((uint)(uv1.x + 0.5), 0), 0).r;
         return (dead > 0.5) != (uv1.y > 0.5);
     }
-    // 大气透视(JS qyAerial): 蓝光先被散掉(远山发蓝), 散进来的光取该视线方向的天空色 → 远景融进天空。只用于本着色器, 公共雾函数不动
-    float3 qyAerial(float3 c, float3 wp)
-    {
-        float3 cam = GetCameraPositionWS(); float3 d = normalize(wp - cam); float a = qyFogAmt(cam, wp);
-        float3 T = pow(float3(1.0 - a, 1.0 - a, 1.0 - a), float3(0.88, 1.0, 1.2));
-        float3 sky = lerp(lerp(_QYSkyHor.rgb, _QYFogCol.rgb, 0.7), _QYFogScat.rgb, pow(saturate(dot(d, _QYMoonDir.xyz)), max(_QYFogScat.a, 1.0)));
-        return c * T + sky * (1.0 - T);
-    }
+    // 大气透视 qyAerial 移到 QYNature.hlsl(水面 / 草 / 落叶共用)
 
     // ---- JS qySurf(base, p, uv, n) 逐行 ----
-    QS qySurf(int kind, float3 base, float3 p, float2 uv, float3 n, float3 cam)
+    QS qySurf(int kind, float3 base, float3 p, float2 uv, float3 n, float3 cam, float lw)
     {
         QS s; s.alb = base; s.rough = 0.8; s.metal = 0.0; s.h = 0.0; s.emit = float3(0.0, 0.0, 0.0);
         float mott = qyFbm(p * 1.7), fine = qyNoise(p * 23.0), big = qyFbm(p * 0.13 + 3.1);
@@ -237,7 +245,10 @@ Shader "Qingyun/Surf"
             s.rough = lerp(0.96, clamp(0.7 + 0.2 * hs - 0.25 * damp + 0.15 * dust - 0.3 * blood, 0.2, 1.0), jm);
             s.h = jm * 0.014 + ((hs - 0.5) * 0.008 + (hb - 0.5) * 0.006) * jm * (1.0 - lod) + fine * 0.0015 + mott * 0.003 - crack * 0.01;
         }
-        else if (kind == 5)
+        #if defined(QY_NAT)
+        else if (kind >= 19 && kind != 23) s = qyNatKind(kind, base, p, uv, n, lw);      // 19 石板路 20 泥土小径 21 卵石滩 22 山石崖壁 24 河石(QYSurfNat.hlsl)
+        #endif
+        else if (kind == 5 || kind == 23)
         {
             float warp = qyFbm(p * 0.05) * 14.0, strata = qyNoise(float3(1.7, (p.y + warp) * 0.55, 2.3)), ridged = 1.0 - abs(2.0 * qyFbm(p * 0.22) - 1.0);
             float3 rock = base * (0.62 + 0.6 * strata) * (0.78 + 0.44 * mott); rock = lerp(rock, rock * float3(1.12, 0.97, 0.8), big);
@@ -251,6 +262,9 @@ Shader "Qingyun/Surf"
             rock = lerp(rock, float3(0.2, 0.21, 0.1) * (0.6 + 0.8 * fine), smoothstep(0.55, 0.75, qyFbm(p * 0.35 + 9.0)) * (0.25 + 0.5 * (1.0 - wall)));      // 苔与地衣
             rock = lerp(rock, float3(0.05, 0.085, 0.04), wall * smoothstep(0.6, 0.72, qyFbm(p * 0.16 + 21.0)) * 0.85);      // 崖壁上挂着的灌木丛
             s.alb = lerp(rock, grass, g); s.rough = lerp(0.9, 1.0, g); s.h = (ridged * 0.3 + bed * 0.12 + fine * 0.02 + mott * 0.08) * (1.0 - g * 0.75);
+            #if defined(QY_NAT)
+            if (kind == 23) qyNatGround(s, p, n, lw);      // 23 溪谷地表 = 山岩 + 崖壁 + 路 + 滩
+            #endif
         }
         else if (kind == 6)
         {
@@ -302,6 +316,9 @@ Shader "Qingyun/Surf"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            // 自然地表 / 近水: 材质在运行时创建, shader_feature 的变体在打包时会被剔掉, 所以用 multi_compile_local(只多出 4 个变体, 不用的材质不编这些代码)
+            #pragma multi_compile_local_fragment _ QY_NAT
+            #pragma multi_compile_local_fragment _ QY_WET
 
             half4 frag(V i, bool ff : SV_IsFrontFace) : SV_Target
             {
@@ -310,9 +327,13 @@ Shader "Qingyun/Surf"
                 float3 cam = qyW(GetCameraPositionWS());
                 float3 n = normalize(i.n); if (!ff) n = -n;
                 if (kind == 7) needleClip(i.p, n, cam);
+                float lw = fwidth(i.p.x) + fwidth(i.p.z);      // 导数在分支外算好(分支里取导数在部分显卡上不稳)
                 QS S;
                 if (kind == 9) { S.alb = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb; S.rough = _Rough; S.metal = _Metal; S.h = 0; S.emit = float3(0.0, 0.0, 0.0); }
-                else S = qySurf(kind, _Base.rgb, i.p, i.uv, n, cam);
+                else S = qySurf(kind, _Base.rgb, i.p, i.uv, n, cam, lw);
+                #if defined(QY_WET)
+                float puddle = qyWet(S, i.p, n, lw);
+                #endif
 
                 // 凹凸: 高度 S.h 的屏幕导数扰动法线(JS normal_fragment_maps 那段; web 空间同为右手系)
                 float dist = length(i.p - cam);
@@ -321,6 +342,9 @@ Shader "Qingyun/Surf"
                 float3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
                 float3 nb = abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2);
                 if (dot(nb, nb) > 1e-12) n = normalize(nb);
+                #if defined(QY_WET)
+                n = normalize(lerp(n, float3(0.0, 1.0, 0.0), puddle));      // 积水压平法线
+                #endif
 
                 float3 L = qyWebSun(), Vv = normalize(cam - i.p), H = normalize(L + Vv);
                 float NoL = saturate(dot(n, L)), NoV = max(dot(n, Vv), 1e-3), NoH = saturate(dot(n, H)), VoH = saturate(dot(Vv, H));

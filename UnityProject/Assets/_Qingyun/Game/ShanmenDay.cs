@@ -117,7 +117,7 @@ namespace Qingyun.Game
             public readonly List<MeadowKit.Layer> Layers = new List<MeadowKit.Layer>(); public readonly List<Object> Owned = new List<Object>();
             void LateUpdate()
             {
-                if (!Active || MeadowScene.On) return;      // 换场景后(Off)或草甸展台打开时不画
+                if (!Active || MeadowScene.On || NatureScene.On) return;      // 换场景后(Off)或草甸 / 自然效果展台打开时不画
                 Shader.SetGlobalFloat("_QYTime", Time.time);
                 var cam = Camera.main; if (cam == null) return;
                 var p = cam.transform.position; Petal.SetVector("_PetalCenter", new Vector4(p.x, p.y + 2, -p.z, 0));      // web 空间

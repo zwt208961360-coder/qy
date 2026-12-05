@@ -211,6 +211,13 @@ namespace Qingyun.Game
                     Grade(new Color(.44f, .44f, .58f), new Color(.66f, .56f, .46f), 0f, new Color(1f, .98f, .97f), 12f);
                     break;
                 }
+                case "suolong_gorge":
+                {
+                    // 锁龙涧暮色(RescueScene.Dusk): 地表 / 溪 / 草 / 落叶走 NatureKit + QYSurf, 天光与山门同一套全局量; 调色: 暗部冷青、亮部暖
+                    RescueScene.Dusk(root);
+                    Grade(new Color(.42f, .46f, .6f), new Color(.7f, .58f, .46f), 0f, new Color(1f, .98f, .97f), 8f);
+                    break;
+                }
                 case "imperial_city":      // 皇城战火之夜(CityScene.cs 已设天色雾带): 冷暗部 + 火光暖亮部
                     Grade(new Color(.4f, .42f, .58f), new Color(.95f, .58f, .36f), -6f, new Color(1f, .95f, .9f), -2f);
                     break;

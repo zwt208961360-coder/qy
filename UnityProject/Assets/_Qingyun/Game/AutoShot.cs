@@ -87,9 +87,12 @@ namespace Qingyun.Game
                     else if (c == "post") Art.PostWeight(float.Parse(a[1]));
                     else if (c == "fabao") log += "fabao " + FabaoModels.Showcase(a.Length > 1 ? a[1] : "all", a.Length > 2 ? float.Parse(a[2]) : 3f) + " | ";      // fabao <id,id|all> <距离>: 法宝精模展台
                     else if (c == "meadow") log += MeadowScene.Command(a);      // meadow [off|time N|ground x z tx tz]: 日间草甸展台(MeadowScene.cs)
+                    else if (c == "nature") log += NatureScene.Command(a);      // nature [off|view a..m|time N|tier low|mid|high|info]: 自然效果演示台(NatureScene.cs, 网页 nature.js 的移植)
                     else if (c == "shanmen") log += ShanmenDay.Command(a);      // shanmen grass|shadow|atmo 0|1: 山门白昼各层开关(ShanmenDay.cs)
                     else if (c == "fabaorot") FabaoModels.Rotate(float.Parse(a[1]));
                     else if (c == "camat") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // camat px py pz tx ty tz [fov]: 固定机位(Unity 坐标, 可选竖直视角); camat 关闭
+                    else if (c == "gorgefx") RescueScene.GorgeFx.Skip = a.Length > 1 && a[1] == "off";
+                    else if (c == "vsync") { QualitySettings.vSyncCount = a.Length > 1 ? int.Parse(a[1]) : 1; Application.targetFrameRate = -1; log += "vsync " + QualitySettings.vSyncCount + " | "; }      // vsync 0: 测帧时间时不被刷新率卡住(只改运行时, 不存盘)
                     else if (c == "webcam") { CamAt = a.Length >= 7; if (CamAt) { CamAtP = new Vector3(float.Parse(a[1]), float.Parse(a[2]), -float.Parse(a[3])); CamAtT = new Vector3(float.Parse(a[4]), float.Parse(a[5]), -float.Parse(a[6])); CamAtFov = a.Length >= 8 ? float.Parse(a[7]) : 0; } }      // webcam px py pz tx ty tz [fov]: 同 camat, 但用网页调试台(WebLab)/Sim 坐标(z 取反), 对齐 shanmen.js 的 VIEWS
                     else if (c == "flylean") { ForceLean = a.Length >= 3; if (ForceLean) { ForceVf = float.Parse(a[1]); ForceVr = float.Parse(a[2]); } }      // flylean vf vr: 本机角色按此速度(前/右, m/s)算倾斜(飞行前冲/转弯姿势); flylean off
                     else if (c == "slashat") log += SlashAt(G, float.Parse(a[1]));      // slashat u: 主角贴近最近的敌人起一次随身剑近身斩, 挥到相位 u 时冻结时间(u&gt;1 = 收招, 1+r); 之后用 rwait / shot / unfreeze
