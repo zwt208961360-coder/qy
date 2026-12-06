@@ -135,7 +135,8 @@ namespace Qingyun.Core.Tests
             RunFight(sim, 1.6f); Assert.True(E.Retreat);
             Assert.Equal(100, X.Rein.Count); Assert.All(X.Rein, u => { Assert.False(u.Def); Assert.Equal(Team.Player, u.A.Team); Assert.Equal(0, u.A.Realm); });
             // 编制: 援军也是十个十人队(筑基队正) + 一名结丹百夫长
-            var sq = X.M.Squads.Where(q => q.Men.Count > 0 && q.Men.All(u => u.Group >= 20)).ToList();
+            // 按"队里有援军"数队: 什长战死的黑甲军散兵会并入最近的同侧队(MortalJoinSquad), 援军队里可能混进一两个(2026-12-06 全员软推后此种子出现 1 人)
+            var sq = X.M.Squads.Where(q => q.Men.Any(u => u.Group >= 20)).ToList();
             Assert.Equal(10, sq.Count); Assert.All(sq, q => Assert.Equal(Tuning.R_JIDI, q.Leader.Realm));
             Assert.NotNull(X.ReinCaptain); Assert.Equal(2, X.ReinCaptain.Realm);
             // 正道撤离: 修士往承天殿退

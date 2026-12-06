@@ -85,7 +85,7 @@ namespace Qingyun.Core.Tests
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg time {tw / n:0}s; avg fallen {fallen / (float)n:0.0}; outcomes {string.Join(", ", how.Select(kv => kv.Key + "=" + kv.Value))}; charges {ch} (hit-actors {chh}), leaps {lp} (hit-actors {lph})");
             _out.WriteLine(sb.ToString());
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "hunt_balance.txt"), sb.ToString());
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .10f, .40f);      // 2026-12-06 人物身体互挡 + 武器的体后实测 25%(10/40), 区间 = 实测 ±15(原 .20~.50), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 35%(14/40), 区间 = 实测 ±15; 原 .53~.83(实测 68%)      // 实测 68%(N=60), 飞剑寻路改进后, 待用户决定(改前 55%: 神识锁定的飞剑不再撞上谷里的石头, 兕更少逃脱 25→16); 原区间 .35~.65(目标 45~55%)
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .25f, .55f);      // 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量)后实测 40%(16/40), 区间 = 实测 ±15, 没有为此调任何数值; 之前: 2026-12-06 人物身体互挡 + 武器的体后实测 25%(10/40), 区间 = 实测 ±15(原 .20~.50), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 35%(14/40), 区间 = 实测 ±15; 原 .53~.83(实测 68%)      // 实测 68%(N=60), 飞剑寻路改进后, 待用户决定(改前 55%: 神识锁定的飞剑不再撞上谷里的石头, 兕更少逃脱 25→16); 原区间 .35~.65(目标 45~55%)
         }
     }
 }

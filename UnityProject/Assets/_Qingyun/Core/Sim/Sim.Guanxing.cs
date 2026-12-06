@@ -143,7 +143,7 @@ namespace Qingyun.Core
         public readonly bool[] Cleared = new bool[6];
         /// <summary>三层掩护上撤的三人(开场就在三层梁上)。</summary>
         public readonly List<Actor> Ambush = new List<Actor>();
-        public bool GateBarked, SummitBarked; public int LastAlive = -1;
+        public bool GateBarked, SummitBarked, DoorDown; public int LastAlive = -1;
         /// <summary>血星: 进行中 / 落点 / 剩余预警秒 / 下一颗倒计时。</summary>
         public bool StarOn; public Vec3 StarPos; public float StarWarnT, StarT = 8f; public int StarN, StarHits;
         /// <summary>Elapsed: 开战秒数; SummitT: 楼下最近一次有进展的时刻(守台三人据此判断"拖过 SummitHoldT")。</summary>
@@ -472,7 +472,7 @@ namespace Qingyun.Core
                 if (stg == 2) GxSay("gx_door", true);
             }
             if (gateOpen && !G.GateBarked) { G.GateBarked = true; G.SummitT = G.Elapsed; GxSay("gx_gate", true); }
-            if (G.Door != null && G.Door.State == StructState.Destroyed && G.Stage < 2) G.SummitT = G.Elapsed;
+            if (G.Door != null && G.Door.State == StructState.Destroyed && !G.DoorDown) { G.DoorDown = true; G.SummitT = G.Elapsed; }      // 楼门被打破只算一次进展(原先门破而主角没进楼时每帧都算, 禁军替站桩的主角破了门, 守台的人就永远不下楼)
             // —— 主角第一次到某层: 喊一句(只是台词, 不触发任何东西) ——
             for (int f = 1; f <= 5; f++)
             {

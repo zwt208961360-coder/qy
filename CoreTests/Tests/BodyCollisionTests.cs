@@ -32,32 +32,65 @@ namespace Qingyun.Core.Tests
         static List<MortalUnit> Units(Sim sim, bool def, GuanxingPlan.Role r) => sim.Evil5Mortals.M.Units.Where(u => u.Def == def && u.S.Role == r && u.Group != 7).ToList();
 
         // ================= 第一步: 身体 =================
-        [Fact] public void Foes_are_pushed_apart_at_once_allies_softly()
+        [Fact] public void Everyone_is_pushed_apart_softly()      // 策划 12-06: 所有人之间都软推(原: 敌我一帧推开)
         {
             var sim = Start(); var M = sim.Evil5Mortals.M;
             var foeA = Units(sim, false, GuanxingPlan.Role.Spear)[0].A; var foeB = Units(sim, true, GuanxingPlan.Role.Spear)[0].A;
             Put(sim, foeA, 0, Z0); Put(sim, foeB, .3f, Z0);
             sim.StepBodies(1 / 60f);
             float d = Sim.FlatDist(foeA.Pos, foeB.Pos); _out.WriteLine($"foes after one frame {d:0.000} (want ≥ {foeA.HbR + foeB.HbR - .01f:0.00})");
-            Assert.True(d >= foeA.HbR + foeB.HbR - .01f, "敌我应当一帧推开: " + d);
+            // 叠进 .54 米(超过软推底线 SoftMaxOverlap × 半径和): 超出底线的部分当帧推开, 剩下的 .25 米按软推慢慢消
+            float floor = (foeA.HbR + foeB.HbR) * (1 - sim.T.BODY.SoftMaxOverlap);
+            Assert.True(d >= floor - .01f && d < foeA.HbR + foeB.HbR - .05f, "敌我一帧只推到软推底线(软推): " + d);
+            for (int i = 0; i < 60; i++) sim.StepBodies(1 / 60f);
+            Assert.True(Sim.FlatDist(foeA.Pos, foeB.Pos) >= foeA.HbR + foeB.HbR - .05f, "一秒后应当基本分开");
 
             var al = Units(sim, false, GuanxingPlan.Role.Spear); var a1 = al[1].A; var a2 = al[2].A;
             Put(sim, a1, 6, Z0); Put(sim, a2, 6.3f, Z0);
             sim.StepBodies(1 / 60f); float d1 = Sim.FlatDist(a1.Pos, a2.Pos);
             for (int i = 0; i < 60; i++) sim.StepBodies(1 / 60f);
             float d60 = Sim.FlatDist(a1.Pos, a2.Pos); _out.WriteLine($"allies: one frame {d1:0.000}, one second {d60:0.000}");
-            Assert.True(d1 > .3f && d1 < .5f, "队友一帧只推开一点: " + d1);
+            Assert.True(d1 >= floor - .01f && d1 < a1.HbR + a2.HbR - .05f, "队友一帧只推到软推底线: " + d1);
             Assert.True(d60 > .8f, "队友一秒后基本分开: " + d60);
         }
 
-        [Fact] public void Cultivator_shoves_mortals_but_mortals_cannot_shove_a_cultivator()
+        /// <summary>软推下两个相向走的敌人不会互相穿过去: 可以挤着擦肩, 不能穿心而过(SoftMaxOverlap 兜底)。</summary>
+        [Fact] public void Foes_walking_head_on_do_not_pass_through_each_other()
+        {
+            var sim = Start(); float dt = 1 / 60f;
+            var a = Units(sim, false, GuanxingPlan.Role.Spear)[0].A; var b = Units(sim, true, GuanxingPlan.Role.Spear)[0].A;
+            Put(sim, a, -3f, Z0, MathF.PI / 2); Put(sim, b, 3f, Z0 + .05f, -MathF.PI / 2);      // 几乎正对着走(错开 5 厘米)
+            float R = a.HbR + b.HbR, minD = 99, side = 0; int cross = -1;
+            for (int i = 0; i < 180; i++)
+            {
+                sim.MoveActor(a, new Vec3(1, 0, 0), false, dt); sim.MoveActor(b, new Vec3(-1, 0, 0), false, dt);
+                sim.UpdateBoxes(a); sim.UpdateBoxes(b); sim.BodyGridInvalidate(); sim.StepBodies(dt);
+                minD = MathF.Min(minD, Sim.FlatDist(a.Pos, b.Pos));
+                if (cross < 0 && a.Pos.X >= b.Pos.X) { cross = i; side = MathF.Abs(a.Pos.Z - b.Pos.Z); }      // 交错的那一刻两人横向错开多少
+            }
+            _out.WriteLine($"head-on: closest {minD:0.000} m (radius sum {R:0.00}, soft floor {R * (1 - sim.T.BODY.SoftMaxOverlap):0.00}); squeezed past at frame {cross}, side-by-side {side:0.000} m");
+            // 穿心 = 中心距小于软推底线; 交错时两人必须横向让开至少底线那么宽(是从旁边挤过去的, 不是从身体里穿过去的)
+            Assert.True(minD >= R * (1 - sim.T.BODY.SoftMaxOverlap) - .02f, "叠得比软推底线还深(穿心): " + minD);
+            Assert.True(cross < 0 || side >= R * (1 - sim.T.BODY.SoftMaxOverlap) - .02f, "交错时没有横向让开: " + side);
+            // 错开半个身位: 可以挤着擦肩走过去
+            Put(sim, a, -3f, Z0 + 3, MathF.PI / 2); Put(sim, b, 3f, Z0 + 3 + .45f, -MathF.PI / 2);
+            for (int i = 0; i < 240; i++)
+            {
+                sim.MoveActor(a, new Vec3(1, 0, 0), false, dt); sim.MoveActor(b, new Vec3(-1, 0, 0), false, dt);
+                sim.UpdateBoxes(a); sim.UpdateBoxes(b); sim.BodyGridInvalidate(); sim.StepBodies(dt);
+            }
+            _out.WriteLine($"offset .45: a {a.Pos}, b {b.Pos}");
+            Assert.True(a.Pos.X > b.Pos.X, "错开半个身位应当能挤着擦肩过去");
+        }
+
+        [Fact] public void Cultivator_cannot_bulldoze_mortals()      // 策划 12-06: 修士不能直接撞开凡人(同质量, 各让一半)
         {
             var sim = Start(); var P = sim.Player;
             var m = Units(sim, true, GuanxingPlan.Role.Spear)[0].A;      // 禁军(敌方)凡人
             Put(sim, P, 0, Z0); Put(sim, m, .4f, Z0);
             var p0 = P.Pos; var m0 = m.Pos; sim.StepBodies(1 / 60f);
             float dp = Sim.FlatDist(P.Pos, p0), dm = Sim.FlatDist(m.Pos, m0); _out.WriteLine($"cultivator moved {dp:0.000}, mortal moved {dm:0.000}");
-            Assert.True(dm > dp * 6, "凡人让开的远多于修士");
+            Assert.True(dp > 0 && dm < dp * 1.5f && dp < dm * 1.5f, "修士与凡人各让一半");
             // 飞在头顶的不挡
             Put(sim, m, .2f, Z0); P.Pos.Y += 2.5f; P.Fly = true; sim.UpdateBoxes(P); var q0 = m.Pos; sim.BodyGridInvalidate(); sim.StepBodies(1 / 60f);
             Assert.True(Sim.FlatDist(m.Pos, q0) < 1e-4f, "高度不重叠不挡");

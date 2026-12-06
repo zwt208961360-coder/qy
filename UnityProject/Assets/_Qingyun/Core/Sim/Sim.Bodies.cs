@@ -63,7 +63,7 @@ namespace Qingyun.Core
             }
         }
 
-        /// <summary>推开时的质量(修士 / 骑兵 / 凡人; 阵眼一类固定物当无穷大)。</summary>
+        /// <summary>推开时的质量(修士 / 骑兵 / 凡人; 飞舟灵核一类固定物当无穷大)。</summary>
         float BodyMass(Actor a)
         {
             if (RescueStatic(a)) return 1e6f;
@@ -72,10 +72,13 @@ namespace Qingyun.Core
             return IsMortalSoldier(a) ? T.BODY.MassMortal : T.BODY.MassCult;
         }
 
-        /// <summary>这一帧不挡人(可穿过): 合剑 / 血遁 / 遁 / 分身 / 兽身 / 被关卡接管的凡人。</summary>
+        /// <summary>这一帧不挡人(可穿过): 阵眼 / 合剑 / 血遁 / 遁 / 分身 / 兽身 / 骑在鸦背上的人 / 被关卡接管的凡人。</summary>
         bool BodyGhost(Actor a)
         {
+            if (Rescue != null && IsRescueEye(a)) return true;      // 阵眼是悬着的阵法光柱(半径 1.8 米), 不占地。当成身体挡人时, 主角不在场同门平均能碎 2 个阵眼、40 种子里 5 局破全阵(不挡: 1.1 个、0 局)
             if (a.Phantom || a.MergeT > 0 || a.BloodDashT > 0 || a.Dashing || HuntBeastPart(a)) return true;
+            if (E5Riders != null && (a.Kind == E5R.RiderKind || a.Kind == E5R.LeadKind))      // 骑在鸦背上的人: 人和坐骑算一个身体(坐骑挡), 不把人从鞍上推下来
+                foreach (var r in E5Riders.Riders) if (r.Man == a) return r.ManState == 0;
             var u = MortalOf(a); return u != null && u.Busy;
         }
 
@@ -103,8 +106,10 @@ namespace Qingyun.Core
                         float d = MathF.Sqrt(d2), nx, nz;
                         if (d > 1e-4f) { nx = dx / d; nz = dz / d; }
                         else { float ang = ((a.Id * 73856093) ^ (b.Id * 19349663)) % 628 * .01f; nx = MathF.Cos(ang); nz = MathF.Sin(ang); }      // 正好叠在一点: 按两人编号定一个方向(确定性)
-                        bool foe = a.Team != b.Team;
-                        float c = (R - d) * (foe ? hard : soft); if (c <= 1e-5f) continue;
+                        bool foe = a.Team != b.Team && !T.BODY.AllSoft;
+                        float pen = R - d, c = pen * (foe ? hard : soft);
+                        if (!foe) c = MathF.Max(c, pen - R * MathUtil.Clamp(B.SoftMaxOverlap, 0, 1));      // 软推的底线: 叠得太深的部分当帧推开(可以挤着擦肩, 不能穿心而过)
+                        if (c <= 1e-5f) continue;
                         float ma = _bgM[i], mb = _bgM[j], wa = mb / (ma + mb), wb = ma / (ma + mb);
                         a.Pos.X -= nx * c * wa; a.Pos.Z -= nz * c * wa; b.Pos.X += nx * c * wb; b.Pos.Z += nz * c * wb;
                         _bgFlag[i] |= 2; _bgFlag[j] |= 2; BodyPushes++; if (foe) BodyHardPushes++;
