@@ -573,6 +573,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Mortals_do_not_idle_next_to_enemies()
         {
             var sim = Start(17); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; var M = X.M;
+            sim.E5Bats.Off = true;      // 2026-12-06 凡人兵器(盾各关挡飞剑)后种子 17 的血蝠在约 89 秒啃碎核心、提前收场(原约 100 秒), 门破后的近身混战只剩十几秒, 只采到 5 个样本(原 58)。这条只看凡人发不发呆, 同 Hall_is_reachable_on_foot_and_by_air 关掉血蝠
             int cases = 0, idle = 0;
             for (int f = 0; f < 30 * 150; f++)
             {

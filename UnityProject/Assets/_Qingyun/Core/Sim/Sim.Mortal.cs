@@ -4,12 +4,13 @@ using System.Collections.Generic;
 namespace Qingyun.Core
 {
     // 与关卡无关的凡人兵作战逻辑(邪道第五章皇城 Sim.Evil5.Army.cs、正道第六章观星楼 Sim.Guanxing.cs 共用这一份; 关卡只给岗位 Post 与地形钩子)。
-    // · 兵种数值: 一律直接读 GxTune(Sim.Guanxing.cs 第 54~68 行 —— 箭/短剑/剑盾/枪/骑兵伤害, 弓箭冷却/射程/箭速/散布, 气血倍率, 盾的耐久/减伤/正面锥/破盾,
-    //   纵跳初速, 骑兵冲锋倍率), 不另抄一份: 改一处各处同变, 同一兵种在各处一致。
+    // · 兵种数值: 一律直接读 GxTune(Sim.Guanxing.cs 开头 —— 弓箭冷却/射程/箭速/散布, 气血倍率, 纵跳初速, 骑兵冲锋倍率), 不另抄一份: 改一处各处同变, 同一兵种在各处一致。
+    // · 兵器(2026-12-06 起是独立物件, Sim.MortalArms.cs): 伤害 / 耐久 / 盾的挡法都在兵器表 MortalArms; 每人身上 A.MainArm / OffArm / SideArm。
+    //   出手伤害取手里那件(ArmMelee / ArmShoots), 命中掉耐久, 用坏了换备用的或拳脚; 弓断了改近战。
     //   动作时序(原观星楼 GxSoldierTick 的那一套, 现已并入这里): 拉弓 .55 秒(床弩瞄 BallistaAim 秒)、剑盾前摇 .35 / 枪 .45 秒、出手间隔 1.4 / 1.6 秒、出手距离 1.9 / 3.0 米、
     //   修士低空悬停在头顶 → 纵跳刺击、骑兵冲锋(≤3.4 秒) → 拨马(1.7 秒)。表现层 GuanxingCrowd 按同一套时序出帧。
     // · 凡人是普通 Actor: Kind = GxSoldierKind, Realm 0(境界决定不会飞: St.CanFly = false), 无护体真气、无法宝, Ai = null(不走 AiBrain; SiegeDrive 等按 Ai == null 跳过)。
-    //   修士的飞剑/剑气、守城器械、余波都照常打得到(HurtActor)。
+    //   修士的飞剑/剑气、守城器械、余波都照常打得到(HurtActor)。凡人的刀箭打修士也走通用伤害结算(HurtActorLight: 禅定罩、护体罡气、蝉蜕衣照常挡; 不给受击无敌)。
     // · 驱动: Sim.UpdateEnemies 里 GxDrive 对"不在观星楼"的 GxSoldierKind 只做一次零输入 MoveActor(重力/碰撞/击退/惯性);
     //   MortalStep 在关卡每帧 Tick 里做决策, 把想走的速度预写进 Vel(下一帧那次 MoveActor 的惯性收敛正好落在它上面), 不重复积分。
     // · 作战优先级(用户定): ① 感知范围内有敌方凡人 → 只打凡人(弓手对射, 盾/枪接战, 骑兵冲阵; 近战够不着就守住阵位);
@@ -139,7 +140,9 @@ namespace Qingyun.Core
         /// <summary>带队修士的 AI(敌我同一套, MortalTune.Cadre*): 破雾倾向只看门派配置里有没有破雾。</summary>
         public static AiState MortalCadreAi(float skill, Loadout L) => new AiState { Skill = skill, Sense = true, CanFly = true, Want = 11, AtkMin = 1.8f, AtkMax = 3.2f, Aggr = 1f,
             WaveP = MortalTune.CadreWaveP, BeamP = L != null && L.Pofog > 0 ? MortalTune.CadreBeamP : 0, PalmP = MortalTune.CadrePalmP, DefP = MortalTune.CadreDefP, MistUse = false, YudengP = 0 };
-        void MortalReset() { _mortalOf.Clear(); _mortalStagT.Clear(); }
+        void MortalReset() { _mortalOf.Clear(); _mortalStagT.Clear(); ArmsReset(); }
+        /// <summary>按编制是远射的兵种(站位 / 战术用; 此刻能不能放箭看手里的弓: ArmShoots)。</summary>
+        static bool MortalRanged(GuanxingPlan.Role r) => r == GuanxingPlan.Role.Archer || r == GuanxingPlan.Role.Officer || r == GuanxingPlan.Role.Ballista;
 
         /// <summary>凡人气血倍率(与 GxSpawnSoldier 第 235 行同一张表)。</summary>
         public static float MortalHpK(GuanxingPlan.Role r)
@@ -167,10 +170,8 @@ namespace Qingyun.Core
             return !u.OffMount;
         }
 
-        static bool MortalRanged(GuanxingPlan.Role r) => r == GuanxingPlan.Role.Archer || r == GuanxingPlan.Role.Officer || r == GuanxingPlan.Role.Ballista;
-
         /// <summary>
-        /// 生成一名凡人兵(建法与 GxSpawnSoldier 相同: Realm 0、无法宝、无护体真气、气血 = 凡人基础 × 兵种倍率, 盾兵带 ShieldGuard 盾耐久)。
+        /// 生成一名凡人兵(建法与 GxSpawnSoldier 相同: Realm 0、无法宝、无护体真气、气血 = 凡人基础 × 兵种倍率), 按兵种发兵器(ArmEquip: 盾兵一面盾 + 腰刀, 弓手弓 + 短刀……)。
         /// def = 表现层配色(true 禁军 / false 黑甲); team = 阵营。
         /// </summary>
         public MortalUnit MortalSpawn(MortalArmy M, GuanxingPlan.Role role, bool def, Team team, string name, float x, float y, float z, float yaw)
@@ -185,7 +186,8 @@ namespace Qingyun.Core
             var A = CreateActor(spec); A.Ai = null;      // 不走 AiBrain
             A.Pos = new Vec3(x, GroundAt(x, y + .3f, z), z); A.Yaw = yaw; A.MaxQi = 0; A.Qi = 0; A.OnGround = true; A.Fly = false; UpdateBoxes(A);
             StoryScaleHp(A, MortalHpK(role));
-            var s = new GxSoldier { A = A, Role = role, Home = A.Pos, HomeYaw = yaw, Guard = role == GuanxingPlan.Role.Shield ? GxTune.ShieldGuard : 0, Active = true, Cd = Rng.Range(.5f, 2.5f), Ally = def, PickT = Rng.Range(0f, .5f) };
+            var s = new GxSoldier { A = A, Role = role, Home = A.Pos, HomeYaw = yaw, Active = true, Cd = Rng.Range(.5f, 2.5f), Ally = def, PickT = Rng.Range(0f, .5f) };
+            ArmEquip(A, role);
             var u = new MortalUnit { S = s, Def = def, Post = A.Pos, PostYaw = yaw };
             M.Units.Add(u); _mortalOf[A] = u;
             return u;
@@ -318,7 +320,9 @@ namespace Qingyun.Core
             int K = Math.Max(1, MortalTune.ThinkK);
             for (int i = 0; i < M.Units.Count; i++)
             {
-                var u = M.Units[i]; if (u.A.Dead || u.A.Gone) continue;
+                var u = M.Units[i];
+                if (u.A.Dead) { if (u.A.MainArm != null || u.A.OffArm != null || u.A.SideArm != null) ArmDropAll(u.A); continue; }      // 倒下: 兵器掉在原地(Sim.MortalArms.cs)
+                if (u.A.Gone) continue;
                 MortalTick(M, u, dt, (M.Frame + u.A.Id) % K == 0);
             }
         }
@@ -382,8 +386,9 @@ namespace Qingyun.Core
             Vec3 dir = dxz > .01f ? new Vec3(to.X / dxz, 0, to.Z / dxz) : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
             bool reach = MortalReach(M, A, H), level = reach && MathF.Abs(dy) < 3.2f;
             Vec3 mv = Vec3.Zero; float face = MathUtil.LookYaw(to.X, to.Z);
-            bool archer = MortalRanged(R), mounted = MortalMounted(M, u);
-            float dmgOf = R == GuanxingPlan.Role.Spear ? GxTune.SpearDmg : R == GuanxingPlan.Role.Shield ? GxTune.ShieldDmg : GxTune.SwordDmg;
+            bool archer = ArmShoots(A), mounted = MortalMounted(M, u);      // 手里有能用的弓才放箭(弓断了改近战, Sim.MortalArms.cs)
+            var arm = ArmMelee(A); bool spear = arm != null && arm.Kind == ArmKind.Spear;      // 近身用的兵器(手里的刀枪 / 弓手腰间的短刀; null = 拳脚)
+            float dmgOf = ArmDmg(arm);
 
             if (s.Act == GxAct.Jump)
             {   // 纵跳刺击(修士低空悬停在头顶)
@@ -394,11 +399,11 @@ namespace Qingyun.Core
             else if (R == GuanxingPlan.Role.Cavalry) mv = MortalCavalry(M, u, dt, dir, dxz, level, H);
             else if (s.Act == GxAct.Wind)
             {   // 近身出手前摇
-                float wind = R == GuanxingPlan.Role.Spear ? .45f : .35f;
+                float wind = spear ? .45f : .35f;
                 if (s.ActT >= wind)
                 {
-                    s.Act = GxAct.Idle; s.StrikeT = Time; s.MeleeCd = R == GuanxingPlan.Role.Spear ? 1.6f : 1.4f;
-                    MortalMelee(M, u, H, dmgOf, R == GuanxingPlan.Role.Spear ? 3.5f : 2.5f);
+                    s.Act = GxAct.Idle; s.StrikeT = Time; s.MeleeCd = spear ? 1.6f : 1.4f;
+                    MortalMelee(M, u, H, dmgOf, ArmHitReach(arm));
                 }
             }
             else if (s.Act == GxAct.Aim)
@@ -415,7 +420,7 @@ namespace Qingyun.Core
             else
             {
                 // —— 近身: 拔剑 / 挺枪 / 盾墙前压 ——
-                float engage = archer ? 6 : u.Why == 1 ? MortalTune.ChargeMortal : R == GuanxingPlan.Role.Shield ? MortalTune.HelpShield : MortalTune.HelpSpear;
+                float engage = archer ? 6 : u.Why == 1 ? MortalTune.ChargeMortal : A.OffArm != null || !spear ? MortalTune.HelpShield : MortalTune.HelpSpear;      // 刀(含盾碎了的盾兵、弓断了的弓手)按盾兵的距离围上去, 枪按枪
                 bool homeOk = FlatDist(A.Pos, u.Post) < u.Leash;
                 // 修士低空悬在头顶(高出 1.6~5.8 米、水平 3.4 米内, 中间没隔着墙/楼板) → 纵身扑刺; 墙头钉死的弓手不跳
                 bool hover = (M.Apart == null || !M.Apart(A.Pos, H.Pos)) && dy > 1.6f && dy < 5.8f && dxz < 3.4f && !s.Fixed;
@@ -425,8 +430,8 @@ namespace Qingyun.Core
                 }
                 else if (level && dxz < engage && (homeOk || dxz < 3))
                 {
-                    float rch = R == GuanxingPlan.Role.Spear ? 3.0f : 1.9f;
-                    if (dxz > rch) mv = (dxz > 8 ? MortalToward(M, A.Pos, H.Pos) : dir) * (R == GuanxingPlan.Role.Spear ? .8f : 1f);
+                    float rch = ArmReach(arm);
+                    if (dxz > rch) mv = (dxz > 8 ? MortalToward(M, A.Pos, H.Pos) : dir) * (spear ? .8f : 1f);
                     else if (s.MeleeCd <= 0) { s.Act = GxAct.Wind; s.ActT = 0; }
                 }
                 else
@@ -464,8 +469,9 @@ namespace Qingyun.Core
         /// </summary>
         Actor MortalPick(MortalArmy M, MortalUnit u, out int why)
         {
-            var A = u.A; bool ranged = MortalRanged(u.S.Role); Actor best = null; float bd = 1e9f, sense = MortalTune.Sense;
+            var A = u.A; Actor best = null; float bd = 1e9f, sense = MortalTune.Sense;
             bool mounted = MortalMounted(M, u); if (mounted && M.MountedSense > 0) sense = M.MountedSense;      // 操弩手: 望斗瞭望看得远, 只挑射界里的
+            bool ranged = ArmShoots(A) || mounted;      // 有弓(或操着床弩)才按远射挑人; 弓断了按近战挑
             for (int i = 0; i < M.Units.Count; i++)
             {
                 var e = M.Units[i]; if (e.Def == u.Def) continue; var B = e.A; if (B.Dead || B.Gone) continue;
@@ -506,7 +512,10 @@ namespace Qingyun.Core
                 if (!s.ChargeHit && A.Chest.DistanceTo(H.Chest) < 2.1f + A.HbR)
                 {
                     s.ChargeHit = true; s.StrikeT = Time;
-                    if (MortalStrike(M, H, GxTune.CavDmg, A, A.Chest, true, 1)) { H.Kb += s.ChargeDir * 11f; H.Stagger = MathF.Max(H.Stagger, .35f); }
+                    var arm = ArmMelee(A); _armPlate = false;      // 冲撞用手里的骑枪(折了换马刀, 伤害随兵器; Sim.MortalArms.cs)
+                    bool hit = MortalStrike(M, H, ArmDmg(arm), A, A.Chest, true, 1);
+                    if (arm != null) ArmWear(A, arm, _armPlate ? arm.Def.WearPlate : arm.Def.WearHit, IsMortalSoldier(H));
+                    if (hit) { H.Kb += s.ChargeDir * 11f; H.Stagger = MathF.Max(H.Stagger, .35f); }
                 }
                 var rel = H.Pos - A.Pos; float along = rel.X * s.ChargeDir.X + rel.Z * s.ChargeDir.Z;
                 bool stuck = s.ChargeT > .8f && A.Hspeed < 4f;
@@ -536,7 +545,10 @@ namespace Qingyun.Core
         {
             if (MortalWeaponStrike(M, u, H, dmg)) return;      // 枪 / 刀按武器的体判定(Sim.WeaponShapes.cs); 纵跳刺击、关掉体判定时走下面的旧距离判定
             var A = u.A; if (H == null || H.Dead || H.Gone || H.Chest.DistanceTo(A.Chest) > reach + H.HbR) return;
-            if (MortalStrike(M, H, dmg, A, A.Chest, true, 1) && !IsMortalSoldier(H) && !H.Dead)
+            var arm = ArmMelee(A); _armPlate = false;
+            bool hit = MortalStrike(M, H, dmg, A, A.Chest, true, 1);
+            if (arm != null && (hit || _armPlate || H.ShieldUp)) ArmWear(A, arm, _armPlate ? arm.Def.WearPlate : arm.Def.WearHit, IsMortalSoldier(H));      // 砍中人 / 砍在盾或防御法宝上都掉耐久
+            if (hit && !IsMortalSoldier(H) && !H.Dead)
             {   // 刀枪砍中修士: 打断(同一修士 StaggerGap 秒内只打断一次)
                 if (!_mortalStagT.TryGetValue(H, out float t0) || Time - t0 > MortalTune.StaggerGap)
                 { _mortalStagT[H] = Time; H.Stagger = MathF.Max(H.Stagger, MortalTune.MeleeStagger); M.Staggers++; }
@@ -558,6 +570,7 @@ namespace Qingyun.Core
             var v = (tgt - from).Normalized() * spd;
             M.Shots.Add(new GxShot { Kind = bolt ? 1 : 0, Pos = from, Vel = v, Dmg = bolt ? GxTune.BallistaDmg : GxTune.ArrowDmg, Src = A, Team = A.Team }); M.Arrows++;
             if (bolt) Sfx("shatter"); else if (s.Tgt != null && s.Tgt.IsPlayer) Sfx("swish");
+            if (!bolt && A.MainArm != null && A.MainArm.Kind == ArmKind.Bow) ArmWear(A, A.MainArm, A.MainArm.Def.WearUse, !(s.Tgt != null && s.Tgt.IsPlayer));      // 弓按箭数掉耐久, 断了改拔短刀(Sim.MortalArms.cs)
         }
 
         /// <summary>箭: 与 GxShots 同一套飞行与命中(打对面阵营的第一个人; 撞墙/落地/3.5 秒消失), 另加关卡的挡箭(护城大阵)。</summary>
@@ -588,7 +601,10 @@ namespace Qingyun.Core
             }
         }
 
-        /// <summary>凡人一击(箭/刀/枪/马; 同 GxStrike): 修士举着防御法宝且朝向来处 → 挡下(扣法力); 凡人盾兵正面也挡; 其余先扣护体真气再扣气血(GxHurt)。</summary>
+        /// <summary>
+        /// 凡人一击(箭/刀/枪/马; 同 GxStrike): 修士举着防御法宝且朝向来处 → 挡下(扣法力); 凡人盾兵正面也挡(扣盾的耐久);
+        /// 打修士走通用伤害结算的轻量版 HurtActorLight(禅定罩 / 护体罡气 / 蝉蜕衣等钩子照常生效, 不给受击无敌); 凡人对砍走 MortalHurt。
+        /// </summary>
         /// <param name="shield">凡人盾兵怎么挡: 0 按正面锥(旧规则: 骑兵冲撞、纵跳) / 1 武器的体已碰到他的盾板(必挡, 不看锥) / 2 武器的体绕过了盾板(不挡)。</param>
         bool MortalStrike(MortalArmy M, Actor H, float dmg, Actor src, Vec3 from, bool blockable, int kind, int shield = 0)
         {
@@ -600,13 +616,14 @@ namespace Qingyun.Core
             }
             bool hm = IsMortalSoldier(H), quiet = hm && (src == null || IsMortalSoldier(src));      // 凡人对砍: 不飘字
             if (blockable && hm && shield != 2) { dmg = MortalShieldBlock(H, dmg, from, quiet, shield == 0); if (dmg <= 1e-3f) return false; }
-            if (hm) MortalHurt(H, dmg, from, quiet); else GxHurt(H, dmg, from, quiet);
+            if (hm) MortalHurt(H, dmg, from, quiet);
+            else if (!HurtActorLight(H, dmg, from)) { M.OnHit?.Invoke(H, src, 2); return false; }      // 被禅定罩 / 罡气 / 蝉蜕衣等整下吃掉: 算挡下
             if (src != null && IsMortalSoldier(src)) { if (!hm) M.HitsOnCultivators++; if (H.Dead) M.Kills++; }
             M.OnHit?.Invoke(H, src, kind);
             return true;
         }
 
-        /// <summary>凡人挨凡人的刀箭: 同 GxHurt(凡人没有护体真气), 但倒下时不走 KillActor —— 几百人对砍, 每倒一个都顿帧/震屏/喊"又倒一个"不合适。</summary>
+        /// <summary>凡人挨凡人的刀箭: 直接扣血(凡人没有护体真气), 倒下时不走 KillActor —— 几百人对砍, 每倒一个都顿帧/震屏/喊"又倒一个"不合适。</summary>
         void MortalHurt(Actor B, float dmg, Vec3 from, bool quiet)
         {
             B.QiHitT = Time; B.Hp -= dmg;
@@ -615,25 +632,21 @@ namespace Qingyun.Core
             if (B.Hp <= 0) { B.Hp = 0; B.Dead = true; B.ShieldUp = false; Events.ActorKilled(B); }
         }
 
-        /// <summary>凡人盾兵正面挡(同 GxShieldBlock: 盾耐久 ShieldGuard, 正面锥内只吃 ShieldBlockK, 一击 ≥ ShieldBreakDmg 破盾)。</summary>
+        /// <summary>
+        /// 凡人盾兵正面挡(各关通用; 数值 MortalArms.Shield): 正面锥内只吃 BlockK, 挡下的那一击整个扣盾的耐久; 一击 ≥ BreakDmg 盾直接碎(漏一半过去);
+        /// 耐久扣光盾碎(Sim.MortalArms.cs 的 ArmBreak)→ 成了只拿腰刀的步卒。挨打时在硬直 / 纵跳里不挡。
+        /// </summary>
         float MortalShieldBlock(Actor B, float dmg, Vec3 from, bool quiet, bool cone = true)
         {
-            var u = MortalOf(B); var s = u?.S; if (s == null || s.Role != GuanxingPlan.Role.Shield || s.Guard <= 0 || B.Stagger > 0 || s.Act == GxAct.Jump) return dmg;
-            var f = new Vec3(MathF.Sin(B.Yaw), 0, MathF.Cos(B.Yaw)); var d = from - B.Pos; d.Y = 0; float l = d.Length; if (cone && (l < .05f || f.Dot(d / l) < GxTune.ShieldCone)) return dmg;      // cone = false: 武器的体已碰到盾板(Sim.WeaponShapes.cs)
-            if (dmg >= GxTune.ShieldBreakDmg) { s.Guard = 0; B.Stagger = .8f; Text(B.Chest, "破盾", "crit"); Sfx("shatter"); return dmg * .5f; }
-            s.Guard -= dmg; if (!quiet) { Text(B.Chest, "盾挡", "clash"); Sfx("ting"); }
-            if (s.Guard <= 0) { s.Guard = 0; B.Stagger = .6f; if (!quiet) Text(B.Chest, "盾裂", "stun"); }
-            return dmg * GxTune.ShieldBlockK;
-        }
-
-        /// <summary>
-        /// 修士的飞剑/剑气/器械/余波打凡人盾兵: 正面挡(同观星楼 GuanxingDamage)。对接点: 需要在 Sim.Hooks.cs 的 HookIncomingDamage 里加一行
-        /// <c>dmg = MortalDamage(B, dmg, from);</c> 才生效(本文件不改别人的钩子表); 没接上时盾兵只挡凡人的刀箭。
-        /// </summary>
-        public float MortalDamage(Actor B, float dmg, Vec3 from)
-        {
-            if (FightKind == GxKind || !IsMortalSoldier(B) || MortalOf(B) == null) return dmg;
-            return MortalShieldBlock(B, dmg, from, false);
+            var sh = B.OffArm; if (sh == null || sh.Broken || sh.Kind != ArmKind.Shield || B.Stagger > 0 || B.Dead) return dmg;
+            var s = MortalOf(B)?.S; if (s != null && s.Act == GxAct.Jump) return dmg;
+            var f = new Vec3(MathF.Sin(B.Yaw), 0, MathF.Cos(B.Yaw)); var d = from - B.Pos; d.Y = 0; float l = d.Length; if (cone && (l < .05f || f.Dot(d / l) < sh.Def.Cone)) return dmg;      // cone = false: 武器的体已碰到盾板(Sim.WeaponShapes.cs)
+            _armPlate = true;
+            var at = B.Chest + f * .45f;
+            if (dmg >= sh.Def.BreakDmg) { B.Stagger = .8f; if (!quiet) { Text(B.Chest, "破盾", "crit"); Sfx("shatter"); } ArmBreak(B, sh, at, true); return dmg * .5f; }      // 一击破盾: 飘"破盾"(不再飘"盾碎")
+            sh.Dur -= dmg; if (!quiet) { Text(B.Chest, "盾挡", "clash"); Sfx("ting"); }
+            if (sh.Dur <= 0) { B.Stagger = .6f; ArmBreak(B, sh, at, quiet); }
+            return dmg * sh.Def.BlockK;
         }
     }
 }

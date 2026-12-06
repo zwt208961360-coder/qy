@@ -94,6 +94,7 @@
 | 1 | `JiangangHit`（护体剑罡，Sim.NewFabao.cs） | |
 | 2 | 敌方举着防御：`GuardHit` 命中 → **`HookGuardHit`** 返回 true 就跳过；否则 `ShieldHit` | `E5BatGuardPass`（皇城）→ `BatGuardHit`（血蝠）→ `FengyuGuardHit` → `XindengGuardHit` → `WudaoGuardHit` |
 | 3 | 与敌方飞行法宝相撞 → **`HookClash`** 返回 true 就跳过；否则 `ResolveClash` → `PowerClash`（Sim.Clash.cs） | `FengyuClash` |
+| 3.5 | 飞剑从正面撞上敌方的盾板 → `FlyPlateHit`（Sim.MortalArms.cs）：按盾的规则扣盾的耐久，漏过去的一点落到持盾者身上，剑像打中人一样收回 | |
 | 4 | 打到敌方身体（`w.Hit` 去重、`Invuln` 挡，血蝠 `BatPierce` 例外）→ **`HookBodyHit`** 返回 true 就跳过；否则 `HurtActor` → 控水珠/破雾 `BindActor` → 飞剑 `HitDur` + `EndFly`；剑气/掌风 `WaveSpend` | `E5BatPass`（皇城）→ `WxBodyHit`（五行）→ `FengyuBodyHit` → `XindengBodyHit` → `BatBodyHit` |
 
 `HitsCollider` 沿剑身取 3 个点，每点按顺序：
@@ -106,7 +107,7 @@
 6. `Env.Colliders` 碰撞柱
 7. `StructureAt` 结构盒子 → `FlSiteFriendly`（自家法坛不挡自家剑）→ `DamageStructure(伤害 × StructDmgK × 剑气 2 × StructRealmK × WxStructK)` + `Events.StructureHit`
 
-出手时的钩子在 `Sim.Actions.cs`：`FireSword` 里五行 `WxSkillFire` / `WxOnFire`，没有飞行法宝的武者改打 `FireQuan`（Sim.Wudao.cs）；`FireWave` 里同样接 `WxSkillFire` / `WxOnFire`。飞行中：`Advance`（御剑 `CtlSteer`、穿云丢追踪、破雾掌沿途 `Disperse`）、`Home`（追踪，锁定时 `DetourCached` 绕障）。
+出手时的钩子在 `Sim.Actions.cs`：`FireSword` 里五行 `WxSkillFire` / `WxOnFire`，没有飞行法宝的武者改打 `FireQuan`（Sim.Wudao.cs）；`FireWave` 里同样接 `WxSkillFire` / `WxOnFire`。飞行中：`Advance`（御剑 `CtlSteer`、穿云丢追踪、破雾掌沿途 `Disperse`）、`Home`（追踪，锁定时 `DetourCached` 绕障；之后 `ShieldDetour` 把敌方凡人的盾当障碍，绕去打侧面 / 背面，Sim.MortalArms.cs）。
 
 ### 1.5 伤害入口：`HurtActor`（`Core/Sim/Sim.Combat.cs`）
 
@@ -121,7 +122,7 @@
 | 3 ⛔ | `HuntDamage` | Sim.Hunt.cs | 兽身/玄甲自行结算 |
 | 4 ⛔ | `RescueDamage` | Sim.Rescue.cs | 阵眼；飞舟灵核转 `ShipCoreDamage`（Sim.RescueShip.cs） |
 | 5 | `Evil4Damage` | Sim.Evil4.cs | 偷袭暴露 / 取丹读条被打断 |
-| 6 | `GuanxingDamage` | Sim.Guanxing.cs | 剑盾兵正面挡（只在观星楼） |
+| 6 | `MortalShieldDamage` | Sim.MortalArms.cs | 举盾的人正面挡（各关通用，扣盾的耐久；原观星楼的 `GuanxingDamage` 与死代码 `MortalDamage` 并入） |
 | 7 | `TempleWardDamage` | Sim.EvilTemple.cs | 金光罩内正道减伤 |
 | 8 | `ChandingAbsorb` | Sim.XSkill.cs | 禅定罩先吸收 |
 | 9 | `XindengDamage` | Sim.Xindeng.cs | 金刚定减伤 |
@@ -129,6 +130,8 @@
 | 11 ⛔ | `FuluDamage` | Sim.Fulu.cs | 天兵正面减伤 / 兵马一击散 |
 | 12 | `WudaoDamage` | Sim.Wudao.cs | 护体罡气以真气代受 |
 | 13 | `ChantuiDamage` | Sim.NewFabao.cs | 蝉蜕衣代受重击 |
+
+轻量版 `HurtActorLight`（同文件）：凡人的刀箭（`MortalStrike`）和血星引（`GxStrike`）打修士走它。钩子、化雾、护体真气都照常，所以禅定罩、护体罡气、蝉蜕衣能挡；但不给受击无敌、不顿帧、不打落防御法宝，击退也轻。
 
 `HurtActor` 里另有**按 Kind 写死的分支**（没进钩子表）：`yanwu`、`lin` 低血喊话，`puppet` 挨打喊话，`zhaoling` 半血进二阶段（改 `Ai.AtkMin/AtkMax/WaveP`）。`KillActor` 里 `yanwu` 死时喊 `win_boss`。
 
@@ -138,8 +141,7 @@
 |---|---|---|
 | `WindHurt` | Sim.Movement.cs | 罡风，直接扣气血 |
 | `BloodHit` | Sim.Blood.cs | 汲血，设计上不被护体真气和防御挡 |
-| `GxHurt`（经 `GxStrike` / `MortalStrike`） | Sim.Guanxing.cs / Sim.Mortal.cs | 凡人兵的刀箭打修士：先扣真气，不给无敌帧 |
-| `MortalHurt` | Sim.Mortal.cs | 凡人对砍凡人，倒下不走 `KillActor` |
+| `MortalHurt` | Sim.Mortal.cs | 凡人对砍凡人，倒下不走 `KillActor`（凡人打修士已改走 `HurtActorLight`，见上） |
 | `CollapseStructure` 压伤 | Sim.Town.cs | 扣 15% 气血上限 |
 | `EyeBroken` 反噬 | Sim.Rescue.cs | 碎眼反噬守卫 |
 | `WxStatusTick` 灼烧 | Sim.Wuxing.Cast.cs | 先烧真气 |
@@ -205,7 +207,7 @@
 | 出口 | 在哪 | 谁用 |
 |---|---|---|
 | `OnFightWon` | Sim.cs（Step 第 17 步） | 所有关的「赢」最终都走这里；各关靠拖住 `EndT` 决定什么时候放行 |
-| `Mode = GameMode.Dead` + `Events.PlayerDefeated` | `HurtActor` / `GxHurt` / `BloodHit` / `WindHurt` 等 | 主角战死 |
+| `Mode = GameMode.Dead` + `Events.PlayerDefeated` | `HurtActor` / `HurtActorLight` / `BloodHit` / `WindHurt` 等 | 主角战死 |
 | `OnEvilFailed` | Sim.Evil.cs（`EvilFail`） | 邪道一到四章 |
 | `OnHuntFailed` | Sim.Hunt.cs（`HuntFail`） | 正道四章 |
 | `OnRescueFailed` | Sim.Rescue.cs（`RescueFail`） | 正道五章 |
@@ -302,14 +304,16 @@ Game 层在各 `GameApp.*.cs` 里接这些回调（见第三节各关）。
 
 | 项 | 位置 |
 |---|---|
-| 通用逻辑 | `Core/Sim/Sim.Mortal.cs`：`MortalTune`、`MortalArmy`（关卡填的地形委托：`Apart/Route/Blocked/Danger/Rear/Anchor/Keep/Mounted/Arc/Morale/OnHit`）、`MortalSpawn`、`MortalOrganize`、`MortalStep` → `MortalLeadTick` + `MortalTick` + `MortalShots`、`MortalStrike`、`MortalShieldBlock`、`MortalHurt`、`MortalCadreAi` |
-| 兵种数值 | **直接读 `GxTune`**（Sim.Guanxing.cs 开头），各关共用一份；`MortalHpK(role)` 走 `StoryScaleHp`（凡人不是修士，允许） |
-| 武器的体 | `Core/Sim/Sim.WeaponShapes.cs`：`MortalWeaponStrike`、`MortalShotHit`、`MeleeSweep`；体表 `Core/Data/WeaponShapes.cs` |
+| 通用逻辑 | `Core/Sim/Sim.Mortal.cs`：`MortalTune`、`MortalArmy`（关卡填的地形委托：`Apart/Route/Blocked/Danger/Rear/Anchor/Keep/Mounted/Arc/Morale/OnHit`）、`MortalSpawn`、`MortalOrganize`、`MortalStep` → `MortalLeadTick` + `MortalTick` + `MortalShots`、`MortalStrike`（打修士走 `HurtActorLight`）、`MortalShieldBlock`、`MortalHurt`、`MortalCadreAi` |
+| 兵器（独立物件） | `Core/Sim/Sim.MortalArms.cs`：兵器表 `MortalArms`（盾 / 腰刀 / 短刀 / 长枪 / 骑枪 / 弓，同一种各关一份）、`ArmDef`、`MortalArm`（种类 + 耐久 + 持有者）、人身上三个槽 `Actor.MainArm/OffArm/SideArm`、`ArmEquip`（按兵种发）、`ArmWear/ArmBreak`（用坏了换手）、`ArmDropAll`（倒下掉在原地）、`ArmPickUp/ArmNear`（以后武道修士捡兵器的入口，这次没有玩法调用）、盾挡钩子 `MortalShieldDamage`、飞剑撞盾 `FlyPlateHit`、飞剑绕盾 `ShieldDetour/ShieldWay`；事件 `SimEvents.ArmBroken` |
+| 兵种数值 | 伤害、盾、耐久都在兵器表 `MortalArms`；`GxTune` 里旧的 `ArrowDmg/SwordDmg/ShieldDmg/SpearDmg/CavDmg/ShieldGuard/ShieldBlockK/ShieldCone/ShieldBreakDmg` 现在转到这张表上。气血、射程、冷却仍在 `GxTune`（Sim.Guanxing.cs 开头）；`MortalHpK(role)` 走 `StoryScaleHp`（凡人不是修士，允许） |
+| 武器的体 | `Core/Sim/Sim.WeaponShapes.cs`：`MortalWeaponStrike`（形状随手里的兵器：长枪 / 刀 / 拳脚）、`MortalShotHit`、`MeleeSweep`、`ShieldPlateOf`（手上有没碎的盾才有盾板）；体表 `Core/Data/WeaponShapes.cs`（新增 `Fist`） |
 | 谁驱动 | 观星楼 `UpdateGuanxing`、飞舟 `UpdateRescueShip`、皇城；每帧零输入 `MoveActor` 由 `GxDrive` 做 |
 | 修士选目标 | `AiBrain.PickTarget` 里 `MortalTune.CultFirstR`（修士先打修士） |
-| 画面 | `Game/MortalCrowd.cs`（实例化画法）、`GuanxingCrowd.cs`、`CityCrowd.cs`（皇城） |
-| 测试 | `GuanxingTests`、`BodyCollisionTests`、`RescueShipTests` |
-| 常见改法 | 改兵种 → `GxTune`；改某关兵的行为 → 该关给 `MortalArmy` 的委托和岗位，不要改 `MortalTick` |
+| 画面 | `Game/MortalCrowd.cs`（实例化画法；`Look` = 盾的裂纹 / 刃的缺口 / 空手 / 换刀，`noBow` = 弓断了）、`GuanxingCrowd.cs`（按身上的兵器挑网格，尸体留着倒下时的样子）、`CityCrowd.cs`（皇城）；碎片 `MortalArmFx.cs` ← `GameEvents.MortalArms.cs` |
+| 测试 | `GuanxingTests`、`BodyCollisionTests`、`RescueShipTests`、`MortalArmsTests` |
+| 文档 | [DESIGN_凡人兵器.md](<DESIGN_凡人兵器.md>) |
+| 常见改法 | 改兵器数值 → `MortalArms`；改兵种气血 / 射程 → `GxTune`；改某关兵的行为 → 该关给 `MortalArmy` 的委托和岗位，不要改 `MortalTick` |
 
 ### 2.8 建筑与场景
 
@@ -345,6 +349,7 @@ Core 只调 `SimEvents` 的虚函数，Game 层 `GameEvents`（partial）覆写�
 | `Events.Fulu.cs` | `FuluCast/FuluAltar/FuluSite/FuluWarn/FuluStrike` | `GameEvents.Fulu.cs` |
 | `Events.Wuxing.cs` | `WxDrawStart/WxCast/WxHit/WxIgnite/WxWallRaised…` | **没有覆写**（`WuxingFx.cs` 直接读 Sim） |
 | `Events.Bodies.cs` | `WeaponBlocked/WeaponSlipped` | **没有覆写** |
+| `Sim.MortalArms.cs`（`SimEvents` partial） | `ArmBroken`（盾碎 / 刀断 / 枪折 / 弓断） | `GameEvents.MortalArms.cs` → `MortalArmFx` |
 
 测试用 `RecordingEvents`（Events.cs 末尾，`HasText/HasSfx`）。Game 侧还有 `Ev.OnStructureChanged`、`Ev.OnKilled`、`Ev.OnPlayerDefeated` 回调（`GameApp.NewSim` 里接）。皇城另有画面直接读 Sim（`Evil5View/Evil5Sky/Evil5Ship/CityCrowd/CityRiders`）。
 
@@ -455,10 +460,10 @@ FightKind 以 `StartFight` 分派链（1.10）为准。平衡测试的统一入�
 | 项 | 内容 |
 |---|---|
 | FightKind | `guanxing`（`Sim.GxKind`，场景 `GuanxingPlan.Scene`） |
-| Core | `Sim.Guanxing.cs`：`GxTune`、`GuanxingState`、`StartGuanxingFight`、`GxSetupHero`、`GxSpawnSoldier/GxCadre/GxSpawnLeader/GxSpawnSquad`、`UpdateGuanxing`、`GxRaiseAlarm`、`GxTasks/GxTask/GxAllyTask/GxFoeTask`、`GxArmyHooks`（给 `MortalArmy` 填委托）、`GxDrive`、`GxStrike/GxHurt`、`GuanxingDamage`、`GxWalled`、`GxStructureFell`、`GxStar`、`GxIndoorRule`、`ExitGuanxing`；`Sim.Mortal.cs`；`Core/World/GuanxingPlan.cs` |
+| Core | `Sim.Guanxing.cs`：`GxTune`、`GuanxingState`、`StartGuanxingFight`、`GxSetupHero`、`GxSpawnSoldier/GxCadre/GxSpawnLeader/GxSpawnSquad`、`UpdateGuanxing`、`GxRaiseAlarm`、`GxTasks/GxTask/GxAllyTask/GxFoeTask`、`GxArmyHooks`（给 `MortalArmy` 填委托）、`GxDrive`、`GxStrike`（经 `HurtActorLight`）、`GxWalled`、`GxStructureFell`、`GxStar`、`GxIndoorRule`、`ExitGuanxing`；`Sim.Mortal.cs`；`Core/World/GuanxingPlan.cs` |
 | Game | `GameApp.Guanxing.cs`、`GuanxingScene.cs`、`GuanxingModel.cs`、`GuanxingParts.cs`、`GuanxingView.cs`、`GuanxingView.Fx.cs`、`GuanxingCrowd.cs`、`MortalCrowd.cs` |
-| 公用钩子 | Step（`UpdateGuanxing`）；`UpdateEnemies`（`GxDrive` 接管）；`HookIncomingDamage`（`GuanxingDamage`）；`CanSee`（`GxWalled`）；`DamageStructure`（`GxStructureFell`）；`StartFight` |
-| 数值表 | `GxTune`（Sim.Guanxing.cs 开头，也是全游戏凡人兵种表） |
+| 公用钩子 | Step（`UpdateGuanxing`）；`UpdateEnemies`（`GxDrive` 接管）；`HookIncomingDamage`（各关通用的 `MortalShieldDamage`）；`CanSee`（`GxWalled`）；`DamageStructure`（`GxStructureFell`）；`StartFight` |
+| 数值表 | `GxTune`（Sim.Guanxing.cs 开头，全游戏凡人兵种的气血 / 射程 / 冷却）；兵器伤害与耐久在 `MortalArms`（Sim.MortalArms.cs） |
 | 胜负 | 楼顶小队出场后全灭 → `G.Won` → `OnFightWon`；主角死；楼下久无进展时楼顶出击（`SummitHoldT`） |
 | 站桩测试 | `GuanxingTests.Standing_still_loses_because_the_summit_squad_comes_down` |
 | 平衡测试 | `GuanxingBalanceTests.Proxy_hero_win_rate_is_about_even` |
@@ -574,9 +579,9 @@ FightKind 以 `StartFight` 分派链（1.10）为准。平衡测试的统一入�
 
 ## 五、顺手发现的问题（只列出，未改）
 
-1. **`MortalDamage` 是死代码**（`Core/Sim/Sim.Mortal.cs`）。它的注释写着要在 `HookIncomingDamage` 加一行才生效，但钩子表里没有。结果：观星楼以外（飞舟、皇城），凡人盾兵挡不住修士的飞剑 / 剑气，只挡凡人刀箭。观星楼靠的是自己的 `GuanxingDamage`。
+1. ~~**`MortalDamage` 是死代码**~~ 已改（2026-12-06 凡人兵器）：`MortalDamage` 和观星楼的 `GuanxingDamage` 并成各关通用的 `MortalShieldDamage`（Sim.MortalArms.cs），飞舟、皇城的盾兵也挡修士的飞剑 / 剑气了。
 2. **伤害钩子顺序可疑**：放大类的 `FengyuDamage`（听雨诀加伤）排在吸收类的 `ChandingAbsorb`（禅定罩）和减伤类的 `XindengDamage`（金刚定）之后。所以禅定罩吸收的是没加成的伤害，听雨加成只乘到打穿以后的余伤上；罩子全部吸收时 `dmg<=0`，`FengyuDamage` 直接返回，听雨蓄势不消耗。
-3. **凡人兵打修士绕过 `HurtActor`**（`GxHurt` / `MortalHurt`），所以禅定罩、护体罡气、蝉蜕衣、金刚定、化雾减伤都挡不了刀箭。不确定是不是有意设计。
+3. ~~**凡人兵打修士绕过 `HurtActor`**~~ 已改（2026-12-06，策划「凡人的刀剑打修士也正常算，这样不会穿过禅定罩了」）：`GxHurt` 删了，凡人打修士走 `HurtActorLight`，钩子照常。凡人对砍凡人仍走 `MortalHurt`。
 4. **钩子藏得深**：邪道四章的 `AiEvil4` 不在 `HookThink` 表里，而是写在 `AiFlee` 开头；邪道一到三章的 `EvilThink` 也从 `AiFlee` 进。只看 `Sim.Hooks.cs` 会漏掉。
 5. **`HurtActor` / `KillActor` / `AiBrain.Think` 里有按 `Kind` 写死的关卡逻辑**（`yanwu`、`lin`、`puppet`、`zhaoling`），没走钩子。
 6. **注释过时**：`AiBrain.XSkill.cs` 说心灯庙 / 风雨楼 AI 会在 `HookThink` 里提前返回，但现在 `AiXindeng` 永远返回 false，`AiFengyu` 只在鸟妖时返回 true。

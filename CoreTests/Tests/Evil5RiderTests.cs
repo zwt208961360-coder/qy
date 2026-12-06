@@ -108,7 +108,9 @@ namespace Qingyun.Core.Tests
                     var p = r.Bird.Pos;
                     Assert.True(Math.Abs(p.X) < CityPlan.HalfX && p.Z > CityPlan.MinZ && p.Z < CityPlan.MaxZ, "off field " + p);
                     if (sim.Evil5.DomeOn) Assert.False(CityPlan.InDome(p), "inside dome " + p + " mode " + r.Mode);
-                    Assert.True(p.Z > (sim.Evil5.DomeOn ? 15 : -5) && p.Z < 140 && Math.Abs(p.X) < 110, "wandered " + p);      // 大阵破后盘旋点移到南墙外护城河上空
+                    bool evading = r.Mode == 6 || (r.Mode == 2 && r.ModeT < 4f);      // 正被敌修追着躲 / 刚躲完往回飞: 可以躲远, 只要不出场(上一条)
+                    if (!evading) Assert.True(p.Z > (sim.Evil5.DomeOn ? 15 : -5) && p.Z < 140 && Math.Abs(p.X) < 110, "wandered " + p + " mode " + r.Mode);      // 大阵破后盘旋点移到南墙外护城河上空
+                    // 2026-12-06 凡人兵器: 皇城的盾兵开始挡修士的飞剑后战局走向变了, 种子 11 里有一只被敌修追着连躲到 X≈121(仍在场内, 刚躲完 Mode 2), 所以躲避中不按盘旋范围卡
                     Assert.Null(r.Tgt);
                 }
             }

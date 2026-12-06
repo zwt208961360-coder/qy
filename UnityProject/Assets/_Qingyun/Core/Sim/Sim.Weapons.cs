@@ -142,6 +142,7 @@ namespace Qingyun.Core
             else return;
             bool bl = false; Vec3 aim = raw;
             if (w.Smart && B != null) aim = DetourCached(w, raw, h, out bl);
+            if (!bl && B != null) { aim = ShieldDetour(w, B, raw, h, out bl); if (bl) w.Aimed = false; }      // 隔着凡人的盾面: 绕去打侧面 / 背面(敌我同一套; 手动御剑不走这里, Sim.MortalArms.cs); 绕的时候目标在侧后方不算"飞过头"
             Vec3 to = raw - w.Pos; float tl = to.Length; if (tl < 1e-3f) return; float cs = to.Dot(w.Dir) / tl;
             if (cs > .7f) w.Aimed = true;
             if (!bl && w.Aimed && cs < PASS_COS) { StopHoming(w); return; }      // 飞过头: 不回头
@@ -425,7 +426,8 @@ namespace Qingyun.Core
                 SegOf(o); float rr = w.R + o.R;
                 if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { if (HookClash(w, o)) { if (w.State != WState.Fly) return; continue; } ResolveClash(w, o); if (w.State != WState.Fly) return; }
             }
-            // 3) 命中对方身体
+            // 3) 命中对方身体(先看是不是从正面撞在凡人的盾板上: Sim.MortalArms.cs)
+            if (FlyPlateHit(w)) return;
             // 粗筛(纯性能, 不改结果): 剑身线段与人身线段的包围盒在任一轴上隔得比两者半径和还远, 就不可能碰上, 省掉几百人 × 每把飞剑的 SegSegDist2
             float bx0 = MathF.Min(w.A.X, w.B.X), bx1 = MathF.Max(w.A.X, w.B.X), by0 = MathF.Min(w.A.Y, w.B.Y), by1 = MathF.Max(w.A.Y, w.B.Y), bz0 = MathF.Min(w.A.Z, w.B.Z), bz1 = MathF.Max(w.A.Z, w.B.Z);
             for (int i = 0; i < Actors.Count; i++)
