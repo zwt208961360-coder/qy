@@ -91,6 +91,8 @@ namespace Qingyun.Core
     {
         public readonly List<MortalUnit> Units = new List<MortalUnit>();
         public readonly List<GxShot> Shots = new List<GxShot>();
+        /// <summary>并队次数(MortalJoinSquad 每并一个兵 +1): 关卡按战术排岗位的, 看到它变了就重排一次(并队时岗位是那一队当时的重心, 战术变了以后会落在旧地方)。</summary>
+        public int Joins;
         public int Frame;
         /// <summary>两点之间隔着走不过去、也看不穿的东西(例如城门没破时的城墙内外)。null = 都连通。</summary>
         public Func<Vec3, Vec3, bool> Apart;
@@ -229,7 +231,7 @@ namespace Qingyun.Core
                 float d = FlatDist(sq.Center, u.A.Pos); if (d < bd) { bd = d; best = sq; }
             }
             if (u.Squad != null) u.Squad.Men.Remove(u);
-            u.Squad = best; if (best == null) { u.Post = u.A.Pos; return; }
+            M.Joins++; u.Squad = best; if (best == null) { u.Post = u.A.Pos; return; }
             var c = best.Center; best.Men.Add(u);
             if (!u.Wall) u.Post = c + new Vec3(Rng.Range(-3f, 3f), 0, Rng.Range(-3f, 3f));
             else u.Post = new Vec3(MathUtil.Clamp(c.X + Rng.Range(-3f, 3f), u.X0, u.X1), u.A.Pos.Y, MathUtil.Clamp(c.Z, u.Z0, u.Z1));

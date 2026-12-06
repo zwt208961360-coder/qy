@@ -227,7 +227,8 @@ namespace Qingyun.Core.Tests
             Assert.True(E.BoomT > boom0, "sonic boom at the overhead pass"); Assert.Empty(E.ShockWarn);      // 余波同时落地
             Assert.InRange(Sim.FlatDist(E.BoomPos, sim.Player.Pos), 0, E5Sky.FLY_OFF + 30f);      // 就在墨寒头顶附近
             RunFight(sim, E5Sky.FLY_DUR); Assert.Equal(-1, E.FlyA); Assert.False(sim.Evil5FlyPos(0, out _));
-            RunFight(sim, E5Sky.FLY_GAP_HI + 1); Assert.Equal(2, E.FlyCount);      // 隔一阵又一趟
+            Assert.InRange(E.NextFlyT, E5Sky.FLY_FIRST + E5Sky.FLY_GAP_LO, E5Sky.FLY_FIRST + .3f + E5Sky.FLY_GAP_HI);      // 隔一阵又一趟(只看排期: 站桩久了攻城军会溃散收场, 那之后不再起飞)
+            Assert.Equal(GameMode.Fight, sim.Mode); E.NextFlyT = sim.FightT; RunFight(sim, .5f); Assert.Equal(2, E.FlyCount);
         }
 
         [Fact] public void Aftershock_warns_first_then_lands_and_hurts_but_does_not_one_shot()

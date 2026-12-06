@@ -77,6 +77,7 @@ namespace Qingyun.Core
             for (int i = 0; i < A.NThr; i++)
             {
                 var th = A.Threats[i]; var wp = th.W; if (th.Blind) continue;
+                if (w is Sim bs && bs.BarrierStops(wp, A.Chest)) continue;      // 罩子挡得住的来剑(皇城护城大阵挡邪道法宝): 不举盾、不遁
                 if (!ai.Seen.TryGetValue(wp, out var rec))
                 {
                     rec = new ThreatRec { T = now, React = .06f + (1 - sk) * .28f + rng.Range(0, .05f) }; ai.Seen[wp] = rec;
@@ -84,8 +85,10 @@ namespace Qingyun.Core
                 if (rec.Plan == null && now - rec.T >= rec.React)
                 {
                     // 邪修血遁要付最大气血 8%: 只为躲护体真气挡不住、且比这 8% 更痛的一击而遁(原先见剑就遁, 1v1 一局自损约半管血)
-                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.BlinkCd <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f && wp.Dmg / MathF.Max(.1f, A.St.Pow) > A.Qi + A.MaxHp * .08f : A.BlinkCd <= 0 && A.Ling > 14);
+                    // 正道人剑合一(起手 22 法力 + 途中每秒 9, 一次约 34): 只为盾挡不住的重招遁(剑气/破雾掌, 或一下掉 28% 以上气血)。
+                    // 原先任何来剑都可能遁(没举盾时 55% 遁), 皇城一局人均遁掉约一管法力, 接战时法力只剩三成(2026-12-06 策划反馈, AiBlinkUsageTests)
                     bool heavyAttack = wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f;
+                    bool canBlink = A.Loadout.Blink && (A.Evil ? A.BloodDashT <= 0 && A.BlinkCd <= 0 && A.Hp > A.MaxHp * .04f && A.Ling >= A.MaxLing * .03f && wp.Dmg / MathF.Max(.1f, A.St.Pow) > A.Qi + A.MaxHp * .08f : heavyAttack && A.BlinkCd <= 0 && A.Ling >= Sim.MergeCost + 2);
                     bool canCounter = false; if (wp.Kind == WeaponKind.Sword) foreach (var s in A.Swords) if (s.State == WState.Orbit && !s.Broken) { canCounter = true; break; }
                     int nClose = 0; for (int j = 0; j < A.NThr; j++) if (!A.Threats[j].Blind && MathF.Abs(A.Threats[j].Eta - th.Eta) < .6f) nClose++;
                     if (heavyAttack && A.Evil && canBlink && rng.Next() < .55f + .4f * sk)
@@ -127,7 +130,7 @@ namespace Qingyun.Core
                                 perp = (perp + away * .8f).Normalized();
                             }
                             if (A.Fly) perp.Y = rng.Range(-.4f, .6f);
-                            if (act.Blink(A, perp.Normalized())) fr.Blink = true;
+                            if (AiBlink(A, perp.Normalized(), act, BkDefend)) fr.Blink = true;
                         }
                         else if (rec.Plan == "counter") { if (act.FireSword(A, null, null, wp, false)) fr.Sword = true; }
                     }
@@ -197,7 +200,7 @@ namespace Qingyun.Core
             if (linHunt && A.Loadout.Blink && T2 != null)
             {
                 float hd = A.Chest.DistanceTo(T2.Chest);
-                if (A.MergeT <= 0 && A.BlinkCd <= 0 && A.Ling > Sim.MergeCost + 4 && hd > 7f && (T2.BloodDashT > 0 || T2.Kind == "yanwu" && hd > 14f)) { if (act.Blink(A, (T2.Chest - A.Chest).Normalized())) fr.Blink = true; }
+                if (A.MergeT <= 0 && A.BlinkCd <= 0 && AtkBlinkMana(A) && Reachable(A, T2.Chest, w) && hd > 7f && (T2.BloodDashT > 0 || T2.Kind == "yanwu" && hd > 14f)) { if (AiBlink(A, (T2.Chest - A.Chest).Normalized(), act, BkLin)) fr.Blink = true; }
                 if (A.MergeT > 0) { A.MergeDir = (T2.Chest - A.Chest).Normalized(); if (hd < 3.2f) { A.MergeT = 0; A.BlinkCd = Sim.MergeCd; } }      // 合体追击: 一路咬住目标, 贴身即现身缠斗
             }
             // —— 腾空管理(与玩家同样耗法力) ——

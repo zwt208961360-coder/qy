@@ -77,7 +77,7 @@ namespace Qingyun.Core
         public readonly SiegeLadder[] Ladders = { new SiegeLadder(), new SiegeLadder() };
         public int Phase = -1, DefN, AtkN;
         /// <summary>阵位版本(阶段 / 清场 / 骑兵回撤 / 撤离 任一变化就重排阵位)。</summary>
-        public int PostKey = -1;
+        public int PostKey = -1, JoinsSeen;
         /// <summary>门内广场已清场(枪兵与破阵手上城墙) / 骑兵反冲锋结束的时刻。</summary>
         public bool Cleared; public float ClearT = -99, SallyEndT = -99;
         /// <summary>统计: 齐射次数 / 骑兵冲锋次数(门破前、门破后) / 上了城墙的人 / 凡人砸东西的次数。</summary>
@@ -414,6 +414,7 @@ namespace Qingyun.Core
             E5GuardTick(X);      // 守门百人队: 开上门洞 / 前排补位 / 人墙还立不立着
             E5BraceTick(X);      // 黑甲军见骑兵出城就地结阵, 骑兵冲锋结束后解阵
             if (E.Phase == 2 && !X.Cleared && !E.Retreat && E5PlazaClear(X, Time >= X.ClearT)) { X.Cleared = true; E5SendUpWall(X); }
+            if (X.M.Joins != X.JoinsSeen) { X.JoinsSeen = X.M.Joins; X.PostKey = -1; }      // 有人并队: 按当时的战术重排一次(否则并进来的兵守着并队那一刻的队伍重心, 例如溃散集结后还站在外城待命线)
             if (E.Retreat && X.M.Frame % 30 == 0)
                 foreach (var u in X.M.Units)      // 撤离后什长阵亡、并入邻队的禁军: 并队时岗位被改成那一队当时的重心(半路上), 重排一次回到殿前 / 核心的岗位
                     if (u.Def && !u.Wall && !u.Busy && !u.A.Dead && u.RoutT <= 0 && u.Post.Z > -80f && u.Group != 10 && u.Group != 12 && u.Group != 13) { X.PostKey = -1; break; }

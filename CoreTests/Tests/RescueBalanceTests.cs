@@ -43,7 +43,7 @@ namespace Qingyun.Core.Tests
 
         public struct Result { public bool Win; public string How; public float T; public int Eyes, Fallen, Reassigns, Pulses, Keepers, Hunters; public float HeroHpK, StepMs, StepMaxMs; public int Actors, Weapons; }
 
-        public static Result RunOne(int seed, float skill = .7f)
+        public static Result RunOne(int seed, float skill = .7f, Action<Sim, float> onStep = null)
         {
             var sim = NewSim(seed);
             sim.StartFight(Sim.RescueKind); sim.Ready = 0; sim.RescueProxyHero(skill);
@@ -52,6 +52,7 @@ namespace Qingyun.Core.Tests
             for (float t = 0; t < RT.TIME_LIMIT + 20; t += 1 / 30f)
             {
                 sw.Restart(); sim.Step(1 / 30f); sw.Stop(); ticks += sw.ElapsedTicks; maxT = Math.Max(maxT, sw.ElapsedTicks); steps++;
+                onStep?.Invoke(sim, 1 / 30f);      // 统计钩子(AiBlinkUsageTests: 遁术用量)
                 if (R.Won) { r.Win = true; r.How = "broken"; break; }
                 if (sim.RescueFailed) { r.How = "timeout"; break; }
                 if (P.Dead) { r.How = "hero_dead"; break; }

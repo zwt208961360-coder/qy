@@ -285,7 +285,7 @@ namespace Qingyun.Core.Tests
             RunFight(sim, 3f);
             _out.WriteLine($"routs {X.Routs[0]} rallies {X.Rallies[0]}, alive {X.M.Alive(false)}, fail {fail}");
             Assert.Null(fail); Assert.False(X.Routed[0]); Assert.Equal(1, X.Rallies[0]);
-            Assert.All(men, u => Assert.True(u.Post.Z < 25f, "post after rallying " + u.Post));      // 重新集结后照原战术往门洞压
+            Assert.All(men, u => Assert.True(u.Post.Z < 25f, "post after rallying " + u.Post + " task " + u.Task + " rout " + u.RoutT + " braced " + X.Braced));      // 重新集结后照原战术往门洞压
         }
 
         [Fact] public void Black_army_rallies_at_once_when_the_reinforcements_arrive()

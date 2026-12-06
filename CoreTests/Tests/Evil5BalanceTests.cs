@@ -69,7 +69,7 @@ namespace Qingyun.Core.Tests
             return sim;
         }
 
-        public static Result RunOne(int seed, float skill = .7f, float cap = 700f, float dt = 1 / 30f)
+        public static Result RunOne(int seed, float skill = .7f, float cap = 700f, float dt = 1 / 30f, Action<Sim, float> onStep = null)
         {
             var sim = Make(seed);
             string fail = null; bool won = false; sim.OnEvilFailed = t => fail = t; sim.OnFightWon = () => won = true;
@@ -108,6 +108,7 @@ namespace Qingyun.Core.Tests
                     }
                 }
                 sw.Restart(); sim.Step(dt); sw.Stop(); double ms = sw.Elapsed.TotalMilliseconds; tot += ms; steps++; if (t > 2 && ms > worst) worst = ms;
+                onStep?.Invoke(sim, dt);      // 统计钩子(AiBlinkUsageTests: 遁术用量)
                 if (r.DomeT < 0 && !E.DomeOn) r.DomeT = t; if (r.GateT < 0 && E.Phase >= 2) r.GateT = t; if (r.RetreatT < 0 && E.Retreat) r.RetreatT = t;
                 if (won || fail != null || P.Dead) break;
             }

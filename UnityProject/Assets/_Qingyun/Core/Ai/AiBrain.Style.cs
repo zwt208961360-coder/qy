@@ -150,9 +150,9 @@ namespace Qingyun.Core
                     // 收割: 远了以身合剑扑上去(AiTacticalBlink 的"欺身"模式负责一路咬住、贴身收剑)
                     if (!ai.StyCommit || T2 == null || !A.Loadout.Blink || A.Evil) return;
                     float d = A.Chest.DistanceTo(T2.Chest);
-                    if (d > 16f && d < 45f && ai.TbMode == 0 && A.MergeT <= 0 && A.BlinkCd <= 0 && A.MoveLockT <= 0 && A.Stagger <= 0 && A.Ling > Sim.MergeCost + A.MaxLing * .2f && w.Time >= ai.TbNext && !T2.Hid)
+                    if (d > 16f && d < 45f && ai.TbMode == 0 && A.MergeT <= 0 && A.BlinkCd <= 0 && A.MoveLockT <= 0 && A.Stagger <= 0 && AtkBlinkMana(A) && w.Time >= ai.TbNext && !T2.Hid && FoeCultivator(T2) && Reachable(A, T2.Chest, w))      // 遁完还有法力灌(AiBrain.Blink.cs AtkBlinkMana; 原先 22 + 两成就扑)
                     {
-                        if (act.Blink(A, (T2.Chest - A.Chest).Normalized())) { fr.Blink = true; ai.TbMode = 2; ai.TbTgt = T2; ai.TbNext = w.Time + TbGap; }
+                        if (AiBlink(A, (T2.Chest - A.Chest).Normalized(), act, BkReap)) { fr.Blink = true; ai.TbMode = 2; ai.TbTgt = T2; ai.TbNext = w.Time + TbGap; }
                     }
                     return;
                 }

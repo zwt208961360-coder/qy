@@ -604,6 +604,14 @@ namespace Qingyun.Core
             if (dh > leash && !(td2 < 10 * 10 && dh < leash * 1.6f)) SteerTo(A, home, dh > 50, dt);
         }
 
+        /// <summary>
+        /// a、b 之间隔着挡人的阵法: 皇城护城大阵在时, 一个在罩内一个在罩外(正道修士出不去、邪道进不来, 见 E5DefKeepInDome / SiegeDomePush)。
+        /// AI 据此不朝罩子另一边遁、不被罩外的幽冥刺牵着跑(AiBrain.Blink.cs Reachable)。别的关卡没有这种阵法, 恒为 false。
+        /// </summary>
+        public bool BarrierBetween(Vec3 a, Vec3 b) => Evil5On && Evil5.DomeOn && CityPlan.InDome(a) != CityPlan.InDome(b);
+        /// <summary>这件法宝飞到 to 之前会被阵法挡下(护城大阵只挡邪道法宝, 见 SiegeWeaponHit): AI 不对它举盾、不遁(AiBrain.AiDefend)。</summary>
+        public bool BarrierStops(Weapon wp, Vec3 to) => wp.Team == Team.Player && BarrierBetween(wp.Pos, to);
+
         /// <summary>从 a 打到 b 这一路不穿过护城大阵(罩子在时邪道法宝撞罩即止)。</summary>
         bool DomeClearShot(Vec3 a, Vec3 b)
         {
