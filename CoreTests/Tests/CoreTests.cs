@@ -268,6 +268,28 @@ namespace Qingyun.Core.Tests
             var s2 = new Sim(); var z = s2.SpawnEnemy("zhaoling", 1, 3, Vec3.Zero); var pu = s2.SpawnEnemy("puppet", 1, 0, Vec3.Zero);
             Assert.Equal(StoryTune.ZhaolingSkill, z.Ai.Skill); Assert.Equal(StoryTune.PuppetSkill, pu.Ai.Skill); Assert.Equal(2, GongfaOf(s2, z));
         }
+
+        /// <summary>试炼木傀儡只有一把飞剑, 别的都不会(策划 2026-12-06): 不举剑格挡、不摄五行(原来会摄土立墙)。</summary>
+        [Fact] public void Puppet_has_one_flying_sword_and_nothing_else()
+        {
+            var sim = new Sim(); var pu = sim.SpawnEnemy("puppet", 1, 0, Vec3.Zero); var L = pu.Loadout;
+            Assert.Equal(1, L.Swords);
+            Assert.False(L.Guard || L.Jade || L.Blink || L.Wave || L.Mist || L.Qi || L.Palm || L.Blood || L.Orb > 0 || L.Pofog > 0);
+            Assert.False(sim.WxCanUse(pu));
+        }
+
+        /// <summary>站着不动必输: 只有一把飞剑的木傀儡也打得倒挂机的主角。</summary>
+        [Fact] public void Idle_hero_loses_to_the_puppet()
+        {
+            int lost = 0;
+            for (int seed = 1; seed <= 8; seed++)
+            {
+                var sim = new Sim(null, null, new SimEvents(), new Rng(seed)); var p = sim.CreatePlayer(); sim.StartFight("puppet"); sim.Ready = 0;
+                for (int i = 0; i < 30 * 300 && !p.Dead; i++) sim.Step(1 / 30f);
+                if (p.Dead) lost++;
+            }
+            Assert.Equal(8, lost);
+        }
         static int GongfaOf(Sim s, Actor a) => s.GongfaLv(a, "qingyun");
     }
 

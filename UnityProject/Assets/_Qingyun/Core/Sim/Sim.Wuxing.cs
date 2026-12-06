@@ -67,7 +67,7 @@ namespace Qingyun.Core
 
         /// <summary>能不能用五行诀: 总开关开、修士(凡人不会)、不是影子/幻影/妖兽部件。</summary>
         public bool WxCanUse(Actor A) => WX.On && A != null && !A.Dead && !A.Gone && A.Realm > 0 && A.DecoyOf == null && !A.Phantom
-            && !(A.Kind != null && (A.Kind == "hunt_beast" || A.Kind.StartsWith("beast_plate", StringComparison.Ordinal)))
+            && !(A.Kind != null && (A.Kind == "hunt_beast" || A.Kind == "puppet" || A.Kind.StartsWith("beast_plate", StringComparison.Ordinal)))      // 试炼木傀儡只会放一把飞剑
             && A != TowerWard;      // 试剑塔护法层冲关中的周牧: 全副心神在冲关, 不摄不放
 
         // ---------------- 功法属性加成 ----------------

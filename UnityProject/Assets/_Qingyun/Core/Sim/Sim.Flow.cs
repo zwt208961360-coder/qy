@@ -103,7 +103,7 @@ namespace Qingyun.Core
             var s = new ActorSpec
             {
                 Kind = kind, Name = boss ? "赵凌" : "试炼木傀儡", Team = Team.Enemy, Realm = realm, Stage = stage, HbR = .5f, Look = boss ? "zhaoling" : "puppet",
-                Loadout = boss ? new Loadout { Swords = T.SLOTS.Sword } : new Loadout { Swords = 2, Guard = true, Jade = false, Blink = false, Wave = false },
+                Loadout = boss ? new Loadout { Swords = T.SLOTS.Sword } : new Loadout { Swords = 1, Guard = false, Jade = false, Blink = false, Wave = false },      // 木傀儡只有一把飞剑, 别的都不会(策划 2026-12-06; 也不摄五行, 见 WxCanUse)
                 Ai = new AiState { Skill = boss ? StoryTune.ZhaolingSkill : StoryTune.PuppetSkill, Sense = boss, CanFly = boss && T.REALMS[realm].Fly, Want = boss ? 9 : 11, AtkMin = boss ? 1.5f : 2.4f, AtkMax = boss ? 3.0f : 3.6f, WaveP = boss ? .18f : 0, DefP = boss ? 1 : .1f, WantFly = boss },
             };
             if (boss) s.Gongfa.Add(new GongfaLv("qingyun", 2));      // 赵凌修有青云心法二层 —— 主角也能得到
