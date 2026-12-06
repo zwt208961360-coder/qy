@@ -116,7 +116,7 @@ namespace Qingyun.Core
                 if (k > 1) { dmg *= k; Text(B.Chest + new Vec3(0, .45f, 0), "听雨 +" + MathUtil.JsRound((k - 1) * 100) + "%", "crit"); Burst(B.Chest, 0x9cc8e8, 14, 6, .4f, .5f); }
             }
             // 鸟妖: 一碰就碎(致命一击不走 KillActor, 不计击杀)
-            if (B.Phantom && dmg >= B.Hp) { Text(B.Chest, "幻影散", "stun"); ShatterPhantom(B); return 0; }
+            if (B.Phantom && B.FlKind == FlTroop.None && dmg >= B.Hp) { Text(B.Chest, "幻影散", "stun"); ShatterPhantom(B); return 0; }
             return dmg;
         }
 
@@ -492,7 +492,7 @@ namespace Qingyun.Core
         void TickYudeng(Actor A, float dt)
         {
             if (A.YudengCd > 0) A.YudengCd = MathF.Max(0, A.YudengCd - dt);
-            if (A.Phantom)
+            if (A.Phantom && A.FlKind == FlTroop.None)      // 符箓兵马另由 Sim.Fulu.cs 管
             {
                 var S = A.Summoner; A.ShieldUp = false;      // 不能格挡
                 if (A.Hp <= 0) { ShatterPhantom(A); return; }

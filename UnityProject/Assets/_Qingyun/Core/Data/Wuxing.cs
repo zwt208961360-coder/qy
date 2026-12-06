@@ -106,6 +106,8 @@ namespace Qingyun.Core
                 new WxAffinity(Wx.Water, false, WxForm.Rain, "命中处落一片雨幕(幕里的敌人锁不住幕外的人), 目标锁定距离变短", "命中挂「湿」, 目标锁定距离变短") },
             ["xindeng"] = new[] { new WxAffinity(Wx.Fire, false, WxForm.Lamp,      // 心灯录: 阴火(丁)
                 "身边悬一盏灯: 照出匿踪与雾里的敌人, 灯下队友回气血", "命中后目标被「照见」") },
+            ["mengwei"] = new[] { new WxAffinity(Wx.Wood, true, WxForm.Plain) },      // 龙虎坛盟威箓: 阳木(震·雷); 雷形态暂未做, 按白板阳木(Sim.Fulu.cs)
+            ["mingqi"] = new[] { new WxAffinity(Wx.Metal, false, WxForm.Plain) },      // 冥约会冥契: 阴金(兑·辛, 兑为口舌交易、骨属金); 按白板阴金
         };
 
         /// <summary>体内五行的显示名: 「体内五行·剑芒」。</summary>

@@ -18,6 +18,7 @@ namespace Qingyun.Core
             dmg = ChandingAbsorb(B, dmg, from);      // 禅定罩先吸收(Sim.XSkill.cs)
             dmg = XindengDamage(B, dmg, from);
             dmg = FengyuDamage(B, dmg, from);
+            dmg = FuluDamage(B, dmg, from); if (dmg <= 0) return 0;      // 符箓兵马: 天兵正面减伤 / 一击散去(Sim.Fulu.cs)
             dmg = WudaoDamage(B, dmg, from);        // 护体罡气: 以真气代受(Sim.Wudao.cs)
             dmg = ChantuiDamage(B, dmg, from);      // 蝉蜕衣: 重击由衣服代受(Sim.NewFabao.cs)
             return dmg;
@@ -43,6 +44,6 @@ namespace Qingyun.Core
     public static partial class AiBrain
     {
         static bool HookThink(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
-            => AiWuxing(A, dt, w, act, ref fr) || AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr) || AiWudao(A, dt, w, act, ref fr);
+            => AiFulu(A, dt, w, act, ref fr) || AiWuxing(A, dt, w, act, ref fr) || AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr) || AiWudao(A, dt, w, act, ref fr);
     }
 }

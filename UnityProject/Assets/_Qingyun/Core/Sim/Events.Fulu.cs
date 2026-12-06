@@ -1,0 +1,15 @@
+namespace Qingyun.Core
+{
+    /// <summary>符箓两派的表现事件(默认空实现; Game/GameEvents.Fulu.cs 转给 FuluFx)。兵马本身是普通 Actor, 由 ActorView 按 Tag(fl_shield / fl_thunder / fl_bone)画。</summary>
+    public partial class SimEvents
+    {
+        /// <summary>起手: kind 0 = 都功印·立坛(读条), 1 = 黄铜瓶·立契, 2 = 五雷符, 3 = 勾魂符。</summary>
+        public virtual void FuluCast(Actor a, int kind) { }
+        /// <summary>坛立起 / 收起(坛的位置在 a.FlAltar)。</summary>
+        public virtual void FuluAltar(Actor a, bool on) { }
+        /// <summary>落雷预警圈: kind 0 = 五雷符, 1 = 雷将掌心雷; warn 秒后落下。</summary>
+        public virtual void FuluWarn(Vec3 at, float r, float warn, int kind) { }
+        /// <summary>落雷 / 勾魂符命中: kind 0 = 五雷符, 1 = 掌心雷, 2 = 勾魂符。</summary>
+        public virtual void FuluStrike(Vec3 at, float r, int kind) { }
+    }
+}
