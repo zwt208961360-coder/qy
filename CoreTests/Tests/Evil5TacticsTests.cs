@@ -197,6 +197,124 @@ namespace Qingyun.Core.Tests
             Assert.True(X.FirstCavChargeT >= t0, "charge came before the gate broke");
         }
 
+        /// <summary>
+        /// 策划 2026-12-06「黑甲军结阵挡骑兵」: 骑兵出城反冲锋时, 门外的黑甲盾兵朝骑兵来处横成一排(间距 ShieldRowSp)、枪兵两排在盾后、都尉旗手在阵后; 不追骑兵;
+        /// 骑兵冲锋结束后解阵, 按原战术往门洞压上去。
+        /// </summary>
+        [Fact] public void Black_army_braces_against_the_cavalry_sally_then_presses_on()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            // 门破前骑兵钉成不死(同 Cavalry_counter_charges_only_after_the_gate_breaks: 攻方结丹的飞剑常在门破前就把门后的骑兵杀光); 门破时还原成原本的血量
+            var cavs = X.M.Units.Where(u => u.Def && u.Group == 19).ToList(); float cavHp = cavs[0].A.MaxHp;
+            foreach (var u in cavs) u.A.MaxHp = u.A.Hp = 1e6f;
+            Run(sim, 20f); BreakEyes(sim);
+            int rn = E5.ROUT_N, rm = E5.ROUT_M; E5.ROUT_N = E5.ROUT_M = 0;
+            try
+            {
+                // 只看凡人对凡人: 两边攻守修士都撤掉(反冲锋的正道修士会从头顶上把阵打散, 攻城修士的飞剑会在骑兵撞上阵之前把骑兵杀光); 带队的队正留着
+                foreach (var a in E.Defenders.Concat(E.Attackers).Where(a => !a.Dead).ToList()) sim.KillActor(a); E.NextReinT = 1e9f;
+                RunFight(sim, 25f);      // 黑甲军退到墙头射程外待命(按战斗时钟: 杀人有顿帧)
+                Assert.False(X.Braced);
+                foreach (var u in cavs) u.A.MaxHp = u.A.Hp = cavHp;
+                var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); RunFight(sim, .2f);
+                Assert.True(X.Braced, $"black army did not brace when the cavalry sallied: phase {E.Phase} mode {sim.Mode} braceT {X.BraceT} men {X.BraceMen} t {sim.Time:0.0} sallyEnd {X.SallyEndT:0.0} xph {X.Phase} ready {sim.Ready} failed {sim.EvilFailed} {E.Fail} won {E.Won} pdead {sim.Player.Dead} cav {cavs.Count(u => !u.A.Dead)} black outside {X.M.Units.Count(u => !u.Def && !u.A.Dead && u.A.Pos.Z > 26)}");
+                var C = X.BraceC; var f = X.BraceF; var rt = new Vec3(-f.Z, 0, f.X); float sp = sim.T.BODY.ShieldRowSp;
+                var mouth = new Vec3(0, 0, CityPlan.MoatOut - 6f) - C; mouth.Y = 0;
+                Assert.True(f.Dot(mouth.Normalized()) > .99f, "formation does not face the gateway");
+                var cav = X.M.Units.Where(u => u.Def && u.Group == 19 && !u.A.Dead).ToList();
+                var cc = cav.Aggregate(Vec3.Zero, (s, u) => s + u.A.Pos) / cav.Count;
+                Assert.True((cc - C).Dot(f) > 20f, "cavalry are not in front of the formation");
+                var line = X.Brace.Where(b => b.Kind == 0).ToList(); var spears = X.Brace.Where(b => b.Kind == 1).ToList();
+                Assert.True(line.Count >= 15, "shield row " + line.Count); Assert.True(spears.Count >= 15, "spear rows " + spears.Count);
+                Assert.All(line, b => Assert.Equal(GuanxingPlan.Role.Shield, b.U.S.Role));
+                Assert.All(spears, b => Assert.Equal(GuanxingPlan.Role.Spear, b.U.S.Role));
+                // 盾排是一条横线(间距 ShieldRowSp), 枪在盾后
+                var lat = line.Select(b => (b.P - C).Dot(rt)).OrderBy(v => v).ToList();
+                for (int i = 1; i < lat.Count; i++) Assert.InRange(lat[i] - lat[i - 1], sp - .01f, sp + .01f);
+                Assert.All(line, b => Assert.InRange((b.P - C).Dot(f), -.01f, .01f));
+                Assert.All(spears, b => Assert.InRange((b.P - C).Dot(f), -3f, -1f));
+                Assert.All(X.Brace.Where(b => b.Kind >= 2), b => Assert.True((b.P - C).Dot(f) < -3.5f));
+                // 不追骑兵: 冲锋期间阵线上的人基本都在岗(被马撞开一下不算)
+                int samples = 0, near = 0, far = 0; float t1 = X.SallyEndT - .5f; bool formed = false;
+                for (int k = 0; sim.Time < t1 && X.Braced; k++)
+                {
+                    sim.Step(1 / 30f); if (k % 15 != 0 || sim.Time - X.BraceT < 5f) continue;
+                    foreach (var b in X.Brace) if (b.Kind <= 1 && b.U != null && !b.U.A.Dead) { samples++; float dd = Sim.FlatDist(b.U.A.Pos, b.P); if (dd < 1.6f) near++; if (dd > 6f) far++; }
+                    if (!formed) { formed = true; _out.WriteLine($"5 s in: line at post {near}/{samples}"); }
+                }
+                _out.WriteLine($"brace {X.BraceMen} men, shield row {X.BraceN}, fills {X.BraceFills}; line samples {samples}: at post {near}, >6 m off {far}; cav charges {X.CavChargesAfter}, cav alive {X.M.Units.Count(u => u.Def && u.Group == 19 && !u.A.Dead)}, black alive {X.M.Alive(false)}");
+                Assert.True(samples > 100);
+                Assert.True(near >= samples * .6f, $"formation not held: {near}/{samples}");
+                Assert.True(far <= samples * .05f, $"line men chased: {far}/{samples}");
+                // 骑兵冲锋结束: 解阵, 按原战术压上去
+                RunFight(sim, MathF.Max(0, X.SallyEndT - sim.Time) + .5f);
+                Assert.False(X.Braced); Assert.True(X.BraceEndT > 0);
+                Assert.DoesNotContain(X.M.Units, u => u.Task == 10);
+                var press = X.M.Units.Where(u => !u.Def && !u.A.Dead && (u.Group == 0 || u.Group == 1) && !u.Wall).ToList();
+                Assert.All(press, u => Assert.True(u.Post.Z < 25f, "post after the sally " + u.Post));      // 门洞(顶着人墙: 盾 z≈10、枪排到 z≈21; 人墙没了就进门内)
+                float z0 = press.Average(u => u.A.Pos.Z);
+                RunFight(sim, 8f);
+                float z1 = press.Where(u => !u.A.Dead).Average(u => u.A.Pos.Z);
+                _out.WriteLine($"after the sally: shields/spears mean z {z0:0} -> {z1:0}");
+                Assert.True(z1 < z0 - 10f, "black army did not press on after the cavalry charge");
+            }
+            finally { E5.ROUT_N = rn; E5.ROUT_M = rm; }
+        }
+
+        // ===== 凡人溃散不判负(策划 2026-12-06: 「凡人溃散不判定失败, 只是凡人溃散。有支援前来或者一段时间后凡人会继续往回杀。」) =====
+        /// <summary>把一边的凡人杀到只剩 keep 个(留下的挑地面上编组 keepGroups 里的)。</summary>
+        static void CullMortals(Sim sim, bool def, int keep, params int[] keepGroups)
+        {
+            var X = sim.Evil5Mortals; var men = X.M.Units.Where(u => u.Def == def && !u.A.Dead).ToList();
+            var stay = men.Where(u => !u.Wall && keepGroups.Contains(u.Group)).Take(keep).ToList();
+            foreach (var u in men) if (!stay.Contains(u)) sim.KillActor(u.A);
+        }
+
+        [Fact] public void Black_army_rout_is_not_a_loss_and_rallies_after_a_while()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; string fail = null; sim.OnEvilFailed = t => fail = t;
+            BreakGate(sim); E.NextReinT = 1e9f; RunFight(sim, 3f);
+            Assert.False(X.Routed[0]);
+            CullMortals(sim, false, E5.ROUT_M - 1, 0, 1); RunFight(sim, .5f);
+            Assert.Null(fail); Assert.Equal(GameMode.Fight, sim.Mode); Assert.False(sim.EvilFailed);
+            Assert.True(X.Routed[0], "black army did not rout"); Assert.False(X.Braced);
+            var men = X.M.Units.Where(u => !u.Def && !u.Wall && (u.Group == 0 || u.Group == 1)).ToList();
+            Assert.All(men, u => Assert.True(u.Post.Z > 80f, "routed post " + u.Post));      // 撤回外城待命线(墙头弓手射程外)
+            RunFight(sim, E5.RALLY_T - 2f); Assert.True(X.Routed[0], "rallied too early");
+            RunFight(sim, 3f);
+            _out.WriteLine($"routs {X.Routs[0]} rallies {X.Rallies[0]}, alive {X.M.Alive(false)}, fail {fail}");
+            Assert.Null(fail); Assert.False(X.Routed[0]); Assert.Equal(1, X.Rallies[0]);
+            Assert.All(men, u => Assert.True(u.Post.Z < 25f, "post after rallying " + u.Post));      // 重新集结后照原战术往门洞压
+        }
+
+        [Fact] public void Black_army_rallies_at_once_when_the_reinforcements_arrive()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; string fail = null; sim.OnEvilFailed = t => fail = t;
+            BreakGate(sim); E.NextReinT = 1e9f; RunFight(sim, 3f);
+            CullMortals(sim, false, E5.ROUT_M - 1, 0, 1); RunFight(sim, .5f);
+            Assert.True(X.Routed[0]);
+            E.HoldT = E5.HOLD_T; RunFight(sim, .3f);      // 援军百人队到(门破满 HOLD_T 秒)
+            Assert.True(E.Retreat); Assert.Equal(100, X.Rein.Count);
+            Assert.False(X.Routed[0], "remnants did not rally with the reinforcements"); Assert.Equal(1, X.Rallies[0]);
+            Assert.Null(fail);
+            var rem = X.M.Units.Where(u => !u.Def && !u.A.Dead && !u.Wall && (u.Group == 0 || u.Group == 1)).ToList();
+            Assert.All(rem, u => Assert.True(u.Post.Z < -40f, "remnant post " + u.Post));      // 残兵和援军一起往承天殿去
+        }
+
+        [Fact] public void Guard_army_rout_follows_the_same_rule()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; bool won = false; sim.OnFightWon = () => won = true;
+            BreakGate(sim); E.NextReinT = 1e9f; RunFight(sim, E5Army.GUARD_DELAY + 1f);
+            Assert.True(X.GuardUp); Assert.False(X.Routed[1]);
+            CullMortals(sim, true, E5.ROUT_M - 1, 24, 25); RunFight(sim, .5f);
+            Assert.True(X.Routed[1], "guard army did not rout"); Assert.False(won); Assert.False(E.Won);
+            var men = X.M.Units.Where(u => u.Def && !u.A.Dead && !u.Wall).ToList();
+            Assert.All(men, u => Assert.True(u.Post.Z < -80f, "routed guard post " + u.Post));      // 退到承天殿前
+            RunFight(sim, E5.RALLY_T + 1f);
+            Assert.False(X.Routed[1]); Assert.Equal(1, X.Rallies[1]);
+            if (!E.Retreat) Assert.All(men.Where(u => !u.A.Dead && u.Group >= 24), u => Assert.True(u.Post.Z > 0f, "guard did not go back to the gateway " + u.Post));      // 集结后重开门洞
+        }
+
         [Fact] public void Black_army_clears_the_plaza_then_takes_the_wall()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;

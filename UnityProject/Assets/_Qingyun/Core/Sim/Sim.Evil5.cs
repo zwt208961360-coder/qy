@@ -36,8 +36,12 @@ namespace Qingyun.Core
         // —— 失败线 ——
         /// <summary>总时限(远空分出胜负) / 超时未破阵 / 超时未破门(正道拖时间成功)。</summary>
         public static float TIME_LIMIT = 600f, DOME_LIMIT = 240f, GATE_LIMIT = 390f;
-        /// <summary>溃散: 攻城修士(E.Attackers)少于 ROUT_N, 或邪道地面凡人(含援军)少于 ROUT_M。</summary>
+        /// <summary>溃散: 攻城修士(E.Attackers)少于 ROUT_N → 判负。一边的凡人(含援军)少于 ROUT_M → 只是这边凡人溃散(不判负, 敌我同一套; 策划 2026-12-06:
+        /// 「凡人溃散不判定失败, 只是凡人溃散。有支援前来或者一段时间后凡人会继续往回杀。」见 Sim.Evil5.Army.cs E5MortalRoutTick)。</summary>
         public static int ROUT_N = 8, ROUT_M = 15;
+        /// <summary>凡人溃散后过 RALLY_T 秒重新集结杀回去(攻方有援军百人队到了则立即集结、合在一起推进)。
+        /// 20 秒: 从门洞(z≈0)撤到外城待命线(z≈90, 墙头弓手射程外)约 90 米, 凡人跑速 6.2 米/秒约 15 秒, 到了喘口气、整队约 5 秒再回头。</summary>
+        public static float RALLY_T = 20f;
         // —— 正道修士随骑兵反冲锋(2026-12-06 策划: 「正道不再出去骚扰, 而是等阵破后和骑兵一起反冲锋」; 原出阵骚扰 HAR_OUT / HAR_REST / HAR_HP 已撤) ——
         /// <summary>反冲锋的修士人数(从守方开局修士里分出, SiegeRole 6; 人数同原骚扰队)。大阵在时他们在门后待命、不出罩子。</summary>
         public static int DEF_HARASS = 8;
@@ -305,8 +309,8 @@ namespace Qingyun.Core
             Evil5RidersTick(dt);      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
             if (E.Won) return;      // 承天殿塌了(HallCheck → Evil5Win)
             // —— 失败线 ——
-            var X5 = Evil5Mortals; int mortalsLeft = X5 != null ? X5.M.Alive(false) : 999;
-            if (E.AttackersAlive < E5.ROUT_N || mortalsLeft < E5.ROUT_M) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的人折了大半，剩下的四散出城。皇城没破。"); return; }
+            // 只看攻城修士; 凡人溃散不判负, 只是退下去、过一阵或援军到了再杀回来(E5MortalRoutTick, Sim.Evil5.Army.cs)
+            if (E.AttackersAlive < E5.ROUT_N) { E.Fail = "rout"; if (!E5Say("rout")) Bark("厉无咎", "撤——撤出外城！", true); EvilFail("攻城的修士折了大半，剩下的四散出城。皇城没破。"); return; }
             if (E.Phase == 0 && FightT > E5.DOME_LIMIT) { E.Fail = "time_dome"; Bark("厉无咎", "薄弱处磨不穿……正道拿命在拖！撤！", true); EvilFail("护城大阵到底没破。正道的人守在罩里拼死护阵，硬是把时辰拖了过去。"); return; }
             if (E.Phase == 1 && FightT > E5.GATE_LIMIT) { E.Fail = "time_gate"; Bark("厉无咎", "正阳门还立着……来不及了，撤！", true); EvilFail("正阳门没破。远空的局面一变，攻城的人只能退了。"); return; }
             if (FightT > E5.TIME_LIMIT) { E.Fail = "time"; E5Say("yuanying_return"); EvilFail("远空一声长啸，正道元婴斩了对手，掉头回来了。这城攻不下了。"); return; }
