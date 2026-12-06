@@ -943,25 +943,8 @@ namespace Qingyun.Core.Tests
             Assert.Empty(G.Shocked); foreach (var a in top) if (!a.Dead) Assert.True(a.Stagger <= .3f, "机关炸了第二次");
         }
 
-        [Fact]
-        public void Allied_cavalry_hold_the_ground_and_never_go_upstairs()
-        {
-            var sim = AlarmSim(37, false, out _); var G = sim.Gx;
-            sim.DamageStructure(G.Gate, 1e6f, sim.Player); sim.DamageStructure(G.Door, 1e6f, sim.Player);
-            foreach (var e in G.Soldiers.Where(s => s.Floor <= 1)) sim.KillActor(e.A);      // 地面层(外院 + 一层)打下来了
-            foreach (var c in G.Cadre) if (c.Team == Team.Enemy && GuanxingPlan.FloorOf(c.Pos) <= 1) sim.KillActor(c);
-            var cav = G.Allies.Where(s => s.Role == GuanxingPlan.Role.Cavalry).ToList(); Assert.Equal(GxTune.AllyCavalry, cav.Count);
-            for (int i = 0; i < 60 * 120; i++)
-            {
-                sim.Step(1 / 60f);
-                Assert.All(cav, s => Assert.True(s.A.Dead || (s.Floor <= 1 && s.A.Pos.Y < GuanxingPlan.FloorY(2) - 1), "骑兵上楼了: " + s.A.Pos));
-            }
-            int posted = cav.Count(s => !s.A.Dead && FlatDist(s.A.Pos, s.Home) < 10);
-            _out.WriteLine($"骑兵 {cav.Count(s => !s.A.Dead)} 骑, 守在地面岗位 10 米内 {posted}: " + string.Join(" ", cav.Select(s => $"f{s.Floor}{s.A.Pos}")));
-            Assert.True(posted >= cav.Count(s => !s.A.Dead) - 2, "骑兵没守在地面岗位上: " + string.Join(" ", cav.Select(s => $"f{s.Floor}{s.A.Pos}home{s.Home}")));      // 岗位 45 米内有敌会冲出去(允许一两骑在追敌)
-            Assert.Contains(cav, s => s.Floor == 1);      // 一层梯口也有骑兵守
-            Assert.Contains(cav, s => s.Floor == 0 && s.A.Pos.Z < GuanxingPlan.CZ1);      // 观星门内 / 楼门外
-        }
+        // 骑兵守地面(原 Allied_cavalry_hold_the_ground_and_never_go_upstairs): 2026-12-07 起楼门破了全进一层护着龙虎坛高功,
+        // 改写为 GuanxingEscortTests.Allied_cavalry_guard_the_priest_on_floor_1_and_never_go_upstairs。
 
         // ================= 无头步进耗时 =================
         [Fact]

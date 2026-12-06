@@ -32,6 +32,7 @@ namespace Qingyun.Game
             CitySkirmish.Spawn(t, spots, 11, 1);
             root.AddComponent<GuanxingView>();
             root.AddComponent<GuanxingParts>();
+            root.AddComponent<GxSky>();      // 远天元婴斗法与掠空(Core/Sim/Sim.Guanxing.Sky.cs)
             return info;
         }
 

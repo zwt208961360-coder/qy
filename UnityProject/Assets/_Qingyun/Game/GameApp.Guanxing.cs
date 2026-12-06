@@ -107,6 +107,7 @@ namespace Qingyun.Game
                 Hud.Text(new Rect(cx, cy + 2 * s, cw, 28 * s), "【" + GuanxingPlan.FloorNames[Mathf.Clamp(G.HeroFloor, 0, 5)] + "】", Hud.Label, new Color(1f, .82f, .55f), TextAnchor.MiddleCenter);
                 Hud.Text(new Rect(cx, cy + 26 * s, cw, 26 * s), Qingyun.Core.Sim.GxStageText[st], Hud.Label, new Color(.95f, .93f, .88f), TextAnchor.MiddleCenter);
                 if (G.StarOn) Hud.Text(new Rect(0, H * .64f, W, 36 * s), "血星将落！出红圈", Hud.Title, new Color(1f, .3f + .3f * Mathf.Sin(t * 14), .25f), TextAnchor.MiddleCenter);
+                DrawGxSkyBar(cx, cy + 58 * s, cw, s, t);
 
                 // —— 右侧: 楼层进度 ——
                 float px = W - 290 * s, py = 140 * s, pw = 274 * s, rowH = 24 * s;
@@ -132,6 +133,18 @@ namespace Qingyun.Game
                     Hud.Box(bar, new Color(0, 0, 0, .65f)); if (!q.Dead) Hud.Box(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01(q.Hp / Mathf.Max(1, q.MaxHp)), bar.height - 2), new Color(.8f, .2f, .25f));
                     shown++;
                 }
+                // —— 随军: 龙虎坛高功、玄岳护法(Core/Sim/Sim.Guanxing.Escort.cs) ——
+                var esc = Sim.GxEsc;
+                if (esc != null)
+                    foreach (var q in new[] { esc.Priest, esc.Guard })
+                    {
+                        if (q == null || q.Gone) continue;
+                        var bar = new Rect(px, sy + shown * 34 * s + 16 * s, pw, 10 * s);
+                        string tag = q == esc.Priest ? (q.FlAltarOn && Qingyun.Core.Sim.FixedSiteOf(q) == esc.Altar ? "（开坛）" : esc.PriestIn ? "（守坛）" : "（随军）") : "（护法）";
+                        Hud.Text(new Rect(px, sy + shown * 34 * s, pw, 16 * s), q.Name + tag + (q.Dead ? "　殒" : ""), Hud.Small, q.Dead ? new Color(.5f, .5f, .5f) : new Color(.6f, .85f, 1f));
+                        Hud.Box(bar, new Color(0, 0, 0, .65f)); if (!q.Dead) Hud.Box(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01(q.Hp / Mathf.Max(1, q.MaxHp)), bar.height - 2), new Color(.3f, .6f, .95f));
+                        shown++;
+                    }
 
                 // —— 目标标记(世界 → 屏幕) / 屏外箭头 ——
                 var cam = Cam; var obj = GxObjective(G);
@@ -174,6 +187,25 @@ namespace Qingyun.Game
                 if (Button(new Rect(W * .5f - bw - 12 * s, y, bw, bh), "重来")) GuanxingRetry();
                 if (Button(new Rect(W * .5f + 12 * s, y, bw, bh), Journey != null && Journey.Active ? "回山门" : "返回")) GuanxingGiveUp();
             }
+        }
+
+        /// <summary>
+        /// 远天斗法的交锋进度(目标栏下方): 左正道(金)、右邪道(红), 游标 = Edge; 下面一行说此刻为什么在动(霍蚀转仪 / 法坛镇星枢 / 星枢复位)。
+        /// </summary>
+        void DrawGxSkyBar(float cx, float y, float cw, float s, float t)
+        {
+            var S = Sim.GxSkyS; if (S == null) return;
+            float bw = cw * .62f, bx = cx + (cw - bw) * .5f, bh = 10 * s;
+            Hud.Box(new Rect(cx + (cw - bw) * .5f - 64 * s, y - 2 * s, bw + 128 * s, 34 * s), new Color(.04f, .03f, .03f, .55f));
+            Hud.Text(new Rect(bx - 60 * s, y - 3 * s, 56 * s, 16 * s), "正道", Hud.Small, new Color(1f, .85f, .45f), TextAnchor.MiddleRight);
+            Hud.Text(new Rect(bx + bw + 4 * s, y - 3 * s, 56 * s, 16 * s), "邪道", Hud.Small, new Color(1f, .4f, .35f), TextAnchor.MiddleLeft);
+            var bar = new Rect(bx, y + 1 * s, bw, bh); Hud.Box(bar, new Color(0, 0, 0, .7f));
+            float k = Mathf.Clamp01((S.Edge + 1) * .5f), mid = bar.x + bar.width * .5f, at = bar.x + bar.width * k;
+            if (at >= mid) Hud.Box(new Rect(mid, bar.y + 1, at - mid, bar.height - 2), new Color(.85f, .2f, .2f, .9f)); else Hud.Box(new Rect(at, bar.y + 1, mid - at, bar.height - 2), new Color(1f, .8f, .35f, .9f));
+            Hud.Box(new Rect(mid - 1, bar.y - 2 * s, 2, bar.height + 4 * s), new Color(1, 1, 1, .5f));
+            Hud.Box(new Rect(at - 2 * s, bar.y - 3 * s, 4 * s, bar.height + 6 * s), new Color(1f, .95f, .85f, .95f));
+            string why = S.Jamming ? (S.Pressed ? "远天斗法 · 霍蚀转仪扰乱星枢（法坛镇着，慢了一半）" : "远天斗法 · 霍蚀转仪扰乱星枢，交锋线正往邪道推") : Sim.Gx.Deputy != null && Sim.Gx.Deputy.Dead ? "远天斗法 · 星枢复位，正道元婴借大阵反扑" : "远天斗法 · 霍蚀撒了手，星枢暂歇";
+            Hud.Text(new Rect(cx, y + bh + 2 * s, cw, 18 * s), why, Hud.Small, S.Jamming ? new Color(1f, .6f + .1f * Mathf.Sin(t * 3), .5f) : new Color(.85f, .85f, .8f), TextAnchor.MiddleCenter);
         }
 
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
