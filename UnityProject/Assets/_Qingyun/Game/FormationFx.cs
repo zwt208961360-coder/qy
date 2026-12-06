@@ -201,7 +201,7 @@ namespace Qingyun.Game
             // —— 符文环 + 阵界 ——
             float gy = .24f, ringA = fade * (.75f + .25f * Mathf.Sin(t * 2.3f)) + .6f * flash;
             _ringOut.position = _c + new Vector3(0, gy, 0); _ringOut.rotation = Quaternion.Euler(0, t * 9f, 0); _ringOut.localScale = Vector3.one * (shattering ? grow : 1);
-            _ringIn.position = _c + new Vector3(0, .64f, 0);      // 内环压在血池池面(≈.58)之上 _ringIn.rotation = Quaternion.Euler(0, -t * 15f, 0); _ringIn.localScale = _ringOut.localScale;
+            _ringIn.position = _c + new Vector3(0, .64f, 0); _ringIn.rotation = Quaternion.Euler(0, -t * 15f, 0); _ringIn.localScale = _ringOut.localScale;      // 内环压在血池池面(≈.58)之上
             SetCol(_runeM, Hdr(Color.Lerp(Blood, BloodHot, .35f + .5f * flash), 1.6f * pulse, Mathf.Clamp01(ringA)));
             _edge.transform.position = _c + new Vector3(0, gy + .04f, 0); _edge.transform.localScale = new Vector3(_r * grow, 1, _r * grow);
             _edge.startColor = _edge.endColor = new Color(1f, .2f, .18f, .7f * fade + .3f * flash);
