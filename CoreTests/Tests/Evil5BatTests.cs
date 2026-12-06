@@ -120,29 +120,142 @@ namespace Qingyun.Core.Tests
             Assert.Equal(0, stale);
         }
 
+        // ================= 第二批起直扑阵法核心(策划 2026-12-06) =================
+        static void RunUntil(Sim sim, Func<bool> done, float maxSec) { float t1 = sim.FightT + maxSec; for (int i = 0; i < 30 * 60 * 20 && sim.FightT < t1 && !done() && sim.Mode == GameMode.Fight; i++) sim.Step(1 / 30f); }
+
+        [Fact] public void Later_waves_dive_at_the_core_through_the_standing_hall_and_two_batches_break_it()
+        {
+            int gm = E5Bat.GUARD_MAX; E5Bat.GUARD_MAX = 0;      // 没人拦(正道不回防)
+            try
+            {
+                var sim = Start(); sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats; bool won = false; sim.OnFightWon = () => won = true;
+                int k = 0;
+                foreach (var a in sim.Actors.Where(x => x.Team == Team.Enemy && x.Realm > 0 && !Sim.IsMortalSoldier(x)).ToList())
+                {   // 没有正道修士拦路: 都挪到外城东南角定住(杀光会直接判胜)
+                    float x = 60 + (k % 8) * 6, z = 200 + (k / 8) * 6; k++;
+                    a.Pos = new Vec3(x, sim.FloorAt(x, z), z); a.Fly = false; a.OnGround = true; a.Vel = Vec3.Zero; a.RootT = 1e6f; sim.UpdateBoxes(a);
+                }
+                BreakEyes(sim);
+                Assert.All(B.Swarms, s => Assert.False(s.ToCore));      // 第一批: 扑人
+                RunUntil(sim, () => B.CoreLaunched > 0, E5Bat.GAP + 2);
+                var core = B.Swarms.Where(s => s.ToCore).ToList(); Assert.Equal(E5Bat.WAVE_N, core.Count);      // 第二批: 扑核心
+                B.NextT = 1e9f;      // 只看这一批
+                float hp0 = E.Core.Hp; RunUntil(sim, () => core.All(s => s.Done), 45);
+                float lost = hp0 - E.Core.Hp;
+                _out.WriteLine($"one batch unopposed: core {hp0:0} -> {E.Core.Hp:0} (lost {lost / E.Core.MaxHp:P0}), bats in {B.CoreBats}, hall down {E.HallDown}");
+                Assert.False(E.HallDown, "hall fell");      // 殿立着, 蝙蝠从门窗钻进去
+                Assert.InRange(lost, E.Core.MaxHp * .5f, E.Core.MaxHp);      // 一批: 打掉一半到全部
+                Assert.Equal(B.CoreBats * sim.E5BatCoreBite, lost, 1);      // 按只数算
+                Assert.Equal(sim.E5BatDmg * Sim.StructDmgK, sim.E5BatCoreBite, 3);      // 一只啃多少 = 一只血蝠打建筑的通用算法(筑基拆建筑倍率 1)
+                B.NextT = sim.Time - B.StartT;      // 再放一批
+                RunUntil(sim, () => E.CoreDown, 45);
+                Assert.True(E.CoreDown && won | E.Won, "second batch did not break the core");
+            }
+            finally { E5Bat.GUARD_MAX = gm; }
+        }
+
+        [Fact] public void Defenders_send_the_nearest_free_cultivators_to_intercept_then_go_back()
+        {
+            var sim = Start(5013); sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats;
+            foreach (var g in E.CoreGuard) sim.KillActor(g);      // 只验外面派人回防: 殿中守坛小队在的话, 钻进殿的蝠群 7 秒内就被打光, 远处派来的人还在路上(小队另有 Core_guard_squad_… 测)
+            BreakEyes(sim);
+            RunUntil(sim, () => B.CoreLaunched > 0, E5Bat.GAP + 2); B.NextT = 1e9f;
+            RunFight(sim, 1.5f);
+            var hunters = E.Defenders.Where(d => d.E5Hunt != null).ToList();
+            int coreAlive = B.Swarms.Count(s => s.ToCore && !s.Done);
+            _out.WriteLine($"core swarms {coreAlive}, hunters {hunters.Count}: " + string.Join(", ", hunters.Select(h => h.Name + "@" + h.Pos)));
+            Assert.InRange(hunters.Count, 1, Math.Min(E5Bat.GUARD_MAX, E5Bat.GUARD_PER * Math.Max(1, coreAlive)));
+            Assert.All(hunters, h => { Assert.True(h.Realm > 0 && !Sim.IsMortalSoldier(h)); Assert.Equal(E5Bat.Kind, h.Ai.Prefer); });
+            var p0 = hunters.ToDictionary(h => h, h => h.Pos); float closest = 1e9f, t0 = sim.FightT;
+            var door = hunters.ToDictionary(h => h, h => Sim.E5CoreEntry(h.E5Hunt.Door, E.HallDown));
+            var d0 = hunters.ToDictionary(h => h, h => Sim.FlatDist(h.Pos, door[h])); var dMin = hunters.ToDictionary(h => h, h => d0[h]);
+            RunUntil(sim, () =>
+            {
+                foreach (var h in hunters) if (h.E5Hunt != null && !h.E5Hunt.Done) { closest = Math.Min(closest, Sim.FlatDist(h.Pos, h.E5Hunt.A.Pos)); dMin[h] = Math.Min(dMin[h], Sim.FlatDist(h.Pos, door[h])); }
+                return B.Swarms.All(s => !s.ToCore || s.Done);
+            }, 50);
+            _out.WriteLine($"in {sim.FightT - t0:0.0}s hunters closed on their door: {string.Join(" ", hunters.Select(h => $"{d0[h]:0}->{dMin[h]:0}m"))}; closest to a swarm {closest:0.0}m; core killed {B.CoreKilled}/{B.CoreLaunched}, bats in {B.CoreBats}, core {sim.CoreIntegrity:P0}, sent {B.GuardSent}");
+            int closing = hunters.Count(h => dMin[h] < d0[h] * .6f || dMin[h] < 15f);
+            Assert.True(closing * 2 > hunters.Count, $"only {closing}/{hunters.Count} hunters headed for the hall");      // 多数往殿那边赶(蝠群扑得快, 远处派来的人未必赶得上; 路上被缠住的可能慢下来)
+            var at = hunters.Where(h => !h.Dead).ToDictionary(h => h, h => h.Pos);
+            RunFight(sim, 1.2f);
+            Assert.All(at.Keys, h => { Assert.Null(h.E5Hunt); Assert.NotEqual(E5Bat.Kind, h.Ai.Prefer); });      // 拦完 / 散了: 不再回防, 目标偏好还原
+            RunFight(sim, 25f);
+            int back = at.Keys.Count(h => h.Dead || Sim.FlatDist(h.Pos, p0[h]) < Sim.FlatDist(at[h], p0[h]) - 5f || Sim.FlatDist(h.Pos, p0[h]) < 25f);
+            _out.WriteLine($"went back: {back}/{at.Count}: " + string.Join("; ", at.Keys.Select(h => $"{h.Name} role{h.SiegeRole} post {p0[h]} released@{at[h]} now {h.Pos} dead={h.Dead} tgt={h.Target?.Name}")));
+            Assert.True(back >= (at.Count + 1) / 2, "hunters stayed at the hall");      // 回原岗位(多数人往回走了)
+        }
+
+        [Fact] public void Core_guard_squad_stays_in_the_hall_and_thins_the_swarms_that_get_in()
+        {   // 策划 2026-12-06:「安排一个十人龙虎坛修士小队在殿中专门保护阵法核心」
+            var sim = Start(5052); sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats; var sq = E.CoreGuard;
+            Assert.Equal(E5.SQUAD_N, sq.Count);
+            Assert.Equal(1, sq.Count(g => g.Realm == 2)); Assert.Equal(E5.SQUAD_N - 1, sq.Count(g => g.Realm == Tuning.R_JIDI));      // 结丹队正 + 筑基队员
+            Assert.All(sq, g => { Assert.Equal("longhu", g.Sect); Assert.True(g.Loadout.Zhaojiang && g.Loadout.Wulei, "kit"); Assert.Equal(7, g.SiegeRole); Assert.True(Sim.InHall(g.Pos), "not in hall " + g.Pos); });
+            BreakEyes(sim);
+            int outside = 0, samples = 0;
+            RunUntil(sim, () =>
+            {
+                foreach (var g in sq) if (!g.Dead && !g.Gone) { samples++; if (!Sim.InHall(g.Pos, 0)) outside++; }
+                return B.CoreLaunched >= E5Bat.WAVE_N * 3 && B.Swarms.All(s => !s.ToCore || s.Done);
+            }, 60);
+            _out.WriteLine($"core swarms {B.CoreLaunched}, got in {B.CoreIn}, bats shot inside {B.InShot}, killed inside {B.InKilled}, bats reached core {B.CoreBats}, core {sim.CoreIntegrity:P0}, squad alive {sq.Count(g => !g.Dead)}, samples outside the hall {outside}/{samples}");
+            Assert.Equal(0, outside);      // 不出殿
+            Assert.True(B.CoreIn > 0, "no swarm got into the hall");
+            Assert.True(B.InShot > 0, "squad never hit a swarm inside the hall");      // 专打钻进殿来的血蝠群
+        }
+
+        [Fact] public void Core_damage_tilts_the_sky_further_and_its_fall_sends_the_defending_yuanying_fleeing_east()
+        {
+            var sim = Start(); sim.T.God = true; var E = sim.Evil5; BreakEyes(sim); RunFight(sim, 8f);
+            Assert.InRange(E.SkyTilt, .9f, 1.02f);
+            sim.CoreBatDamage((int)(E.Core.MaxHp * .5f / sim.E5BatCoreBite), null); RunFight(sim, 8f);
+            Assert.True(E.SkyTilt > 1f + E5Sky.CORE_TILT * .4f, "tilt " + E.SkyTilt);      // 核心掉一半: 交锋线再往守方推
+            Assert.False(E.CoreDown); Assert.Equal(-1f, E.SkyFleeT);
+            var d0 = new[] { sim.Evil5SkyPos(3, sim.Time), sim.Evil5SkyPos(4, sim.Time) }; var a0 = sim.Evil5SkyPos(0, sim.Time);
+            bool won = false; sim.OnFightWon = () => won = true;
+            sim.CoreBatDamage(9999, null);
+            Assert.True(E.CoreDown && E.Won); Assert.True(E.SkyFleeT >= 0);
+            float t1 = sim.Time + 2f;
+            for (int i = 0; i < 3; i++)
+            {
+                var p = sim.Evil5SkyPos(3 + (i % 2), t1);
+                Assert.True(p.X > d0[i % 2].X + 500, "defending yuanying not fleeing east: " + p);
+                Assert.True(p.Y > d0[i % 2].Y + 30, "not climbing away");
+            }
+            Assert.True(Math.Abs(sim.Evil5SkyPos(0, t1).X - a0.X) < 80, "attackers should stay");
+            for (int i = 0; i < 90; i++) sim.Step(1 / 30f);
+            Assert.True(won, "core break did not end the fight in a win");
+        }
+
         /// <summary>步进耗时: 同一局(种子 77, 同 Sim_step_time_through_the_whole_fight 的流程)关蝠 / 开蝠各跑一遍, 开蝠不明显变慢。</summary>
         [Fact] public void Swarms_do_not_slow_the_step_much()
         {
-            double Run(bool on, out int peak, out int launched)
+            // full: 测上限 —— 每步把在场群补满到 LIVE_CAP(500 只), 核心耐久每步回满(免得被啃碎提前收场)
+            double Run(bool on, bool full, out int peak, out int launched, out double fullAvg)
             {
-                var sim = Evil5BalanceTests.Make(77); sim.StartFight(Sim.Evil5Kind); sim.Ready = 0; sim.T.God = true; var E = sim.Evil5; sim.E5Bats.Off = !on;
-                var sw = new Stopwatch(); float dt = 1 / 60f; double tot = 0; int n = 0; peak = 0;
+                var sim = Evil5BalanceTests.Make(77); sim.StartFight(Sim.Evil5Kind); sim.Ready = 0; sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats; B.Off = !on;
+                var sw = new Stopwatch(); float dt = 1 / 60f; double tot = 0, ftot = 0; int n = 0, fn = 0; peak = 0;
                 for (float t = 0; t < 120; t += dt)
                 {
                     if (t > 30 && E.Phase == 0) foreach (var e in E.Eyes) sim.DamageStructure(e, e.Hp + 10, sim.Player);
                     if (t > 50 && E.Phase == 1) sim.DamageStructure(E.Door, E.Door.Hp + 10, sim.Player);
                     if (t > 60 && E.Phase == 2 && !E.Retreat) E.HoldT = E5.HOLD_T;
+                    if (full && B.Started) { E.Core.Hp = E.Core.MaxHp; if (B.Alive < E5Bat.LIVE_CAP && sim.Time - B.StartT < E5Bat.RELEASE_T) B.NextT = sim.Time - B.StartT; }
                     sw.Restart(); sim.Step(dt); sw.Stop(); if (t > 31) { tot += sw.Elapsed.TotalMilliseconds; n++; }
-                    peak = Math.Max(peak, sim.E5Bats.Alive);
+                    if (B.Alive >= E5Bat.LIVE_CAP) { ftot += sw.Elapsed.TotalMilliseconds; fn++; }
+                    peak = Math.Max(peak, B.Alive);
                 }
-                launched = sim.E5Bats.Launched; return tot / Math.Max(1, n);
+                launched = B.Launched; fullAvg = fn > 0 ? ftot / fn : double.NaN; return tot / Math.Max(1, n);
             }
-            Run(false, out _, out _);      // 预热(JIT)
-            double off = Run(false, out _, out _), on = Run(true, out int pk, out int ln);
-            string msg = $"step after dome fall: bats off {off:0.00}ms, on {on:0.00}ms (swarms launched {ln}, peak alive {pk})";
+            Run(false, false, out _, out _, out _);      // 预热(JIT)
+            double off = Run(false, false, out _, out _, out _), on = Run(true, false, out int pk, out int ln, out _);
+            double full = Run(true, true, out int fpk, out int fln, out double atCap);
+            string msg = $"step after dome fall: bats off {off:0.00}ms, on {on:0.00}ms (swarms launched {ln}, peak alive {pk}); held at cap {E5Bat.LIVE_CAP} swarms = {E5Bat.LIVE_CAP * E5Bat.BATS} bats: avg {full:0.00}ms, steps at cap {atCap:0.00}ms (launched {fln}, peak {fpk})";
             _out.WriteLine(msg); File.WriteAllText(Path.Combine(Path.GetTempPath(), "evil5_bats_perf.txt"), msg);
-            Assert.True(ln > 0 && pk > 0);
+            Assert.True(ln > 0 && pk > 0); Assert.Equal(E5Bat.LIVE_CAP, fpk);
             Assert.True(on < off * 1.25 + .5, msg);
+            Assert.True(atCap < off + 1.0, msg);      // 满载 500 只: 每步多出不到 1 ms
         }
     }
 }

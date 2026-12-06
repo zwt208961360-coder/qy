@@ -156,7 +156,8 @@ namespace Qingyun.Game
 
                 // —— 左: 阶段目标 ——
                 float lx = 18 * s, ly = H * .24f, lw = 310 * s;
-                int rows = E.Phase == 0 ? 3 : 2;
+                bool coreRow = E.Phase >= 1 && E.Phase < 3 && !E.HallDown && Sim.CoreIntegrity < .999f;      // 血蝠从门窗钻进殿里啃核心(Sim.Evil5.Bats.cs): 殿没塌也显示核心耐久
+                int rows = (E.Phase == 0 ? 3 : 2) + (coreRow ? 1 : 0);
                 var lp = new Rect(lx, ly, lw, (64 + rows * 30 + 74) * s); Hud.Box(lp, new Color(.06f, .03f, .04f, .74f)); Hud.Frame(lp, new Color(.78f, .25f, .25f, .8f), 1.2f);
                 Hud.Text(new Rect(lx + 10 * s, ly + 4 * s, lw - 20 * s, 24 * s), "皇城 · " + E5PhaseName[Mathf.Clamp(E.Phase, 0, 3)], Hud.Label, new Color(1f, .72f, .6f));
                 float y = ly + 32 * s;
@@ -206,6 +207,11 @@ namespace Qingyun.Game
                         Bar(r, k, new Color(1f, .78f, .3f), "阵法核心　" + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(1f, .85f, .5f), 1f); y += 30 * s;
                     }
                     y += 6 * s;
+                }
+                if (coreRow)
+                {
+                    float k = Sim.CoreIntegrity; var r = new Rect(lx + 10 * s, y + 2 * s, lw - 20 * s, 16 * s);
+                    Bar(r, k, new Color(.85f, .12f, .14f), "阵法核心（血蝠噬阵）　" + Mathf.RoundToInt(k * 100) + "%"); Hud.Frame(r, new Color(1f, .4f, .4f), 1f); y += 30 * s;
                 }
                 Hud.Text(new Rect(lx + 10 * s, y, lw - 20 * s, 40 * s), goal, Hud.Small, new Color(1f, .9f, .72f)); y += 42 * s;
                 // 两军
@@ -366,6 +372,8 @@ namespace Qingyun.Game
                             case "ship": at = new Vec3(24, 14, 215); look = E5Bat.SHIP + new Vec3(0, 6, 0); break;      // 外城远看母舰(罩外)
                             case "shipup": at = new Vec3(14, 5, 2); look = E5Bat.SHIP + new Vec3(0, -6, 0); break;      // 城里仰看母舰(隔着大阵罩)
                             case "batsout": at = E5Bat.SHIP + new Vec3(46, -34, 72); look = E5Bat.SHIP + new Vec3(0, -24, 0); break;      // 破阵那一刻: 侧下方看血蝠群从船底涌出
+                            case "skyup": at = new Vec3(14, 3, -16); look = new Vec3(0, 66, -52); break;      // 门内广场仰看: 母舰底下、头顶上的蝠群(遮天蔽日)
+                            case "batcore": at = new Vec3(28, 15, -76); look = new Vec3(0, 5, -100); break;      // 殿前斜上方: 扑核心的蝠群停在承天殿门窗外往里钻
                             case "bats":      // 破阵后看血蝠群: 有在场的群就对着最高的那一群(刚出舰), 否则看母舰底下
                                 {
                                     E5Swarm best = null; if (Sim.E5Bats != null) foreach (var s in Sim.E5Bats.Swarms) if (!s.Done && (best == null || s.A.Pos.Y > best.A.Pos.Y)) best = s;
@@ -377,7 +385,7 @@ namespace Qingyun.Game
                         }
                         // weak / core: 固定机位(AutoShot.CamAt)看目标, 墨寒放到机位身后, 不挡镜头; 其余预设照旧跟着墨寒
                         AutoShot.CamAt = false;
-                        if (pr == "ship" || pr == "shipup" || pr == "bats" || pr == "batsout")
+                        if (pr == "ship" || pr == "shipup" || pr == "bats" || pr == "batsout" || pr == "skyup" || pr == "batcore")
                         {   // 母舰: 固定机位看船, 墨寒放到机位身后
                             AutoShot.CamAt = true; AutoShot.CamAtP = U.V(at); AutoShot.CamAtT = U.V(look); AutoShot.CamAtFov = pr == "ship" ? 50 : 0;
                             var back = (at - look).Normalized(); at = at + back * 6f + new Vec3(0, 1, 0);

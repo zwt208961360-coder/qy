@@ -37,9 +37,16 @@ namespace Qingyun.Core
             c.Hp -= dmg; Events.StructureHit(c, at, by);
             if (c.State == StructState.Intact && c.Hp < c.MaxHp * .6f) c.State = StructState.Damaged;
             if (c.Hp > 0) return;
-            c.Hp = 0; c.State = StructState.Destroyed; E.CoreDown = true;
+            CoreBreak(c);
+        }
+
+        /// <summary>阵法核心毁了(墨寒打碎 / 血蝠噬尽): 即胜; 远空的正道元婴没了大阵加持, 脱离战场向东遁走(E5.SkyFleeT, Sim.Evil5.Sky.cs)。</summary>
+        void CoreBreak(Structure c)
+        {
+            var E = Evil5;
+            c.Hp = 0; c.State = StructState.Destroyed; E.CoreDown = true; E.SkyFleeT = Time;
             Burst(new Vec3(c.X, 3, c.Z), 0xffe08a, 120, 24, 2f, 3f); Events.SealBroken(new Vec3(c.X, 3, c.Z)); DoShake(.9f); Sfx("shatter");
-            if (!E.Won && !EvilFailed && Mode == GameMode.Fight) Evil5Win();
+            if (!E.Won && !EvilFailed && Mode == GameMode.Fight) { E5Hint("阵法核心碎了——钟衍之没了大阵加持，远空的正道元婴向东遁走", 4f); Evil5Win(); }
         }
 
         /// <summary>阵法核心剩余耐久比例(0..1, HUD 用)。</summary>
@@ -55,6 +62,53 @@ namespace Qingyun.Core
         }
         /// <summary>正道退守核心的站位(殿塌后): 核心外 6~10 米一圈。</summary>
         static Vec3 CoreDefPost(int id) { float a = 6.2832f * ((id * 7) % 16) / 16f, r = 6.5f + (id % 3) * 1.6f; return new Vec3(MathF.Cos(a) * r, 0, CityPlan.CorePos.Z + MathF.Sin(a) * r); }
+
+        // ================= 殿中守坛小队(SiegeRole 7; 策划 2026-12-06:「安排一个十人龙虎坛修士小队在殿中专门保护阵法核心」) =================
+        /// <summary>
+        /// 坛位(第 k 位, 守坛规矩): 0 高功立在核心正南、对着殿门; 1..8 八名道士按八方围着核心(半径 E5.SQUAD_R); 9 一名守在殿门里侧。
+        /// </summary>
+        internal static Vec3 CoreGuardPost(int k)
+        {
+            var c = CityPlan.CorePos;
+            if (k <= 0) return new Vec3(c.X, 0, c.Z + 4f);
+            if (k >= 9) return new Vec3(c.X, 0, CityPlan.HallZ + CityPlan.HallHD - 2.5f);
+            float a = 6.2832f * (k - 1) / 8f + .3927f; return new Vec3(c.X + MathF.Cos(a) * E5.SQUAD_R, 0, c.Z + MathF.Sin(a) * E5.SQUAD_R);
+        }
+        /// <summary>p 在承天殿里面(离四面墙 m 米以上)。</summary>
+        internal static bool InHall(Vec3 p, float m = 1.2f) => MathF.Abs(p.X - CityPlan.CorePos.X) < CityPlan.HallHW - .6f - m && p.Z < CityPlan.HallZ + CityPlan.HallHD - .6f - m && p.Z > CityPlan.HallZ - CityPlan.HallHD + .6f + m;
+
+        /// <summary>开局: 龙虎坛十人小队(1 名结丹高功 + 9 名筑基道士)守在承天殿里, 都功印·召将 / 五雷符用门派现成的配置。</summary>
+        void SpawnCoreGuard()
+        {
+            var E = Evil5; E.CoreGuard.Clear();
+            for (int k = 0; k < E5.SQUAD_N; k++)
+            {
+                bool lead = k == 0; var p = CoreGuardPost(k);
+                var a = SpawnSiege(false, lead ? "siege_right_jd" : "siege_right", lead ? "龙虎坛高功" : "守坛道士", "longhu", lead ? 2 : Tuning.R_JIDI, lead ? 1 : 1 + k % 3, E5.DEF_SKILL, p.X, p.Z, "longhu");
+                a.Loadout = Sects.Template("longhu", k % 2 == 0 ? 0 : 2); a.Loadout.Yudeng = false; a.Loadout.Piaoyao = false; EnsurePools(a);      // 「五营兵马」/「单剑雷符」: 都带召将和五雷符
+                a.Tag = "longhu"; a.SiegeRole = 7; a.SiegePost = k;
+                if (a.Ai != null) a.Ai.Prefer = E5Bat.Kind;      // 专打钻进殿来的血蝠群(没有蝠群时照常挑进殿的攻方)
+                a.Pos = new Vec3(p.X, FloorAt(p.X, p.Z), p.Z); a.Fly = false; a.OnGround = true; a.Vel = Vec3.Zero; a.Yaw = 0; UpdateBoxes(a);      // 站在殿里的坛位上
+                E.CoreGuard.Add(a);
+            }
+        }
+
+        /// <summary>
+        /// 守坛小队走位(SiegeSteer 守方开头; 出手照常交给 AiBrain, 目标偏好血蝠群):
+        /// 殿里(殿塌后: 核心 SQUAD_LEASH + 6 米内)有对手(钻进来的血蝠群 / 进殿的攻方)时, 由 AiBrain 自己走位接战, 只是出了殿就拉回、离坛位超过 SQUAD_LEASH 米也拉回;
+        /// 殿里没有对手时守在坛位上(殿外的人照样可以隔着殿门放飞剑 / 落五雷, 但人不出去)。不参加城门和外城的仗。
+        /// </summary>
+        void CoreGuardSteer(Actor A, float dt)
+        {
+            var E = Evil5; var post = CoreGuardPost(A.SiegePost); var c = CityPlan.CorePos;
+            bool InZone(Vec3 p, float m) => E.HallDown ? FlatDist(p, c) < E5.SQUAD_LEASH + 6f - m : InHall(p, m);
+            float dp = FlatDist(A.Pos, post);
+            var T2 = A.Target; bool fighting = T2 != null && !T2.Dead && !T2.Gone && InZone(T2.Pos, -2f);
+            if (fighting && InZone(A.Pos, 0) && dp <= E5.SQUAD_LEASH) return;
+            if (A.Ai != null) A.Ai.NavCount = 0;      // 别沿着追殿外目标时算的绕行路点走出去
+            if (dp > 1.2f) SteerTo(A, post, false, dt, 2.5f);
+            else { A.Mv = Vec3.Zero; A.WantDash = false; }      // 站坛位
+        }
 
         /// <summary>水平方向上点到(正南北朝向的)盒子的距离(在盒子里 = 0)。</summary>
         static float BoxGap(BoxCol b, Vec3 p)

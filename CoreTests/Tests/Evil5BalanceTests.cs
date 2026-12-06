@@ -115,7 +115,7 @@ namespace Qingyun.Core.Tests
             r.T = t; r.Win = won; r.How = won ? "win" : P.Dead ? "died_p" + E.Phase : fail != null ? E.Fail : "timeout";
             r.Phase = E.Phase; r.Actors = sim.Actors.Count; r.AtkLeft = E.AttackersAlive; r.DefFallen = E.DefFallen; r.Rein = E.ReinArrived; r.HpK = P.Hp / P.MaxHp;
             r.Wx = $"主角摄{P.WxDraws}放{P.WxCasts}附{P.WxImbues} 全场摄{sim.Actors.Sum(a => a.WxDraws)}";      // 五行诀用量(2026-12-06 有对策才摄)
-            var bt = sim.E5Bats; r.Bats = bt == null ? "" : $"蝠群{bt.Launched}(打光{bt.Killed}) 放{bt.BatsOut} 咬{bt.Bites}/{bt.BiteDmg:0} 挡{bt.Blocked}";      // 雾都母舰的血蝠群(Sim.Evil5.Bats.cs)
+            var bt = sim.E5Bats; r.Bats = bt == null ? "" : $"蝠群{bt.Launched}(打光{bt.Killed}) 放{bt.BatsOut} 咬{bt.Bites}/{bt.BiteDmg:0} 挡{bt.Blocked} 扑核{bt.CoreLaunched}(拦下{bt.CoreKilled}) 噬核{bt.CoreBats}只/{bt.CoreDmg:0} 回防{bt.GuardSent} core={sim.CoreIntegrity:0.00}";      // 雾都母舰的血蝠群(Sim.Evil5.Bats.cs)
             r.MortalsLeft = sim.Evil5Mortals?.M.Alive(false) ?? 0; r.HallK = sim.HallIntegrity;
             r.StepMs = (float)(tot / Math.Max(1, steps)); r.StepMaxMs = (float)worst;
             return r;

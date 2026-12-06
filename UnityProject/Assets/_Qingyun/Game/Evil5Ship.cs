@@ -22,7 +22,8 @@ namespace Qingyun.Game
 
         // 船体尺寸(Unity 局部米, 原点 = 血池液面中心): 船身半宽 / 半长, 血池半轴, 护罩中心高度与三个半轴(罩底离地 80 米, 高过大阵罩顶 78 米)
         const float HX = 24f, HZ = 34f, PX = 10f, PZ = 16f, SH_Y = 8f, SH_RX = 64f, SH_RY = 40f, SH_RZ = 44f;
-        const int MAX_PER_SWARM = 40, AMBIENT = 48;
+        /// <summary>母舰四周常绕的蝙蝠只数(纯画面, 不进模拟)。每群画多少只 = 模拟里这群还剩几只(一比一, 天上看到的就是真有的几百只; 不设单群上限)。</summary>
+        const int AMBIENT = 120;
 
         /// <summary>GameApp.BeginEvil5Fight 调用: 挂上常驻组件, 并让 WorldView 不给血蝠群建 ActorView。</summary>
         public static void Ensure(Transform parent)
@@ -279,7 +280,7 @@ namespace Qingyun.Game
                 foreach (var s in B.Swarms)
                 {
                     if (s.Done || s.A == null || s.A.Gone) continue;
-                    int n = Mathf.Min(MAX_PER_SWARM, Mathf.CeilToInt(s.Left * 1.6f)); if (n <= 0) continue;
+                    int n = s.Left; if (n <= 0) continue;
                     var c = U.V(s.A.Chest); var v = U.V(s.Vel); float vl = v.magnitude; var vd = vl > .3f ? v / vl : Vector3.forward;
                     int id = s.A.Id * 131;
                     for (int j = 0; j < n; j++)
@@ -288,6 +289,15 @@ namespace Qingyun.Game
                         var off = new Vector3(Mathf.Cos(a) * r, (H(id + j, 5) - .5f) * 2.6f + Mathf.Sin(t * 2.3f + j) * .4f, Mathf.Sin(a) * r) + vd * ((H(id + j, 6) - .5f) * Mathf.Min(6f, vl * .3f));
                         var tan = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)) * Mathf.Sign(sp);
                         Bat(c + off, (vd * Mathf.Min(1.5f, vl * .1f) + tan).normalized, t, id + j, 1.4f);
+                    }
+                    if (s.ToCore && s.AtDoor)
+                    {   // 扑核心的群停在门窗外: 一串蝙蝠从群里钻进殿里(殿墙挡住后半截, 看上去就是钻进门窗)
+                        var core = U.V(new Vec3(CityPlan.CorePos.X, CityPlan.CoreY0 + CityPlan.CoreH * .6f, CityPlan.CorePos.Z));
+                        for (int j = 0; j < 10; j++)
+                        {
+                            float u = Mathf.Repeat(t * .9f + j / 10f, 1f); var p = Vector3.Lerp(c, core, u) + new Vector3(Mathf.Sin(t * 7f + j) * .5f, Mathf.Sin(t * 5f + j * 2f) * .4f, 0);
+                            Bat(p, (core - c).normalized, t, id + 500 + j, 1.2f);
+                        }
                     }
                 }
             }

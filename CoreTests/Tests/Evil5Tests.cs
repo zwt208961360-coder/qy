@@ -57,9 +57,10 @@ namespace Qingyun.Core.Tests
             Assert.True(sim.Evil5On); Assert.IsType<CityEnv>(sim.Env); Assert.Equal(CityPlan.Scene, sim.Env.Kind);
             Assert.Equal(Team.Player, P.Team); Assert.Equal(2, P.Realm);
             Assert.Equal(E5.ATK_JD + E5.ATK_ZJ + 2, E.Attackers.Count); Assert.True(E.Attackers.Count >= 50, "attackers " + E.Attackers.Count);
-            Assert.Equal(E5.DEF_JD + E5.DEF_ZJ, E.Defenders.Count); Assert.True(E.Defenders.Count >= 30, "defenders " + E.Defenders.Count);
+            Assert.Equal(E5.DEF_JD + E5.DEF_ZJ + E5.SQUAD_N, E.Defenders.Count); Assert.True(E.Defenders.Count >= 30, "defenders " + E.Defenders.Count);      // + 殿中守坛小队(策划 2026-12-06 加)
+            Assert.Equal(E5.SQUAD_N, E.CoreGuard.Count); Assert.All(E.CoreGuard, g => Assert.Equal(7, g.SiegeRole));
             Assert.All(E.Attackers, a => { Assert.Equal(Team.Player, a.Team); Assert.True(a.Evil); Assert.Equal(1, a.SiegeRole); });
-            Assert.All(E.Defenders, a => { Assert.Equal(Team.Enemy, a.Team); Assert.Contains(a.SiegeRole, new[] { 2, 4, 6 }); });      // 守眼 / 预备队 / 出阵骚扰
+            Assert.All(E.Defenders, a => { Assert.Equal(Team.Enemy, a.Team); Assert.Contains(a.SiegeRole, new[] { 2, 4, 6, 7 }); });      // 守眼 / 预备队 / 出阵骚扰 / 殿中守坛
             Assert.Equal(E5.DEF_HARASS, E.Defenders.Count(a => a.SiegeRole == 6));
             Assert.Equal(16, E.Hall.Count); Assert.False(E.HallDown); Assert.NotNull(E.HallShell); Assert.Equal("承天殿", E.HallShell.Name);
             Assert.All(E.Attackers.Concat(E.Defenders), a => Assert.InRange(a.Realm, 1, 2));      // 只有结丹/筑基, 元婴在远空

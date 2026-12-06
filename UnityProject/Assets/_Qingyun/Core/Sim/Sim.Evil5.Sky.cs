@@ -48,6 +48,11 @@ namespace Qingyun.Core
         public static float FLY_FIRST = 70f, FLY_GAP_LO = 55f, FLY_GAP_HI = 80f, FLY_DUR = 3.5f, FLY_H = 160f, FLY_SPAN = 1400f, FLY_OFF = 25f;
         /// <summary>音爆: 离过顶点多远(水平)内震屏。</summary>
         public static float BOOM_R = 220f;
+        /// <summary>
+        /// 阵法核心的能量大半拿去加持钟衍之(策划 2026-12-06): 大阵破后 SkyTilt = 1, 核心每掉一成再加 CORE_TILT 的一成(核心毁尽 = 1 + CORE_TILT, 交锋线再往东推 CORE_TILT × 56 米)。
+        /// 核心毁掉: 远空的两位正道元婴脱离战场向东遁走 —— 初速 FLEE_V 米/秒、加速度 FLEE_A、每秒升高 FLEE_UP 米(两秒多就飞出一千米外)。
+        /// </summary>
+        public static float CORE_TILT = .6f, FLEE_V = 80f, FLEE_A = 260f, FLEE_UP = 30f;
     }
 
     /// <summary>一道余波(预警中)。Kind 0 血雾 / 1 拳罡 / 2 雷光; Src = 哪位元婴(E5Sky.Five 下标); 线状的 Dir 为水平单位向量。</summary>
@@ -86,13 +91,16 @@ namespace Qingyun.Core
             bool atk = i < 3; int k = atk ? i : i - 3;
             float front = -18f + 56f * tilt;
             float ph = t * (.37f + .06f * i) + i * 1.7f;
-            float bx = atk ? front - 30 - k * 20 : front + 34 + k * 26 * (1 - .35f * tilt);
-            return E5Sky.C + new Vec3(bx + MathF.Cos(ph) * 18, (k - 1) * 22 + MathF.Sin(ph * 1.3f) * 12, MathF.Sin(ph) * 26 + (atk ? k * 12 : -k * 14));
+            float bx = atk ? front - 30 - k * 20 : front + 34 + k * 26 * MathF.Max(.3f, 1 - .35f * tilt);
+            var p = E5Sky.C + new Vec3(bx + MathF.Cos(ph) * 18, (k - 1) * 22 + MathF.Sin(ph * 1.3f) * 12, MathF.Sin(ph) * 26 + (atk ? k * 12 : -k * 14));
+            float flee = Evil5 != null && Evil5.SkyFleeT >= 0 ? MathF.Max(0, t - Evil5.SkyFleeT) : 0;
+            if (!atk && flee > 0) p += new Vec3(E5Sky.FLEE_V * flee + .5f * E5Sky.FLEE_A * flee * flee, E5Sky.FLEE_UP * flee, -k * 20f * flee);      // 核心毁了: 正道元婴向东遁走
+            return p;
         }
 
         void SkyStart()
         {
-            var E = Evil5; E.ShockRng = new Rng(1 + (int)(Rng.Next() * 999983)); E.NextShockT = E5Sky.FIRST; E.SkyTilt = 0;
+            var E = Evil5; E.ShockRng = new Rng(1 + (int)(Rng.Next() * 999983)); E.NextShockT = E5Sky.FIRST; E.SkyTilt = 0; E.SkyFleeT = -1;
             E.FlyRng = new Rng(7 + (int)(E.ShockRng.Next() * 999983)); E.NextFlyT = E5Sky.FLY_FIRST; E.FlyA = E.FlyD = -1; E.FlyT0 = -99; E.BoomT = -99;
         }
 
@@ -148,7 +156,7 @@ namespace Qingyun.Core
         void SkyTick(float dt)
         {
             var E = Evil5;
-            float tilt = E.Phase >= 1 ? 1f : E.EyesDown / 3f; E.SkyTilt += (tilt - E.SkyTilt) * MathF.Min(1, dt * .6f);      // 阵眼一碎, 远空局面慢慢倾过去
+            float tilt = E.Phase >= 1 ? 1f + E5Sky.CORE_TILT * (1 - CoreIntegrity) : E.EyesDown / 3f; E.SkyTilt += (tilt - E.SkyTilt) * MathF.Min(1, dt * .6f);      // 阵眼一碎, 远空局面慢慢倾过去; 破阵后核心越伤越往守方推
             // 预警 → 结算
             for (int i = E.ShockWarn.Count - 1; i >= 0; i--)
             {

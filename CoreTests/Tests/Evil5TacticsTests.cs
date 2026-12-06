@@ -29,6 +29,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Phases_go_dome_gate_breach_then_retreat()
         {
             var sim = Start(); var E = sim.Evil5; sim.T.God = true;
+            sim.E5Bats.Off = true;      // 只验阶段计时: 守军被清空后血蝠会把阵法核心啃碎提前判胜(那条见 Evil5BatTests)
             Assert.Equal(0, E.Phase); Assert.True(E.DomeOn);
             BreakEyes(sim); Assert.Equal(1, E.Phase); Assert.False(E.DomeOn);
             var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); Run(sim, .1f);
@@ -161,6 +162,7 @@ namespace Qingyun.Core.Tests
             {
                 if (a.Dead || a.Realm <= 0 || Sim.IsMortalSoldier(a) || a.Kind == "blood_bird") continue;
                 if (a.Kind == E5R.LeadKind) continue;      // 驭禽队正骑在鸟上(骑队自己摆位置)
+                if (a.SiegeRole == 7) { Assert.True(Sim.InHall(a.Pos), a.Name + " not in the hall"); continue; }      // 殿中守坛小队开局就站在承天殿里(策划 2026-12-06 加)
                 n++; Assert.True(a.Fly, a.Name + " not flying"); Assert.True(a.Pos.Y > sim.FloorAt(a.Pos.X, a.Pos.Z) + 3f, a.Name + " too low " + a.Pos);
             }
             Assert.True(n > 90, "cultivators " + n);
@@ -322,6 +324,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Black_army_clears_the_plaza_then_takes_the_wall()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 只看凡人战术: 守方修士清空后血蝠会把阵法核心啃碎提前判胜, 凡人来不及上墙(血蝠见 Evil5BatTests)
             BreakGate(sim); E.NextReinT = 1e9f; foreach (var a in E.Defenders.Where(a => !a.Dead).ToList()) sim.KillActor(a);      // 只看凡人战术: 正道修士放着不管会把凡人一扫而空(那是墨寒和攻城修士的活)
             foreach (var u in X.Guard) sim.KillActor(u.A);      // 只看人墙打穿之后的清场与上墙(堵门另有 Gate_guard_holds_the_gateway_and_refills_the_front)
             int mach0 = E.MachinesDown;
@@ -338,6 +341,7 @@ namespace Qingyun.Core.Tests
             float hold0 = E5.HOLD_T; E5.HOLD_T = 30f;      // 门破后守 30 秒就撤(默认 60 秒时守方修士多半已战死, 看不出"撤")
             try {
             var sim = Start(); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 只看援军与撤离: 回防拦血蝠会把修士调去殿前、核心被啃碎会提前收场, 两样都会搅乱「往殿退」的量法(回防见 Evil5BatTests)
             BreakGate(sim); E.NextReinT = 1e9f;
             Assert.Equal(100, X.Rein.Count);      // 援军门破即出发(策划 2026-12-06「援军早到, 破门就有援军顶上」), 不再等 HOLD_T
             RunFight(sim, E5.HOLD_T - 1); Assert.False(E.Retreat);

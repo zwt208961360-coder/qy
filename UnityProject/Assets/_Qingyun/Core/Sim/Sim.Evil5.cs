@@ -54,6 +54,13 @@ namespace Qingyun.Core
         public static float BOLT_CD = 5.5f, ARROW_CD = 4.5f, CANNON_CD = 9f, PLAYER_W = 2.5f;
         /// <summary>守将与亲卫(第三阶段出场)。</summary>
         public static float BOSS_SKILL = .85f; public static int BOSS_GUARDS = 3;
+        /// <summary>
+        /// 殿中守坛小队(策划 2026-12-06:「安排一个十人龙虎坛修士小队在殿中专门保护阵法核心」; 策划要求加的人, 不是为凑胜率加人):
+        /// 龙虎坛 SQUAD_N 人 = 1 名结丹高功(队正) + 9 名筑基道士, 开局就守在承天殿里、阵法核心四周(SiegeRole 7, Sim.Evil5.Tactics.cs CoreGuardSteer);
+        /// 专打钻进殿来的血蝠群(目标偏好 = 血蝠群), 也打进殿的攻方; 不出殿(离岗位 SQUAD_LEASH 米以上、或出了殿就拉回), 不参加城门和外城的仗。殿塌后照样围着核心守。
+        /// 队正比队员高一个境界, 同凡人十人队(凡人兵 + 筑基队正)的规矩; 不占天衍阁援兵的 DEF_CAP 名额。
+        /// </summary>
+        public static int SQUAD_N = 10; public static float SQUAD_LEASH = 9f, SQUAD_R = 7.5f;
         /// <summary>攻方在目标附近多少米内会朝目标出手 / 正道离岗多远被拉回。</summary>
         public static float OBJ_FIRE_R = 34f, EYE_LEASH = 28f, WALL_LEASH = 12f, RES_LEASH = 26f;
         /// <summary>AI 降频: 离墨寒 LOD_R 米外的 AI 每 LOD_K 帧思考一次(性能)。</summary>
@@ -92,13 +99,18 @@ namespace Qingyun.Core
         public float HoldT; public int HoldUs, HoldThem; public bool HoldContested;
         public Actor Boss, Commander, Tujiu;
         public readonly List<Actor> Attackers = new List<Actor>(), Defenders = new List<Actor>();
+        /// <summary>殿中守坛小队(也在 Defenders 里, SiegeRole 7; [0] 是队正)。</summary>
+        public readonly List<Actor> CoreGuard = new List<Actor>();
+        public int CoreGuardAlive { get { int n = 0; foreach (var a in CoreGuard) if (!a.Dead && !a.Gone) n++; return n; } }
         public int ReinWaves; public float NextReinT, LastReinT = -99; public int ReinArrived;
         public int DefFallen, AtkFallen, MachinesDown, EyesDown;
         public float GateOpenT = -99, WonT = -99;
         public bool Won; public string Fail = "";
         // —— 远空斗法与余波(Sim.Evil5.Sky.cs) ——
-        /// <summary>远空局面向攻方倾斜的程度(0..1): 阵眼每碎一座 +1/3, 大阵破了 = 1。</summary>
+        /// <summary>远空局面向攻方倾斜的程度: 阵眼每碎一座 +1/3, 大阵破了 = 1; 之后阵法核心每掉一成再推 E5Sky.CORE_TILT 的一成(核心的能量大半在加持钟衍之)。</summary>
         public float SkyTilt;
+        /// <summary>阵法核心毁掉的时刻(-1 = 没毁): 远空的正道元婴从这一刻起向东遁走。</summary>
+        public float SkyFleeT = -1;
         /// <summary>预警中的余波(公开: 凡人兵据此散开)。</summary>
         public readonly List<E5Shock> ShockWarn = new List<E5Shock>();
         public readonly List<E5Fog> Fogs = new List<E5Fog>();
@@ -118,7 +130,7 @@ namespace Qingyun.Core
 
     public partial class Actor
     {
-        /// <summary>皇城之战: 角色职守(0 无 / 1 攻方 / 2 阵眼守卫 / 3 墙头守军(已不用) / 4 预备队与援兵 / 5 守将 / 6 出阵骚扰) 与所守目标号(阵眼 0..2)。</summary>
+        /// <summary>皇城之战: 角色职守(0 无 / 1 攻方 / 2 阵眼守卫 / 3 墙头守军(已不用) / 4 预备队与援兵 / 5 守将 / 6 出阵骚扰 / 7 殿中守坛小队) 与所守目标号(阵眼 0..2; 守坛小队 = 坛位 0..9)。</summary>
         public int SiegeRole, SiegePost; public float SiegeFireT, SiegeLodDt;
     }
 
@@ -196,6 +208,7 @@ namespace Qingyun.Core
             // 有名有姓的几位: 南阵眼禅师 / 墙头执法
             foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "xindeng" && d.SiegeRole == 2) { d.Name = "慧觉禅师"; E5DefaultKit(d); d.SiegePost = 1; var e = CityPlan.Eyes[1]; E5Airborne(d, e.X + 3, FloorAt(e.X + 3, e.Z - 5), e.Z - 5); break; }
             foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "qingyun" && d.SiegeRole == 2) { d.Name = "严峥"; E5DefaultKit(d); break; }
+            SpawnCoreGuard();      // 殿中守坛小队(Sim.Evil5.Tactics.cs)
 
             ResetActor(P); P.Q = null; P.ShieldHeld = P.JadeHeld = P.QiHeld = false; Assist = true;
             E5Airborne(P, sp.X, FloorAt(sp.X, sp.Z + E5.PLAYER_DZ), sp.Z + E5.PLAYER_DZ);      // 在大军当中(不在阵前)的上空, 和攻城修士一样飞着入场
@@ -371,7 +384,8 @@ namespace Qingyun.Core
         {
             var E = Evil5; if (FightT < E.NextReinT) return;
             E.NextReinT = FightT + E5.REIN_GAP * (E.Phase == 2 ? .7f : 1f);
-            int alive = E.DefendersAlive; int n = Math.Min(E5.REIN_N + (E.Phase == 2 ? 1 : 0), E5.DEF_CAP - alive); if (n <= 0) return;
+            int alive = E.DefendersAlive - E.CoreGuardAlive;      // 殿中守坛小队不占援兵名额(策划另加的人, 援兵节奏照旧)
+            int n = Math.Min(E5.REIN_N + (E.Phase == 2 ? 1 : 0), E5.DEF_CAP - alive); if (n <= 0) return;
             E.ReinWaves++; E.LastReinT = Time;
             string[] looks = { "linchuan", "qinyue", "bailu", "hansong", "suzhi" };
             for (int i = 0; i < n; i++)
@@ -407,7 +421,7 @@ namespace Qingyun.Core
             float wsum = 0; Actor pick = null;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone || a.Phantom || IsE5Swarm(a)) continue;      // 器械只瞄邪修, 不瞄血蝠群
+                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone || a.Phantom) continue;      // 器械瞄邪修, 也瞄血蝠群(策划 2026-12-06: 器械可以打蝠群; 打掉多少血死多少只, Sim.Evil5.Bats.cs)
                 float d = a.Chest.DistanceTo(m.Muzzle); if (d < rMin || d > rMax || a.Pos.Z < m.Muzzle.Z - 6) continue;
                 float w = a.IsPlayer ? E5.PLAYER_W : 1; wsum += w; if (Rng.Next() * wsum < w) pick = a;
             }
@@ -594,6 +608,8 @@ namespace Qingyun.Core
                 return;
             }
             // —— 守方 ——
+            if (A.SiegeRole == 7) { CoreGuardSteer(A, dt); return; }      // 殿中守坛小队: 守在阵法核心四周, 不出殿(Sim.Evil5.Tactics.cs)
+            if (A.E5Hunt != null && E5GuardSteer(A, dt)) return;      // 回殿拦扑核心的血蝠(Sim.Evil5.Bats.cs); 拦完回岗
             if (A.SiegeRole == 6) { HarassSteer(A, dt); return; }      // 门后待命 → 随骑兵反冲锋(Sim.Evil5.Tactics.cs)
             Vec3 home; float leash;
             if (E.Retreat && A.SiegeRole != 3) { home = E.HallDown ? CoreDefPost(A.Id) : HallDefPost(A.Id); leash = 14f; }      // 正道撤离: 往承天殿且战且退; 殿塌了围着阵法核心守
