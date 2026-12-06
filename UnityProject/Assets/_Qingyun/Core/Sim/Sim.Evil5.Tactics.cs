@@ -360,7 +360,7 @@ namespace Qingyun.Core
         void E5DefKeepInDome(Actor A)
         {
             var E = Evil5; if (E == null || A.Team != Team.Enemy || A.Dead || A.Gone || IsMortalSoldier(A) || A.Realm <= 0) return;
-            if (A.SiegeRole == 0 && !E5IsCadre(A)) return;      // 既不按攻守站位走、也不带兵的(剧情 / 测试摆放)不管; 带兵的队正、百夫长照样不出罩
+            if (A.SiegeRole == 0 && A.FlKind == FlTroop.None && !E5IsCadre(A)) return;      // 既不按攻守站位走、也不带兵的(剧情 / 测试摆放)不管; 带兵的队正、百夫长照样不出罩; 龙虎坛的兵马(Sim.Fulu.cs)也不出罩
             if (!E.DomeOn)
             {
                 // 罩子没了、还没到反冲锋的时机: 反冲锋的修士守在城墙以内(门后待命), 不提前出城

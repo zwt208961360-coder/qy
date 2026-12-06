@@ -404,6 +404,7 @@ namespace Qingyun.Core
                     string sect = ally ? "qingyun" : (li % 2 == 0 ? "fengyu" : "wudu");
                     string name = ally ? "青云什长" : sect == "fengyu" ? "风雨楼什长" : "雾都什长";
                     string look = ally ? (i % 2 == 0 ? "bailu" : "hansong") : (i % 2 == 0 ? "xueying" : "guishou");
+                    if (ally ? li % 2 == 1 : li % 3 == 2) { sect = ally ? "longhu" : "mingyue"; name = ally ? "龙虎坛什长" : "冥约会什长"; look = sect; }      // 符箓两派(Sim.Fulu.cs): 禁军随军的龙虎坛道士 2 名 / 黑甲军里的冥约会契客 2 名, 人数境界不变
                     leaders.Add(GxSpawnLeader(ally, name, sect, look, c));
                 }
                 foreach (var sq in MortalOrganize(M, pick, leaders, null))

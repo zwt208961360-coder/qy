@@ -145,6 +145,7 @@ namespace Qingyun.Core
             };
             AddExtraGongfa();      // 心灯庙功法(Sim.Xindeng.cs)
             AddFengyuGongfa();     // 风雨楼功法(Tuning.Fengyu.cs)
+            AddFuluGongfa();       // 符箓两派心法: 盟威箓 / 冥契(Tuning.Fulu.cs)
             FABAO = new Dictionary<string, FabaoDef>(StringComparer.OrdinalIgnoreCase)
             {
                 ["sword"] = new FabaoDef { Name = "飞剑", Cost = 4, Dmg = 12, Speed = 40, Cd = .16f },

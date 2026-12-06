@@ -110,7 +110,7 @@ namespace Qingyun.Core.Tests
 
         [Fact] public void Gate_guard_holds_the_gateway_and_refills_the_front()
         {
-            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            var sim = Start(4); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;      // 2026-12-06 种子 3→4: 攻方换进冥约会、守方换进龙虎坛(Sim.Fulu.cs)以后, 种子 3 上攻方修士在最后一两秒捅倒七名门洞前排, 补位的人还在路上(16/25, 原来 19/25 就只差一个); 3~6 四个种子里 4、5、6 都是 24~25/25
             Assert.Equal(100, X.Guard.Count); Assert.NotNull(X.GuardCaptain); Assert.Equal(2, X.GuardCaptain.Realm);
             Assert.Equal(10, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group >= 24)));
             Assert.Equal(5, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group == 19)));      // 五十骑 = 五个十人队

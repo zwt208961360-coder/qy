@@ -245,6 +245,7 @@ namespace Qingyun.Game
             slots.Add(new Slot { Key = KeyBinds.Label("spell2"), Name = "五行掌诀", Has = L.Palm, Cd = P.PalmCd, CdMax = T.Palm.Cd, Dur = 1 });
             if (L.Blood) slots.Add(new Slot { Key = KeyBinds.Label("blood"), Name = "汲血", Has = true, Active = P.BloodT > 0, Cd = P.BloodT > 0 ? 0 : P.BloodCd, CdMax = Sim.BloodCooldown, Dur = P.BloodT > 0 ? P.BloodT / Sim.BloodDuration : 1, Sub = "26" });
             AddNewFabaoSlots(P, L, T);      // 新法宝六件(Hud.NewFabao.cs)
+            AddFuluSlots(P, L);             // 符箓两派: 召将/立契 + 五雷符/勾魂符(Hud.Fulu.cs)
             AddWuxingSlot(P);               // 基础五行诀(Hud.Wuxing.cs)
             slots.Add(new Slot { Key = KeyBinds.Label("qichan"), Name = "转真气", Has = true, Active = P.Input.QiChannel, Dur = 1 });
             float sw = Mathf.Min(62 * s, (W0 - 24) / slots.Count - 6 * s), gap = 6 * s; float total = slots.Count * (sw + gap) - gap; float x = (W0 - total) * .5f, y = H0 - 90 * s;

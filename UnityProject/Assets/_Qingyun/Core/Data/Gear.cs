@@ -62,11 +62,17 @@ namespace Qingyun.Core
             B("jiangang", "jiangang", GearSlot.Defense, "jiangang", L => L.Jiangang, (L, v) => L.Jiangang = v),
             B("chantui", "chantui", GearSlot.Defense, "chantui", L => L.Chantui, (L, v) => L.Chantui = v),
             B("nizhong", "nizhong", GearSlot.Free, "nizhong", L => L.Nizhong, (L, v) => { L.Nizhong = v; if (v) L.Yudeng = false; }, "yd"),      // 替羽灯
+            // 符箓两派(Sim.Fulu.cs): 召兵之符不占位(同羽灯), 符占神通位; 召将与立契互斥(同一个键)
+            B("zhaojiang", null, GearSlot.Free, "fulu_summon", L => L.Zhaojiang, (L, v) => { L.Zhaojiang = v; if (v) L.Liqi = false; }, "fl"),
+            B("liqi", null, GearSlot.Free, "fulu_summon", L => L.Liqi, (L, v) => { L.Liqi = v; if (v) L.Zhaojiang = false; }, "fl"),
+            B("wulei", null, GearSlot.Spell, "fulu_tal", L => L.Wulei, (L, v) => { L.Wulei = v; if (v) L.Gouhun = false; }, "fs"),
+            B("gouhun", null, GearSlot.Spell, "fulu_tal", L => L.Gouhun, (L, v) => { L.Gouhun = v; if (v) L.Wulei = false; }, "fs"),
         };
 
         /// <summary>FABAO 表里没有的件的名字(飘摇/幽冥刺/汲血/羽灯/心灯庙三神通在各自的 Sim.*.cs 里定数值)。</summary>
         static readonly Dictionary<string, string> ExtraNames = new Dictionary<string, string>
-        { ["piaoyao"] = "飘摇", ["youming"] = "幽冥刺", ["blood"] = "汲血", ["yudeng"] = "羽灯", ["seal"] = "镇心印", ["roar"] = "狮子吼", ["vajra"] = "金刚定" };
+        { ["piaoyao"] = "飘摇", ["youming"] = "幽冥刺", ["blood"] = "汲血", ["yudeng"] = "羽灯", ["seal"] = "镇心印", ["roar"] = "狮子吼", ["vajra"] = "金刚定",
+          ["zhaojiang"] = "都功印·召将", ["liqi"] = "黄铜瓶·立契", ["wulei"] = "五雷符", ["gouhun"] = "勾魂符" };
 
         public static GearItem Find(string id) { foreach (var it in Items) if (it.Id == id) return it; return null; }
         public static string Name(GearItem it, Tuning T)

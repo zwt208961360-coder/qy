@@ -230,6 +230,8 @@ namespace Qingyun.Game
                         case SectAct.WxCast: if (!ctl) sim.KeyWxCast(A); break;
                         case SectAct.WxImbue: if (!ctl) sim.KeyWxImbue(A); break;
                         case SectAct.WxCycle: if (!ctl) sim.KeyWxCycle(A); break;
+                        case SectAct.FuluSummon: if (!ctl) sim.KeyFuluSummon(A); break;
+                        case SectAct.FuluTal: if (!ctl) sim.KeyFuluTalisman(A); break;
                     }
                     break;
                 case ActionKind.Melee:

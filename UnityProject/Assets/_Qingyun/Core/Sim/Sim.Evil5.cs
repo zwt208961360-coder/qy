@@ -169,8 +169,10 @@ namespace Qingyun.Core
             for (int i = 0; i < E5.ATK_JD + E5.ATK_ZJ; i++)
             {
                 bool jd = i < E5.ATK_JD; string sect = i % 3 == 2 ? "fengyu" : "wudu";
+                if (i % 9 == 4) sect = "mingyue";      // 冥约会(远空岑骸一脉, Sim.Fulu.cs): 每九人换下一名雾都修士, 人数/境界/站位不变(结丹 1、筑基 5)
                 float a = Rng.Next() * 6.283f, r = 6 + Rng.Next() * 30;
                 var A = SpawnSiege(true, jd ? "siege_evil_jd" : "siege_evil", (sect == "fengyu" ? (jd ? "风雨楼结丹" : "风雨楼杀手") : (jd ? "雾都结丹" : "雾都弟子")), sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.ATK_SKILL, sp.X + MathF.Cos(a) * r * 1.4f, sp.Z + 8 + MathF.Sin(a) * r * .6f, atkLooks[i % 2]);
+                if (sect == "mingyue") { A.Name = jd ? "冥约会典契" : "冥约会契客"; A.Tag = "mingyue"; }
             }
             // 分派目标: 三座阵眼平分(厉无咎坐镇南阵眼, 屠九随墨寒)
             int n = 0; foreach (var a in E.Attackers) { a.SiegePost = n++ % 3; } E.Commander.SiegePost = 1; E.Tujiu.SiegePost = 1;
@@ -180,6 +182,7 @@ namespace Qingyun.Core
             for (int i = 0; i < total; i++)
             {
                 bool jd = i < E5.DEF_JD; bool monk = i % 4 == 3; string sect = monk ? "xindeng" : "qingyun";
+                if (!monk && i % 8 == 1) sect = "longhu";      // 龙虎坛(远空卓鸣霄一脉, Sim.Fulu.cs): 每八人换下一名青云修士, 人数/境界/岗位不变(结丹 1、筑基 3)
                 int role = i < 18 ? 2 : i < 18 + E5.DEF_HARASS ? 6 : 4, post = i % 3;      // 守眼 / 出阵骚扰(开局在墙头) / 预备队
                 float x, y = 0, z;
                 if (role == 2) { var e = CityPlan.Eyes[post]; float a = Rng.Next() * 6.283f, r = 6 + Rng.Next() * 9; x = e.X + MathF.Cos(a) * r; z = e.Z + MathF.Sin(a) * r; }
@@ -188,6 +191,7 @@ namespace Qingyun.Core
                 string name = monk ? (jd ? "心灯庙禅师" : "心灯庙武僧") : (jd ? "青云执事" : "青云弟子");
                 var D = SpawnSiege(false, jd ? "siege_right_jd" : "siege_right", name, sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.DEF_SKILL, x, z, monk ? "mingdeng" : defLooks[i % defLooks.Length], y);
                 D.SiegeRole = role; D.SiegePost = post;      // role 6: 门后待命, 随骑兵反冲锋(Sim.Evil5.Tactics.cs E5SallyTick)
+                if (sect == "longhu") { D.Name = jd ? "龙虎坛法师" : "龙虎坛道士"; D.Tag = "longhu"; }
             }
             // 有名有姓的几位: 南阵眼禅师 / 墙头执法
             foreach (var d in E.Defenders) if (d.Kind == "siege_right_jd" && d.Sect == "xindeng" && d.SiegeRole == 2) { d.Name = "慧觉禅师"; E5DefaultKit(d); d.SiegePost = 1; var e = CityPlan.Eyes[1]; E5Airborne(d, e.X + 3, FloorAt(e.X + 3, e.Z - 5), e.Z - 5); break; }

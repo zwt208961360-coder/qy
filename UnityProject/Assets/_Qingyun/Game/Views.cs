@@ -104,6 +104,12 @@ namespace Qingyun.Game
                 case "qinyue": return new Look { Robe = 0x284f86, Trim = 0xdfe8ff, Hair = 0x121218, Heavy = true, Scale = 1.05f };
                 case "bailu": return new Look { Robe = 0xdfe8f6, Trim = 0x2f5f9a, Hair = 0x14141c, Female = true, LongHair = true, HairStyle = "long", Scale = .95f };
                 case "blood_crow": return new Look { Robe = 0x241619, Trim = 0x8f252d, Hair = 0x120b0b };
+                // 符箓两派(Sim.Fulu.cs): 龙虎坛黄袍红边, 冥约会墨绿袍骨白边; 兵马: 天兵金甲、雷将青白甲、骨卒骨白
+                case "longhu": return new Look { Robe = Sects.Robe("longhu"), Trim = Sects.Trim("longhu"), Hair = 0x16161a, Headband = 0x2a2a30, Belt = 0x8a2020 };
+                case "mingyue": return new Look { Robe = Sects.Robe("mingyue"), Trim = Sects.Trim("mingyue"), Hair = 0x0c0e0c, Outer = 0x151a16, Belt = 0x6a705a };
+                case "fl_shield": return new Look { Robe = 0xc8a040, Trim = 0xfff0b0, Hair = 0x3a2a10, Heavy = true, Scale = 1.08f };
+                case "fl_thunder": return new Look { Robe = 0x5a8ac0, Trim = 0xd8f0ff, Hair = 0x1a2230, Heavy = true, Outer = 0x2a4a70, Scale = 1.04f };
+                case "fl_bone": return new Look { Robe = 0xd8d4c0, Trim = 0x8a8a70, Hair = 0xc8c4b0, Scale = .86f };
             }
             if (!string.IsNullOrEmpty(a.Sect) && (a.Kind == "player" || a.Kind == "fighter")) return new Look { Robe = Sects.Robe(a.Sect), Trim = Sects.Trim(a.Sect), Hair = 0x1a1a22 };   // net: 按门派配色(联机房间选门派)
             switch (a.Kind)

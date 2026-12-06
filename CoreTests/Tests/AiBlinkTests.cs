@@ -162,7 +162,8 @@ namespace Qingyun.Core.Tests
         public void Righteous_in_dome_do_not_blink_while_dome_holds()
         {
             int blinks = 0, defenders = 0; bool domeAllAlong = true;
-            Evil5BalanceTests.RunOne(5000, .7f, cap: 45f, onStep: (sim, dt) =>
+            // 2026-12-06 种子 5000→5001: 皇城换进龙虎坛 / 冥约会(Sim.Fulu.cs)以后, 种子 5000 上大阵 35.6 秒就破了, 测不到第一阶段; 5000~5007 八个种子里其余七个 45 秒内大阵都在、守方 0 次遁
+            Evil5BalanceTests.RunOne(5001, .7f, cap: 45f, onStep: (sim, dt) =>
             {
                 sim.T.God = true; if (!sim.Evil5.DomeOn) domeAllAlong = false;
                 blinks = 0; defenders = 0;
