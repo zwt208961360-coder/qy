@@ -126,9 +126,15 @@ namespace Qingyun.Core
             ai.TbReact -= dt; if (ai.TbReact > 0) return;
             ai.TbReact = -1;
             if (A.Fly && mode == 3) dir.Y = 0;
+            float hold = TbDodgeHold;
+            if (mode == 3 && Tethered(ai))
+            {   // 带队修士闪避: 往本队那边闪、落点不出跟随圈太远(超了截短); 截短后躲不开就侧移(AiBrain.Tether.cs)
+                if (!TetherDodge(A, ai, dir.Normalized(), Vec3.Zero, false, w.T, out var td, out float th)) { TetherSidestep(A, ai, dir.Normalized()); ai.TbNext = now + TbGap; return; }
+                dir = td; if (th >= 0) hold = MathF.Min(hold, th);
+            }
             if (mode == 3) dir = SafeDodgeDir(A, dir.Normalized(), w);      // 闪避: 不往墙/建筑/断崖里遁(AiBrain.Avoid.cs)
             if (!AiBlink(A, dir.Normalized(), act, mode == 3 ? BkDodge : mode == 1 ? BkIntercept : BkPounce)) return;
-            fr.Blink = true; ai.TbMode = mode; ai.TbTgt = tgt; ai.TbHold = TbDodgeHold; ai.TbNext = now + TbGap + w.Rng.Range(0, 1.5f);
+            fr.Blink = true; ai.TbMode = mode; ai.TbTgt = tgt; ai.TbHold = hold; ai.TbNext = now + TbGap + w.Rng.Range(0, 1.5f);
         }
 
         /// <summary>B 是否正对着 A 蓄重招: 剑气/破雾掌蓄力已成(瞄准 A 附近或锁定 A), 或对 A 结镇心印。</summary>

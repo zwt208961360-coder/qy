@@ -73,6 +73,7 @@ namespace Qingyun.Core
         {
             var T = w.T; var rng = w.Rng; float now = w.Time;
             bool low = A.Hp < A.MaxHp * .4f;
+            TetherBlinkTick(A, ai, now);      // 带队修士截短的防御遁法: 到点收遁(AiBrain.Tether.cs)
             float pDef = MathUtil.Clamp(DefendBase(sk) * ai.DefP * (ai.Cover ? 1.1f : 1) + (low && sk >= .25f ? .15f : 0), 0, .95f);      // 气血<40% 更保守
             for (int i = 0; i < A.NThr; i++)
             {
@@ -123,14 +124,24 @@ namespace Qingyun.Core
                         if (rec.Plan == "blink")
                         {
                             float side = rng.Next() < .5f ? 1 : -1;
-                            Vec3 perp = new Vec3(-wp.Dir.Z, 0, wp.Dir.X) * side;
-                            if (wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f)
+                            Vec3 perp = new Vec3(-wp.Dir.Z, 0, wp.Dir.X) * side, side0 = perp, away = Vec3.Zero;
+                            bool heavy = wp.Kind == WeaponKind.Wave || wp.Dmg >= A.MaxHp * .28f;
+                            if (heavy)
                             {
-                                Vec3 away = new Vec3(A.Chest.X - wp.Pos.X, 0, A.Chest.Z - wp.Pos.Z).Normalized();
+                                away = new Vec3(A.Chest.X - wp.Pos.X, 0, A.Chest.Z - wp.Pos.Z).Normalized();
                                 perp = (perp + away * .8f).Normalized();
                             }
-                            if (A.Fly) perp.Y = rng.Range(-.4f, .6f);
-                            if (AiBlink(A, perp.Normalized(), act, BkDefend)) fr.Blink = true;
+                            float dy = A.Fly ? rng.Range(-.4f, .6f) : 0; if (A.Fly) perp.Y = dy;
+                            if (Tethered(ai))
+                            {   // 带队修士: 侧闪往本队那边、落点不出跟随圈太远(超了截短); 截短后躲不开就改举防御法宝 / 侧移(AiBrain.Tether.cs)
+                                if (TetherDodge(A, ai, side0, away, heavy, T, out var td, out float hold))
+                                {
+                                    if (A.Fly) { td.Y = dy; td = td.Normalized(); }
+                                    if (AiBlink(A, td, act, BkDefend)) { fr.Blink = true; TetherBlinkHold(ai, now, hold); }
+                                }
+                                else TetherDodgeFallback(A, ai, th, side0, T, act, now, ref fr);
+                            }
+                            else if (AiBlink(A, perp.Normalized(), act, BkDefend)) fr.Blink = true;
                         }
                         else if (rec.Plan == "counter") { if (act.FireSword(A, null, null, wp, false)) fr.Sword = true; }
                     }
