@@ -6,11 +6,56 @@ namespace Qingyun.Core
     {
         /// <summary>战术遁法: 下次允许的时间 / 反应倒计时(-1 = 未起) / 当前遁法用途(0 无 1 截击 2 欺身 3 闪避) / 追的人 / 闪避剩余秒数。</summary>
         public float TbNext, TbReact = -1, TbHold; public int TbMode; public Actor TbTgt;
+        /// <summary>统计(只给测试/调参看, 不参与决策): 各用途遁术次数(下标 AiBrain.Bk*) / 起手花掉的法力(人剑合一 22 + 青云齐射; 合剑途中每秒 9 不在此列)。</summary>
+        public readonly int[] BlinkN = new int[AiBrain.BkN]; public float BlinkLing;
     }
 
     public static partial class AiBrain
     {
         public const float TbGap = 4f, TbLead = .6f, TbFastSpd = 6f, TbNear = 14f, TbFar = 60f, TbDryDist = 9f, TbDodgeR = 30f, TbDodgeHold = .45f;
+        /// <summary>AI 遁术用途(AiState.BlinkN 的下标): 来剑 / 林霜追血遁·演武 / 闪避蓄力重招 / 截击 / 扑枯竭 / 青云收割 / 破幽冥刺·躲 / 破幽冥刺·扑。</summary>
+        public const int BkDefend = 0, BkLin = 1, BkDodge = 2, BkIntercept = 3, BkPounce = 4, BkReap = 5, BkYmFlee = 6, BkYmChase = 7, BkN = 8;
+
+        /// <summary>AI 一次人剑合一大约花的法力: 起手 Sim.MergeCost(22) + AI 合剑 1.3 秒途中每秒 Sim.MergeDrain(9) ≈ 34(高级青云心法的齐射另算)。</summary>
+        public const float AiMergeSpend = Sim.MergeCost + Sim.MergeDrain * 1.3f;
+        /// <summary>交手范围: 这么近之内有够得着的敌方修士才算"正在交手"(= AI 出手射程 Tuning.MISC.AI_ATK_RANGE 的缺省值)。</summary>
+        public const float EngageR = 40f;
+
+        /// <summary>
+        /// 进攻性遁术(截击 / 扑枯竭 / 青云收割 / 扑幽冥刺 / 林霜追)的法力底线: 遁完(约 AiMergeSpend)还剩不少于 LowMana(三成)才遁。
+        /// 三成是 AI 的低法力线(低于它只放单剑、不御剑), 扑过去只剩单剑可放就白扑了。邪修血遁付的是气血, 不受此限。保命的遁(重招来剑 / 闪避蓄力 / 躲幽冥刺)也不受此限。
+        /// </summary>
+        public static bool AtkBlinkMana(Actor A) => A.Evil || A.Ling - AiMergeSpend >= A.MaxLing * LowMana;
+
+        /// <summary>遁得过去: 中间没有挡人的阵法(皇城护城大阵在时罩内罩外互不相通, Sim.BarrierBetween)。</summary>
+        static bool Reachable(Actor A, Vec3 p, IWorldView w) => !(w is Sim s && s.BarrierBetween(A.Chest, p));
+
+        /// <summary>敌方修士(凡人兵、幻影、阵眼之类不算): 进攻性遁术只冲修士去。</summary>
+        static bool FoeCultivator(Actor B) => B != null && !B.Dead && !B.Gone && !B.Phantom && B.Realm > 0 && !Sim.IsMortalSoldier(B);
+
+        /// <summary>
+        /// 正在跟敌方修士交手: EngageR 米内有看得见、够得着(不隔阵法)的敌方修士。
+        /// 不在交手(皇城罩内待命、换位、赶路)时不用进攻性遁术; 保命的遁由来招本身判断(来得了的重招就是在交手)。
+        /// </summary>
+        public static bool Engaged(Actor A, IWorldView w)
+        {
+            var list = w.Actors;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var B = list[i]; if (B.Team == A.Team || !FoeCultivator(B) || B.Chest.DistanceSq(A.Chest) > EngageR * EngageR) continue;
+                if (Reachable(A, B.Chest, w) && w.CanSee(A, B)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>AI 的遁术都从这里出(与玩家同一个 act.Blink), 顺带记用途与起手法力。</summary>
+        static bool AiBlink(Actor A, Vec3 dir, IActorActions act, int src)
+        {
+            float l0 = A.Ling;
+            if (!act.Blink(A, dir)) return false;
+            var ai = A.Ai; if (ai != null) { ai.BlinkN[src]++; ai.BlinkLing += MathF.Max(0, l0 - A.Ling); }
+            return true;
+        }
 
         /// <summary>
         /// 战术遁法(正道人剑合一 / 邪修血遁): 截击快速远离或逃跑的敌人、扑向法力枯竭的敌人、横向躲开瞄着自己蓄力的重招。
@@ -52,10 +97,12 @@ namespace Qingyun.Core
                 Vec3 ba = A.Chest - B.Chest; float d2 = ba.LengthSq; if (d2 > TbDodgeR * TbDodgeR || d2 < 1f) continue;
                 if (!ChargingAt(B, A, ba, d2)) continue;
                 if (d2 > 25f * 25f && !w.CanSee(A, B)) continue;
+                if (!Reachable(A, B.Chest, w)) continue;      // 隔着护城大阵: 他的重招打不进来, 不必躲
                 float side = ai.Strafe != 0 ? ai.Strafe : 1;
                 dir = new Vec3(-ba.Z * side, 0, ba.X * side); mode = 3; break;
             }
-            if (mode == 0 && T2 != null && !T2.Dead && !T2.Gone && !T2.Hid && !(A.Evil && A.InMist != null && A.InMist.Team == A.Team))
+            // 截击 / 欺身是进攻性遁术: 只冲够得着的敌方修士去, 正在交手、且遁完还有法力打(AtkBlinkMana)才用
+            if (mode == 0 && FoeCultivator(T2) && !T2.Hid && !(A.Evil && A.InMist != null && A.InMist.Team == A.Team) && AtkBlinkMana(A) && Reachable(A, T2.Chest, w))
             {
                 Vec3 at = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); float dist = at.Length;
                 if (dist > 1e-3f)
@@ -65,6 +112,7 @@ namespace Qingyun.Core
                     bool fleeing = (T2.Ai != null && T2.Ai.Flee) || T2.BloodDashT > 0 || (T2.IsPlayer && w is Sim s && s.PalaceSeized);
                     if ((away || fleeing) && dist >= TbNear && dist <= TbFar && ai.Sty != StyWudu) { mode = 1; tgt = T2; }      // 雾都(阵地战风格, AiBrain.Style.cs)不遁出去截击
                     else if (brawl && dist > TbDryDist && (T2.Dry || T2.Ling < T2.MaxLing * .08f) && A.Hp > A.MaxHp * .2f) { mode = 2; tgt = T2; }
+                    if (mode != 0 && !(mode == 1 && fleeing) && !Engaged(A, w)) { mode = 0; tgt = null; }      // 追逃跑的(逃跑 AI / 血遁)本身就是交手; 放在最后判断: 要扫全场, 大战里每帧每人都扫太费
                     if (mode != 0)
                     {
                         Vec3 lp = T2.Chest + (mode == 1 ? T2.Vel * TbLead : Vec3.Zero);
@@ -79,7 +127,7 @@ namespace Qingyun.Core
             ai.TbReact = -1;
             if (A.Fly && mode == 3) dir.Y = 0;
             if (mode == 3) dir = SafeDodgeDir(A, dir.Normalized(), w);      // 闪避: 不往墙/建筑/断崖里遁(AiBrain.Avoid.cs)
-            if (!act.Blink(A, dir.Normalized())) return;
+            if (!AiBlink(A, dir.Normalized(), act, mode == 3 ? BkDodge : mode == 1 ? BkIntercept : BkPounce)) return;
             fr.Blink = true; ai.TbMode = mode; ai.TbTgt = tgt; ai.TbHold = TbDodgeHold; ai.TbNext = now + TbGap + w.Rng.Range(0, 1.5f);
         }
 
