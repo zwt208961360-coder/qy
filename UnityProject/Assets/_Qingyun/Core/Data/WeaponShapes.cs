@@ -47,6 +47,10 @@ namespace Qingyun.Core
         public static readonly WeaponShape SuishenSword = new WeaponShape
         { Id = "suishen_sword", Name = "随身剑", Kind = WeaponShapeKind.Segment, Len = 1.1f, Radius = .1f, Grip = .18f, HandFwd = .5f, HandSide = .15f, Thrust = 0f, Start = .3f, SweepDeg = 110f, SweepN = 13 };
 
+        /// <summary>拳脚(凡人兵器全坏了; Sim.MortalArms.cs): .3 米、半径 6 厘米, 直拳前送 .3 米 → 拳头离胸口 1.2 米。</summary>
+        public static readonly WeaponShape Fist = new WeaponShape
+        { Id = "fist", Name = "拳脚", Kind = WeaponShapeKind.Segment, Len = .3f, Radius = .06f, Grip = 0f, HandFwd = .6f, HandSide = .1f, Thrust = .3f, Start = .25f };
+
         /// <summary>箭: 很细的短线段(.75 米, 半径 1.5 厘米), 沿弹道扫过(每帧从上一位置到这一位置)。</summary>
         public static readonly WeaponShape Arrow = new WeaponShape
         { Id = "arrow", Name = "箭", Kind = WeaponShapeKind.Segment, Len = .75f, Radius = .015f };
@@ -60,6 +64,6 @@ namespace Qingyun.Core
         { Id = "shield", Name = "盾", Kind = WeaponShapeKind.Plate, Width = .8f, Height = 1.0f, Thick = .05f, CenterUp = 1.0f, Fwd = .45f };
 
         /// <summary>全部(画面侧按 Id 对模型)。</summary>
-        public static IEnumerable<WeaponShape> All { get { yield return Spear; yield return Blade; yield return SuishenSword; yield return Arrow; yield return Bolt; yield return Shield; } }
+        public static IEnumerable<WeaponShape> All { get { yield return Spear; yield return Blade; yield return SuishenSword; yield return Fist; yield return Arrow; yield return Bolt; yield return Shield; } }
     }
 }

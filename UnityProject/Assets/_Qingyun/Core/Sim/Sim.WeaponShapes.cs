@@ -11,9 +11,9 @@ namespace Qingyun.Core
     //   - 箭: 每帧从上一位置到这一位置的细线段; 射在盾板上被挡, 从缝里 / 盾的上方过去的照常命中。
     //   - 随身剑近身斩(修士, 敌我同一套): 扫过 MELEE_CONE 的 13 条线段, 够得着 MELEE_REACH; 剑芒穿人(扇面里的人各挨一下, 同旧规则),
     //     但碰到凡人的盾板这条线就停下 —— 盾后面的人这条线砍不到, 持盾者按 MortalShieldBlock(盾耐久 / ShieldBlockK / 破盾)折算。
-    // · 不变: 骑兵冲撞、纵跳刺击仍按距离; 飞剑、剑气等法宝打凡人时遇盾的规则(观星楼 GuanxingDamage 的正面锥)第三步再换。
-    // · 盾板只在盾兵举得动盾时存在: Role.Shield、盾耐久 &gt; 0、没有硬直、不在纵跳(与 MortalShieldBlock 的条件一致)。
-    // 挂钩: Sim.Mortal.cs 的 MortalMelee 开头 / MortalShots 的命中段 / MortalStrike 的 shield 参数; Sim.Combat.cs 的 MeleeResolve; Sim.Guanxing.cs 的 GuanxingDamage(_wsDecided)。
+    // · 不变: 骑兵冲撞、纵跳刺击仍按距离; 剑气等法宝打凡人时遇盾按正面锥(各关通用的 MortalShieldDamage)。在飞的飞剑按盾板判(Sim.MortalArms.cs 的 FlyPlateHit)。
+    // · 盾板只在手上有没碎的盾时存在: Actor.OffArm 是盾、没有硬直、不在纵跳(与 MortalShieldBlock 的条件一致)。凡人出手的形状随手里的兵器(长枪 / 刀 / 拳脚)。
+    // 挂钩: Sim.Mortal.cs 的 MortalMelee 开头 / MortalShots 的命中段 / MortalStrike 的 shield 参数; Sim.Combat.cs 的 MeleeResolve; Sim.MortalArms.cs 的 MortalShieldDamage(_wsDecided)。
 
     public partial class Sim
     {
@@ -25,7 +25,7 @@ namespace Qingyun.Core
         readonly HashSet<Actor> _wsDone = new HashSet<Actor>();
         readonly List<Actor> _wsHit = new List<Actor>(), _wsBlk = new List<Actor>();
         readonly List<Vec3> _wsBlkAt = new List<Vec3>();
-        /// <summary>这一下打在谁身上 / 盾上已经由武器的体决定了: HurtActor 里的旧正面锥(GuanxingDamage)不再挡第二次。</summary>
+        /// <summary>这一下打在谁身上 / 盾上已经由武器的体决定了: HurtActor 里的正面锥(MortalShieldDamage)不再挡第二次。</summary>
         bool _wsDecided;
         /// <summary>统计: 扎在盾上 / 从缝里穿过去刺中 / 刺中(含穿缝) / 落空。</summary>
         public int WsPlateBlocks, WsGapSlips, WsBodyHits, WsMisses;
@@ -37,14 +37,14 @@ namespace Qingyun.Core
 
         /// <summary>
         /// 凡人盾兵的盾板(画面侧每帧可读): center = 板心, normal = 板面朝外的法线(= 持盾者朝向), right = 板的横向。
-        /// 举不动盾(不是盾兵 / 盾耐久耗尽 / 硬直 / 纵跳 / 倒下)返回 false。尺寸见 WeaponShapes.Shield。
+        /// 举不动盾(手上没盾 / 盾碎了 / 硬直 / 纵跳 / 倒下)返回 false。尺寸见 WeaponShapes.Shield。
         /// </summary>
         public bool ShieldPlateOf(Actor B, out Vec3 center, out Vec3 normal, out Vec3 right)
         {
             center = normal = right = Vec3.Zero;
             if (B == null || B.Dead || B.Gone) return false;
-            var u = MortalOf(B); var s = u?.S;
-            if (s == null || s.Role != GuanxingPlan.Role.Shield || s.Guard <= 0 || B.Stagger > 0 || s.Act == GxAct.Jump) return false;
+            var sh = B.OffArm; if (sh == null || sh.Broken || sh.Kind != ArmKind.Shield || B.Stagger > 0) return false;      // 手上有没碎的盾(Sim.MortalArms.cs)
+            var s = MortalOf(B)?.S; if (s != null && s.Act == GxAct.Jump) return false;
             var P = WeaponShapes.Shield;
             normal = new Vec3(MathF.Sin(B.Yaw), 0, MathF.Cos(B.Yaw)); right = WsRight(B.Yaw);
             center = new Vec3(B.Pos.X + normal.X * P.Fwd, B.Pos.Y + P.CenterUp, B.Pos.Z + normal.Z * P.Fwd);
@@ -134,7 +134,8 @@ namespace Qingyun.Core
         {
             if (!WeaponShapes.On || u == null || u.S.Act == GxAct.Jump || u.S.Role == GuanxingPlan.Role.Cavalry || H == null) return false;
             var A = u.A; if (H.Dead || H.Gone) return true;
-            var sh = u.S.Role == GuanxingPlan.Role.Spear ? WeaponShapes.Spear : WeaponShapes.Blade;
+            var arm = ArmMelee(A);      // 手里的兵器定形状: 长枪 / 刀(腰刀、短刀) / 全坏了用拳脚(Sim.MortalArms.cs)
+            var sh = arm == null ? WeaponShapes.Fist : arm.Kind == ArmKind.Spear || arm.Kind == ArmKind.Lance ? WeaponShapes.Spear : WeaponShapes.Blade;
             var rt = WsRight(A.Yaw); var O = A.Chest + rt * sh.HandSide;
             var d0 = H.Chest - O; float dl = d0.Length; d0 = dl > 1e-3f ? d0 / dl : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
             int n = Math.Max(1, sh.SweepN); float half = sh.SweepDeg * .5f * MathF.PI / 180f;
@@ -149,11 +150,13 @@ namespace Qingyun.Core
                 {
                     WsPlateBlocks++; Events.WeaponBlocked(e.Who, A, sh.Id, e.At);
                     MortalStrike(M, e.Who, dmg, A, A.Chest, true, 1, 1);
+                    if (arm != null) ArmWear(A, arm, arm.Def.WearPlate, IsMortalSoldier(e.Who));      // 砍在盾上: 刀枪多掉耐久
                     return true;
                 }
                 WsBodyHits++;
                 if (near != null && nearT <= e.T) { WsGapSlips++; Events.WeaponSlipped(e.Who, A, sh.Id, e.At, near); }
                 var V = e.Who;
+                if (arm != null) ArmWear(A, arm, arm.Def.WearHit, IsMortalSoldier(V));
                 if (MortalStrike(M, V, dmg, A, A.Chest, true, 1, 2) && !IsMortalSoldier(V) && !V.Dead)
                 {   // 刀枪砍中修士: 打断(同一修士 StaggerGap 秒内只打断一次; 同 MortalMelee)
                     if (!_mortalStagT.TryGetValue(V, out float t0) || Time - t0 > MortalTune.StaggerGap)

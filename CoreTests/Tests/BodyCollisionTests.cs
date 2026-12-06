@@ -27,6 +27,7 @@ namespace Qingyun.Core.Tests
         {
             a.Gone = false; a.Dead = false; a.Pos = new Vec3(x, sim.FloorAt(x, z), z); a.Vel = Vec3.Zero; a.Kb = Vec3.Zero; a.Fly = false; a.OnGround = true; a.Yaw = yaw; a.Stagger = 0; a.Invuln = 0; a.Hp = a.MaxHp; sim.UpdateBoxes(a);
             var u = sim.MortalOf(a); if (u != null) { u.S.Act = GxAct.Idle; if (u.S.Role == GuanxingPlan.Role.Shield) u.S.Guard = GxTune.ShieldGuard; }
+            if (a.MainArm != null) a.MainArm.Dur = a.MainArm.Def.Dur;      // 每次摆位兵器都是新的(这里量的是几何, 不让几百次出手把枪用断; 耐久见 MortalArmsTests)
             sim.BodyGridInvalidate();
         }
         static List<MortalUnit> Units(Sim sim, bool def, GuanxingPlan.Role r) => sim.Evil5Mortals.M.Units.Where(u => u.Def == def && u.S.Role == r && u.Group != 7).ToList();

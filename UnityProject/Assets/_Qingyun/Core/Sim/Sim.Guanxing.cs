@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Qingyun.Core
 {
     // 正道第六章「酣战」: 陆沉(结丹圆满, 高级青云心法)率一队禁军攻打被魔道占领的观星楼。设计见 Docs/SETTINGS_正道第六章·酣战.md, 地图见 Core/World/GuanxingPlan.cs。
-    // 钩子: StartFight(StartGuanxingFight) / Sim.Step(UpdateGuanxing) / UpdateEnemies(GxDrive: 凡人兵不走 AiBrain) / HookIncomingDamage(GuanxingDamage: 剑盾兵正面挡)。
+    // 钩子: StartFight(StartGuanxingFight) / Sim.Step(UpdateGuanxing) / UpdateEnemies(GxDrive: 凡人兵不走 AiBrain)。剑盾兵正面挡已并入各关通用的 MortalShieldDamage(Sim.MortalArms.cs)。
     // 黑甲军(魔道收编的凡人叛军)与禁军(陆沉带来的凡人军队)都是凡人(Realm 0, 无护体真气, 不会飞, 会高跳), 是 Actor(Kind = gx_soldier),
     // 作战由通用凡人逻辑 Sim.Mortal(MortalStep: 先打敌方凡人、再帮己方修士、躲范围招)驱动, 本文件只按任务派岗位(GxTask: 警报、上撤、断后、守高层、突击、骑兵守地面、走楼梯)。
     // 箭/床弩是 MortalArmy 的轻量投射物(GxShot), 血星是关卡自带的。外面一开打(警报)楼里所有人立刻行动: 黑甲兵沿木梯往高处撤、各层梯口留人断后; 禁军有路就往上打。
@@ -56,8 +56,16 @@ namespace Qingyun.Core
         /// 现值 12 米 / 60%: 陆沉近身或把他打到六成血, 霍蚀就撒手迎战("先杀霍蚀, 可止血星"仍成立)。曾为凑胜率改成 0/0(到死不出手), 已撤销。
         /// </summary>
         public static float ChannelR = 12f, ChannelHpK = .6f;
-        /// <summary>凡人伤害: 箭 / 短剑 / 剑盾 / 枪 / 骑兵冲撞 / 床弩; 血星。</summary>
-        public static float ArrowDmg = 2.5f, SwordDmg = 4, ShieldDmg = 5, SpearDmg = 6, CavDmg = 10, BallistaDmg = 18, StarDmg = 30;
+        /// <summary>
+        /// 凡人兵器的伤害: 箭 / 短刀 / 腰刀(剑盾兵) / 枪 / 骑枪冲撞 —— 2026-12-06 起兵器是独立物件, 数值只在兵器表 MortalArms(Sim.MortalArms.cs)里,
+        /// 这几个旧名字读写都转到那张表上(同一种兵器各关一致)。床弩是守城器械、血星是法术, 仍在这里。
+        /// </summary>
+        public static float ArrowDmg { get => MortalArms.Bow.Dmg; set => MortalArms.Bow.Dmg = value; }
+        public static float SwordDmg { get => MortalArms.Knife.Dmg; set => MortalArms.Knife.Dmg = value; }
+        public static float ShieldDmg { get => MortalArms.Saber.Dmg; set => MortalArms.Saber.Dmg = value; }
+        public static float SpearDmg { get => MortalArms.Spear.Dmg; set => MortalArms.Spear.Dmg = value; }
+        public static float CavDmg { get => MortalArms.Lance.Dmg; set => MortalArms.Lance.Dmg = value; }
+        public static float BallistaDmg = 18, StarDmg = 30;
         /// <summary>弓箭冷却(秒, ±20% 随机)、射程、箭速、散布(每 30 米偏差米数)。</summary>
         public static float ArrowCd = 3.6f, ArcherRange = 55, ArrowSpeed = 46, ArrowSpread = 1.6f;
         /// <summary>全体凡人出手间隔倍率(&gt;1 更慢)。</summary>
@@ -65,8 +73,11 @@ namespace Qingyun.Core
         public static float BallistaCd = 7f, BallistaAim = 1.6f, BallistaSpeed = 72;
         /// <summary>凡人气血倍率(凡人基础 30; 结丹一剑约 17): 弓手 / 剑盾 / 枪 / 骑兵 / 校尉 / 床弩手。弓手、枪兵一剑倒, 盾兵靠盾, 骑兵两剑。</summary>
         public static float ArcherHpK = .5f, ShieldHpK = 1f, SpearHpK = .55f, CavHpK = 1.1f, OfficerHpK = 1.5f, CrewHpK = .5f;
-        /// <summary>盾: 可挡的伤害总量、正面挡下后只吃的比例、正面锥(cos)、一击超过此值直接破盾(剑气/重斩)。</summary>
-        public static float ShieldGuard = 55, ShieldBlockK = .15f, ShieldCone = .57f, ShieldBreakDmg = 38;
+        /// <summary>盾: 耐久(可挡的伤害总量)、正面挡下后只吃的比例、正面锥(cos)、一击超过此值直接破盾(剑气/重斩)。旧名字, 转到兵器表 MortalArms.Shield。</summary>
+        public static float ShieldGuard { get => MortalArms.Shield.Dur; set => MortalArms.Shield.Dur = value; }
+        public static float ShieldBlockK { get => MortalArms.Shield.BlockK; set => MortalArms.Shield.BlockK = value; }
+        public static float ShieldCone { get => MortalArms.Shield.Cone; set => MortalArms.Shield.Cone = value; }
+        public static float ShieldBreakDmg { get => MortalArms.Shield.BreakDmg; set => MortalArms.Shield.BreakDmg = value; }
         /// <summary>凡人武者纵跳初速(约 4.8 米高)。</summary>
         public static float JumpV = 14.5f;
         /// <summary>骑兵冲锋速度倍率(相对凡人跑速 4.3 米/秒)。</summary>
@@ -89,7 +100,21 @@ namespace Qingyun.Core
     public sealed class GxSoldier
     {
         public Actor A; public GuanxingPlan.Role Role; public int Floor; public Vec3 Home; public float HomeYaw;
-        public float Cd, MeleeCd, ActT, ChargeT, Guard; public GxAct Act; public bool Active, Routed, Fixed, Struck, ChargeHit; public int Mount = -1;
+        public float Cd, MeleeCd, ActT, ChargeT; public GxAct Act; public bool Active, Routed, Fixed, Struck, ChargeHit; public int Mount = -1;
+        /// <summary>
+        /// 盾的剩余耐久(旧字段名; 盾现在是独立的兵器物件 A.OffArm, 见 Sim.MortalArms.cs)。没盾 / 盾碎了 = 0。
+        /// 设 &gt; 0 = 修好 / 换一面新盾(测试复位用), 设 0 = 盾直接没了(不发碎片事件)。
+        /// </summary>
+        public float Guard
+        {
+            get { var a = A?.OffArm; return a != null && !a.Broken && a.Kind == ArmKind.Shield ? a.Dur : 0; }
+            set
+            {
+                if (A == null) return; var a = A.OffArm;
+                if (value > 0) { if (a == null || a.Broken) a = A.OffArm = new MortalArm { Def = MortalArms.Shield, Holder = A, Pos = A.Pos }; a.Dur = value; }
+                else if (a != null) { a.Dur = 0; a.Broken = true; a.Holder = null; A.OffArm = null; }
+            }
+        }
         public Vec3 Aim, ChargeDir; public float ShotT = -99, StrikeT = -99;
         /// <summary>禁军(陆沉一方)。Tgt = 当前对手(每半秒重选); Off = 跟随陆沉时的站位偏移; Climbing = 正赶往楼门/木梯或正在梯上。
         /// StairI = 上楼路点序号(0 梯脚旁候场 → 1 梯脚 → 2 转角平台 → 3 上层梯口, 见 GuanxingPlan.StairPath); Lane = 梯上靠哪一侧(±1, 两人并行);
@@ -1098,7 +1123,11 @@ namespace Qingyun.Core
             return true;
         }
 
-        /// <summary>血星砸人(凡人的刀箭走 Sim.Mortal 的 MortalStrike)。返回 true = 打中了。</summary>
+        /// <summary>
+        /// 血星砸人(凡人的刀箭走 Sim.Mortal 的 MortalStrike)。返回 true = 打中了。
+        /// 走通用伤害结算的轻量版 HurtActorLight(钩子 / 化雾 / 护体真气照常, 不给受击无敌; 原 GxHurt 直接扣血已删)。
+        /// 剑盾兵的正面挡原是本文件的 GuanxingDamage, 现并入各关通用的 MortalShieldDamage(Sim.MortalArms.cs), 规则不变。
+        /// </summary>
         bool GxStrike(Actor H, float dmg, Actor src, Vec3 from, bool blockable)
         {
             if (H.Dead || H.Invuln > 0 || (H.IsPlayer && T.God) || H.MergeT > 0) return false;
@@ -1106,30 +1135,7 @@ namespace Qingyun.Core
             {
                 H.Ling -= dmg * .5f; if (H == Gx.Hero) Gx.Blocks++; Text((H.Chest + from) * .5f, "挡", "clash"); Burst(H.Chest, 0xdff4ff, 6, 5, .25f, .35f); Sfx("ting"); return false;
             }
-            GxHurt(H, dmg, from, false);
-            return true;
-        }
-
-        /// <summary>直接结算(先扣护体真气); 不给无敌帧(否则箭雨反成护身符)。</summary>
-        void GxHurt(Actor B, float dmg, Vec3 from, bool quiet = false)
-        {
-            B.QiHitT = Time;
-            if (B.Qi > 0) { float ab = MathF.Min(B.Qi, dmg); B.Qi -= ab; dmg -= ab; Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, ab))).ToString(), "qi"); if (B.Qi <= .001f) { B.Qi = 0; Text(B.Chest, "真气破", "stun"); Sfx("shatter"); } }
-            if (dmg > 1e-3f)
-            {
-                B.Hp -= dmg;
-                if (!quiet) { Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, dmg))).ToString(), B.IsPlayer ? "hurt" : "dmg"); Burst(B.Chest, 0xff6060, 8, 5, .3f, .35f); }
-                if (B.IsPlayer) { DoShake(.25f); Sfx("hurt"); }
-            }
-            var d = B.Pos - from; d.Y = 0; if (d.LengthSq > 1e-4f) B.Kb += d.Normalized() * 2f;
-            if (B.Hp <= 0) { B.Hp = 0; if (B.IsPlayer) { B.Dead = true; Mode = GameMode.Dead; Events.PlayerDefeated(); } else KillActor(B); }
-        }
-
-        /// <summary>HookIncomingDamage 钩子: 剑盾兵(黑甲/禁军)正面挡修士的飞剑法器(盾有耐久, 重击直接破盾)。其他人照常结算。</summary>
-        float GuanxingDamage(Actor B, float dmg, Vec3 from)
-        {
-            if (_wsDecided || Gx == null || FightKind != GxKind || B.Kind != GxSoldierKind) return dmg;      // 随身剑近身斩已按盾板判过(Sim.WeaponShapes.cs)
-            return MortalShieldBlock(B, dmg, from, false);
+            return HurtActorLight(H, dmg, from);
         }
 
         // ================= 血星引 =================

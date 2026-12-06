@@ -12,6 +12,43 @@ namespace Qingyun.Game
     public sealed class GuanxingCrowd
     {
         readonly Dictionary<Actor, float> _deadAt = new Dictionary<Actor, float>();
+        /// <summary>倒下那一刻的兵器样子(Core 里人一倒兵器就掉在地上了, 画面上尸体手里仍留着倒下时的兵器)。</summary>
+        readonly Dictionary<Actor, Gear> _lastGear = new Dictionary<Actor, Gear>();
+        struct Gear { public MortalCrowd.Kind Kind; public bool Shield, NoBow; public MortalCrowd.Look Look; }
+
+        /// <summary>
+        /// 按身上的兵器(Core/Sim/Sim.MortalArms.cs: A.MainArm / OffArm / SideArm)挑兵种网格与破损样子:
+        /// 剑盾兵盾碎了 → 不带盾的刀兵; 枪折了拔出短刀 → 刀兵(不带盾); 弓断了 → 弓手 / 校尉不画弓、短刀在手; 刀也断了 → 空手(拳脚); 骑枪折了 → 骑兵改握马刀。
+        /// 盾 / 手里兵器的耐久 &lt; 60% 有裂纹缺口, &lt; 30% 残破(MortalArm.WearLv)。
+        /// </summary>
+        static Gear GearOf(GxSoldier s, bool crew)
+        {
+            var A = s.A; var R = s.Role; var g = new Gear { Shield = false };
+            var main = A.MainArm; var sh = A.OffArm != null && !A.OffArm.Broken ? A.OffArm : null;
+            if (sh != null) { g.Shield = true; g.Look.ShieldWear = sh.WearLv; }
+            if (main != null && !main.Broken) g.Look.WeaponWear = main.WearLv;
+            if (R == GuanxingPlan.Role.Cavalry)
+            {
+                g.Kind = MortalCrowd.Kind.Rider;
+                if (main == null) g.Look.Bare = true; else if (main.Kind != ArmKind.Lance) g.Look.Dao = true;
+                return g;
+            }
+            if (crew) { g.Kind = MortalCrowd.Kind.Crew; return g; }
+            bool bowman = R == GuanxingPlan.Role.Archer || R == GuanxingPlan.Role.Officer || R == GuanxingPlan.Role.Ballista;
+            if (bowman)
+            {   // 弓在手(或弓断了拔着短刀): 弓手 / 校尉的身子
+                g.Kind = R == GuanxingPlan.Role.Officer ? MortalCrowd.Kind.Officer : MortalCrowd.Kind.Archer;
+                g.NoBow = main == null || main.Kind != ArmKind.Bow;
+                if (g.NoBow && main == null) g.Look.Bare = true;
+                if (!g.NoBow) g.Look.WeaponWear = 0;      // 弓的耐久不画(画的刀是腰间那把)
+                else if (main != null) g.Look.WeaponWear = main.WearLv;
+                return g;
+            }
+            if (main != null && main.Kind == ArmKind.Spear) { g.Kind = MortalCrowd.Kind.Spear; return g; }
+            g.Kind = MortalCrowd.Kind.Sword;      // 剑盾兵(盾碎了就不带盾) / 枪折了拔短刀的枪兵
+            if (main == null) g.Look.Bare = true;
+            return g;
+        }
         readonly List<MortalCrowd.Kit> _used = new List<MortalCrowd.Kit>();
         public static bool Ok { get { return MortalCrowd.Supported; } }
         /// <summary>剑/盾前摇、枪前摇(秒): 与 Sim.Guanxing.cs 的 wind 一致。</summary>
@@ -31,12 +68,16 @@ namespace Qingyun.Game
             var mx = Matrix4x4.TRS(pos, rot, Vector3.one);
             float sinceDead = 0;
             if (A.Dead) { float t0; if (!_deadAt.TryGetValue(A, out t0)) { t0 = now; _deadAt[A] = t0; } sinceDead = now - t0; }
+            bool crew = R == GuanxingPlan.Role.Ballista && s.Mount >= 0;
+            Gear gear;
+            if (!A.Dead) { gear = GearOf(s, crew); _lastGear[A] = gear; }
+            else if (!_lastGear.TryGetValue(A, out gear)) gear = GearOf(s, crew);
             float moveU = now * Mathf.Max(.5f, A.Hspeed) / 1.5f + ph; bool moving = A.Hspeed > .6f;
             float idleU = now / 3.2f + ph;
 
             if (R == GuanxingPlan.Role.Cavalry)
             {
-                var horse = MortalCrowd.Get(MortalCrowd.Kind.Horse, imp); var rider = MortalCrowd.Get(MortalCrowd.Kind.Rider, imp);
+                var horse = MortalCrowd.Get(MortalCrowd.Kind.Horse, imp); var rider = MortalCrowd.Get(MortalCrowd.Kind.Rider, imp, false, gear.Look);
                 if (A.Dead)
                 {
                     Put(horse, mx, MortalCrowd.C.Dead, sinceDead / 1.1f);
@@ -50,14 +91,8 @@ namespace Qingyun.Game
                 return;
             }
 
-            MortalCrowd.Kind kind; bool shield = true;
-            bool crew = R == GuanxingPlan.Role.Ballista && s.Mount >= 0;
-            if (R == GuanxingPlan.Role.Shield) { kind = MortalCrowd.Kind.Sword; shield = s.Guard > 0; }
-            else if (R == GuanxingPlan.Role.Spear) kind = MortalCrowd.Kind.Spear;
-            else if (R == GuanxingPlan.Role.Officer) kind = MortalCrowd.Kind.Officer;
-            else if (crew) kind = MortalCrowd.Kind.Crew;
-            else kind = MortalCrowd.Kind.Archer;
-            var kit = MortalCrowd.Get(kind, imp, shield);
+            var kind = gear.Kind;      // 按手里 / 身上的兵器挑(GearOf)
+            var kit = MortalCrowd.Get(kind, imp, gear.Shield, gear.Look, gear.NoBow);
             if (A.Dead) { Put(kit, mx, MortalCrowd.C.Dead, sinceDead / .9f); return; }
 
             float since = now - s.StrikeT;
@@ -91,6 +126,6 @@ namespace Qingyun.Game
         }
 
         /// <summary>换关(Sim 重开)时清掉阵亡计时。</summary>
-        public void Clear() { _deadAt.Clear(); }
+        public void Clear() { _deadAt.Clear(); _lastGear.Clear(); }
     }
 }

@@ -75,6 +75,29 @@ namespace Qingyun.Core
             return true;
         }
 
+        /// <summary>
+        /// 凡人的刀箭 / 血星打修士(Sim.Mortal.cs 的 MortalStrike、Sim.Guanxing.cs 的 GxStrike): 走同一条伤害管线的轻量版 ——
+        /// 钩子(HookIncomingDamage: 禅定罩、护体罡气、蝉蜕衣、各关减伤……)、化雾、护体真气照常; 但不给受击无敌、不顿帧、不打落防御法宝、击退轻,
+        /// 否则箭雨一下下给的无敌反成了护身符(原 GxHurt 的手感)。返回 false = 整下被挡掉(无敌 / 死了 / 钩子吃光)。
+        /// </summary>
+        public bool HurtActorLight(Actor B, float dmg, Vec3 from)
+        {
+            if (B.Invuln > 0 || B.Dead || (B.IsPlayer && T.God)) return false;
+            dmg = HookIncomingDamage(B, dmg, from); if (dmg <= 0) return false;
+            if (B.MFog) { dmg *= .65f; if (Time - B.NoManaT > 1.5f) { Text(B.Chest, "化雾", "qi"); B.NoManaT = Time - .5f; } }
+            B.QiHitT = Time;
+            if (B.Qi > 0) { float ab = MathF.Min(B.Qi, dmg); B.Qi -= ab; dmg -= ab; Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, ab))).ToString(), "qi"); if (B.Qi <= .001f) { B.Qi = 0; Text(B.Chest, "真气破", "stun"); Sfx("shatter"); } }
+            if (dmg > 1e-3f)
+            {
+                B.Hp -= dmg;
+                Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, dmg))).ToString(), B.IsPlayer ? "hurt" : "dmg"); Burst(B.Chest, 0xff6060, 8, 5, .3f, .35f);
+                if (B.IsPlayer) { DoShake(.25f); Sfx("hurt"); }
+            }
+            var d = B.Pos - from; d.Y = 0; if (d.LengthSq > 1e-4f) B.Kb += d.Normalized() * 2f;
+            if (B.Hp <= 0 && !B.Dead) { B.Hp = 0; if (B.IsPlayer) { B.Dead = true; Mode = GameMode.Dead; Events.PlayerDefeated(); } else KillActor(B); }
+            return true;
+        }
+
         public void KillActor(Actor B)
         {
             B.Hp = 0; B.Dead = true;

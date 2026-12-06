@@ -14,12 +14,12 @@ namespace Qingyun.Core
             dmg = HuntDamage(B, dmg, from); if (dmg <= 0) return 0;      // 第四章撼山兕: 兽身/玄甲自行结算(Sim.Hunt.cs)
             dmg = RescueDamage(B, dmg, from); if (dmg <= 0) return 0;      // 正道第五章: 阵眼护阵减伤(Sim.Rescue.cs)
             dmg = Evil4Damage(B, dmg, from);      // 邪道第四章: 偷袭暴露 / 取丹读条被打断(Sim.Evil4.cs)
-            dmg = GuanxingDamage(B, dmg, from);   // 第六章: 剑盾兵正面挡(Sim.Guanxing.cs)
+            dmg = MortalShieldDamage(B, dmg, from);   // 凡人盾兵正面挡(各关通用, 扣盾的耐久; 原观星楼 GuanxingDamage 并入, Sim.MortalArms.cs)
             dmg = TempleWardDamage(B, dmg, from); // 邪道第二章: 护寺金光内的正道减伤(Sim.EvilTemple.cs)
             dmg = ChandingAbsorb(B, dmg, from);      // 禅定罩先吸收(Sim.XSkill.cs)
             dmg = XindengDamage(B, dmg, from);
             dmg = FengyuDamage(B, dmg, from);
-            dmg = FuluDamage(B, dmg, from); if (dmg <= 0) return 0;      // 符箓兵马: 天兵正面减伤 / 一击散去(Sim.Fulu.cs)
+            dmg = FuluDamage(B, dmg, from); if (dmg <= 0) return 0;      // 符箓兵马: 护坛兵正面减伤 / 一击散去(Sim.Fulu.cs)
             dmg = WudaoDamage(B, dmg, from);        // 护体罡气: 以真气代受(Sim.Wudao.cs)
             dmg = ChantuiDamage(B, dmg, from);      // 蝉蜕衣: 重击由衣服代受(Sim.NewFabao.cs)
             return dmg;

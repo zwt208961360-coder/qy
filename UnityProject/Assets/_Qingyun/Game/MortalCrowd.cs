@@ -73,15 +73,49 @@ namespace Qingyun.Game
         }
 
         static readonly Dictionary<string, Kit> _kits = new Dictionary<string, Kit>();
-        /// <summary>取(必要时烘)一个兵种: imperial = 禁军配色(否则黑甲), shield = 是否带盾(剑/刀兵)。</summary>
-        public static Kit Get(Kind k, bool imperial, bool shield = true)
+        /// <summary>
+        /// 兵器的样子(凡人兵器耐久, Core/Sim/Sim.MortalArms.cs): 盾的破损档 0~2(裂纹)、手里兵器的破损档 0~2(缺口 / 锈斑)、空手(兵器全坏了, 拳脚)、
+        /// 手里换成刀(骑兵的骑枪折了拔马刀)。只换网格, 动作帧与材质沿用同一兵种的底版(同一张骨骼贴图), 所以每种样子只多一张小网格。
+        /// </summary>
+        public struct Look
+        {
+            public int ShieldWear, WeaponWear; public bool Bare, Dao;
+            public int Code { get { return ShieldWear | (WeaponWear << 2) | (Bare ? 16 : 0) | (Dao ? 32 : 0); } }
+        }
+        /// <summary>
+        /// 取(必要时烘)一个兵种: imperial = 禁军配色(否则黑甲), shield = 是否带盾(剑/刀兵), look = 兵器破损 / 空手(见 Look),
+        /// noBow = 弓断了(弓手 / 校尉不再画弓, 短刀一直拿在手里)。
+        /// </summary>
+        public static Kit Get(Kind k, bool imperial, bool shield = true, Look look = default(Look), bool noBow = false)
         {
             if (k != Kind.Sword && k != Kind.Dao) shield = false;
-            string key = k + (imperial ? "_imp" : "_blk") + (shield ? "_sh" : "");
+            if (!shield) look.ShieldWear = 0;
+            if (k != Kind.Archer && k != Kind.Officer) noBow = false;
+            if (k == Kind.Horse) look = default(Look);
+            int code = look.Code;
+            string key = k + (imperial ? "_imp" : "_blk") + (shield ? "_sh" : "") + (noBow ? "_nb" : "") + (code != 0 ? "_l" + code : "");
             Kit kit; if (_kits.TryGetValue(key, out kit)) return kit;
             kit = null;
-            if (Supported) { try { kit = Bake(k, imperial, shield, key); } catch (System.Exception e) { Debug.LogWarning("[Qingyun] MortalCrowd bake " + key + ": " + e); kit = null; } }
+            if (Supported)
+            {
+                try
+                {
+                    if (code == 0) kit = Bake(k, imperial, shield, noBow, key);
+                    else { var b = Get(k, imperial, shield, default(Look), noBow); kit = b != null ? Variant(b, k, imperial, shield, noBow, look, key) : null; }
+                }
+                catch (System.Exception e) { Debug.LogWarning("[Qingyun] MortalCrowd bake " + key + ": " + e); kit = null; }
+            }
             _kits[key] = kit; return kit;
+        }
+
+        /// <summary>同一兵种换个兵器样子: 新网格 + 底版的材质(骨骼贴图)与动作表。</summary>
+        static Kit Variant(Kit b, Kind k, bool imp, bool shield, bool noBow, Look look, string key)
+        {
+            var d = CharModels.Get(k == Kind.Archer ? "m_archer" : k == Kind.Officer ? "m_officer" : "m_soldier"); if (d == null) return null;
+            var mb = BuildMesh(d, k, imp, shield, noBow, look);
+            var kit = new Kit { Key = key, Mesh = mb.Make("crowd_" + key, b.Mesh.bounds), Mat = b.Mat };
+            System.Array.Copy(b.Start, kit.Start, kit.Start.Length); System.Array.Copy(b.Count, kit.Count, kit.Count.Length);
+            return kit;
         }
 
         // ================================================================ 配色
@@ -250,7 +284,113 @@ namespace Qingyun.Game
         const int PWeapon = 0, PShield = 1, PBow = 2, PString = 3, PStrA = 4, PStrB = 5, PArrow = 6, PScab = 7, PSide = 8, PNum = 9;
         static float _saddleY = 1.42f;
 
-        static Kit Bake(Kind k, bool imp, bool shield, string key)
+        /// <summary>拼一个兵种的网格(人 + 手里 / 身上的兵器); look = 兵器破损与空手(见 Look), noBow = 不画弓弦箭。</summary>
+        static MB BuildMesh(CharModels.Data d, Kind k, bool imp, bool shield, bool noBow, Look look)
+        {
+            var mb = new MB(); int nb = d.Bones.Length;
+            if (k == Kind.Horse) { mb.Add(d, HorsePal(imp), -1); return mb; }
+            mb.Add(d, Pal(imp), -1);
+            var wp = WeaponPal(imp);
+            System.Func<string, int, CharModels.Data> W = (id, slot) => { var wd = CharModels.Get(id); if (wd != null) mb.Add(wd, wp, nb + slot); return wd; };
+            System.Action<string> Main = id => { if (look.Bare) return; var wd = W(look.Dao ? "w_dao" : id, PWeapon); if (wd != null && look.WeaponWear > 0) Notches(mb, wd, nb + PWeapon, look.WeaponWear); };
+            System.Action Shield = () => { if (!shield) return; var wd = W(imp ? "w_shield_tower" : "w_shield_round", PShield); if (wd != null && look.ShieldWear > 0) Cracks(mb, wd, nb + PShield, look.ShieldWear); };
+            switch (k)
+            {
+                case Kind.Sword: Main("w_jian"); Shield(); break;
+                case Kind.Dao: Main("w_dao"); Shield(); break;
+                case Kind.Spear: case Kind.Rider: Main("w_spear"); break;
+                case Kind.Glaive: Main("w_glaive"); break;
+                case Kind.Crew: break;
+                case Kind.Archer: case Kind.Officer:
+                    Main("w_jian");
+                    if (noBow) break;
+                    W("w_arrow", PArrow);
+                    var bw = CharModels.Get("w_bow");
+                    if (bw != null) { mb.Add(bw, wp, nb + PBow, r => r == "string"); mb.AddOnly(bw, wp, nb + PString, "string"); }
+                    var sc = new Color(.8f, .78f, .7f);
+                    mb.Box(new Vector3(0, 0, .5f), new Vector3(.005f, .005f, 1f), sc, 1f, nb + PStrA); mb.Box(new Vector3(0, 0, .5f), new Vector3(.005f, .005f, 1f), sc, 1f, nb + PStrB);
+                    break;
+            }
+            if (k == Kind.Archer || k == Kind.Officer || k == Kind.Crew)
+            {   // 剑鞘(黑漆, 铜饰): 挂在左胯, 剑不用时插在里面只露剑柄
+                var lac = imp ? new Color(.3f, .08f, .05f) : new Color(.07f, .06f, .06f); var brass = new Color(.62f, .5f, .28f);
+                mb.Box(new Vector3(0, 0, .42f), new Vector3(.05f, .03f, .7f), lac, .9f, nb + PScab);
+                mb.Box(new Vector3(0, 0, .1f), new Vector3(.058f, .038f, .04f), brass, .75f, nb + PScab); mb.Box(new Vector3(0, 0, .76f), new Vector3(.056f, .036f, .05f), brass, .75f, nb + PScab);
+            }
+            return mb;
+        }
+
+        static Bounds PBounds(CharModels.Data d)
+        {
+            var b = new Bounds(d.P[0], Vector3.zero); for (int i = 1; i < d.P.Length; i++) b.Encapsulate(d.P[i]); return b;
+        }
+
+        /// <summary>
+        /// 盾的裂纹(破损档 lv = 1 / 2): 盾面(部件局部 x-y 平面, +z = 盾面朝外, 两面都贴)上几道折线形的深色细缝; 残破档再加盾沿的两块缺口(深色)。
+        /// 折线用一节节横竖交替的小方条拼出(方盒只能轴对齐), 远看就是一道斜着走的裂。
+        /// </summary>
+        static void Cracks(MB mb, CharModels.Data wd, int bone, int lv)
+        {
+            var b = PBounds(wd); float hw = b.extents.x, hh = b.extents.y, t = .008f;
+            var dark = new Color(.05f, .035f, .025f);
+            int n = lv >= 2 ? 4 : 2, steps = lv >= 2 ? 6 : 4;
+            for (int side = 0; side < 2; side++)
+            {
+                float z = side == 0 ? b.max.z + .006f : b.min.z - .006f;
+                for (int c = 0; c < n; c++)
+                {
+                    // 从靠近盾心处出发, 向外斜走
+                    float ang = (c * 2.39996f + .6f) % (Mathf.PI * 2); float dx = Mathf.Cos(ang), dy = Mathf.Sin(ang);
+                    float x = b.center.x + dx * hw * .12f, y = b.center.y + dy * hh * .12f;
+                    float sx = hw * .55f / steps, sy = hh * .55f / steps;
+                    for (int s = 0; s < steps; s++)
+                    {
+                        bool hor = ((s + c) & 1) == 0; float jx = dx * sx * (hor ? 1.6f : .3f), jy = dy * sy * (hor ? .3f : 1.6f);
+                        float nx = x + jx, ny = y + jy;
+                        var ctr = new Vector3((x + nx) * .5f, (y + ny) * .5f, z);
+                        var size = new Vector3(Mathf.Max(.014f, Mathf.Abs(jx)), Mathf.Max(.014f, Mathf.Abs(jy)), t);
+                        mb.Box(ctr, size, dark, .5f, bone); x = nx; y = ny;
+                    }
+                }
+                if (lv >= 2)
+                {   // 盾沿两处缺口
+                    mb.Box(new Vector3(b.center.x + hw * .78f, b.center.y + hh * .62f, z), new Vector3(hw * .3f, hh * .22f, t), dark, .5f, bone);
+                    mb.Box(new Vector3(b.center.x - hw * .7f, b.center.y - hh * .74f, z), new Vector3(hw * .26f, hh * .18f, t), dark, .5f, bone);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 刀剑枪的缺口(破损档 lv = 1 / 2): 沿刃(部件局部 +z = 刃 / 杆的方向, 只看前段 = 刃)在刃口上贴几块深色小块当缺口;
+        /// 残破档缺口更多, 刃面上再加几片锈斑。刃宽方向取前段顶点在 x / y 里更宽的那一边。
+        /// </summary>
+        static void Notches(MB mb, CharModels.Data wd, int bone, int lv)
+        {
+            var b = PBounds(wd); float z0 = b.min.z + b.size.z * .45f;
+            float wx = 0, wy = 0, cx = 0, cy = 0; int m = 0;
+            for (int i = 0; i < wd.P.Length; i++) { var p = wd.P[i]; if (p.z < z0) continue; wx = Mathf.Max(wx, Mathf.Abs(p.x - b.center.x)); wy = Mathf.Max(wy, Mathf.Abs(p.y - b.center.y)); cx += p.x; cy += p.y; m++; }
+            if (m == 0) return; cx /= m; cy /= m;
+            bool alongX = wx >= wy; float half = Mathf.Max(.008f, alongX ? wx : wy), thick = Mathf.Max(.006f, alongX ? wy : wx) * 2.4f;
+            var dark = new Color(.06f, .05f, .05f); var rust = new Color(.36f, .17f, .08f);
+            int n = lv >= 2 ? 5 : 2; float len = b.max.z - z0;
+            for (int i = 0; i < n; i++)
+            {
+                float z = z0 + len * (.15f + .75f * ((i * .618034f + .23f) % 1f)), sgn = (i & 1) == 0 ? 1 : -1;
+                float bite = half * (lv >= 2 ? .55f : .4f), along = Mathf.Max(.02f, len * .045f);
+                var c = alongX ? new Vector3(cx + sgn * (half - bite * .5f), cy, z) : new Vector3(cx, cy + sgn * (half - bite * .5f), z);
+                var s = alongX ? new Vector3(bite, thick, along) : new Vector3(thick, bite, along);
+                mb.Box(c, s, dark, .5f, bone);
+            }
+            if (lv >= 2)
+                for (int i = 0; i < 3; i++)
+                {
+                    float z = z0 + len * (.2f + .25f * i);
+                    var c = new Vector3(cx, cy, z); var s = alongX ? new Vector3(half * .9f, thick * 1.05f, len * .09f) : new Vector3(thick * 1.05f, half * .9f, len * .09f);
+                    mb.Box(c, s, rust, .5f, bone);
+                }
+        }
+
+        static Kit Bake(Kind k, bool imp, bool shield, bool noBow, string key)
         {
             bool horse = k == Kind.Horse;
             var d = CharModels.Get(horse ? "m_horse" : k == Kind.Archer ? "m_archer" : k == Kind.Officer ? "m_officer" : "m_soldier");
@@ -259,35 +399,7 @@ namespace Qingyun.Game
             if (hd != null) { float sy = 0; for (int i = 0; i < hd.P.Length; i++) if (hd.RoleName[hd.Role[i]] == "saddle") sy = Mathf.Max(sy, hd.P[i].y); if (sy > .5f) _saddleY = sy; }
             var rig = new Rig(d, !horse);
             int nb = d.Bones.Length, nbt = horse ? nb : nb + PNum;
-            var mb = new MB();
-            if (horse) mb.Add(d, HorsePal(imp), -1);
-            else
-            {
-                mb.Add(d, Pal(imp), -1);
-                var wp = WeaponPal(imp);
-                System.Action<string, int> W = (id, slot) => { var wd = CharModels.Get(id); if (wd != null) mb.Add(wd, wp, nb + slot); };
-                switch (k)
-                {
-                    case Kind.Sword: W("w_jian", PWeapon); if (shield) W(imp ? "w_shield_tower" : "w_shield_round", PShield); break;
-                    case Kind.Dao: W("w_dao", PWeapon); if (shield) W(imp ? "w_shield_tower" : "w_shield_round", PShield); break;
-                    case Kind.Spear: case Kind.Rider: W("w_spear", PWeapon); break;
-                    case Kind.Glaive: W("w_glaive", PWeapon); break;
-                    case Kind.Crew: break;
-                    case Kind.Archer: case Kind.Officer:
-                        W("w_jian", PWeapon); W("w_arrow", PArrow);
-                        var bw = CharModels.Get("w_bow");
-                        if (bw != null) { mb.Add(bw, wp, nb + PBow, r => r == "string"); mb.AddOnly(bw, wp, nb + PString, "string"); }
-                        var sc = new Color(.8f, .78f, .7f);
-                        mb.Box(new Vector3(0, 0, .5f), new Vector3(.005f, .005f, 1f), sc, 1f, nb + PStrA); mb.Box(new Vector3(0, 0, .5f), new Vector3(.005f, .005f, 1f), sc, 1f, nb + PStrB);
-                        break;
-                }
-                if (k == Kind.Archer || k == Kind.Officer || k == Kind.Crew)
-                {   // 剑鞘(黑漆, 铜饰): 挂在左胯, 剑不用时插在里面只露剑柄
-                    var lac = imp ? new Color(.3f, .08f, .05f) : new Color(.07f, .06f, .06f); var brass = new Color(.62f, .5f, .28f);
-                    mb.Box(new Vector3(0, 0, .42f), new Vector3(.05f, .03f, .7f), lac, .9f, nb + PScab);
-                    mb.Box(new Vector3(0, 0, .1f), new Vector3(.058f, .038f, .04f), brass, .75f, nb + PScab); mb.Box(new Vector3(0, 0, .76f), new Vector3(.056f, .036f, .05f), brass, .75f, nb + PScab);
-                }
-            }
+            var mb = BuildMesh(d, k, imp, shield, noBow, default(Look));
             var bounds = horse ? new Bounds(new Vector3(0, 1.2f, 0), new Vector3(4f, 3.4f, 5f)) : new Bounds(new Vector3(0, 1.4f, .6f), new Vector3(7f, 4.6f, 8f));
             var kit = new Kit { Key = key, Mesh = mb.Make("crowd_" + key, bounds) };
 
@@ -312,7 +424,7 @@ namespace Qingyun.Game
                 {
                     float u = f / (float)(n - 1);
                     rig.Reset(); for (int q = 0; q < PNum; q++) props[q] = Matrix4x4.zero;
-                    if (horse) PoseHorse(rig, c, u); else PoseHuman(rig, k, shield, imp, c, u, props);
+                    if (horse) PoseHorse(rig, c, u); else PoseHuman(rig, k, shield, imp, c, u, props, noBow);
                     int row = kit.Start[(int)c] + f;
                     for (int b = 0; b < nbt; b++)
                     {
@@ -336,7 +448,7 @@ namespace Qingyun.Game
         const float TAU = Mathf.PI * 2;
 
         // ---------------------------------------------------------------- 人
-        static void PoseHuman(Rig r, Kind k, bool shield, bool imp, C c, float u, Matrix4x4[] P)
+        static void PoseHuman(Rig r, Kind k, bool shield, bool imp, C c, float u, Matrix4x4[] P, bool noBow = false)
         {
             bool sword = k == Kind.Sword || k == Kind.Dao, pole = k == Kind.Spear || k == Kind.Glaive, bowman = k == Kind.Archer || k == Kind.Officer;
             // 下盘: 站姿(左脚在前的丁字步) / 行进 / 倒地
@@ -352,12 +464,12 @@ namespace Qingyun.Game
             if (c == C.Idle) bob = -.025f + .006f * Mathf.Sin(u * TAU);
             r.Pelvis(new Vector3(0, bob, 0), Vector3.zero);
 
-            if (c == C.Dead) { DeadPose(r, u); r.Solve(); HeldProps(r, k, shield, imp, c, u, P, true); return; }
+            if (c == C.Dead) { DeadPose(r, u); r.Solve(); HeldProps(r, k, shield, imp, c, u, P, true, noBow); return; }
             if (k == Kind.Rider) { RidePose(r, c, u); r.Solve(); P[PWeapon] = r.Blade(true); return; }
 
             var idleSword = SwordSwing.Sample(0f);
             // 上身与双手
-            if (sword || ((c == C.Swing || c == C.Recover) && bowman))
+            if (sword || ((c == C.Swing || c == C.Recover || noBow) && bowman))      // 弓断了(noBow): 短刀一直握在手里, 站姿同刀兵
             {
                 SwordSwing.Pose s = c == C.Swing ? SwordSwing.Sample(u) : c == C.Recover ? SwordSwing.Recover(u) : idleSword;
                 if (c == C.Walk) s.Grip += new Vector3(0, .015f * Mathf.Sin(u * TAU * 2), 0);
@@ -369,7 +481,7 @@ namespace Qingyun.Game
                     if (c == C.Swing) sp += new Vector3(.04f, 0, -.05f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u / .7f));
                     if (imp) r.Grip(false, sp, Vector3.up, Vector3.forward, new Vector3(-.8f, .9f, -.2f)); else r.Grip(false, sp, Vector3.right, Vector3.forward, new Vector3(-.8f, .7f, -.1f));
                 }
-                else if (k == Kind.Archer) BowLow(r);
+                else if (k == Kind.Archer && !noBow) BowLow(r);
                 else if (c == C.Swing || c == C.Recover) { var ip = r.Ik.L; ip.Weight = 1; ip.OrientHand = false; ip.Target = s.Off; ip.Pole = new Vector3(-.7f, .7f, -.4f); }
                 else r.Hang(false, -6f, 10f, 30f);
             }
@@ -416,7 +528,7 @@ namespace Qingyun.Game
                 else { r.Hang(true, Mathf.Sin(u * TAU) * 18f); r.Hang(false, -Mathf.Sin(u * TAU) * 18f); }
             }
             r.Solve();
-            HeldProps(r, k, shield, imp, c, u, P, false);
+            HeldProps(r, k, shield, imp, c, u, P, false, noBow);
         }
 
         static void OfficerCommand(Rig r)
@@ -464,7 +576,7 @@ namespace Qingyun.Game
         static Matrix4x4 Seg(Vector3 a, Vector3 b) { var d = b - a; float l = d.magnitude; return l < 1e-4f ? Matrix4x4.zero : Matrix4x4.TRS(a, Quaternion.LookRotation(d / l, Vector3.up), new Vector3(1, 1, l)); }
 
         /// <summary>手里/身上的兵器(拉弓的帧在 DrawPose 里已经摆好弓弦箭)。</summary>
-        static void HeldProps(Rig r, Kind k, bool shield, bool imp, C c, float u, Matrix4x4[] P, bool dead)
+        static void HeldProps(Rig r, Kind k, bool shield, bool imp, C c, float u, Matrix4x4[] P, bool dead, bool noBow = false)
         {
             bool bowman = k == Kind.Archer || k == Kind.Officer;
             if (k == Kind.Sword || k == Kind.Dao || k == Kind.Spear || k == Kind.Glaive) P[PWeapon] = r.Blade(true);
@@ -474,10 +586,10 @@ namespace Qingyun.Game
                 // 剑鞘斜挂左胯(鞘口在前上, 鞘尾向后下), 剑不用时插在鞘里只露剑柄(右手越身拔剑)
                 var hip = r.Body.localToWorldMatrix; var sq = Quaternion.LookRotation(new Vector3(-.25f, -.42f, -.87f), Vector3.up);
                 var sm = hip * Matrix4x4.TRS(new Vector3(-.2f, .98f, .12f), sq, Vector3.one); P[PScab] = sm;
-                bool drawn = !dead && (c == C.Swing || c == C.Recover || (k == Kind.Officer && c == C.Idle));
+                bool drawn = !dead && (c == C.Swing || c == C.Recover || (k == Kind.Officer && c == C.Idle) || noBow);      // 弓断了: 短刀一直在手里
                 if (k != Kind.Crew) P[PWeapon] = drawn ? r.Blade(true) : sm * Matrix4x4.Translate(new Vector3(0, 0, -.02f));
             }
-            if (bowman && c != C.Draw && c != C.Release)
+            if (bowman && !noBow && c != C.Draw && c != C.Release)
             {
                 bool inHand = k == Kind.Archer && !dead;
                 if (inHand) { var bm = r.Upright(false); P[PBow] = bm; P[PString] = bm; }
