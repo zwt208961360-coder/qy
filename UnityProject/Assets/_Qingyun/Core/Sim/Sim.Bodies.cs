@@ -76,7 +76,7 @@ namespace Qingyun.Core
         bool BodyGhost(Actor a)
         {
             if (Rescue != null && IsRescueEye(a)) return true;      // 阵眼是悬着的阵法光柱(半径 1.8 米), 不占地。当成身体挡人时, 主角不在场同门平均能碎 2 个阵眼、40 种子里 5 局破全阵(不挡: 1.1 个、0 局)
-            if (a.Phantom || a.MergeT > 0 || a.BloodDashT > 0 || a.Dashing || HuntBeastPart(a)) return true;
+            if (a.Phantom || a.MergeT > 0 || a.BloodDashT > 0 || a.Dashing || HuntBeastPart(a) || IsE5Swarm(a)) return true;      // 血蝠群是一团蝙蝠, 不挡人
             if (E5Riders != null && (a.Kind == E5R.RiderKind || a.Kind == E5R.LeadKind))      // 骑在鸦背上的人: 人和坐骑算一个身体(坐骑挡), 不把人从鞍上推下来
                 foreach (var r in E5Riders.Riders) if (r.Man == a) return r.ManState == 0;
             var u = MortalOf(a); return u != null && u.Busy;

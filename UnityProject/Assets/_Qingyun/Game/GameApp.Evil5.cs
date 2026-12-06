@@ -51,6 +51,7 @@ namespace Qingyun.Game
             EnsureEvil5View();
             CityRiders.Ensure(transform);      // 骑妖禽的凡人: 鸟背上的骑手 / 箭 / 火罐 / 器械着火(CityRiders.cs)
             CityCrowd.Ensure(transform);      // 两边的凡人军队: 禁军 / 黑甲军批量画, 旗、箭、撞车、云梯(CityCrowd.cs)
+            Evil5Ship.Ensure(transform);      // 皇城上空的雾都母舰(血池、血色护罩)与破阵后出舰的血蝠群(Evil5Ship.cs)
             Sim.StoryE5 = SE5;
             Sim.OnFightWon = OnEvil5Won; Sim.OnEvilFailed = OnEvil5Failed; Sim.OnHuntFailed = null;
             Sim.StartFight(Sim.Evil5Kind);
@@ -362,10 +363,25 @@ namespace Qingyun.Game
                             case "gateback": at = new Vec3(3, 5, -16); look = new Vec3(0, 5, 10); break;      // 正阳门背面(城内)
                             case "skirmish": at = new Vec3(-150, 9, 128); look = new Vec3(-150, 1, 100); break;
                             case "palace": at = new Vec3(0, 40, 30); look = new Vec3(0, 6, -110); break;
+                            case "ship": at = new Vec3(24, 14, 215); look = E5Bat.SHIP + new Vec3(0, 6, 0); break;      // 外城远看母舰(罩外)
+                            case "shipup": at = new Vec3(14, 5, 2); look = E5Bat.SHIP + new Vec3(0, -6, 0); break;      // 城里仰看母舰(隔着大阵罩)
+                            case "batsout": at = E5Bat.SHIP + new Vec3(46, -34, 72); look = E5Bat.SHIP + new Vec3(0, -24, 0); break;      // 破阵那一刻: 侧下方看血蝠群从船底涌出
+                            case "bats":      // 破阵后看血蝠群: 有在场的群就对着最高的那一群(刚出舰), 否则看母舰底下
+                                {
+                                    E5Swarm best = null; if (Sim.E5Bats != null) foreach (var s in Sim.E5Bats.Swarms) if (!s.Done && (best == null || s.A.Pos.Y > best.A.Pos.Y)) best = s;
+                                    if (best != null) { look = best.A.Chest; at = look + new Vec3(14, -4, 26); if (at.Y < 4) at.Y = 4; }
+                                    else { at = new Vec3(30, 40, 60); look = E5Bat.SHIP + new Vec3(0, -40, 10); }
+                                    break;
+                                }
                             default: at = new Vec3(0, 90, 300); look = new Vec3(0, 0, -40); break;
                         }
                         // weak / core: 固定机位(AutoShot.CamAt)看目标, 墨寒放到机位身后, 不挡镜头; 其余预设照旧跟着墨寒
                         AutoShot.CamAt = false;
+                        if (pr == "ship" || pr == "shipup" || pr == "bats" || pr == "batsout")
+                        {   // 母舰: 固定机位看船, 墨寒放到机位身后
+                            AutoShot.CamAt = true; AutoShot.CamAtP = U.V(at); AutoShot.CamAtT = U.V(look); AutoShot.CamAtFov = pr == "ship" ? 50 : 0;
+                            var back = (at - look).Normalized(); at = at + back * 6f + new Vec3(0, 1, 0);
+                        }
                         if (pr == "weak" || pr == "core")
                         {
                             if (pr == "weak") { at = new Vec3(9, 7, 90); look = new Vec3(0, 4.8f, 70); }      // 南薄弱处: 罩外斜前方, 平视罩面那块暗斑
@@ -380,7 +396,7 @@ namespace Qingyun.Game
                 case "ev5perf":
                     {
                         var k = _sceneRoot != null ? _sceneRoot.GetComponentInChildren<CitySkirmish>() : null; var f = _sceneRoot != null ? _sceneRoot.GetComponent<CityFires>() : null;
-                        return "ev5perf skirmish=" + (k != null ? k.Instances + " inst / drawn " + k.DrawnInstances + " in " + k.DrawnClusters + " clusters" : "off") + " fires=" + (f != null ? f.Count : 0) + " | ";
+                        return "ev5perf skirmish=" + (k != null ? k.Instances + " inst / drawn " + k.DrawnInstances + " in " + k.DrawnClusters + " clusters" : "off") + " fires=" + (f != null ? f.Count : 0) + " bats=" + Evil5Ship.DrawnBats + (Sim.E5Bats != null ? " swarms=" + Sim.E5Bats.Alive : "") + " | ";
                     }
             }
             return "";

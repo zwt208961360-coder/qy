@@ -103,6 +103,19 @@ namespace Qingyun.Core
             float each = pay * F.Dmg / n / dk;      // Dmg: 每点献祭气血化成的伤害(策划 12-05: 伤害加一点, 1 → 1.3)
             Vec3 fwd = FacingOf(A), from = A.Chest + fwd * .6f + new Vec3(0, .3f, 0), dir0 = aim - from;
             if (dir0.LengthSq < 1e-4f) dir0 = fwd; dir0 = dir0.Normalized();
+            LaunchBats(A, n, from, dir0, each, sz, tgt, aim);
+            if (A.IsPlayer) { Events.Banner("血蝠契", 1); DoShake(.2f); }
+            Text(A.Chest, "血蝠 ×" + n, "stun"); Sfx("blink"); Burst(A.Chest, 0x8a0a1e, 22, 6, .6f, .8f);
+            return true;
+        }
+
+        /// <summary>
+        /// 放出 n 只血蝠(单只规格 = FABAO["xuefu"]: 判定半径 R×sz、长 Hl×sz、速度 Speed×施放者 Wspd、追踪 HomeK; 每只威力 each)。扇形散开(每只约 8°), 记进 A.Bats。
+        /// 血蝠契(StartXuefu)与皇城雾都母舰的血蝠群(Sim.Evil5.Bats.cs)共用这一份, 同一种蝙蝠各处数值一致。
+        /// </summary>
+        void LaunchBats(Actor A, int n, Vec3 from, Vec3 dir0, float each, float sz, Actor tgt, Vec3 aim)
+        {
+            var F = FbXuefu;
             for (int i = 0; i < n; i++)
             {
                 float off = (i - (n - 1) * .5f) * .14f;      // 扇形散开, 每只约 8°
@@ -115,9 +128,6 @@ namespace Qingyun.Core
                 w.HomeT = tgt != null ? .9f * F.HomeK * T.MISC.HOME_T_K : 0; w.HasTgtPos = tgt == null; w.TgtPos = aim;
                 A.Bats.Add(w);
             }
-            if (A.IsPlayer) { Events.Banner("血蝠契", 1); DoShake(.2f); }
-            Text(A.Chest, "血蝠 ×" + n, "stun"); Sfx("blink"); Burst(A.Chest, 0x8a0a1e, 22, 6, .6f, .8f);
-            return true;
         }
 
         void TickXuefu(Actor A, float dt)

@@ -33,7 +33,7 @@ namespace Qingyun.Core.Tests
         }
         static StoryLines _se5;
 
-        public struct Result { public bool Win; public string How; public float T, DomeT, GateT, RetreatT, StepMs, StepMaxMs, HallK; public int Phase, Actors, AtkLeft, DefFallen, Rein, MortalsLeft; public float HpK; public string Wx; }
+        public struct Result { public bool Win; public string How; public float T, DomeT, GateT, RetreatT, StepMs, StepMaxMs, HallK; public int Phase, Actors, AtkLeft, DefFallen, Rein, MortalsLeft; public float HpK; public string Wx, Bats; }
 
         static float HD(Vec3 a, Vec3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return MathF.Sqrt(dx * dx + dz * dz); }
         /// <summary>代打拆殿: 先打殿前还立着的檐柱(断一半就垮), 柱子打完打殿门 / 前檐墙。</summary>
@@ -115,6 +115,7 @@ namespace Qingyun.Core.Tests
             r.T = t; r.Win = won; r.How = won ? "win" : P.Dead ? "died_p" + E.Phase : fail != null ? E.Fail : "timeout";
             r.Phase = E.Phase; r.Actors = sim.Actors.Count; r.AtkLeft = E.AttackersAlive; r.DefFallen = E.DefFallen; r.Rein = E.ReinArrived; r.HpK = P.Hp / P.MaxHp;
             r.Wx = $"主角摄{P.WxDraws}放{P.WxCasts}附{P.WxImbues} 全场摄{sim.Actors.Sum(a => a.WxDraws)}";      // 五行诀用量(2026-12-06 有对策才摄)
+            var bt = sim.E5Bats; r.Bats = bt == null ? "" : $"蝠群{bt.Launched}(打光{bt.Killed}) 放{bt.BatsOut} 咬{bt.Bites}/{bt.BiteDmg:0} 挡{bt.Blocked}";      // 雾都母舰的血蝠群(Sim.Evil5.Bats.cs)
             r.MortalsLeft = sim.Evil5Mortals?.M.Alive(false) ?? 0; r.HallK = sim.HallIntegrity;
             r.StepMs = (float)(tot / Math.Max(1, steps)); r.StepMaxMs = (float)worst;
             return r;
@@ -129,7 +130,7 @@ namespace Qingyun.Core.Tests
             if (!string.IsNullOrEmpty(set))
                 foreach (var kv in set.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var p = kv.Split('='); var f = typeof(E5).GetField(p[0].Trim());
+                    var p = kv.Split('='); var f = typeof(E5).GetField(p[0].Trim()) ?? typeof(E5Bat).GetField(p[0].Trim());      // E5Bat: 血蝠群(On=false 对照)
                     Assert.True(f != null, "E5." + p[0]);
                     f.SetValue(null, Convert.ChangeType(p[1].Trim(), f.FieldType, System.Globalization.CultureInfo.InvariantCulture));
                 }
@@ -139,7 +140,7 @@ namespace Qingyun.Core.Tests
             for (int i = 0; i < n; i++)
             {
                 var r = rs[i]; if (r.Win) wins++; how.TryGetValue(r.How, out int c); how[r.How] = c + 1;
-                sb.AppendLine($"seed {5000 + i * 13}: {(r.Win ? "WIN " : "LOSS")} {r.How,-10} t={r.T,5:0}s dome={r.DomeT,4:0} gate={r.GateT,4:0} ret={r.RetreatT,4:0} hall={r.HallK:0.00} mortals={r.MortalsLeft} ph={r.Phase} atkLeft={r.AtkLeft} defFallen={r.DefFallen} rein={r.Rein} actors={r.Actors} hp={r.HpK:0.00} {r.Wx} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms");
+                sb.AppendLine($"seed {5000 + i * 13}: {(r.Win ? "WIN " : "LOSS")} {r.How,-10} t={r.T,5:0}s dome={r.DomeT,4:0} gate={r.GateT,4:0} ret={r.RetreatT,4:0} hall={r.HallK:0.00} mortals={r.MortalsLeft} ph={r.Phase} atkLeft={r.AtkLeft} defFallen={r.DefFallen} rein={r.Rein} actors={r.Actors} hp={r.HpK:0.00} {r.Wx} {r.Bats} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms");
             }
             float rate = wins / (float)n;
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; outcomes {string.Join(", ", how.Select(kv => kv.Key + "=" + kv.Value))}; mean step {rs.Average(x => x.StepMs):0.00}ms (parallel runs)");
@@ -156,7 +157,9 @@ namespace Qingyun.Core.Tests
             // 2026-12-06 策划定的两条(不加人、不加数值): ① 黑甲军见骑兵出城就地结阵挡骑兵(冲锋结束解阵再压上去); ② 凡人溃散不判负, 退到安全处, 过 RALLY_T 秒或援军到了再杀回来。
             // 实测 0/40 = 0%(区间 = 实测 ±15, 下限 0)。败局: 攻城修士溃散(少于 ROUT_N)14(其中阵破前 1)、门破后墨寒战死 11、破门阶段战死 8、破阵阶段战死 7(开局 13~33 秒, 与本次改动无关, 结阵前后逐局相同)。
             // 结阵后门破后凡人活下来的多了(N=20 对照: 门破后凡人打到 15 以下 7 局 → 3 局), 撑到援军的从 1/20 → 7/40, 但 25 局门破的里承天殿一局也没拆塌(hall ≥ .95), 输在修士: 墨寒或攻城修士先被打光。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, 0f, .15f);      // 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
+            // 2026-12-06 雾都母舰的血蝠群(大阵破后出舰, 只扑正道修士, Sim.Evil5.Bats.cs)加入后: N=40 实测 7/40 = 18%(同一构建关掉血蝠 E5Bat.On=false 对照 5/40 = 12%;
+            //   未改动的工作树里另有剑气 / 掌风穿人耗力的改动, 合并前 main 量的是 1/40 = 3%); 断言不过, 按规矩单独量 N=20: 5/20 = 25%, 区间 = 实测 ±15 → 10%~40%。没有为此调任何数值。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .10f, .40f);      // 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
         }
 
         /// <summary>单线程测一局的 Sim.Step 耗时(开局 90 秒, 约 85+ 角色同场)。</summary>

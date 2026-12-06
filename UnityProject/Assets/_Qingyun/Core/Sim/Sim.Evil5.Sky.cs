@@ -247,6 +247,7 @@ namespace Qingyun.Core
         void ShockHurt(Actor B, float dmg, Vec3 from, float kb, float up, bool quiet)
         {
             if (B.Dead || (B.IsPlayer && T.God)) return;
+            if (IsE5Swarm(B)) { E5SwarmHurt(B, dmg); return; }      // 血蝠群: 掉多少血死多少只(Sim.Evil5.Bats.cs)
             B.QiHitT = Time;
             if (B.Qi > 0) { float ab = MathF.Min(B.Qi, dmg); B.Qi -= ab; dmg -= ab; if (!quiet && (B.IsPlayer || B.Team == Team.Enemy)) Text(B.Chest, ((int)MathUtil.JsRound(MathF.Max(1, ab))).ToString(), "qi"); if (B.Qi <= .001f) { B.Qi = 0; if (!quiet) Text(B.Chest, "真气破", "stun"); } }
             if (dmg > 1e-3f)

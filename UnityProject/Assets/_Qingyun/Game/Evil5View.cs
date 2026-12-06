@@ -58,7 +58,7 @@ namespace Qingyun.Game
             _wood = Mats.Toon(new Color(.38f, .24f, .14f), .2f); _bronze = Mats.Toon(new Color(.5f, .36f, .16f), .2f, null, .4f); _char = Mats.Toon(new Color(.09f, .08f, .08f), .15f); _iron = Mats.Toon(new Color(.22f, .22f, .24f), .15f);
         }
 
-        static Texture2D HexTex
+        internal static Texture2D HexTex      // 母舰的血色护罩也用(Evil5Ship)
         {
             get
             {

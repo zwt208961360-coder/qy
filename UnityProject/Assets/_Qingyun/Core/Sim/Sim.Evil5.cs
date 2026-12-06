@@ -212,6 +212,7 @@ namespace Qingyun.Core
             Script = sc;      // 开场目标只在 HUD 目标栏显示一行, 不再另弹提示
             Evil5RidersStart();      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
             Evil5ArmyStart();      // 两边的凡人军队: 墙头守军 / 门内预备队 / 攻城军阵 / 撞车 / 云梯(Sim.Evil5.Army.cs)
+            Evil5BatsStart();      // 雾都母舰的血蝠群(破阵后出舰, Sim.Evil5.Bats.cs)
             return true;
         }
 
@@ -314,6 +315,7 @@ namespace Qingyun.Core
             if (E.Phase == 2) BreachTick(dt);      // 门破后计时 → 援军到 / 正道撤离(Sim.Evil5.Tactics.cs)
             if (!E.Retreat) ReinTick(dt);      // 正道撤离后天衍阁不再来人
             Evil5RidersTick(dt);      // 骑妖禽的凡人(Sim.Evil5.Riders.cs)
+            Evil5BatsTick(dt);      // 雾都母舰的血蝠群: 破阵后出舰扑正道修士(Sim.Evil5.Bats.cs)
             if (E.Won) return;      // 承天殿塌了(HallCheck → Evil5Win)
             // —— 失败线 ——
             // 只看攻城修士; 凡人溃散不判负, 只是退下去、过一阵或援军到了再杀回来(E5MortalRoutTick, Sim.Evil5.Army.cs)
@@ -405,7 +407,7 @@ namespace Qingyun.Core
             float wsum = 0; Actor pick = null;
             for (int i = 0; i < Actors.Count; i++)
             {
-                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone || a.Phantom) continue;
+                var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone || a.Phantom || IsE5Swarm(a)) continue;      // 器械只瞄邪修, 不瞄血蝠群
                 float d = a.Chest.DistanceTo(m.Muzzle); if (d < rMin || d > rMax || a.Pos.Z < m.Muzzle.Z - 6) continue;
                 float w = a.IsPlayer ? E5.PLAYER_W : 1; wsum += w; if (Rng.Next() * wsum < w) pick = a;
             }
@@ -496,6 +498,7 @@ namespace Qingyun.Core
         bool SiegeDrive(Actor A, float dt)
         {
             if (!Evil5On || A.Ai == null) return false;
+            if (IsE5Swarm(A)) { A.Mv = Vec3.Zero; return true; }      // 血蝠群: 位置由 Evil5BatsTick 写(Sim.Evil5.Bats.cs), 不走 AI
             A.SiegeLodDt += dt;
             var P = Player;
             bool near = P == null || P.Dead || A.Pos.DistanceSq(P.Pos) < E5.LOD_R * E5.LOD_R || A.Target == P;
