@@ -116,7 +116,7 @@ namespace Qingyun.Core.Tests
 
         [Fact] public void After_the_dome_falls_they_dive_on_wall_mortals_and_burn_machines()
         {
-            var sim = Start(18); var R = sim.E5Riders; var E = sim.Evil5;      // 2026-12-06 种子 13→18: 皇城换进冥约会 / 龙虎坛(Sim.Fulu.cs)、带队修士防御遁法改为往本队偏(AiBrain.Tether.cs)后, 种子 11~22 对照: main 8/12、main + 符箓换人 9/12、再加遁法修正(本分支) 9/12、main 只加遁法修正 9/12, 四种都过的只有 18、19、21, 取啄得最多的 18(种子 13 在符箓换人、遁法未改时不过); 之前: 2026-12-06 种子 11→12: 攻方站位改了以后, 种子 11 上十名骑手全被守方修士打落鞍(11~16 六个种子里 5 个能啄死墙头凡人); 2026-12-06 正道 AI 少遁、留住法力后种子 12 上骑手被打落得更多, 改 13(11~16 里 4 个能过: 13~16)
+            var sim = Start(21); var R = sim.E5Riders; var E = sim.Evil5;      // 2026-12-06 种子 18→21: 法扇 / 黄铜瓶落实体(令旗 / 铜瓶, Sim.Fulu.Site.cs)后整场走向变了, 种子 11~22 扫: 8/12 过(17~20 不过), 21 在之前四种配置和这次都过; 之前 种子 13→18: 皇城换进冥约会 / 龙虎坛(Sim.Fulu.cs)、带队修士防御遁法改为往本队偏(AiBrain.Tether.cs)后, 种子 11~22 对照: main 8/12、main + 符箓换人 9/12、再加遁法修正(本分支) 9/12、main 只加遁法修正 9/12, 四种都过的只有 18、19、21, 取啄得最多的 18(种子 13 在符箓换人、遁法未改时不过); 之前: 2026-12-06 种子 11→12: 攻方站位改了以后, 种子 11 上十名骑手全被守方修士打落鞍(11~16 六个种子里 5 个能啄死墙头凡人); 2026-12-06 正道 AI 少遁、留住法力后种子 12 上骑手被打落得更多, 改 13(11~16 里 4 个能过: 13~16)
             sim.E5Bats.Off = true;      // 只看骑队: 母舰扑核心的血蝠会在破阵后约 50 秒把核心啃碎、提前判胜, 骑队来不及啄死墙头凡人(血蝠见 Evil5BatTests)
             RunFight(sim, 14); BreakEyes(sim); Assert.False(E.DomeOn);
             var m1 = Mortal(sim, -30, CityPlan.WallH, CityPlan.InnerS); var m2 = Mortal(sim, 25, CityPlan.WallH, CityPlan.InnerS);

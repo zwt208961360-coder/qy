@@ -74,6 +74,12 @@ namespace Qingyun.Core
             new SiteTier { Name = "会馆契坛", Bone = 5, Shade = 2, Dur = 25, Hp = 360 },
             new SiteTier { Name = "骨堂", Bone = 6, Shade = 3, Dur = 30, Hp = 480 },
         };
+        /// <summary>
+        /// 随身临时坛的实体(Sim.Fulu.Site.cs PlaceTempAltar): 法扇召将 = 身后 TempBack 米插一面令旗(底座见方 FlagW、高 FlagH、耐久 FlagHp);
+        /// 黄铜瓶立契 = 瓶子立在身后 TempBack 米(见方 BottleW、高 BottleH、耐久 BottleHp)。挡人挡剑, 敌方打坏了 = 兵马散 / 契断照常结账。耐久都低于香火 1 的固定坛(240)。
+        /// 身后 2 米同固定坛的摆法(神案中心在坛前站位点后 1.7 米): 雷部(阵形里排在站位点后 1.4 米)站在人和令旗之间。
+        /// </summary>
+        public const float TempBack = 2f, FlagW = .5f, FlagH = 1.8f, FlagHp = 120, BottleW = .45f, BottleH = .6f, BottleHp = 90;
         public static SiteTier Tier(bool yin, int xiang) { int i = Math.Max(XiangMin, Math.Min(XiangMax, xiang)); return yin ? MingyueSite[i] : LonghuSite[i]; }
     }
 
@@ -186,7 +192,8 @@ namespace Qingyun.Core
             else
             {
                 FuluTune.LonghuCount(GongfaLv(A, "mengwei"), out ns, out nt);
-                A.FlAltar = A.Pos; A.FlAltarT = A.FlDurMax = FuluTune.SummonDur; A.FlSummonCd = A.FlCdMax = FuluTune.SummonCd;
+                A.FlSite = PlaceTempAltar(A);      // 法扇: 身后插一面令旗(实体; 阵形 / 守坛之戒以旗前站位点为中心, 同固定坛; 打折了兵马散; Sim.Fulu.Site.cs)
+                A.FlAltar = A.FlSite.Pos; A.FlAltarT = A.FlDurMax = FuluTune.SummonDur; A.FlSummonCd = A.FlCdMax = FuluTune.SummonCd;
             }
             for (int i = 0; i < ns; i++) SpawnTroop(A, FlTroop.Shield, i, ns);
             for (int i = 0; i < ng; i++) SpawnTroop(A, FlTroop.General, i, ng);
@@ -228,7 +235,7 @@ namespace Qingyun.Core
             A.FlSite = site; A.FlDebt = MathF.Round(A.MaxLing * FuluTune.PactDebtK);      // 欠债规矩坛瓶一样: 最大法力 × 30%
             int n, ns = 0;
             if (site != null) { var tr = FuluTune.Tier(true, site.Xiang); n = tr.Bone; ns = tr.Shade; A.FlPactT = A.FlDurMax = tr.Dur; A.FlSummonCd = A.FlCdMax = FuluTune.SitePactCd; }
-            else { n = FuluTune.BoneCount(GongfaLv(A, "mingqi")); A.FlPactT = A.FlDurMax = FuluTune.PactDur; A.FlSummonCd = A.FlCdMax = FuluTune.PactCd; }
+            else { n = FuluTune.BoneCount(GongfaLv(A, "mingqi")); A.FlSite = PlaceTempAltar(A); A.FlPactT = A.FlDurMax = FuluTune.PactDur; A.FlSummonCd = A.FlCdMax = FuluTune.PactCd; }
             for (int i = 0; i < n; i++) SpawnTroop(A, FlTroop.Bone, i, n + ns);
             for (int i = 0; i < ns; i++) SpawnTroop(A, FlTroop.Shade, n + i, n + ns);
             Text(A.Chest, "立契 · 欠 " + (int)A.FlDebt, "stun"); Burst(site != null ? site.Pos + new Vec3(0, 1, 0) : A.Chest, 0xb8c8a0, site != null ? 45 : 30, 7, .8f, .8f); Sfx("blink");
@@ -258,7 +265,7 @@ namespace Qingyun.Core
         {
             var sp = FuluTune.Of(kind); bool yin = FuluTune.IsYin(kind);
             Vec3 fwd = FacingOf(A), side = new Vec3(fwd.Z, 0, -fwd.X); float off = (i - (n - 1) * .5f) * 1.7f;
-            Vec3 c0 = yin ? (A.FlSite != null ? A.FlSite.Pos : A.Pos) : A.FlAltar;      // 阴兵从主人身边 / 契坛前爬出来; 天兵雷将在坛前成阵
+            Vec3 c0 = yin ? (FixedSiteOf(A) != null ? A.FlSite.Pos : A.Pos) : A.FlAltar;      // 阴兵从主人身边 / 契坛前爬出来; 天兵雷将在坛前成阵
             Vec3 p = yin ? c0 + new Vec3(MathF.Cos(i * 6.283f / n) * 1.6f, 1.2f, MathF.Sin(i * 6.283f / n) * 1.6f)
                 : c0 + fwd * FlRow(kind) + side * off + new Vec3(0, .2f, 0);
             var spec = new ActorSpec
@@ -356,14 +363,14 @@ namespace Qingyun.Core
                     goal = T2.Pos + new Vec3(MathF.Cos(A.FlAng) * 1.1f, .9f, MathF.Sin(A.FlAng) * 1.1f);
                     if (A.FlAtkCd <= 0 && A.Stagger <= 0 && HbDist(A, T2) < sp.Reach) { FlMelee(A, T2, sp); A.FlAtkCd = sp.Cd * Rng.Range(.85f, 1.15f); }
                 }
-                else if (!riot && M.FlSite != null) { A.FlAng += dt * .9f; goal = M.FlSite.Pos + new Vec3(MathF.Cos(A.FlAng) * 2.6f, 1.6f, MathF.Sin(A.FlAng) * 2.6f); }      // 契坛的阴兵守在坛边
+                else if (!riot && FixedSiteOf(M) != null) { A.FlAng += dt * .9f; goal = M.FlSite.Pos + new Vec3(MathF.Cos(A.FlAng) * 2.6f, 1.6f, MathF.Sin(A.FlAng) * 2.6f); }      // 契坛的阴兵守在坛边
                 else if (!M.Dead) { A.FlAng += dt * .9f; goal = M.Pos + new Vec3(MathF.Cos(A.FlAng) * 2.2f, 1.6f, MathF.Sin(A.FlAng) * 2.2f); }
                 else goal = A.Pos;
             }
             else
             {
                 Vec3 C = M.FlAltar, fwd = AltarFront(M), side = new Vec3(fwd.Z, 0, -fwd.X);
-                float off = (A.FlSlot - (A.FlSlotN - 1) * .5f) * 1.7f, leash = M.FlSite != null ? FuluTune.SiteTroopLeash : FuluTune.TroopLeash;
+                float off = (A.FlSlot - (A.FlSlotN - 1) * .5f) * 1.7f, leash = FixedSiteOf(M) != null ? FuluTune.SiteTroopLeash : FuluTune.TroopLeash;
                 Vec3 slot = C + fwd * FlRow(A.FlKind) + side * off;
                 if (A.FlKind == FlTroop.Shield || A.FlKind == FlTroop.General)
                 {
@@ -399,7 +406,7 @@ namespace Qingyun.Core
         /// </summary>
         Actor FlPick(Actor A, Actor M, bool riot)
         {
-            bool bone = FuluTune.IsYin(A.FlKind), site = !riot && M != null && M.FlSite != null;
+            bool bone = FuluTune.IsYin(A.FlKind), site = !riot && M != null && FixedSiteOf(M) != null;
             Vec3 C = bone ? (site ? M.FlSite.Pos + new Vec3(0, 1, 0) : M != null && !M.Dead && !riot ? M.Chest : A.Chest) : M.FlAltar;
             float leash = site ? FuluTune.SiteTroopLeash : FuluTune.TroopLeash;
             float R = riot ? 12f : bone ? (site ? FuluTune.SiteBoneR : 30f) : A.FlKind == FlTroop.Thunder ? leash + FuluTune.Thunder.Range * .5f : leash + 3;

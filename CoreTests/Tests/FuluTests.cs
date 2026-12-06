@@ -26,7 +26,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(0, Troops(sim, p));
             Run(sim, FuluTune.SummonCast + .1f);
             Assert.True(p.FlAltarOn);
-            Assert.Null(p.FlSite);      // 没有法坛: 法扇
+            Assert.Null(Sim.FixedSiteOf(p)); Assert.True(p.FlSite.Temp);      // 没有法坛: 法扇(随身令旗)
             Assert.Equal(FuluTune.SummonDur, p.FlDurMax);
             Assert.Equal(1, sim.Actors.Count(a => a.Summoner == p && a.FlKind == FlTroop.Shield));
             Assert.Equal(1, sim.Actors.Count(a => a.Summoner == p && a.FlKind == FlTroop.Thunder));

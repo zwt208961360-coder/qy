@@ -7,10 +7,13 @@ namespace Qingyun.Core
     /// 固定坛(龙虎坛的法坛 / 冥约会的契坛): 关卡里摆好的建筑(Structure, 进 Env.Structures, 挡人挡剑, 敌方打得坏)。
     /// 香火(冥约会叫祭品) = Xiang, 1~3, 由地方决定, 摆坛时填; 一场仗里不增不减(理由见 Docs/SETTINGS_符箓门派.md)。
     /// 一座坛同一时间只给一个人用(读条起就占住); 坛被打坏 = 坛上的兵马当场散去(冥约会照常结账)。
+    /// 随身临时坛(Temp): 法扇召将时插在身后的一面令旗 / 黄铜瓶立契时落在身后的瓶子, 也是 Structure(挡人挡剑、敌方打得坏), 只给立它的人用, 坛期 / 契期一完就收走。
     /// </summary>
     public class FlSite
     {
         public Structure S; public Team Team; public bool Yin; public int Xiang; public WorldEnv Env;
+        /// <summary>随身临时坛(法扇的令旗 / 黄铜瓶); false = 关卡里摆的固定坛。</summary>
+        public bool Temp;
         /// <summary>坛前站位点(地面): 站在这里 FuluTune.AltarNear 米内按召兵键 = 开坛 / 签契。</summary>
         public Vec3 Pos;
         /// <summary>坛身中心(打坛的瞄准点)。</summary>
@@ -56,8 +59,32 @@ namespace Qingyun.Core
             return site;
         }
 
+        /// <summary>
+        /// 随身临时坛落地(法扇插令旗 / 黄铜瓶立在地上): 施法者身后 FuluTune.TempBack 米, 地面上; 立它的人当场占着。
+        /// 摆法照固定坛: 坛在身后, 人站坛前; 坛前站位点(Pos)就是立坛时人站的地方, 兵马阵形 / 守坛之戒都以它为中心(固定坛也是坛前站位点)。
+        /// 实体尺寸 / 耐久见 FuluTune.Flag* / Bottle*(各处一样, 不随境界变)。
+        /// </summary>
+        FlSite PlaceTempAltar(Actor A)
+        {
+            bool yin = A.Loadout.Liqi; Vec3 fwd = FacingOf(A); fwd.Y = 0; if (fwd.LengthSq < 1e-4f) fwd = new Vec3(0, 0, 1); fwd = fwd.Normalized();
+            Vec3 at = A.Pos - fwd * FuluTune.TempBack; float yaw = MathF.Atan2(fwd.X, fwd.Z);
+            float w = yin ? FuluTune.BottleW : FuluTune.FlagW, h = yin ? FuluTune.BottleH : FuluTune.FlagH, hp = yin ? FuluTune.BottleHp : FuluTune.FlagHp;
+            float y0 = GroundAt(at.X, A.Pos.Y + .5f, at.Z);
+            var s = new Structure { Id = FlSiteIdBase + _flSiteN++, Kind = StructureKind.Shrine, Name = yin ? "契坛·黄铜瓶" : "法坛·令旗", X = at.X, Z = at.Z, Yaw = yaw, W = w, D = w, H = h, Hp = hp, MaxHp = hp, State = StructState.Intact, RoofH = 0, RubbleY = y0, RubbleH = .1f };
+            s.Boxes.Add(new BoxCol(at.X, at.Z, w * .5f, w * .5f, yaw, y0, y0 + h));
+            Env.Structures.Add(s); GridUpdate(s);
+            var site = new FlSite { S = s, Team = A.Team, Yin = yin, Xiang = 0, Temp = true, Env = Env, User = A, Pos = new Vec3(A.Pos.X, y0, A.Pos.Z), Center = new Vec3(at.X, y0 + h * .5f, at.Z) };      // 站位点 = 立旗 / 立瓶时人站的地方(同固定坛: 坛在身后, 人在坛前)
+            _flSites.Add(site); Events.FuluSite(site, true);
+            return site;
+        }
+
+        /// <summary>A 正在用的固定坛(随身临时坛不算): 兵马的接敌范围 / 契坛的阴兵守坛 / HUD 看这个。</summary>
+        public static FlSite FixedSiteOf(Actor A) => A.FlSite != null && !A.FlSite.Temp ? A.FlSite : null;
+
         /// <summary>拆掉当前场景所有固定坛(关卡开局摆坛前可先调; 坛上的兵马随之散去)。</summary>
         public void ClearFuluAltars() { for (int i = _flSites.Count - 1; i >= 0; i--) RemoveSite(i); }
+
+        void RemoveSite(FlSite s) { int i = _flSites.IndexOf(s); if (i >= 0) RemoveSite(i); else if (s.Env == Env && Env.Structures.Remove(s.S)) { GridUpdate(s.S); Events.FuluSite(s, false); } }
 
         void RemoveSite(int i)
         {
@@ -76,7 +103,7 @@ namespace Qingyun.Core
             for (int i = 0; i < _flSites.Count; i++)
             {
                 var s = _flSites[i];
-                if (s.Env != Env || s.Down || s.Team != A.Team || s.Yin != L.Liqi || (s.User != null && s.User != A)) continue;
+                if (s.Temp || s.Env != Env || s.Down || s.Team != A.Team || s.Yin != L.Liqi || (s.User != null && s.User != A)) continue;
                 float dx = s.Pos.X - A.Pos.X, dz = s.Pos.Z - A.Pos.Z, d2 = dx * dx + dz * dz;
                 if (d2 > bd || MathF.Abs(A.Pos.Y - s.Pos.Y) > 3.5f) continue;
                 bd = d2; best = s;
@@ -97,11 +124,12 @@ namespace Qingyun.Core
             return best;
         }
 
-        /// <summary>施法者收坛 / 结账 / 倒下: 让出坛。</summary>
+        /// <summary>施法者收坛 / 结账 / 倒下: 让出坛; 随身临时坛(令旗 / 铜瓶)直接收走。</summary>
         void FlReleaseSite(Actor A)
         {
             var s = A.FlSite; A.FlSite = null;
             if (s != null && s.User == A) s.User = null;
+            if (s != null && s.Temp) RemoveSite(s);
         }
 
         /// <summary>坛没了(被打坏 / 被拆): 坛上的兵马当场散去。龙虎坛收坛(不算犯戒); 冥约会照常结账(契坛毁了契也就断了, 剩下的债照还)。读条中的打断。</summary>
@@ -110,9 +138,9 @@ namespace Qingyun.Core
             var A = s.User; s.User = null; if (A == null) return;
             if (A.FlCastSite == s) { A.FlCastSite = null; if (A.FlCastT > 0) { A.FlCastT = 0; A.FlSummonCd = MathF.Max(A.FlSummonCd, 3f); } }
             if (A.FlSite != s) return;
-            if (s.Yin) FuluSettle(A, why ?? "契坛毁");
+            if (s.Yin) FuluSettle(A, why ?? (s.Temp ? "铜瓶碎" : "契坛毁"));
             else EndAltar(A, false);
-            if (why != null && !A.Dead) { Text(A.Chest, why, "hurt"); if (A.IsPlayer) Events.Hint(s.Yin ? "契坛被毁, 骨军散了, 契照样结账" : "法坛被毁, 兵马散了", 2f); }
+            if (why != null && !A.Dead) { Text(A.Chest, why, "hurt"); if (A.IsPlayer) Events.Hint(s.Temp ? (s.Yin ? "铜瓶被砸, 契断了, 照样结账" : "令旗被打折, 兵马散了") : s.Yin ? "契坛被毁, 骨军散了, 契照样结账" : "法坛被毁, 兵马散了", 2f); }
         }
 
         /// <summary>挂在 DamageStructure 开头: 固定坛自己结算耐久(场景不可破坏时也打得坏; 自己一方打不坏自己的坛)。返回 true = 是坛, 已处理。</summary>
@@ -128,8 +156,9 @@ namespace Qingyun.Core
                 st.Hp = 0; st.State = StructState.Destroyed;
                 if (s.Env == Env && Env.Structures.Remove(st)) GridUpdate(st);
                 Burst(s.Center, s.Yin ? 0xb8c8a0 : 0xffd860, 30, 7, .7f, 1f); Sfx("shatter");
-                FlSiteLost(s, s.Yin ? "契坛毁·骨军散" : "法坛毁·兵马散");
+                FlSiteLost(s, s.Temp ? (s.Yin ? "铜瓶碎·契断" : "令旗折·兵马散") : s.Yin ? "契坛毁·骨军散" : "法坛毁·兵马散");
                 Events.StructureChanged(st); Events.FuluSite(s, false);
+                if (s.Temp) { int i = _flSites.IndexOf(s); if (i >= 0) _flSites.RemoveAt(i); }      // 碎了的令旗 / 铜瓶不留
             }
             else if (st.State == StructState.Intact && st.Hp < st.MaxHp * .6f) { st.State = StructState.Damaged; Events.StructureChanged(st); }
             return true;
@@ -152,6 +181,7 @@ namespace Qingyun.Core
                 if (s.Env != Env) { _flSites.RemoveAt(i); Events.FuluSite(s, false); continue; }
                 var U = s.User;
                 if (U != null && (U.Gone || !Actors.Contains(U) || (U.FlSite != s && U.FlCastSite != s))) s.User = null;
+                if (s.Temp && s.User == null) RemoveSite(i);      // 随身临时坛没人用了就收走
             }
         }
 

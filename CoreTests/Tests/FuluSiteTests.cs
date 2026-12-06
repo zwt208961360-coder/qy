@@ -43,7 +43,7 @@ namespace Qingyun.Core.Tests
             Assert.True(s2.StartSummon(q));
             Assert.Equal(FuluTune.SummonCast, q.FlCastT, 3);
             Run(s2, FuluTune.SummonCast + .1f, () => Pin(s2, q, new Vec3(12, 0, 12)));
-            Assert.True(q.FlAltarOn); Assert.Null(q.FlSite);
+            Assert.True(q.FlAltarOn); Assert.True(q.FlSite != null && q.FlSite.Temp);      // 法扇: 随身令旗
             Assert.True(Troops(s2, q) < altarN, "法扇的兵马不比法坛少");
             Assert.True(q.FlDurMax < p.FlDurMax, "法扇的兵马不比法坛留得短");
             Assert.Equal(0, Kind(q, FlTroop.General));      // 神将只出自法坛
@@ -183,7 +183,7 @@ namespace Qingyun.Core.Tests
             var (s2, q, _) = H.World(3);
             q.Loadout = Lo(L => L.Liqi = true); q.Ling = q.MaxLing; Pin(s2, q, Vec3.Zero);
             s2.KeyFuluSummon(q); Run(s2, FuluTune.PactCast + .05f, () => Pin(s2, q, Vec3.Zero));
-            Assert.Null(q.FlSite);
+            Assert.True(q.FlSite != null && q.FlSite.Temp);      // 黄铜瓶立在地上
             Assert.Equal(FuluTune.BoneCount(1), Troops(s2, q)); Assert.Equal(0, Kind(q, FlTroop.Shade));
             Assert.True(Troops(s2, q) < tr.Bone + tr.Shade && FuluTune.PactDur < FuluTune.MingyueSite[1].Dur);
             Assert.Equal(MathF.Round(q.MaxLing * FuluTune.PactDebtK), q.FlDebt);      // 欠债坛瓶一样
@@ -207,7 +207,7 @@ namespace Qingyun.Core.Tests
             var foe2 = H.Foe(s2, 0, 14, .8f, Sects.LoadoutOf(sect)); Sects.Apply(foe2, sect, 1); s2.CalcStats(foe2); foe2.Ling = foe2.MaxLing;
             p2.Loadout = Gear.Empty(); p2.MaxHp = p2.Hp = 9999;
             bool any = false;
-            Run(s2, 6f, () => { Pin(s2, p2, Vec3.Zero); if (foe2.FlTroops.Count > 0) { any = true; Assert.Null(foe2.FlSite); } });
+            Run(s2, 6f, () => { Pin(s2, p2, Vec3.Zero); if (foe2.FlTroops.Count > 0) { any = true; Assert.Null(Sim.FixedSiteOf(foe2)); } });
             Assert.True(any, sect + " AI 没坛时没有用随身的召兵");
         }
 
@@ -220,12 +220,112 @@ namespace Qingyun.Core.Tests
             p.Loadout = Lo(L => L.Zhaojiang = true); p.Ling = p.MaxLing; p.MaxHp = p.Hp = 99999; Pin(sim, p, Spot(site));
             sim.KeyFuluSummon(p); Run(sim, FuluTune.AltarCast + .1f, () => Pin(sim, p, Spot(site)));
             Assert.True(p.FlAltarOn);
-            var foe = H.Foe(sim, 16, -2, .9f, Lo(L => L.Swords = 2));      // 从侧面: 剑路上不隔着守坛的人 sim.ApplyGear(foe, foe.Loadout, null); foe.MaxHp = foe.Hp = 99999;
+            var foe = H.Foe(sim, 16, -2, .9f, Lo(L => L.Swords = 2));      // 从侧面: 剑路上不隔着守坛的人
+            sim.ApplyGear(foe, foe.Loadout, null); foe.MaxHp = foe.Hp = 99999;
             bool aimed = false;      // 剑路上有兵马挡着时剑先打在兵马身上(兵马护坛), 这里只看 AI 有没有朝坛身出剑; 剑打得坏坛见 Swords_hit_enemy_altar_and_pass_own
             Run(sim, 12f, () => { Pin(sim, p, Spot(site)); p.Hp = p.MaxHp; foe.Ling = foe.MaxLing; foe.Hp = foe.MaxHp; if (sim.Weapons.Any(w => w.Owner == foe && w.HasTgtPos && w.TgtPos.DistanceTo(site.Center) < .1f)) aimed = true; });
             Assert.True(aimed, "AI 没有朝敌方的坛出剑");
             // 关卡重开拆坛: 坛上的兵马随之散去
             sim.ClearFuluAltars(); Assert.Empty(sim.FuluSites); Assert.False(p.FlAltarOn); Assert.DoesNotContain(site.S, sim.Env.Structures);
+        }
+
+        // ---------------- 随身临时坛的实体: 法扇 = 地上一面令旗, 黄铜瓶 = 地上一只铜瓶 ----------------
+
+        /// <summary>开临时坛(随身的): 身后落一个实体, 在场景建筑里(挡人挡剑), 耐久低于香火 1 的固定坛。返回这个临时坛。</summary>
+        static FlSite OpenTemp(Sim sim, Actor c, bool yin)
+        {
+            c.Loadout = Lo(L => { if (yin) L.Liqi = true; else L.Zhaojiang = true; }); c.Ling = c.MaxLing; Pin(sim, c, Vec3.Zero);
+            sim.KeyFuluSummon(c); Run(sim, (yin ? FuluTune.PactCast : FuluTune.SummonCast) + .1f, () => Pin(sim, c, Vec3.Zero));
+            var t = c.FlSite;
+            Assert.True(t != null && t.Temp && t.User == c, "随身召兵没有落实体");
+            Assert.Contains(t, sim.FuluSites); Assert.Contains(t.S, sim.Env.Structures);
+            Assert.Equal(t.S, sim.StructureAt(t.Center, .1f));      // 进了碰撞: 挡人挡剑
+            Assert.StartsWith(yin ? "契坛" : "法坛", t.S.Name);      // 近身兵器同样砍得动(按器械算)
+            Assert.Equal(yin ? FuluTune.BottleHp : FuluTune.FlagHp, t.S.MaxHp);
+            Assert.True(t.S.MaxHp < FuluTune.Tier(yin, 1).Hp, "临时坛不比香火 1 的固定坛脆");
+            float dx = t.S.X - c.Pos.X, dz = t.S.Z - c.Pos.Z;
+            Assert.InRange(MathF.Sqrt(dx * dx + dz * dz), FuluTune.TempBack - .05f, FuluTune.TempBack + .05f);      // 实体在身后 2 米
+            Assert.Equal(c.Pos.X, t.Pos.X, 3); Assert.Equal(c.Pos.Z, t.Pos.Z, 3);      // 坛前站位点 = 立坛时人站的地方
+            Assert.Null(sim.FuluSiteFor(c, 99f));      // 临时坛不算固定坛, 别人也用不了
+            return t;
+        }
+
+        /// <summary>敌方从令旗 / 铜瓶背后放一把飞剑: 撞上实体掉耐久(剑被挡下)。</summary>
+        static void SwordHits(Sim sim, Actor c, FlSite t)
+        {
+            Vec3 d = new Vec3(t.S.X - c.Pos.X, 0, t.S.Z - c.Pos.Z).Normalized(); Vec3 fp = new Vec3(t.S.X, 0, t.S.Z) + d * 10f;
+            var foe = H.Foe(sim, fp.X, fp.Z, 0f, Lo(L => L.Swords = 1)); sim.ApplyGear(foe, foe.Loadout, null); foe.Ling = foe.MaxLing; foe.MaxHp = foe.Hp = 99999;
+            float hp0 = t.S.Hp; foe.SwordCd = 0; sim.FireSword(foe, t.Center, null, null, false);
+            Run(sim, 1f, () => { Pin(sim, c, Vec3.Zero); Pin(sim, foe, fp); foe.SwordCd = 9; });
+            Assert.True(t.Down || t.S.Hp < hp0, "敌方的飞剑没打在临时坛上");
+        }
+
+        /// <summary>龙虎坛 · 法扇: 身后插一面令旗; 守坛之戒以令旗为准; 敌方飞剑打得到; 令旗被打折 = 兵马当场散(收坛, 不算犯戒)。</summary>
+        [Fact]
+        public void Fan_flag_is_an_entity_and_breaking_it_disperses_troops()
+        {
+            var (sim, p, _) = H.World(3);
+            var flag = OpenTemp(sim, p, false);
+            Assert.True(p.FlAltarOn && Troops(sim, p) > 0);
+            Assert.Equal(flag.Pos.X, p.FlAltar.X, 3); Assert.Equal(flag.Pos.Z, p.FlAltar.Z, 3);      // 兵马阵形 / 守坛之戒的中心 = 令旗前站位点(同固定坛)
+            var (s2, q, _) = H.World(3);
+            var f2 = OpenTemp(s2, q, false);
+            SwordHits(s2, q, f2);
+            float cd = p.FlSummonCd;
+            sim.DamageStructure(flag.S, 9999, p);      // 自己人打不坏
+            Assert.False(flag.Down);
+            var foe = H.Foe(sim, 0, 40, 0f, Gear.Empty());
+            sim.DamageStructure(flag.S, flag.S.MaxHp, foe);
+            Assert.True(flag.Down); Assert.False(p.FlAltarOn); Assert.Null(p.FlSite);
+            Assert.DoesNotContain(flag.S, sim.Env.Structures); Assert.DoesNotContain(flag, sim.FuluSites);
+            Assert.True(p.FlSummonCd <= cd, "令旗被打折不该按犯戒加罚");
+            Run(sim, .1f, () => Pin(sim, p, Vec3.Zero));
+            Assert.Equal(0, Troops(sim, p));
+        }
+
+        /// <summary>冥约会 · 黄铜瓶: 签契时瓶立在身后地上; 敌方飞剑打得到; 瓶被砸 = 契断、骨军散, 照常结账(先扣法力)。</summary>
+        [Fact]
+        public void Bottle_is_an_entity_and_smashing_it_breaks_the_pact()
+        {
+            var (sim, p, _) = H.World(3);
+            var bottle = OpenTemp(sim, p, true);
+            Assert.True(p.FlPactT > 0 && Troops(sim, p) > 0);
+            var (s2, q, _) = H.World(3);
+            var b2 = OpenTemp(s2, q, true);
+            SwordHits(s2, q, b2);
+            float debt = p.FlDebt; p.Ling = 80;
+            var foe = H.Foe(sim, 0, 40, 0f, Gear.Empty());
+            sim.DamageStructure(bottle.S, bottle.S.MaxHp, foe);
+            Assert.True(bottle.Down); Assert.Equal(0, p.FlPactT); Assert.Null(p.FlSite);
+            Assert.Equal(80 - debt, p.Ling, 0);      // 照常结账
+            Assert.DoesNotContain(bottle.S, sim.Env.Structures); Assert.DoesNotContain(bottle, sim.FuluSites);
+            Run(sim, .1f, () => Pin(sim, p, Vec3.Zero));
+            Assert.Equal(0, Troops(sim, p));
+        }
+
+        /// <summary>临时坛只在用着时立着: 兵马到期 / 契满就收走, 不留在场上。</summary>
+        [Theory, InlineData(false), InlineData(true)]
+        public void Temp_altar_is_taken_away_when_done(bool yin)
+        {
+            var (sim, p, _) = H.World(3);
+            var t = OpenTemp(sim, p, yin);
+            p.Ling = p.MaxLing;
+            Run(sim, (yin ? FuluTune.PactDur : FuluTune.SummonDur) + .5f, () => { Pin(sim, p, Vec3.Zero); p.Ling = p.MaxLing; });
+            Assert.False(p.FlAltarOn); Assert.Equal(0, p.FlPactT); Assert.Null(p.FlSite);
+            Assert.DoesNotContain(t.S, sim.Env.Structures); Assert.DoesNotContain(t, sim.FuluSites);
+        }
+
+        /// <summary>AI 拆坛也拆临时坛: 敌方的令旗 / 铜瓶正用着、就在战团里, AI 修士朝它出剑。</summary>
+        [Theory, InlineData(false), InlineData(true)]
+        public void Ai_attacks_enemy_temp_altar(bool yin)
+        {
+            var (sim, p, _) = H.World(7);
+            p.MaxHp = p.Hp = 99999;
+            var t = OpenTemp(sim, p, yin);
+            var foe = H.Foe(sim, 12, -3, .9f, Lo(L => L.Swords = 2)); sim.ApplyGear(foe, foe.Loadout, null); foe.MaxHp = foe.Hp = 99999;
+            bool aimed = false;
+            Run(sim, 8f, () => { Pin(sim, p, Vec3.Zero); p.Hp = p.MaxHp; foe.Ling = foe.MaxLing; foe.Hp = foe.MaxHp; if (!t.Down && sim.Weapons.Any(w => w.Owner == foe && w.HasTgtPos && w.TgtPos.DistanceTo(t.Center) < .1f)) aimed = true; });
+            Assert.True(aimed, "AI 没有朝敌方的临时坛出剑");
         }
     }
 }
