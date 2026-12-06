@@ -8,7 +8,7 @@ namespace Qingyun.Core
     // 守城 · 禁军(Team.Enemy): 南墙弓手、器械手、校尉旗手(墙头), 三座阵眼的守眼步卒(盾 / 枪), 正阳门后的骑兵。
     // 攻城 · 黑甲军(Team.Player): 盾 / 枪步卒、破阵手(拆阵眼的凡人)、都尉旗手; 骑妖禽的凡人另见 Sim.Evil5.Riders.cs。
     // 阶段: 0 破阵 —— 破阵手围着阵眼砸, 盾枪护在外圈, 守眼步卒迎上来; 1 破门 —— 黑甲军退到墙头弓箭射程外待命(修士轰门), 墙头弓手对外城广场齐射;
-    //       2 门破 —— 禁军骑兵出门反冲锋; 黑甲盾枪冲进门内广场清场, 清完(或满 CLEAR_T 秒)枪兵与破阵手从马道上城墙杀弓手、拆器械;
+    //       2 门破 —— 禁军骑兵出门反冲锋, 门外的黑甲军就地结阵挡骑兵(E5BraceTick: 盾排在前、枪在盾后、弓在阵后, 不追不散), 冲锋结束解阵; 黑甲盾枪冲进门内广场清场, 清完(或满 CLEAR_T 秒)枪兵与破阵手从马道上城墙杀弓手、拆器械;
     //          援军到后(E.Retreat): 正道地面的人往承天殿撤, 黑甲军与援军围着承天殿砸。
     // 钩子(各一行, 在 Sim.Evil5.cs / Sim.Evil5.Tactics.cs): StartEvil5 末尾 Evil5ArmyStart() / UpdateEvil5 每帧 Evil5ArmyTick(dt) / StartRetreat → Evil5ArmyRein()。
 
@@ -42,6 +42,11 @@ namespace Qingyun.Core
         public static float VOLLEY_GAP = 5f;
         /// <summary>门破: 骑兵出门反冲锋 CAV_SALLY_T 秒, 再退回门内广场。</summary>
         public static float CAV_SALLY_T = 22f;
+        /// <summary>黑甲军见骑兵出城就地结阵(策划 2026-12-06「黑甲军结阵挡骑兵」): 盾排最多 BRACE_W 面(御街宽 30 米, 21 × ShieldRowSp 1.2 ≈ 24 米), 阵线上的人离岗不超过 BRACE_LEASH 米(不追骑兵)。
+        /// 只是站位, 不改任何数值; 骑兵撞阵按身体碰撞(MassCav)与兵器的体照常结算。</summary>
+        public static int BRACE_W = 21; public static float BRACE_LEASH = 1.2f;
+        /// <summary>开关(false = 回到不结阵、门破就往门洞冲的旧战术; 对照用)。</summary>
+        public static bool Brace = true;
         /// <summary>清场: 门内广场 CLEAR_R 米内没有守方地面凡人, 或门破满 CLEAR_T 秒 → 枪兵与破阵手上城墙; 走马道上墙要 STAIR_T 秒, 前后两人隔 STAIR_GAP 秒。</summary>
         public static float CLEAR_R = 30f, CLEAR_T = 30f, STAIR_T = 5f, STAIR_GAP = .7f;
         /// <summary>撞车与云梯已退役(破门归修士), 撞车停在出发点 RAM_Z 不动(画面侧还在读 Ram / Ladders)。</summary>
@@ -86,7 +91,18 @@ namespace Qingyun.Core
         public readonly List<MortalUnit> Guard = new List<MortalUnit>(); public Actor GuardCaptain; public bool GuardUp, Held; public float GuardBrokeT = -99; public int GuardFills;
         /// <summary>门洞前排: [0..8] 盾墙, [9..24] 盾后两排枪(对着盾缝); 死一个就从后排挑最近的同兵种补上。</summary>
         public readonly MortalUnit[] GateFront = new MortalUnit[Sim.GateFrontN];
+        /// <summary>黑甲军结阵挡骑兵: 正在结阵 / 结阵、解阵的时刻 / 盾排中点 / 阵的朝向(水平单位向量, 指向骑兵来处) / 盾排位数。</summary>
+        public bool Braced; public float BraceT = -99, BraceEndT = -99; public Vec3 BraceC, BraceF; public int BraceN;
+        /// <summary>阵里的岗位(盾排 / 枪排 / 后备 / 都尉旗手); 盾排、枪排死一个从后备挑最近的同兵种补上。</summary>
+        public readonly List<E5BraceSlot> Brace = new List<E5BraceSlot>();
+        /// <summary>统计: 结阵时阵里的人数 / 补位次数。</summary>
+        public int BraceMen, BraceFills;
+        /// <summary>凡人溃散(下标 0 攻 / 1 守, 同 MortalArmy.Captain; 敌我同一套, E5MortalRoutTick): 正在溃散 / 溃散的时刻 / 上次集结时的人数(再溃散的线 = min(ROUT_M, 它的一半)) / 溃散次数 / 集结次数。</summary>
+        public readonly bool[] Routed = new bool[2]; public readonly float[] RoutAt = { -99, -99 }; public readonly int[] RallyN = { int.MaxValue, int.MaxValue }, Routs = new int[2], Rallies = new int[2];
     }
+
+    /// <summary>黑甲军阵里的一个岗位: 位置 / 种类(0 盾排 · 1 枪排 · 2 后备 · 3 都尉旗手) / 站在这儿的人。</summary>
+    public sealed class E5BraceSlot { public Vec3 P; public int Kind; public MortalUnit U; }
 
     /// <summary>走马道上墙的人: 进度(秒) / 南墙哪一侧(−1 西 / +1 东)。</summary>
     public sealed class E5Climb { public MortalUnit U; public float T; public float Sg; }
@@ -256,8 +272,16 @@ namespace Qingyun.Core
             foreach (var u in X.M.Units)
             {
                 if (u.Wall || u.Busy) continue;
-                if (u.Task == 6) { if (!ret) continue; u.Task = 0; }      // 还没上墙的: 撤离时改去围殿
+                if (X.Braced && u.Task == 10) continue;      // 结阵挡骑兵中: 岗位由 E5BraceTick 管
                 int i = u.Slot; Vec3 p; float yaw = u.Def ? 0 : N, leash = u.Leash, run = .8f;
+                if (X.Routed[u.Def ? 1 : 0])
+                {   // 这一边的凡人溃散了(不判负): 撤到安全处 —— 黑甲军退回外城待命线(墙头弓手射程外), 禁军退到承天殿前(殿塌了退到核心旁); 不追人
+                    if (u.Task == 6) u.Task = 0;
+                    if (u.Def) p = down ? CoreDefPost(1000 + defK++) : DefHallSpot(defK++);
+                    else p = RowAt(hallK++, 10, 2.4f, 0, 90, 1.8f);
+                    u.Post = p; u.PostYaw = yaw; u.Leash = 4f; u.Run = 1; continue;
+                }
+                if (u.Task == 6) { if (!ret) continue; u.Task = 0; }      // 还没上墙的: 撤离时改去围殿
                 if (press && !u.Def && u.Group <= 7 && !X.Cleared)
                 {   // 盾兵贴着人墙排成横队(门洞宽 10 米), 枪兵跟在盾后往缝里捅, 破阵手与都尉在桥头等
                     if (u.Group == 0) { p = RowAt(i, 9, T.BODY.ShieldRowSp, 0, 9.9f, 1.5f); leash = 30; run = 1; }
@@ -386,13 +410,19 @@ namespace Qingyun.Core
                 if (E.Phase == 2) { X.SallyEndT = Time + E5Army.CAV_SALLY_T; X.ClearT = Time + E5Army.CLEAR_T; }      // 门破: 骑兵出门反冲锋
                 X.Phase = E.Phase;
             }
+            E5MortalRoutTick(X);      // 凡人溃散(不判负): 退到安全处, 过 RALLY_T 秒或援军到了再杀回去
             E5GuardTick(X);      // 守门百人队: 开上门洞 / 前排补位 / 人墙还立不立着
+            E5BraceTick(X);      // 黑甲军见骑兵出城就地结阵, 骑兵冲锋结束后解阵
             if (E.Phase == 2 && !X.Cleared && !E.Retreat && E5PlazaClear(X, Time >= X.ClearT)) { X.Cleared = true; E5SendUpWall(X); }
-            int key = E.Phase * 16 + (X.Cleared ? 1 : 0) + (E.Retreat ? 2 : 0) + (E.Phase >= 2 && Time >= X.SallyEndT ? 4 : 0) + (X.Rein.Count > 0 ? 8 : 0) + (E.HallDown ? 64 : 0) + (X.GuardUp ? 128 : 0) + (X.Held ? 256 : 0);
+            if (E.Retreat && X.M.Frame % 30 == 0)
+                foreach (var u in X.M.Units)      // 撤离后什长阵亡、并入邻队的禁军: 并队时岗位被改成那一队当时的重心(半路上), 重排一次回到殿前 / 核心的岗位
+                    if (u.Def && !u.Wall && !u.Busy && !u.A.Dead && u.RoutT <= 0 && u.Post.Z > -80f && u.Group != 10 && u.Group != 12 && u.Group != 13) { X.PostKey = -1; break; }
+            int key = E.Phase * 16 + (X.Cleared ? 1 : 0) + (E.Retreat ? 2 : 0) + (E.Phase >= 2 && Time >= X.SallyEndT ? 4 : 0) + (X.Rein.Count > 0 ? 8 : 0) + (E.HallDown ? 64 : 0) + (X.GuardUp ? 128 : 0) + (X.Held ? 256 : 0) + (X.Braced ? 512 : 0) + (X.Routed[0] ? 1024 : 0) + (X.Routed[1] ? 2048 : 0);
             if (key != X.PostKey) { X.PostKey = key; E5ArmyPosts(X); }
             foreach (var u in X.M.Units)      // 被打下墙的: 就地成了地面上的兵
                 if (u.Wall && !u.Climbing && !u.A.Dead && u.A.Pos.Y < CityPlan.WallH - 3f) { u.Wall = false; u.X0 = u.Z0 = -1e9f; u.X1 = u.Z1 = 1e9f; u.Post = u.A.Pos; u.Leash = 30; u.Task = 0; }
             if (!E.Retreat) foreach (var u in X.Guard) u.RoutT = 0;      // 守门的死守: 队正战死也不散
+            if (X.Braced) foreach (var b in X.Brace) if (b.U != null) b.U.RoutT = 0;      // 结着阵: 队正战死也不散(同守门的)
             MortalStep(X.M, dt);
             E5ReinLead(X);
             E5CaptainLead(X.GuardCaptain, X.Guard);
@@ -538,7 +568,7 @@ namespace Qingyun.Core
             bool held = !E.Retreat && E.Phase <= 2 && alive >= E5Army.GUARD_HOLD_MIN;
             if (X.Held && !held && E.Phase == 2 && !E.Retreat) { X.GuardBrokeT = Time; X.ClearT = MathF.Max(X.ClearT, Time + E5Army.CLEAR_T * .5f); E5Hint("守门的禁军被打穿了", 3f); }
             X.Held = held;
-            if (E.Phase != 2 || E.Retreat) return;
+            if (E.Phase != 2 || E.Retreat || X.Routed[1]) return;      // 禁军溃散时不补门洞(人都退去殿前了; 集结后 E5MortalRoutTick 重开门洞)
             if (!X.GuardUp)
             {
                 if (Time < E.GateOpenT + E5Army.GUARD_DELAY) return;
@@ -597,6 +627,140 @@ namespace Qingyun.Core
             for (int j = 0; j < GateFrontN; j++) { var h = X.GateFront[(k0 + j) % GateFrontN]; if (h != null && !h.A.Dead && !h.A.Gone) { aim = h.A.Chest; return true; } }
             foreach (var u in X.Guard) if (!u.A.Dead && !u.A.Gone) { aim = u.A.Chest; return true; }
             return false;
+        }
+
+        // ================= 凡人溃散与重新集结(策划 2026-12-06: 「凡人溃散不判定失败, 只是凡人溃散。有支援前来或者一段时间后凡人会继续往回杀。」) =================
+        /// <summary>
+        /// 每帧, 两边同一套: 一边活着的凡人(含墙头、援军)少于 ROUT_M(集结过一次后改为 min(ROUT_M, 集结时人数的一半)) → 这边凡人溃散: 地面的人撤到安全处(E5ArmyPosts), 墙头的留在墙上; 不判负。
+        /// 过 E5.RALLY_T 秒, 或(攻方)溃散后援军百人队到了 → 重新集结, 按当时的战术杀回去(援军到了就和残兵合在一起推进)。
+        /// </summary>
+        void E5MortalRoutTick(Evil5Army X)
+        {
+            var E = Evil5;
+            for (int s = 0; s < 2; s++)
+            {
+                bool def = s == 1; int n = X.M.Alive(def);
+                if (!X.Routed[s])
+                {
+                    if (n <= 0 || E.Phase >= 3 || n >= Math.Min(E5.ROUT_M, X.RallyN[s] / 2)) continue;
+                    X.Routed[s] = true; X.RoutAt[s] = Time; X.Routs[s]++;
+                    E5Hint(def ? "守城禁军溃散了，退往承天殿" : "黑甲军溃散了，退回外城整队", 4f);
+                    continue;
+                }
+                bool rein = !def && X.Rein.Count > 0 && X.ReinT >= X.RoutAt[s];      // 溃散后援军百人队到了
+                if (!rein && Time < X.RoutAt[s] + E5.RALLY_T) continue;
+                X.Routed[s] = false; X.RallyN[s] = n; X.Rallies[s]++;
+                E5Hint(def ? "禁军重新集结，又压上来了" : rein ? "援军到了——黑甲军跟着援军杀回去" : "黑甲军重新整队，又杀回去了", 3f);
+                if (def && X.GuardUp && E.Phase == 2 && !E.Retreat) E5GuardForm(X);      // 守门的重开门洞(GuardTick 只补缺, 不会把人从殿前叫回来)
+                if (!def && X.Cleared && !E.Retreat) E5SendUpWall(X);      // 清过场的: 枪兵与破阵手照旧去马道上墙
+            }
+        }
+
+        // ================= 黑甲军结阵挡骑兵(策划 2026-12-06) =================
+        /// <summary>外城地面上、能结阵的黑甲兵(盾 / 枪 / 破阵手 / 都尉旗手; 不含墙头、马道上、已进城的、援军)。</summary>
+        static bool E5BraceMan(MortalUnit u) => !u.Def && !u.Wall && !u.Busy && !u.A.Dead && !u.A.Gone && (u.Group <= 1 || u.Group == 4 || u.Group == 7) && !InInner(u.A.Pos) && u.A.Pos.Y < CityPlan.WallH - 3f;
+
+        static bool E5ShieldRole(MortalUnit u) => u.S.Role == GuanxingPlan.Role.Shield;
+
+        /// <summary>
+        /// 每帧: 门破、禁军骑兵出城反冲锋(CAV_SALLY_T 秒)期间, 门外的黑甲军就地结阵 —— 盾兵横成一排朝着骑兵来处(间距 T.BODY.ShieldRowSp), 枪兵两排在盾后对着盾缝,
+        /// 其余盾兵与破阵手排在枪后做后备, 都尉旗手(弓)在阵后放箭; 阵线上的人离岗不超过 BRACE_LEASH(不追骑兵、不散开), 盾排 / 枪排死一个从后备补。
+        /// 骑兵冲锋结束(或骑兵死光)解阵, 交还 E5ArmyPosts 按原战术压上去。每局只结一次。
+        /// </summary>
+        void E5BraceTick(Evil5Army X)
+        {
+            var E = Evil5;
+            if (!X.Braced)
+            {
+                if (!E5Army.Brace || X.BraceT >= 0 || E.Phase != 2 || E.Retreat || X.Routed[0] || Time >= X.SallyEndT || !E5CavAlive(X)) return;
+                E5BraceForm(X); return;
+            }
+            if (E.Phase != 2 || E.Retreat || X.Routed[0] || Time >= X.SallyEndT || !E5CavAlive(X))
+            {   // 解阵: 骑兵冲锋结束了, 按原战术压上去(下一次 E5ArmyPosts 重排)
+                X.Braced = false; X.BraceEndT = Time;
+                foreach (var b in X.Brace) if (b.U != null) { b.U.Task = 0; b.U.Near = 1.2f; }
+                return;
+            }
+            if (X.M.Frame % 6 != 0) return;
+            float yaw = MathUtil.LookYaw(X.BraceF.X, X.BraceF.Z);
+            foreach (var b in X.Brace)
+            {
+                if (b.U != null && (b.U.A.Dead || b.U.A.Gone)) b.U = null;
+                if (b.U == null && b.Kind <= 1)
+                {   // 盾排 / 枪排空了: 从后备挑最近的同兵种(盾排没盾了用枪顶)
+                    E5BraceSlot best = null; float bd = 1e9f;
+                    foreach (var r in X.Brace)
+                    {
+                        if (r.Kind != 2 || r.U == null || r.U.A.Dead || r.U.A.Gone) continue;
+                        bool sh = E5ShieldRole(r.U); if (b.Kind == 1 && sh) continue;      // 枪排只补枪
+                        float d = FlatDist(r.U.A.Pos, b.P) + (b.Kind == 0 && !sh ? 50 : 0);
+                        if (d < bd) { bd = d; best = r; }
+                    }
+                    if (best != null) { b.U = best.U; best.U = null; X.BraceFills++; }
+                }
+                var u = b.U; if (u == null) continue;
+                u.Post = b.P; u.PostYaw = yaw; u.Leash = b.Kind <= 1 ? E5Army.BRACE_LEASH : 3f; u.Run = 1; u.Near = b.Kind <= 1 ? .5f : .8f;      // 什长阵亡并队(MortalJoinSquad)会改 Post: 这里每次重申
+            }
+        }
+
+        bool E5CavAlive(Evil5Army X) { foreach (var u in X.M.Units) if (u.Def && u.Group == 19 && !u.A.Dead && !u.A.Gone) return true; return false; }
+
+        /// <summary>
+        /// 结阵: 阵心 = 门外黑甲兵的重心, 朝向 = 指向正阳门门洞口(骑兵从那里出来)。在御街上时把阵摆在街面里(街宽 30 米), 不下护城河。
+        /// 盾排(按横向位置从左到右排, 少走路) → 盾后 1.4 / 2.8 米两排枪对着盾缝 → 后备(4.4 米起) → 都尉旗手(阵后 7.5 米)。
+        /// </summary>
+        void E5BraceForm(Evil5Army X)
+        {
+            var men = new List<MortalUnit>(); Vec3 c = Vec3.Zero;
+            foreach (var u in X.M.Units) if (E5BraceMan(u)) { men.Add(u); c += u.A.Pos; }
+            X.BraceT = Time; X.Brace.Clear(); if (men.Count == 0) return;
+            c /= men.Count; c.Y = 0;
+            var mouth = new Vec3(0, 0, CityPlan.MoatOut - 6f); var f = mouth - c; f.Y = 0; float fl = f.Length;
+            f = fl > 1f ? f / fl : new Vec3(0, 0, -1);
+            var rt = new Vec3(-f.Z, 0, f.X);      // 阵的横向
+            float sp = T.BODY.ShieldRowSp;
+            var sh = new List<MortalUnit>(); var spr = new List<MortalUnit>(); var off = new List<MortalUnit>();
+            foreach (var u in men) (u.Group == 4 ? off : u.S.Role == GuanxingPlan.Role.Spear ? spr : sh).Add(u);
+            var F0 = c + f * 2f;
+            int nF = Math.Min(E5Army.BRACE_W, sh.Count > 0 ? sh.Count : spr.Count);
+            float halfW = (nF - 1) * sp * .5f + 1f;
+            if (MathF.Abs(c.X) < 24f)
+            {   // 御街上: 横排不顶进两边的排屋, 也不下护城河
+                float lim = MathF.Max(0, 14f - halfW * MathF.Abs(rt.X));
+                F0.X = MathUtil.Clamp(F0.X, -lim, lim); F0.Z = MathF.Max(F0.Z, CityPlan.MoatOut + 8f);
+            }
+            X.Braced = true; X.BraceC = F0; X.BraceF = f; X.BraceN = nF; X.BraceMen = men.Count;
+            Vec3 At(float lat, float depth) { var p = F0 + rt * lat - f * depth; p.Y = 0; return p; }
+            float Lat(MortalUnit u) => (u.A.Pos - F0).Dot(rt);
+            // 盾排: 盾兵(编组 0)先上, 不够用破阵手(也是盾); 没有盾就用枪顶
+            var front = sh.Count > 0 ? sh : spr;
+            front.Sort((a, b) => (a.Group != b.Group ? (a.Group == 0 ? -1 : 1) : FlatDist(a.A.Pos, F0).CompareTo(FlatDist(b.A.Pos, F0))));
+            var line = front.GetRange(0, nF); front.RemoveRange(0, nF);
+            line.Sort((a, b) => Lat(a).CompareTo(Lat(b)));
+            for (int k = 0; k < nF; k++) Add(0, At((k - (nF - 1) * .5f) * sp, 0), line[k]);
+            // 枪排: 盾后两排, 各对着盾缝(nF − 1 个缝), 人少就居中
+            spr.Sort((a, b) => FlatDist(a.A.Pos, F0).CompareTo(FlatDist(b.A.Pos, F0)));
+            for (int row = 0; row < 2 && nF > 1; row++)
+            {
+                int m = Math.Min(nF - 1, spr.Count); if (m == 0) break;
+                var rowMen = spr.GetRange(0, m); spr.RemoveRange(0, m); rowMen.Sort((a, b) => Lat(a).CompareTo(Lat(b)));
+                int j0 = (nF - 1 - m) / 2;
+                for (int j = 0; j < m; j++) Add(1, At((j0 + j + .5f - (nF - 1) * .5f) * sp, 1.4f + row * 1.4f), rowMen[j]);
+            }
+            // 后备: 剩下的盾、破阵手、枪, 枪排后面每排 nF 人
+            var rest = new List<MortalUnit>(front); rest.AddRange(spr); rest.Sort((a, b) => Lat(a).CompareTo(Lat(b)));
+            int per = Math.Max(4, nF), rows = (rest.Count + per - 1) / per;
+            for (int r = 0, i = 0; r < rows; r++)
+            {
+                int m = Math.Min(per, rest.Count - i);
+                for (int j = 0; j < m; j++, i++) Add(2, At((j - (m - 1) * .5f) * sp * 1.1f, 4.4f + r * 1.4f), rest[i]);
+            }
+            // 都尉旗手(弓): 阵后放箭
+            float dz = 4.4f + rows * 1.4f + 2f;
+            for (int i = 0; i < off.Count; i++) Add(3, At((i - (off.Count - 1) * .5f) * 3f, dz), off[i]);
+            void Add(int kind, Vec3 p, MortalUnit u) { X.Brace.Add(new E5BraceSlot { P = p, Kind = kind, U = u }); u.Task = 10; u.S.Tgt = null; u.S.PickT = 0; }
+            float yaw = MathUtil.LookYaw(f.X, f.Z);
+            foreach (var b in X.Brace) { var u = b.U; u.Post = b.P; u.PostYaw = yaw; u.Leash = b.Kind <= 1 ? E5Army.BRACE_LEASH : 3f; u.Run = 1; u.Near = b.Kind <= 1 ? .5f : .8f; u.RoutT = 0; }
         }
     }
 }
