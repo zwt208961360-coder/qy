@@ -110,6 +110,8 @@ namespace Qingyun.Game
                 case "fl_shield": return new Look { Robe = 0xc8a040, Trim = 0xfff0b0, Hair = 0x3a2a10, Heavy = true, Scale = 1.08f };
                 case "fl_thunder": return new Look { Robe = 0x5a8ac0, Trim = 0xd8f0ff, Hair = 0x1a2230, Heavy = true, Outer = 0x2a4a70, Scale = 1.04f };
                 case "fl_bone": return new Look { Robe = 0xd8d4c0, Trim = 0x8a8a70, Hair = 0xc8c4b0, Scale = .86f };
+                case "fl_general": return new Look { Robe = 0xa02a1a, Trim = 0xffd860, Hair = 0x1a1008, Heavy = true, Outer = 0x6a4a10, Scale = 1.2f };      // 神将(只出自法坛): 红袍金甲, 比天兵高一头
+                case "fl_shade": return new Look { Robe = 0x1a1c1a, Trim = 0x4a4e44, Hair = 0x0a0a0a, Scale = .96f };      // 影卒(只出自契坛): 没有脸的黑影
             }
             if (!string.IsNullOrEmpty(a.Sect) && (a.Kind == "player" || a.Kind == "fighter")) return new Look { Robe = Sects.Robe(a.Sect), Trim = Sects.Trim(a.Sect), Hair = 0x1a1a22 };   // net: 按门派配色(联机房间选门派)
             switch (a.Kind)

@@ -304,6 +304,7 @@ namespace Qingyun.Core
                     if (dx * dx + dz * dz < m * m) return true;
                 }
                 var hs = StructureAt(p, w.R);      // 空间网格: 只查附近格子
+                if (hs != null && FlSiteFriendly(hs, w)) hs = null;      // 自己一方的法坛 / 契坛不挡自己人的剑(Sim.Fulu.Site.cs)
                 if (hs != null) { DamageStructure(hs, w.Dmg * StructDmgK * (w.Kind == WeaponKind.Wave ? 2f : 1f) * (w.Name == YoumingName ? 1f : StructRealmK(w.Owner)) * WxStructK(w, hs), w.Owner); Events.StructureHit(hs, p, w.Owner); return true; }      // 幽冥刺的 Dmg 已按境界气血算过, 不再乘境界倍率
             }
             return false;
@@ -315,6 +316,7 @@ namespace Qingyun.Core
         /// </summary>
         public void DamageStructure(Structure s, float dmg, Actor by)
         {
+            if (FlSiteDamage(s, dmg, by)) return;      // 符箓的法坛 / 契坛自己结算(Sim.Fulu.Site.cs)
             if (WxWallDamage(s, dmg, by)) return;      // 五行诀立的土墙自己结算(Sim.Wuxing.Cast.cs)
             if (E5StructHook(s, dmg, by)) return;      // 皇城: 城墙段只认邪道的伤害; 承天殿外壳的伤害转给部件(Sim.Evil5.Walls.cs)
             if (s == null || !Env.Destructible || s.Indestructible || s.State == StructState.Destroyed || dmg <= 0) return;

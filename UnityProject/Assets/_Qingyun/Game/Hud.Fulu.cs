@@ -11,13 +11,15 @@ namespace Qingyun.Game
             var slots = _slots;
             if (L.Zhaojiang)
             {
-                string sub = P.FlCastT > 0 ? "立坛中" : P.FlAltarOn ? "兵马 " + P.FlTroops.Count + " · " + Mathf.CeilToInt(P.FlAltarT) + "秒" + (P.FlLeaveT > 0 ? " 离坛!" : "") : "站定立坛";
-                slots.Add(new Slot { Key = KeyBinds.Label("fulu_summon"), Name = "召将", Has = true, Active = P.FlAltarOn, Cd = P.FlAltarOn ? 0 : P.FlSummonCd, CdMax = FuluTune.SummonCd, Dur = P.FlAltarOn ? P.FlAltarT / FuluTune.SummonDur : 1, Sub = sub });
+                var site = Sim != null && !P.FlAltarOn && P.FlCastT <= 0 ? Sim.FuluSiteFor(P, FuluTune.AltarNear) : null;      // 站在法坛前: 按键 = 都功印开坛(Sim.Fulu.Site.cs)
+                string sub = P.FlCastT > 0 ? (P.FlCastSite != null ? "开坛中" : "立坛中") : P.FlAltarOn ? "兵马 " + P.FlTroops.Count + " · " + Mathf.CeilToInt(P.FlAltarT) + "秒" + (P.FlLeaveT > 0 ? " 离坛!" : "") : site != null ? "开坛·" + site.Tier.Name : "法扇立坛";
+                slots.Add(new Slot { Key = KeyBinds.Label("fulu_summon"), Name = P.FlSite != null || site != null ? "开坛" : "召将", Has = true, Active = P.FlAltarOn, Cd = P.FlAltarOn ? 0 : P.FlSummonCd, CdMax = Mathf.Max(1, P.FlCdMax), Dur = P.FlAltarOn ? P.FlAltarT / Mathf.Max(1, P.FlDurMax) : 1, Sub = sub });
             }
             else if (L.Liqi)
             {
-                string sub = P.FlPactT > 0 ? "欠 " + Mathf.CeilToInt(P.FlDebt) + " · " + Mathf.CeilToInt(P.FlPactT) + "秒 · 再按收兵" : "欠 " + Mathf.RoundToInt(P.MaxLing * FuluTune.PactDebtK);
-                slots.Add(new Slot { Key = KeyBinds.Label("fulu_summon"), Name = "立契", Has = true, Active = P.FlPactT > 0, Cd = P.FlPactT > 0 ? 0 : P.FlSummonCd, CdMax = FuluTune.PactCd, Dur = P.FlPactT > 0 ? P.FlPactT / FuluTune.PactDur : 1, Sub = sub });
+                var site = Sim != null && P.FlPactT <= 0 && P.FlCastT <= 0 ? Sim.FuluSiteFor(P, FuluTune.AltarNear) : null;      // 站在契坛前: 按键 = 签契
+                string sub = P.FlPactT > 0 ? "欠 " + Mathf.CeilToInt(P.FlDebt) + " · " + Mathf.CeilToInt(P.FlPactT) + "秒 · 再按收兵" : (site != null ? site.Tier.Name + " · " : "") + "欠 " + Mathf.RoundToInt(P.MaxLing * FuluTune.PactDebtK);
+                slots.Add(new Slot { Key = KeyBinds.Label("fulu_summon"), Name = P.FlSite != null || site != null ? "签契" : "立契", Has = true, Active = P.FlPactT > 0, Cd = P.FlPactT > 0 ? 0 : P.FlSummonCd, CdMax = Mathf.Max(1, P.FlCdMax), Dur = P.FlPactT > 0 ? P.FlPactT / Mathf.Max(1, P.FlDurMax) : 1, Sub = sub });
             }
             if (L.Wulei) slots.Add(new Slot { Key = KeyBinds.Label("fulu_tal"), Name = "五雷符", Has = true, Cd = P.FlTalCd, CdMax = FuluTune.WuleiCd, Dur = 1, Sub = P.FlOrderT > 0 ? "令" : "" });
             else if (L.Gouhun) slots.Add(new Slot { Key = KeyBinds.Label("fulu_tal"), Name = "勾魂符", Has = true, Cd = P.FlTalCd, CdMax = FuluTune.GouhunCd, Dur = 1, Sub = P.FlMark != null ? "勾魂 " + Mathf.CeilToInt(P.FlMarkT) + "秒" : "" });

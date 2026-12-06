@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Qingyun.Core
 {
-    /// <summary>符箓门派召来的兵马种类(None = 不是兵马)。</summary>
-    public enum FlTroop : byte { None, Shield, Thunder, Bone }
+    /// <summary>符箓门派召来的兵马种类(None = 不是兵马)。神将 / 影卒只在固定的法坛 / 契坛召得出(香火 / 祭品够了才有)。</summary>
+    public enum FlTroop : byte { None, Shield, Thunder, Bone, General, Shade }
 
     /// <summary>
     /// 符箓两派(龙虎坛 / 冥约会)的数值表。规则在 Sim.Fulu.cs, AI 在 AiBrain.Fulu.cs, 说明见 Docs/SETTINGS_符箓门派.md。
@@ -13,23 +13,26 @@ namespace Qingyun.Core
     /// </summary>
     public static class FuluTune
     {
-        // —— 龙虎坛 · 都功印·召将: 站定 1.2 秒盖印立坛, 兵马在坛前成阵 ——
-        public const float SummonCost = 30, SummonCast = 1.2f, SummonCd = 26, SummonDur = 24;
-        /// <summary>守坛之戒: 施法者离坛(水平)超过 AltarLeash 米累计 AltarLeaveT 秒 = 犯戒, 兵马当场散去, 召将冷却再加 BreachCd 秒。</summary>
+        // —— 龙虎坛 · 法扇·召将(随身): 站定 1.2 秒, 就地画一处临时坛场, 兵马在坛前成阵(箓上拨给自己的兵马, 少、留得短) ——
+        public const float SummonCost = 30, SummonCast = 1.2f, SummonCd = 26, SummonDur = 16;
+        // —— 法坛 / 契坛(关卡里摆好的建筑, Sim.Fulu.Site.cs): 站在坛前 AltarNear 米内开坛, 兵马按坛的香火 / 祭品出(SiteTier) ——
+        /// <summary>坛前(水平距坛前站位点) / 龙虎坛开坛读条 / 开坛冷却 / 冥约会在契坛签契读条 / 契坛冷却 / AI 找坛的半径。</summary>
+        public const float AltarNear = 3.5f, AltarCast = 2f, AltarCd = 40, SitePactCast = 1f, SitePactCd = 36, SiteSeek = 40;
+        /// <summary>守坛之戒: 施法者离坛(水平)超过 AltarLeash 米累计 AltarLeaveT 秒 = 犯戒, 兵马当场散去, 召将冷却再加 BreachCd 秒(法扇的临时坛场与固定法坛同一条)。</summary>
         public const float AltarLeash = 22, AltarLeaveT = 2f, BreachCd = 12;
-        /// <summary>天兵/雷将只在坛周 TroopLeash 米内接敌, 不追逃兵。</summary>
-        public const float TroopLeash = 18;
-        // —— 冥约会 · 黄铜瓶·立契: 先付定金, 契满结账 ——
-        /// <summary>定金(法力) / 开瓶读条 / 冷却 / 契期 / 欠债 = 最大法力 × PactDebtK / 主人死后骨卒乱咬秒数 / 勾魂得手回的法力。</summary>
-        public const float PactDown = 10, PactCast = .3f, PactCd = 24, PactDur = 15, PactDebtK = .3f, RiotT = 4, MarkGain = 15;
+        /// <summary>天兵/雷将/神将只在坛周 TroopLeash 米(固定法坛 SiteTroopLeash 米)内接敌, 不追逃兵。契坛的骨卒 / 影卒只在契坛周 SiteBoneR 米内咬人。</summary>
+        public const float TroopLeash = 18, SiteTroopLeash = 22, SiteBoneR = 28;
+        // —— 冥约会 · 黄铜瓶·立契(随身): 先付定金, 契满结账 ——
+        /// <summary>定金(法力) / 开瓶读条 / 冷却 / 契期 / 欠债 = 最大法力 × PactDebtK / 主人死后骨卒乱咬秒数 / 勾魂得手回的法力。契坛同一套定金与欠债, 只是兵马多、契期长。</summary>
+        public const float PactDown = 10, PactCast = .3f, PactCd = 24, PactDur = 12, PactDebtK = .3f, RiotT = 4, MarkGain = 15;
         // —— 五雷符(龙虎坛): 指定一名敌人, 预警 .6 秒后落雷; 同时是「令」: 兵马集火此人 ——
         public const float WuleiCost = 16, WuleiCd = 4.5f, WuleiRange = 40, WuleiWarn = .6f, WuleiR = 2.2f, WuleiDmgK = 2f, OrderT = 6;
         // —— 勾魂符(冥约会): 追踪符纸, 命中挂「勾魂」 ——
         public const float GouhunCost = 10, GouhunCd = 7, GouhunRange = 35, GouhunSpeed = 45, GouhunTurn = 3f, GouhunLife = 1.4f, GouhunDmgK = .7f, MarkT = 8, MarkBiteK = 1.3f;
         /// <summary>阳雷克阴兵: 雷(五雷符、掌心雷)打骨卒 ×1.5。</summary>
         public const float YangVsYinK = 1.5f;
-        /// <summary>一个施法者同时在场的兵马上限(实际: 龙虎坛 3~5, 冥约会 4~6)。</summary>
-        public const int MaxTroops = 6;
+        /// <summary>一个施法者同时在场的兵马上限(法扇 / 黄铜瓶 2~4, 法坛 / 契坛 5~9)。</summary>
+        public const int MaxTroops = 9;
 
         public struct TroopSpec { public string Name, Look; public float HpK, DmgK, Cd, Reach, SpdK, HbR, FrontK, Range, Warn, R; }
         /// <summary>天兵·盾: 前排举盾, 正面(±70°)受伤 ×FrontK; 戟 1.8 米。</summary>
@@ -38,12 +41,40 @@ namespace Qingyun.Core
         public static readonly TroopSpec Thunder = new TroopSpec { Name = "雷将", Look = "fl_thunder", HpK = .3f, DmgK = .8f, Cd = 3.5f, Range = 24, SpdK = .7f, HbR = .42f, FrontK = 1, Warn = .8f, R = 1.6f };
         /// <summary>骨卒: 快, 一碰就散, 专咬气血比例最低的人。</summary>
         public static readonly TroopSpec Bone = new TroopSpec { Name = "骨卒", Look = "fl_bone", HpK = .2f, DmgK = .5f, Cd = 1.0f, Reach = 1.4f, SpdK = 1.25f, HbR = .38f, FrontK = 1 };
-        public static TroopSpec Of(FlTroop k) => k == FlTroop.Shield ? Shield : k == FlTroop.Thunder ? Thunder : Bone;
+        /// <summary>神将(只出自法坛, 香火够了才有): 重甲持鞭, 站在天兵中间顶在最前, 正面(±70°)受伤 ×FrontK; 鞭 2 米。</summary>
+        public static readonly TroopSpec General = new TroopSpec { Name = "神将", Look = "fl_general", HpK = .8f, DmgK = 1.2f, Cd = 1.6f, Reach = 2f, SpdK = .8f, HbR = .5f, FrontK = .6f };
+        /// <summary>影卒(只出自契坛, 祭品够了才有): 没有脸的影子, 比骨卒耐打、咬得狠, 同样专咬气血比例最低的人, 同样怕雷。</summary>
+        public static readonly TroopSpec Shade = new TroopSpec { Name = "影卒", Look = "fl_shade", HpK = .45f, DmgK = .8f, Cd = 1.1f, Reach = 1.6f, SpdK = 1.1f, HbR = .4f, FrontK = 1 };
+        public static TroopSpec Of(FlTroop k) => k == FlTroop.Shield ? Shield : k == FlTroop.Thunder ? Thunder : k == FlTroop.General ? General : k == FlTroop.Shade ? Shade : Bone;
+        /// <summary>阴兵(冥约会的骨卒 / 影卒): 跟着契走、专咬弱的、咬出的伤害抵债、挨雷 ×YangVsYinK。</summary>
+        public static bool IsYin(FlTroop k) => k == FlTroop.Bone || k == FlTroop.Shade;
 
-        /// <summary>龙虎坛兵马数按盟威箓层数: 1~2 层 2 盾 1 雷, 3 层 2 盾 2 雷, 4 层起 3 盾 2 雷(没修盟威箓的按 1 层)。</summary>
-        public static void LonghuCount(int lv, out int shields, out int thunders) { shields = lv >= 4 ? 3 : 2; thunders = lv >= 3 ? 2 : 1; }
-        /// <summary>冥约会骨卒数按冥契层数: 1~2 层 4 只, 3 层 5 只, 4 层起 6 只。</summary>
-        public static int BoneCount(int lv) => lv >= 4 ? 6 : lv >= 3 ? 5 : 4;
+        /// <summary>法扇召的兵马数按盟威箓层数(箓上拨给自己的兵马): 1~2 层 1 盾 1 雷, 3 层 2 盾 1 雷, 4 层起 2 盾 2 雷(没修盟威箓的按 1 层)。</summary>
+        public static void LonghuCount(int lv, out int shields, out int thunders) { shields = lv >= 3 ? 2 : 1; thunders = lv >= 4 ? 2 : 1; }
+        /// <summary>黄铜瓶立契的骨卒数按冥契层数: 1~2 层 3 只, 3 层 3 只, 4 层起 4 只。</summary>
+        public static int BoneCount(int lv) => lv >= 4 ? 4 : 3;
+
+        /// <summary>
+        /// 固定坛的档次(下标 = 香火 / 祭品, 1~3; 由地方决定, 关卡摆坛时填): 兵马数、坛期 / 契期、坛的耐久。
+        /// 龙虎坛: 1 临时坛 / 2 宫观坛 / 3 城隍庙; 冥约会: 1 野契坛 / 2 会馆契坛 / 3 骨堂。兵马是地方养的, 不看召唤者的心法层数。
+        /// </summary>
+        public struct SiteTier { public string Name; public int Shield, Thunder, General, Bone, Shade; public float Dur, Hp; }
+        public const int XiangMin = 1, XiangMax = 3;
+        public static readonly SiteTier[] LonghuSite =
+        {
+            default,
+            new SiteTier { Name = "临时坛", Shield = 3, Thunder = 2, General = 0, Dur = 36, Hp = 240 },
+            new SiteTier { Name = "宫观坛", Shield = 3, Thunder = 2, General = 1, Dur = 48, Hp = 360 },
+            new SiteTier { Name = "城隍庙", Shield = 4, Thunder = 3, General = 2, Dur = 60, Hp = 480 },
+        };
+        public static readonly SiteTier[] MingyueSite =
+        {
+            default,
+            new SiteTier { Name = "野契坛", Bone = 5, Shade = 0, Dur = 20, Hp = 240 },
+            new SiteTier { Name = "会馆契坛", Bone = 5, Shade = 2, Dur = 25, Hp = 360 },
+            new SiteTier { Name = "骨堂", Bone = 6, Shade = 3, Dur = 30, Hp = 480 },
+        };
+        public static SiteTier Tier(bool yin, int xiang) { int i = Math.Max(XiangMin, Math.Min(XiangMax, xiang)); return yin ? MingyueSite[i] : LonghuSite[i]; }
     }
 
     public partial class Loadout
@@ -60,8 +91,12 @@ namespace Qingyun.Core
         public float FlAtkCd, FlPickT, FlRiotT, FlAng; public int FlSlot, FlSlotN;
         // ---- 施法者 ----
         public readonly List<Actor> FlTroops = new List<Actor>();
-        public float FlSummonCd, FlCastT, FlTalCd, FlLeaveT, FlAltarT, FlPactT, FlDebt, FlOrderT, FlMarkT, FlAiT, FlChkT;
+        public float FlSummonCd, FlCastT, FlTalCd, FlLeaveT, FlAltarT, FlPactT, FlDebt, FlOrderT, FlMarkT, FlAiT, FlChkT, FlHitT;
+        /// <summary>这一次坛期 / 契期的总长、召将 / 立契冷却的总长(HUD 画进度用; 法扇与法坛不一样长)。</summary>
+        public float FlDurMax, FlCdMax;
         public bool FlAltarOn; public Vec3 FlAltar; public Actor FlOrder, FlMark;
+        /// <summary>正在用的固定坛(法坛 / 契坛; null = 法扇 / 黄铜瓶) / 读条中要开的坛 / AI 正走去的坛。</summary>
+        public FlSite FlSite, FlCastSite, FlGoSite;
     }
 
     public partial class Sim
@@ -120,7 +155,7 @@ namespace Qingyun.Core
             return true;
         }
 
-        // ================= 龙虎坛 · 召将 =================
+        // ================= 龙虎坛 · 召将(站在法坛前 = 都功印开坛; 否则 = 法扇就地立临时坛场) =================
         public bool StartSummon(Actor A)
         {
             if (!A.Loadout.Zhaojiang || A.Dead || A.Gone || A.Phantom || Mode != GameMode.Fight || A.FlCastT > 0) return false;
@@ -128,20 +163,37 @@ namespace Qingyun.Core
             if (FlCdText(A, A.FlSummonCd, "召将")) return false;
             if (A.Stagger > 0 || A.CtlW != null) return false;
             if (A.Ling < FuluTune.SummonCost) { NoMana(A); return false; }
-            A.Ling -= FuluTune.SummonCost; A.FlCastT = FuluTune.SummonCast; A.RootT = MathF.Max(A.RootT, FuluTune.SummonCast);
-            FlTrack(A); Text(A.Chest, "都功印·立坛", "stun"); Sfx("cue"); Events.FuluCast(A, 0);
+            var site = FuluSiteAt(A, FuluTune.AltarNear);
+            float cast = site != null ? FuluTune.AltarCast : FuluTune.SummonCast;
+            A.Ling -= FuluTune.SummonCost; A.FlCastT = cast; A.RootT = MathF.Max(A.RootT, cast);
+            A.FlCastSite = site; if (site != null) site.User = A;      // 读条时就占住这座坛(别人不能同时开)
+            FlTrack(A); Text(A.Chest, site != null ? "都功印·开坛" : "法扇·立坛", "stun"); Sfx("cue"); Events.FuluCast(A, 0);
             return true;
         }
 
         void PlantAltar(Actor A)
         {
-            A.FlAltarOn = true; A.FlAltar = A.Pos; A.FlAltarT = FuluTune.SummonDur; A.FlSummonCd = FuluTune.SummonCd; A.FlLeaveT = 0;
-            FuluTune.LonghuCount(GongfaLv(A, "mengwei"), out int ns, out int nt);
+            var site = A.FlCastSite; A.FlCastSite = null;
+            if (site != null && (site.Down || site.User != A)) site = null;      // 读条时坛被打坏了: 按法扇出(法力已付)
+            A.FlAltarOn = true; A.FlLeaveT = 0; A.FlSite = site;
+            int ns, nt, ng = 0;
+            if (site != null)
+            {
+                var tr = FuluTune.Tier(false, site.Xiang);
+                ns = tr.Shield; nt = tr.Thunder; ng = tr.General;
+                A.FlAltar = site.Pos; A.FlAltarT = A.FlDurMax = tr.Dur; A.FlSummonCd = A.FlCdMax = FuluTune.AltarCd;
+            }
+            else
+            {
+                FuluTune.LonghuCount(GongfaLv(A, "mengwei"), out ns, out nt);
+                A.FlAltar = A.Pos; A.FlAltarT = A.FlDurMax = FuluTune.SummonDur; A.FlSummonCd = A.FlCdMax = FuluTune.SummonCd;
+            }
             for (int i = 0; i < ns; i++) SpawnTroop(A, FlTroop.Shield, i, ns);
+            for (int i = 0; i < ng; i++) SpawnTroop(A, FlTroop.General, i, ng);
             for (int i = 0; i < nt; i++) SpawnTroop(A, FlTroop.Thunder, i, nt);
-            Burst(A.Pos + new Vec3(0, .3f, 0), 0xffd860, 30, 6, .8f, .9f); Sfx("blink");
+            Burst(A.FlAltar + new Vec3(0, .3f, 0), 0xffd860, site != null ? 50 : 30, 6, .8f, .9f); Sfx("blink");
             Events.FuluAltar(A, true);
-            if (A.IsPlayer) Events.Banner("五营兵马", 1);
+            if (A.IsPlayer) Events.Banner(site != null ? "五营兵马 · " + FuluTune.Tier(false, site.Xiang).Name : "五营兵马", 1);
         }
 
         /// <summary>收坛: breach = 犯戒(冷却加罚)。</summary>
@@ -149,8 +201,9 @@ namespace Qingyun.Core
         {
             if (!A.FlAltarOn) return;
             A.FlAltarOn = false; A.FlAltarT = 0; A.FlOrder = null; A.FlOrderT = 0;
+            FlReleaseSite(A);
             for (int i = A.FlTroops.Count - 1; i >= 0; i--) FlDisperse(A.FlTroops[i], false);
-            if (breach) { A.FlSummonCd += FuluTune.BreachCd; Text(A.Chest, "离坛犯戒·兵马散", "hurt"); if (A.IsPlayer) Events.Hint("离坛太远, 兵马散了 · 召将冷却 +" + (int)FuluTune.BreachCd + " 秒", 2f); }
+            if (breach) { A.FlSummonCd += FuluTune.BreachCd; A.FlCdMax += FuluTune.BreachCd; Text(A.Chest, "离坛犯戒·兵马散", "hurt"); if (A.IsPlayer) Events.Hint("离坛太远, 兵马散了 · 召将冷却 +" + (int)FuluTune.BreachCd + " 秒", 2f); }
             Events.FuluAltar(A, false);
         }
 
@@ -161,25 +214,33 @@ namespace Qingyun.Core
             if (FlCdText(A, A.FlSummonCd, "立契")) return false;
             if (A.Stagger > 0 || A.CtlW != null) return false;
             if (A.Ling < FuluTune.PactDown) { NoMana(A); return false; }
-            A.Ling -= FuluTune.PactDown; A.FlCastT = FuluTune.PactCast;
+            var site = FuluSiteAt(A, FuluTune.AltarNear);
+            A.Ling -= FuluTune.PactDown; A.FlCastT = site != null ? FuluTune.SitePactCast : FuluTune.PactCast;
+            if (site != null) { A.RootT = MathF.Max(A.RootT, A.FlCastT); A.FlCastSite = site; site.User = A; Text(A.Chest, "契坛·签契", "stun"); }      // 在契坛签契要站定 1 秒
             FlTrack(A); Sfx("cue"); Events.FuluCast(A, 1);
             return true;
         }
 
         void OpenPact(Actor A)
         {
-            A.FlPactT = FuluTune.PactDur; A.FlSummonCd = FuluTune.PactCd; A.FlDebt = MathF.Round(A.MaxLing * FuluTune.PactDebtK);
-            int n = FuluTune.BoneCount(GongfaLv(A, "mingqi"));
-            for (int i = 0; i < n; i++) SpawnTroop(A, FlTroop.Bone, i, n);
-            Text(A.Chest, "立契 · 欠 " + (int)A.FlDebt, "stun"); Burst(A.Chest, 0xb8c8a0, 30, 7, .8f, .8f); Sfx("blink");
-            if (A.IsPlayer) Events.Banner("骨军", 1);
+            var site = A.FlCastSite; A.FlCastSite = null;
+            if (site != null && (site.Down || site.User != A)) site = null;
+            A.FlSite = site; A.FlDebt = MathF.Round(A.MaxLing * FuluTune.PactDebtK);      // 欠债规矩坛瓶一样: 最大法力 × 30%
+            int n, ns = 0;
+            if (site != null) { var tr = FuluTune.Tier(true, site.Xiang); n = tr.Bone; ns = tr.Shade; A.FlPactT = A.FlDurMax = tr.Dur; A.FlSummonCd = A.FlCdMax = FuluTune.SitePactCd; }
+            else { n = FuluTune.BoneCount(GongfaLv(A, "mingqi")); A.FlPactT = A.FlDurMax = FuluTune.PactDur; A.FlSummonCd = A.FlCdMax = FuluTune.PactCd; }
+            for (int i = 0; i < n; i++) SpawnTroop(A, FlTroop.Bone, i, n + ns);
+            for (int i = 0; i < ns; i++) SpawnTroop(A, FlTroop.Shade, n + i, n + ns);
+            Text(A.Chest, "立契 · 欠 " + (int)A.FlDebt, "stun"); Burst(site != null ? site.Pos + new Vec3(0, 1, 0) : A.Chest, 0xb8c8a0, site != null ? 45 : 30, 7, .8f, .8f); Sfx("blink");
+            if (A.IsPlayer) Events.Banner(site != null ? "骨军 · " + FuluTune.Tier(true, site.Xiang).Name : "骨军", 1);
         }
 
-        /// <summary>契满 / 收兵 / 骨卒尽散: 结账。欠的先从法力里扣, 法力不够的骨军反咬主人(扣气血, 不致死: 至少留 1 点)。</summary>
+        /// <summary>契满 / 收兵 / 骨卒尽散 / 契坛被毁: 结账。欠的先从法力里扣, 法力不够的骨军反咬主人(扣气血, 不致死: 至少留 1 点)。</summary>
         public void FuluSettle(Actor A, string why)
         {
             if (A.FlPactT <= 0 && A.FlDebt <= 0) return;
             float d = MathF.Max(0, A.FlDebt); A.FlDebt = 0; A.FlPactT = 0;
+            FlReleaseSite(A);
             for (int i = A.FlTroops.Count - 1; i >= 0; i--) FlDisperse(A.FlTroops[i], false);
             if (A.Dead) return;
             if (d <= 0) { Text(A.Chest, why + " · 契清", "stun"); return; }
@@ -195,10 +256,11 @@ namespace Qingyun.Core
         // ================= 兵马 =================
         Actor SpawnTroop(Actor A, FlTroop kind, int i, int n)
         {
-            var sp = FuluTune.Of(kind);
+            var sp = FuluTune.Of(kind); bool yin = FuluTune.IsYin(kind);
             Vec3 fwd = FacingOf(A), side = new Vec3(fwd.Z, 0, -fwd.X); float off = (i - (n - 1) * .5f) * 1.7f;
-            Vec3 p = kind == FlTroop.Bone ? A.Pos + new Vec3(MathF.Cos(i * 6.283f / n) * 1.6f, 1.2f, MathF.Sin(i * 6.283f / n) * 1.6f)
-                : A.Pos + fwd * (kind == FlTroop.Shield ? 2.4f : -1.4f) + side * off + new Vec3(0, .2f, 0);
+            Vec3 c0 = yin ? (A.FlSite != null ? A.FlSite.Pos : A.Pos) : A.FlAltar;      // 阴兵从主人身边 / 契坛前爬出来; 天兵雷将在坛前成阵
+            Vec3 p = yin ? c0 + new Vec3(MathF.Cos(i * 6.283f / n) * 1.6f, 1.2f, MathF.Sin(i * 6.283f / n) * 1.6f)
+                : c0 + fwd * FlRow(kind) + side * off + new Vec3(0, .2f, 0);
             var spec = new ActorSpec
             {
                 Kind = FlTroopKind, Name = sp.Name, Look = sp.Look, Team = A.Team, Realm = A.Realm, Stage = 0, Evil = A.Evil, Fly = true, HbR = sp.HbR,
@@ -210,16 +272,19 @@ namespace Qingyun.Core
             t.MaxHp = MathF.Max(1, MathUtil.JsRound(T.REALMS[r].Hp * sp.HpK)); t.Hp = t.MaxHp; t.MaxQi = 0; t.Qi = 0; t.MaxLing = 0; t.Ling = 0;
             t.Yaw = A.Yaw; t.FlAtkCd = .4f + Rng.Next() * .6f;
             A.FlTroops.Add(t);
-            Burst(t.Chest, kind == FlTroop.Bone ? 0xb8c8a0 : 0xffd860, 14, 4, .6f, .7f);
+            Burst(t.Chest, yin ? 0xb8c8a0 : 0xffd860, 14, 4, .6f, .7f);
             return t;
         }
+
+        /// <summary>坛前成阵的排: 天兵在前 2.4 米, 神将在天兵身后半步(顶上去时比天兵快), 雷将在坛后 1.4 米。</summary>
+        static float FlRow(FlTroop k) => k == FlTroop.Shield ? 2.4f : k == FlTroop.General ? 1.2f : -1.4f;
 
         /// <summary>兵马散去(被打散 / 收兵 / 犯戒): 当场标死, 下一帧从场上清掉。</summary>
         void FlDisperse(Actor t, bool shattered)
         {
             if (t == null || _flRemove.Contains(t)) return;
             t.Dead = true; t.Gone = true; t.Hp = 0; t.ShieldUp = false; t.Target = null;
-            Burst(t.Chest, t.FlKind == FlTroop.Bone ? 0xb8c8a0 : 0xffd860, shattered ? 18 : 10, shattered ? 6 : 3, .6f, .6f);
+            Burst(t.Chest, FuluTune.IsYin(t.FlKind) ? 0xb8c8a0 : 0xffd860, shattered ? 18 : 10, shattered ? 6 : 3, .6f, .6f);
             if (shattered) Sfx("shatter");
             _flRemove.Add(t);
             t.Summoner?.FlTroops.Remove(t);
@@ -229,12 +294,12 @@ namespace Qingyun.Core
         float FuluDamage(Actor B, float dmg, Vec3 from)
         {
             if (dmg <= 0 || B.FlKind == FlTroop.None) return dmg;
-            if (B.FlKind == FlTroop.Shield)
+            if (B.FlKind == FlTroop.Shield || B.FlKind == FlTroop.General)
             {
                 Vec3 to = from - B.Chest; to.Y = 0; float l = to.Length;
-                if (l > .05f && FacingOf(B).Dot(to / l) > .34f) dmg *= FuluTune.Shield.FrontK;
+                if (l > .05f && FacingOf(B).Dot(to / l) > .34f) dmg *= FuluTune.Of(B.FlKind).FrontK;
             }
-            if (dmg >= B.Hp) { Text(B.Chest, B.FlKind == FlTroop.Bone ? "骨散" : "兵散", "stun"); FlDisperse(B, true); return 0; }
+            if (dmg >= B.Hp) { Text(B.Chest, B.FlKind == FlTroop.Bone ? "骨散" : B.FlKind == FlTroop.Shade ? "影散" : "兵散", "stun"); FlDisperse(B, true); return 0; }
             return dmg;
         }
 
@@ -250,7 +315,9 @@ namespace Qingyun.Core
         /// <summary>UpdateEnemies 钩子(AiBrain.Think 之后): 立了坛的 AI 不离坛太远(守坛之戒, 规则与玩家相同, 这里只是 AI 的走位)。</summary>
         void FuluSteer(Actor A)
         {
-            if (!A.FlAltarOn || A.Ai == null || A.IsPlayer) return;
+            if (A.Ai == null || A.IsPlayer) return;
+            if (FlSiteSteer(A)) return;      // AI 正走去坛前开坛(Sim.Fulu.Site.cs)
+            if (!A.FlAltarOn) return;
             Vec3 d = A.FlAltar - A.Pos; d.Y = 0; float l = d.Length, keep = FuluTune.AltarLeash * .6f;
             if (l <= keep) return;
             float k = MathUtil.Clamp((l - keep) / 5f, 0, 1); Vec3 back = d / l;
@@ -275,12 +342,13 @@ namespace Qingyun.Core
             if (A.FlAtkCd > 0) A.FlAtkCd -= dt;
             bool riot = A.FlRiotT > 0;
             if (riot) { A.FlRiotT -= dt; if (A.FlRiotT <= 0) { FlDisperse(A, true); A.Mv = Vec3.Zero; return; } }
-            bool bound = riot || (M != null && (A.FlKind == FlTroop.Bone ? M.FlPactT > 0 : M.FlAltarOn));      // 契还在 / 坛还在
+            bool yin = FuluTune.IsYin(A.FlKind);
+            bool bound = riot || (M != null && (yin ? M.FlPactT > 0 : M.FlAltarOn));      // 契还在 / 坛还在
             if (!bound) { FlDisperse(A, false); A.Mv = Vec3.Zero; return; }
             A.FlPickT -= dt;
             if (A.FlPickT <= 0 || A.Target == null || A.Target.Dead || A.Target.Gone) { A.FlPickT = .4f + Rng.Next() * .25f; A.Target = FlPick(A, M, riot); }
             var T2 = A.Target; Vec3 goal; Vec3 mv = Vec3.Zero;
-            if (A.FlKind == FlTroop.Bone)
+            if (yin)
             {
                 if (T2 != null)
                 {
@@ -288,20 +356,21 @@ namespace Qingyun.Core
                     goal = T2.Pos + new Vec3(MathF.Cos(A.FlAng) * 1.1f, .9f, MathF.Sin(A.FlAng) * 1.1f);
                     if (A.FlAtkCd <= 0 && A.Stagger <= 0 && HbDist(A, T2) < sp.Reach) { FlMelee(A, T2, sp); A.FlAtkCd = sp.Cd * Rng.Range(.85f, 1.15f); }
                 }
+                else if (!riot && M.FlSite != null) { A.FlAng += dt * .9f; goal = M.FlSite.Pos + new Vec3(MathF.Cos(A.FlAng) * 2.6f, 1.6f, MathF.Sin(A.FlAng) * 2.6f); }      // 契坛的阴兵守在坛边
                 else if (!M.Dead) { A.FlAng += dt * .9f; goal = M.Pos + new Vec3(MathF.Cos(A.FlAng) * 2.2f, 1.6f, MathF.Sin(A.FlAng) * 2.2f); }
                 else goal = A.Pos;
             }
             else
             {
                 Vec3 C = M.FlAltar, fwd = AltarFront(M), side = new Vec3(fwd.Z, 0, -fwd.X);
-                float off = (A.FlSlot - (A.FlSlotN - 1) * .5f) * 1.7f;
-                Vec3 slot = C + fwd * (A.FlKind == FlTroop.Shield ? 2.4f : -1.4f) + side * off;
-                if (A.FlKind == FlTroop.Shield)
+                float off = (A.FlSlot - (A.FlSlotN - 1) * .5f) * 1.7f, leash = M.FlSite != null ? FuluTune.SiteTroopLeash : FuluTune.TroopLeash;
+                Vec3 slot = C + fwd * FlRow(A.FlKind) + side * off;
+                if (A.FlKind == FlTroop.Shield || A.FlKind == FlTroop.General)
                 {
                     if (T2 != null)
                     {
                         Vec3 dir = Flat(T2.Pos - A.Pos); goal = T2.Pos - dir * 1.3f + side * (off * .4f); goal.Y = T2.Pos.Y;
-                        Vec3 rel = goal - C; rel.Y = 0; float rl = rel.Length; if (rl > FuluTune.TroopLeash) { goal.X = C.X + rel.X / rl * FuluTune.TroopLeash; goal.Z = C.Z + rel.Z / rl * FuluTune.TroopLeash; }
+                        Vec3 rel = goal - C; rel.Y = 0; float rl = rel.Length; if (rl > leash) { goal.X = C.X + rel.X / rl * leash; goal.Z = C.Z + rel.Z / rl * leash; }
                         if (A.FlAtkCd <= 0 && A.Stagger <= 0 && HbDist(A, T2) < sp.Reach) { FlMelee(A, T2, sp); A.FlAtkCd = sp.Cd * Rng.Range(.9f, 1.1f); }
                     }
                     else goal = slot;
@@ -320,7 +389,7 @@ namespace Qingyun.Core
             Vec3 g = goal - A.Pos; float gl = g.Length;
             if (gl > .05f) mv = g / gl * (MathUtil.Clamp(gl / 1.5f, .2f, 1f) * sp.SpdK);
             A.Mv = mv;
-            Vec3 face = T2 != null ? T2.Pos - A.Pos : A.FlKind == FlTroop.Bone || M == null ? g : AltarFront(M);
+            Vec3 face = T2 != null ? T2.Pos - A.Pos : yin || M == null ? g : AltarFront(M);
             if (face.X * face.X + face.Z * face.Z > .01f) A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(face.X, face.Z), 1 - MathF.Exp(-dt * 8));
         }
 
@@ -330,9 +399,10 @@ namespace Qingyun.Core
         /// </summary>
         Actor FlPick(Actor A, Actor M, bool riot)
         {
-            bool bone = A.FlKind == FlTroop.Bone;
-            Vec3 C = bone ? (M != null && !M.Dead && !riot ? M.Chest : A.Chest) : M.FlAltar;
-            float R = riot ? 12f : bone ? 30f : A.FlKind == FlTroop.Shield ? FuluTune.TroopLeash + 3 : FuluTune.TroopLeash + FuluTune.Thunder.Range * .5f;
+            bool bone = FuluTune.IsYin(A.FlKind), site = !riot && M != null && M.FlSite != null;
+            Vec3 C = bone ? (site ? M.FlSite.Pos + new Vec3(0, 1, 0) : M != null && !M.Dead && !riot ? M.Chest : A.Chest) : M.FlAltar;
+            float leash = site ? FuluTune.SiteTroopLeash : FuluTune.TroopLeash;
+            float R = riot ? 12f : bone ? (site ? FuluTune.SiteBoneR : 30f) : A.FlKind == FlTroop.Thunder ? leash + FuluTune.Thunder.Range * .5f : leash + 3;
             if (!riot && M != null)
             {
                 Actor f = !bone && M.FlOrderT > 0 ? M.FlOrder : bone && M.FlMarkT > 0 ? M.FlMark : null;
@@ -363,7 +433,7 @@ namespace Qingyun.Core
             if (canPerfect && F.Perfect && (B.ShieldT <= WinOf(B) || B.Grace > 0))
             {
                 ParryOK(B, at, "精防");
-                if (src != null && src.FlKind == FlTroop.Bone) FlDisperse(src, true); else if (src != null && src.FlKind != FlTroop.None) { src.Stagger = MathF.Max(src.Stagger, .8f); src.FlAtkCd += 1f; }
+                if (src != null && src.FlKind == FlTroop.Bone) FlDisperse(src, true); else if (src != null && src.FlKind != FlTroop.None) { src.Stagger = MathF.Max(src.Stagger, .8f); src.FlAtkCd += 1f; }      // 精防: 骨卒一碰就散, 其余兵马(含神将、影卒)被震住
                 return true;
             }
             Text(at, "挡", "clash"); BlockSfx(B); B.Ling -= baseDmg * F.BlockK * CostK(d.Q) * .6f;
@@ -375,16 +445,16 @@ namespace Qingyun.Core
         /// <summary>天兵出戟 / 骨卒扑咬(贴身一下, 不是飞行法宝)。骨卒造成的伤害抵欠债; 咬死修士 = 契成, 欠债清零。</summary>
         void FlMelee(Actor A, Actor B, FuluTune.TroopSpec sp)
         {
-            var M = A.Summoner; float k = sp.DmgK;
-            if (A.FlKind == FlTroop.Bone && M != null && M.FlMark == B && M.FlMarkT > 0) k *= FuluTune.MarkBiteK;
+            var M = A.Summoner; float k = sp.DmgK; bool yin = FuluTune.IsYin(A.FlKind);
+            if (yin && M != null && M.FlMark == B && M.FlMarkT > 0) k *= FuluTune.MarkBiteK;
             float baseD = T.Sword.Dmg * k, raw = baseD * RealmDmgK(A, B) / MathF.Max(.1f, B.St.Pow); Vec3 mp = (A.Chest + B.Chest) * .5f;
             A.Yaw = MathUtil.LookYaw(B.Pos.X - A.Pos.X, B.Pos.Z - A.Pos.Z);
-            Sfx(A.FlKind == FlTroop.Bone ? "swish" : "slash");
+            Sfx(yin ? "swish" : "slash");
             if (FlBlocked(B, A, baseD, raw, mp, true, true)) return;
             bool cult = !IsFuluTroop(B);
             if (!HurtActor(B, raw, A.Chest)) return;
-            Burst(B.Chest, A.FlKind == FlTroop.Bone ? 0xb8c8a0 : 0xffd860, 8, 5, .3f, .4f);
-            if (A.FlKind == FlTroop.Bone && M != null && M.FlPactT > 0 && A.FlRiotT <= 0)
+            Burst(B.Chest, yin ? 0xb8c8a0 : 0xffd860, 8, 5, .3f, .4f);
+            if (yin && M != null && M.FlPactT > 0 && A.FlRiotT <= 0)
             {
                 M.FlDebt = MathF.Max(0, M.FlDebt - raw);
                 if (cult && B.Dead && M.FlDebt > 0) { M.FlDebt = 0; Text(M.Chest, "契成 · 债清", "stun"); }
@@ -436,7 +506,7 @@ namespace Qingyun.Core
                 if (!IsFuluTroop(B) && !FuluFoe(B)) continue;      // 凡人兵不在契内: 符箓与兵马不伤凡人
                 float dx = B.Chest.X - s.P.X, dz = B.Chest.Z - s.P.Z, rr = s.R + B.HbR, dy = B.Chest.Y - s.P.Y;
                 if (dx * dx + dz * dz > rr * rr || dy < -2f || dy > 2.5f) continue;
-                float baseD = s.Dmg * (B.FlKind == FlTroop.Bone ? FuluTune.YangVsYinK : 1), raw = baseD * RealmDmgK(s.Owner, B) / MathF.Max(.1f, B.St.Pow);
+                float baseD = s.Dmg * (FuluTune.IsYin(B.FlKind) ? FuluTune.YangVsYinK : 1), raw = baseD * RealmDmgK(s.Owner, B) / MathF.Max(.1f, B.St.Pow);
                 if (FlBlocked(B, s.Owner, baseD, raw, B.Chest, false, false)) continue;
                 if (HurtActor(B, raw, s.P + new Vec3(0, 3, 0)) && B.IsPlayer) DoShake(.3f);
             }
@@ -466,6 +536,7 @@ namespace Qingyun.Core
         void UpdateFulu(float dt)
         {
             if (_flRemove.Count > 0) { for (int i = 0; i < _flRemove.Count; i++) RemoveActor(_flRemove[i]); _flRemove.Clear(); }
+            if (_flSites.Count > 0) FlSitesTick();      // 换了场景的坛清掉; 坛上的人倒了 / 走了就让出来(Sim.Fulu.Site.cs)
             if (_flCasters.Count == 0 && _flShots.Count == 0) return;
             bool fight = Mode == GameMode.Fight;
             for (int i = _flCasters.Count - 1; i >= 0; i--) if (!FlCasterTick(_flCasters[i], dt, fight)) _flCasters.RemoveAt(i);
@@ -497,7 +568,11 @@ namespace Qingyun.Core
             bool down = A.Dead || A.Gone;
             if (A.FlCastT > 0)
             {
-                if (down || A.Stagger > 0) { A.FlCastT = 0; if (!down) { Text(A.Chest, "符被打断", "hurt"); if (A.Loadout.Zhaojiang && !A.Loadout.Liqi) A.FlSummonCd = MathF.Max(A.FlSummonCd, 3f); } }
+                if (down || A.Stagger > 0 || (A.FlCastSite != null && A.FlCastSite.Down))
+                {
+                    A.FlCastT = 0; if (A.FlCastSite != null && A.FlCastSite.User == A) A.FlCastSite.User = null; A.FlCastSite = null;
+                    if (!down) { Text(A.Chest, "符被打断", "hurt"); A.FlSummonCd = MathF.Max(A.FlSummonCd, 3f); A.FlCdMax = MathF.Max(A.FlCdMax, 3f); }
+                }
                 else { A.FlCastT -= dt; if (A.FlCastT <= 0) { A.FlCastT = 0; if (A.Loadout.Liqi) OpenPact(A); else PlantAltar(A); } }
             }
             if (A.FlAltarOn)
@@ -515,7 +590,7 @@ namespace Qingyun.Core
             {
                 if (down)
                 {   // 主人倒了: 契约作废(死人不还债), 骨卒乱咬一阵后散去
-                    A.FlPactT = 0; A.FlDebt = 0;
+                    A.FlPactT = 0; A.FlDebt = 0; FlReleaseSite(A);
                     foreach (var t in A.FlTroops) { t.FlRiotT = FuluTune.RiotT; t.FlPickT = 0; }
                 }
                 else
@@ -544,6 +619,7 @@ namespace Qingyun.Core
             for (int i = A.FlTroops.Count - 1; i >= 0; i--) FlDisperse(A.FlTroops[i], false);
             A.FlTroops.Clear();
             if (A.FlAltarOn) Events.FuluAltar(A, false);
+            FlReleaseSite(A); if (A.FlCastSite != null && A.FlCastSite.User == A) A.FlCastSite.User = null; A.FlCastSite = null; A.FlGoSite = null;
             A.FlAltarOn = false; A.FlAltarT = 0; A.FlPactT = 0; A.FlDebt = 0; A.FlCastT = 0; A.FlMark = null; A.FlMarkT = 0; A.FlOrder = null; A.FlOrderT = 0;
             A.FlSummonCd = 0; A.FlTalCd = 0; A.FlLeaveT = 0;
         }

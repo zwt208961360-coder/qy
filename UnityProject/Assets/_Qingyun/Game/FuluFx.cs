@@ -77,7 +77,7 @@ namespace Qingyun.Game
         {
             if (kind != 0 || a == null) return;
             if (!_casts.TryGetValue(a, out var p)) p = _casts[a] = Make("fulu_cast", RingN);
-            p.Mode = 3; p.T = 0; p.Life = FuluTune.SummonCast; p.C = Gold; p.Lr.widthMultiplier = .08f; SetCol(p, p.C, .8f); p.Go.SetActive(true);
+            p.Mode = 3; p.T = 0; p.Life = Mathf.Max(.1f, a.FlCastT);      // 法扇 1.2 秒 / 法坛开坛 2 秒 p.C = Gold; p.Lr.widthMultiplier = .08f; SetCol(p, p.C, .8f); p.Go.SetActive(true);
         }
 
         public void OnAltar(Actor a, bool on)
@@ -88,9 +88,58 @@ namespace Qingyun.Game
             p.Mode = 4; p.At = U.V(a.FlAltar) + Vector3.up * .05f; p.R = 2.6f; p.C = Gold; p.Lr.widthMultiplier = .1f; Ring(p.Lr, p.At, p.R); SetCol(p, p.C, .7f); p.Go.SetActive(true);
         }
 
+        // ---------------- 固定坛(法坛 / 契坛, Sim.Fulu.Site.cs): 一张神案 + 香炉(契坛是石案 + 骨灯), 坛前一圈站位线; 有人在用时圈亮、香火冒烟 ----------------
+        class SiteV { public FlSite S; public Transform Root; public Piece Ring; public Renderer Glow; public StructState St; }
+        readonly Dictionary<FlSite, SiteV> _sites = new Dictionary<FlSite, SiteV>();
+        static Material _mLacquer, _mStone, _mBronze;
+
+        public void OnSite(FlSite s, bool on)
+        {
+            if (s == null) return;
+            if (_sites.TryGetValue(s, out var v))
+            {
+                if (on) return;
+                if (v.Root != null) Destroy(v.Root.gameObject); if (v.Ring != null) Destroy(v.Ring.Go); _sites.Remove(s); return;
+            }
+            if (!on || s.S == null) return;
+            if (_mLacquer == null) { _mLacquer = Mats.Toon(new Color(.52f, .14f, .1f), 0f, null, .3f); _mStone = Mats.Toon(new Color(.24f, .25f, .22f), 0f, null, .3f); _mBronze = Mats.Toon(new Color(.62f, .48f, .22f), 0f, null, .4f); }
+            v = new SiteV { S = s, St = s.S.State };
+            var b = s.S.Boxes[0]; float w = b.HW * 2, d = b.HD * 2, h = b.Y1 - b.Y0;
+            v.Root = Prim.Empty(s.Yin ? "fulu_qitan" : "fulu_fatan", transform).transform;
+            v.Root.position = U.V(new Vec3(b.X, b.Y0, b.Z)); v.Root.rotation = U.YawRot(b.Yaw);
+            var top = s.Yin ? _mStone : _mLacquer;
+            Prim.Make(PrimitiveType.Cube, v.Root, top, new Vector3(0, h - .06f, 0), new Vector3(w, .12f, d), "top");
+            for (int i = 0; i < 4; i++) Prim.Make(PrimitiveType.Cube, v.Root, top, new Vector3((i % 2 == 0 ? -1 : 1) * (w * .5f - .12f), (h - .12f) * .5f, (i < 2 ? -1 : 1) * (d * .5f - .1f)), new Vector3(.14f, h - .12f, .14f), "leg");
+            Prim.Make(PrimitiveType.Cylinder, v.Root, _mBronze, new Vector3(0, h + .14f, 0), new Vector3(.36f, .14f, .36f), "burner");
+            var g = Prim.Make(PrimitiveType.Sphere, v.Root, Mats.Glow(s.Yin ? Bone : Gold, 2f, false), new Vector3(0, h + .38f, 0), Vector3.one * (.12f + .05f * s.Xiang), "flame");
+            v.Glow = g.GetComponent<Renderer>(); NoShadow(v.Glow);
+            v.Ring = Make("fulu_site_ring", RingN); v.Ring.Mode = 5; v.Ring.C = s.Yin ? Bone : Gold; v.Ring.Lr.widthMultiplier = .06f;
+            Ring(v.Ring.Lr, U.V(s.Pos) + Vector3.up * .05f, FuluTune.AltarNear); SetCol(v.Ring, v.Ring.C, .2f); v.Ring.Go.SetActive(true);
+            _sites[s] = v;
+        }
+
+        void SitesUpdate()
+        {
+            foreach (var kv in _sites)
+            {
+                var s = kv.Key; var v = kv.Value; if (v.Root == null) continue;
+                bool use = s.User != null;
+                SetCol(v.Ring, v.Ring.C, use ? .55f + .2f * Mathf.Sin(Time.time * 3f) : .18f);
+                if (v.Glow != null) v.Glow.transform.localScale = Vector3.one * ((.12f + .05f * s.Xiang) * (use ? 1.5f + .2f * Mathf.Sin(Time.time * 6f) : 1f));
+                if (use && Random.value < .15f) { var u = v.Glow.transform.position; Burst(u + Vector3.up * .3f); }
+                if (s.S.State != v.St) { v.St = s.S.State; if (v.St == StructState.Damaged) v.Root.localRotation = v.Root.localRotation * Quaternion.Euler(4f, 0, -3f); }
+            }
+        }
+
+        void Burst(Vector3 at)
+        {
+            var p = Take(); p.Mode = 2; p.T = 0; p.Life = .6f; p.C = new Color(.8f, .8f, .75f, 1); p.R = .15f; p.At = at; p.Lr.widthMultiplier = .03f; Ring(p.Lr, at + Vector3.up * Random.Range(0f, .6f), .12f + Random.value * .1f); SetCol(p, p.C, .5f); p.Go.SetActive(true);
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
+            SitesUpdate();
             for (int i = 0; i < PoolN; i++)
             {
                 var p = _pool[i]; if (p == null || !p.Go.activeSelf) continue;

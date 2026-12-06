@@ -79,7 +79,7 @@ namespace Qingyun.Core
         /// <summary>FABAO 表里没有的件的名字(飘摇/幽冥刺/汲血/羽灯/心灯庙三神通在各自的 Sim.*.cs 里定数值)。</summary>
         static readonly Dictionary<string, string> ExtraNames = new Dictionary<string, string>
         { ["piaoyao"] = "飘摇", ["youming"] = "幽冥刺", ["blood"] = "汲血", ["yudeng"] = "羽灯", ["seal"] = "镇心印", ["roar"] = "狮子吼", ["vajra"] = "金刚定",
-          ["zhaojiang"] = "都功印·召将", ["liqi"] = "黄铜瓶·立契", ["wulei"] = "五雷符", ["gouhun"] = "勾魂符" };
+          ["zhaojiang"] = "法扇·召将", ["liqi"] = "黄铜瓶·立契", ["wulei"] = "五雷符", ["gouhun"] = "勾魂符" };
 
         public static GearItem Find(string id) { foreach (var it in Items) if (it.Id == id) return it; return null; }
         public static string Name(GearItem it, Tuning T)

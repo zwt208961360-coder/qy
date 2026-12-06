@@ -30,8 +30,8 @@ namespace Qingyun.Core
 
     public class Structure
     {
-        /// <summary>器械(守城器械、床弩、拒马): 近身斩可以拆(Sim.Combat.cs MeleeStructure)。按名字认, 各关建器械时名字以这三种开头。</summary>
-        public bool IsMachine => Name.StartsWith("器械") || Name.StartsWith("床弩") || Name.StartsWith("拒马");
+        /// <summary>器械(守城器械、床弩、拒马; 符箓的法坛 / 契坛也算): 近身斩可以拆(Sim.Combat.cs MeleeStructure)。按名字认, 各关建器械时名字以这几种开头。</summary>
+        public bool IsMachine => Name.StartsWith("器械") || Name.StartsWith("床弩") || Name.StartsWith("拒马") || Name.StartsWith("法坛") || Name.StartsWith("契坛");
         public int Id; public StructureKind Kind; public string Name=""; public float X,Z,Yaw,W,D,H,Hp,MaxHp; public bool Indestructible; public StructState State;
         /// <summary>
         /// 大体量 / 承重的部件(城墙、角楼、城门楼、梁架、台沿、香炉这类): 五行诀摄取它不掉耐久(AI 只摄这类, 慢一倍), 开局破损也不碰它。

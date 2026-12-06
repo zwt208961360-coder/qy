@@ -13,7 +13,7 @@ namespace Qingyun.Core.Tests
         static int Troops(Sim sim, Actor c) => sim.Actors.Count(a => a.Summoner == c && Sim.IsFuluTroop(a));
         static void Run(Sim sim, float sec, Action each = null) { for (float t = 0; t < sec; t += Dt) { each?.Invoke(); sim.Step(Dt); } }
 
-        /// <summary>立坛要站定读条; 兵马按盟威箓层数(没修 = 2 盾 1 雷), 坛期满后全部从场上清掉。</summary>
+        /// <summary>法扇立坛要站定读条; 兵马按盟威箓层数(没修 = 1 盾 1 雷), 坛期满后全部从场上清掉。</summary>
         [Fact]
         public void Longhu_summon_forms_up_and_is_cleared_when_altar_ends()
         {
@@ -26,18 +26,20 @@ namespace Qingyun.Core.Tests
             Assert.Equal(0, Troops(sim, p));
             Run(sim, FuluTune.SummonCast + .1f);
             Assert.True(p.FlAltarOn);
-            Assert.Equal(2, sim.Actors.Count(a => a.Summoner == p && a.FlKind == FlTroop.Shield));
+            Assert.Null(p.FlSite);      // 没有法坛: 法扇
+            Assert.Equal(FuluTune.SummonDur, p.FlDurMax);
+            Assert.Equal(1, sim.Actors.Count(a => a.Summoner == p && a.FlKind == FlTroop.Shield));
             Assert.Equal(1, sim.Actors.Count(a => a.Summoner == p && a.FlKind == FlTroop.Thunder));
             foreach (var t in p.FlTroops) { Assert.True(t.Phantom); Assert.Null(t.Ai); Assert.Equal(MathUtil.JsRound(sim.T.REALMS[p.Realm].Hp * FuluTune.Of(t.FlKind).HpK), t.MaxHp); Assert.Equal(0, t.MaxQi); }
-            p.Ling = 0; sim.KeyFuluSummon(p); Assert.Equal(3, Troops(sim, p));      // 坛已立: 不能再召
+            p.Ling = 0; sim.KeyFuluSummon(p); Assert.Equal(2, Troops(sim, p));      // 坛已立: 不能再召
             Run(sim, FuluTune.SummonDur + .5f, () => Pin(sim, p, new Vec3(0, 0, 0)));
             Assert.False(p.FlAltarOn);
             Assert.Equal(n0, sim.Actors.Count);      // 兵马已从场上清掉
             Assert.Empty(p.FlTroops);
         }
 
-        /// <summary>盟威箓层数决定兵马数, 一个施法者同时在场不超过 6。</summary>
-        [Theory, InlineData(1, 2, 1), InlineData(3, 2, 2), InlineData(4, 3, 2), InlineData(9, 3, 2)]
+        /// <summary>法扇: 盟威箓层数决定兵马数(1 盾 1 雷 ~ 2 盾 2 雷), 不超过上限。</summary>
+        [Theory, InlineData(1, 1, 1), InlineData(3, 2, 1), InlineData(4, 2, 2), InlineData(9, 2, 2)]
         public void Longhu_troop_count_follows_gongfa_level(int lv, int shields, int thunders)
         {
             var (sim, p, _) = H.World(3);
@@ -55,7 +57,7 @@ namespace Qingyun.Core.Tests
             var (sim, p, _) = H.World(3);
             p.Loadout = Lo(L => L.Zhaojiang = true); p.Ling = p.MaxLing; Pin(sim, p, Vec3.Zero);
             sim.KeyFuluSummon(p); Run(sim, FuluTune.SummonCast + .1f, () => Pin(sim, p, Vec3.Zero));
-            Assert.Equal(3, Troops(sim, p));
+            Assert.Equal(2, Troops(sim, p));
             Run(sim, 1.5f, () => Pin(sim, p, new Vec3(0, 0, 30)));
             Assert.True(p.FlAltarOn);      // 1.5 秒: 还没犯戒
             Run(sim, .7f, () => Pin(sim, p, new Vec3(0, 0, 30)));
@@ -72,7 +74,8 @@ namespace Qingyun.Core.Tests
             var (sim, p, _) = H.World(3);
             p.Loadout = Lo(L => L.Liqi = true); p.Ling = p.MaxLing; Pin(sim, p, Vec3.Zero);
             sim.KeyFuluSummon(p); Run(sim, FuluTune.PactCast + .05f, () => Pin(sim, p, Vec3.Zero));
-            Assert.Equal(4, Troops(sim, p));
+            Assert.Equal(3, Troops(sim, p));      // 黄铜瓶: 冥契 1 层 3 只
+            Assert.Equal(FuluTune.PactDur, p.FlDurMax);
             Assert.Equal(MathF.Round(p.MaxLing * FuluTune.PactDebtK), p.FlDebt);
             p.Ling = 80; float debt = p.FlDebt;
             p.FlPactT = .05f; Run(sim, .2f, () => { Pin(sim, p, Vec3.Zero); p.Ling = MathF.Min(p.Ling, 80); });
@@ -178,10 +181,10 @@ namespace Qingyun.Core.Tests
             sim.HasFoes = true; Pin(sim, p, Vec3.Zero);
             Assert.True(sim.StartSummon(foe));
             Run(sim, FuluTune.SummonCast + .1f, () => Pin(sim, p, Vec3.Zero));
-            Assert.Equal(3, Troops(sim, foe));
+            Assert.Equal(2, Troops(sim, foe));
             foreach (var t in foe.FlTroops) Assert.True(t.Phantom);      // 锁定/胜负/凡人兵都按幻影排除(同羽灯鸟妖)
             Run(sim, .1f, () => Pin(sim, p, Vec3.Zero));
-            Assert.Equal(1, sim.EAlive);      // 三个兵马在场, 只算主人一个
+            Assert.Equal(1, sim.EAlive);      // 两个兵马在场, 只算主人一个
             sim.KillActor(foe);
             Run(sim, .3f, () => Pin(sim, p, Vec3.Zero));
             Assert.Equal(0, sim.EAlive);      // 主人一倒, 兵马不拖胜负(坛也随之收起)
