@@ -61,6 +61,8 @@ namespace Qingyun.Core
         /// 队正比队员高一个境界, 同凡人十人队(凡人兵 + 筑基队正)的规矩; 不占天衍阁援兵的 DEF_CAP 名额。
         /// </summary>
         public static int SQUAD_N = 10; public static float SQUAD_LEASH = 9f, SQUAD_R = 7.5f;
+        /// <summary>殿里那座法坛的香火(1 临时坛: 客军借殿开坛, 不是自家宫观)。</summary>
+        public static int SQUAD_XIANG = 1;
         /// <summary>攻方在目标附近多少米内会朝目标出手 / 正道离岗多远被拉回。</summary>
         public static float OBJ_FIRE_R = 34f, EYE_LEASH = 28f, WALL_LEASH = 12f, RES_LEASH = 26f;
         /// <summary>AI 降频: 离墨寒 LOD_R 米外的 AI 每 LOD_K 帧思考一次(性能)。</summary>
@@ -522,6 +524,7 @@ namespace Qingyun.Core
                 AiBrain.Think(A, tdt, this, this);
             }
             SiegeSteer(A, dt);
+            if (A.SiegeRole == 7) FuluSteer(A);      // 殿中守坛小队: 走去殿里的法坛开坛 / 立了坛不远离(Sim.Fulu.cs, 与别关同一套)
             SkyDodge(A);      // 躲余波预警圈 / 血雾(Sim.Evil5.Sky.cs)
             AiUnstick(A, dt);
             MoveActor(A, A.Mv, A.WantDash, dt);

@@ -7,6 +7,8 @@ namespace Qingyun.Core
         public virtual void FuluCast(Actor a, int kind) { }
         /// <summary>坛立起 / 收起(坛的位置在 a.FlAltar)。</summary>
         public virtual void FuluAltar(Actor a, bool on) { }
+        /// <summary>固定坛(法坛 / 契坛, Sim.Fulu.Site.cs)摆好 / 没了(被打坏、被拆、换场景)。有没有人在用看 s.User, 耐久看 s.S。</summary>
+        public virtual void FuluSite(FlSite s, bool on) { }
         /// <summary>落雷预警圈: kind 0 = 五雷符, 1 = 雷将掌心雷; warn 秒后落下。</summary>
         public virtual void FuluWarn(Vec3 at, float r, float warn, int kind) { }
         /// <summary>落雷 / 勾魂符命中: kind 0 = 五雷符, 1 = 掌心雷, 2 = 勾魂符。</summary>

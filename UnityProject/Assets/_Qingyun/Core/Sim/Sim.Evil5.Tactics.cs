@@ -91,7 +91,13 @@ namespace Qingyun.Core
                 a.Pos = new Vec3(p.X, FloorAt(p.X, p.Z), p.Z); a.Fly = false; a.OnGround = true; a.Vel = Vec3.Zero; a.Yaw = 0; UpdateBoxes(a);      // 站在殿里的坛位上
                 E.CoreGuard.Add(a);
             }
+            // 殿里摆一座法坛(香火 1 临时坛): 坛在高功坛位与殿门之间, 坛前站位点就是高功的坛位(Sim.Fulu.Site.cs; 一座坛同时只给一人用, 高功冷却时别的道士也能来开)
+            var g = CoreGuardPost(0); float az = g.Z + FlSiteD * .5f + 1.2f;
+            PlaceFuluAltar(new Vec3(g.X, FloorAt(g.X, az), az), MathF.PI, Team.Enemy, false, E5.SQUAD_XIANG, "承天殿");
         }
+
+        /// <summary>皇城里只有殿中守坛小队去用殿里的法坛; 别的守方守岗 / 随军, 不离岗去坛前(AiBrain.Fulu 选坛时问这里), 照常用法扇。</summary>
+        internal bool FlSiteOffLimits(Actor A) => Evil5On && A.SiegeRole != 7;
 
         /// <summary>
         /// 守坛小队走位(SiegeSteer 守方开头; 出手照常交给 AiBrain, 目标偏好血蝠群):

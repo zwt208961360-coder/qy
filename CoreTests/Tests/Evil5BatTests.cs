@@ -205,6 +205,34 @@ namespace Qingyun.Core.Tests
             Assert.True(B.InShot > 0, "squad never hit a swarm inside the hall");      // 专打钻进殿来的血蝠群
         }
 
+        [Fact] public void Core_guard_squad_opens_the_altar_in_the_hall_when_a_foe_gets_in()
+        {   // 策划 2026-12-06:「龙虎坛等符箓派都得设定为摆固定法坛才能召唤强兵马……平时出门得用法扇之类」: 殿里摆一座临时坛(香火 1), 高功坛位就是坛前
+            var sim = Start(5052); sim.T.God = true; sim.E5Bats.Off = true; var E = sim.Evil5; var sq = E.CoreGuard;
+            var site = Assert.Single(sim.FuluSites);
+            Assert.Equal(Team.Enemy, site.Team); Assert.False(site.Yin); Assert.Equal(E5.SQUAD_XIANG, site.Xiang); Assert.Equal("法坛·承天殿", site.S.Name);
+            Assert.True(Sim.InHall(site.Center), "altar not in hall " + site.Center);
+            Assert.True(site.Pos.DistanceTo(Sim.CoreGuardPost(0)) < 1f, "stand point is not the lead's post");
+            BreakEyes(sim);
+            var foe = sim.Actors.First(a => a.Team == Team.Player && !a.IsPlayer && a.SiegeRole != 0 && Sim.FuluFoe(a));
+            var at = new Vec3(8, 0, CityPlan.HallZ + CityPlan.HallHD - 4);
+            Actor opener = null; float hp0 = foe.MaxHp;
+            for (int i = 0; i < 30 * 30 && opener == null; i++)
+            {
+                foe.Pos = new Vec3(at.X, sim.FloorAt(at.X, at.Z), at.Z); foe.Fly = false; foe.Stagger = 99; foe.Hp = hp0; sim.UpdateBoxes(foe);      // 钉一名攻方修士在殿门里(不还手、不死)
+                sim.Step(1 / 30f);
+                opener = sq.FirstOrDefault(g => g.FlSite == site && g.FlAltarOn);
+            }
+            _out.WriteLine($"opener {opener?.Name}, altar user {site.User?.Name}, t={sim.FightT:F1}, squad fans {sq.Count(g => g.FlAltarOn && g.FlSite == null)}, foe {foe.Name} r{foe.Realm} {foe.Pos}");            Assert.NotNull(opener);      // 殿里有敌方修士 → 守坛小队有人走到坛前开坛
+            Assert.True(Sim.InHall(opener.Pos, 0));
+        }
+
+        [Fact] public void Other_defenders_do_not_leave_their_posts_for_the_hall_altar()
+        {   // 别的守方(城墙、回防)照常用法扇, 不离岗去殿里的坛
+            var sim = Start(5052); var site = Assert.Single(sim.FuluSites);
+            Assert.All(sim.Actors.Where(a => a.Team == Team.Enemy && a.SiegeRole != 7 && a.Loadout != null && a.Loadout.Zhaojiang), a => Assert.True(sim.FlSiteOffLimits(a)));
+            Assert.All(sim.Evil5.CoreGuard, a => Assert.False(sim.FlSiteOffLimits(a)));
+        }
+
         [Fact] public void Core_damage_tilts_the_sky_further_and_its_fall_sends_the_defending_yuanying_fleeing_east()
         {
             var sim = Start(); sim.T.God = true; var E = sim.Evil5; BreakEyes(sim); RunFight(sim, 8f);
