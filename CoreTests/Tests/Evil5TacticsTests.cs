@@ -120,9 +120,10 @@ namespace Qingyun.Core.Tests
             RunFight(sim, 10f);
             Assert.True(X.GuardUp); Assert.True(X.Held); Assert.False(X.Cleared);
             int atPost = X.GateFront.Count(u => u != null && !u.A.Dead && Sim.FlatDist(u.A.Pos, u.Post) < 1.6f);
+            int manned = X.GateFront.Count(u => u != null && !u.A.Dead && Sim.FlatDist(u.A.Pos, u.Post) < 5f);      // 在岗, 或补位的人已到跟前(攻方修士刚捅倒的前排, 后备正从身后两三米处补上来)
             int shields = X.GateFront.Take(9).Count(u => u != null && u.Group == 24);
-            _out.WriteLine($"front at post {atPost}/{Sim.GateFrontN}, shields in the wall {shields}, fills {X.GuardFills}");
-            Assert.True(atPost >= 18, "guard did not form up in the gateway");
+            _out.WriteLine($"front at post {atPost}/{Sim.GateFrontN}, manned {manned}, shields in the wall {shields}, fills {X.GuardFills}");
+            Assert.True(manned >= 18 && atPost >= 12, "guard did not form up in the gateway");      // 2026-12-06: 原为某一瞬间在岗 ≥ 18; 皇城换进武道 / 符箓修士后, 门洞里被捅倒的前排补位还在路上的那一刻会误判, 改为「位置上有活人且在岗或正在补」
             Assert.True(shields >= 7);
             int f0 = X.GuardFills; var kill = X.GateFront.Where(u => u != null && !u.A.Dead).Take(4).ToList();
             foreach (var u in kill) sim.KillActor(u.A);

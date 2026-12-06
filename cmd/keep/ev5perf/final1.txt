@@ -1,0 +1,151 @@
+ok
+vsync 0 | 
+[A_outer] fps=48.3 p50=19.4ms p95=29.5ms worst=40.9ms
+  Main Thread: avg 20.63ms  max 40.25ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 2867  max 3144
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 7680152  max 8032535
+  GC Allocated In Frame: avg 84772  max 174709
+  BehaviourUpdate: avg 2.45ms  max 4.87ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.18ms  max 5.17ms
+  FixedBehaviourUpdate: avg 7.85ms  max 26.65ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.73ms  max 9.78ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.49ms  max 0.81ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.08ms  max 0.68ms
+  ParticleSystem.Update: avg 0.02ms  max 0.04ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 7.85ms  max 26.65ms
+  Update.ScriptRunBehaviourUpdate: avg 2.45ms  max 4.87ms
+  QY.SimStep: avg 7.84ms  max 26.64ms
+  QY.WorldSync: avg 1.95ms  max 4.41ms
+  QY.ActorViews: avg 1.48ms  max 1.97ms
+  QY.WeaponViews: avg 0.37ms  max 0.58ms
+  QY.VrmPose: avg 0.15ms  max 0.24ms
+  QY.CityCrowd: avg 0.36ms  max 3.41ms
+  QY.OnGUI: avg 1.95ms  max 4.89ms
+  PostLateUpdate.FinishFrameRendering: n/a
+  CullScriptable: avg 0.63ms  max 1.35ms
+  RenderPipelineManager.DoRenderLoop_Internal(): n/a
+  PreLateUpdate.DirectorUpdateAnimationEnd: avg 0.00ms  max 0.00ms
+  PostLateUpdate.UpdateCustomRenderTextures: avg 0.00ms  max 0.01ms
+  GPU Frame Time: avg 5.00ms  max 8.57ms
+  CPU Main Thread Frame Time: avg 17.45ms  max 37.19ms
+  CPU Render Thread Frame Time: avg 2.23ms  max 7.00ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 17.29ms  max 36.30ms
+  Camera.Render: avg 0.00ms  max 0.03ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.01ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.06ms  max 0.12ms
+  renderers=3827 active=3663 castShadow=242 materials=600 textmesh=187 behaviours=837 particles=21 lights=2 gos=8428
+  mb VrmPose x124
+  mb FabaoSkin x429
+  mb Billboard x96
+  mb SleeveDrape x124
+  mb BirdWing x22
+  mb KitFlicker x19
+  codeopt=Release screen=2560x1440 quality=Ultra vsync=0
+dome still up (run again next frame) | 
+[B_melee] fps=62.3 p50=16.7ms p95=23.4ms worst=28.3ms
+  Main Thread: avg 16.00ms  max 30.02ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 1596  max 1958
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 5210398  max 5368511
+  GC Allocated In Frame: avg 89439  max 201332
+  BehaviourUpdate: avg 2.50ms  max 3.33ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.24ms  max 6.69ms
+  FixedBehaviourUpdate: avg 4.79ms  max 15.31ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.52ms  max 20.02ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.41ms  max 0.70ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.07ms  max 0.57ms
+  ParticleSystem.Update: avg 0.02ms  max 0.05ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 4.79ms  max 15.31ms
+  Update.ScriptRunBehaviourUpdate: avg 2.50ms  max 3.33ms
+  QY.SimStep: avg 4.78ms  max 15.30ms
+  QY.WorldSync: avg 2.01ms  max 2.68ms
+  QY.ActorViews: avg 1.57ms  max 2.15ms
+  QY.WeaponViews: avg 0.37ms  max 0.66ms
+  QY.VrmPose: avg 0.14ms  max 0.29ms
+  QY.CityCrowd: avg 0.45ms  max 3.51ms
+  QY.OnGUI: avg 1.81ms  max 10.08ms
+  PostLateUpdate.FinishFrameRendering: n/a
+  CullScriptable: avg 0.31ms  max 0.57ms
+  RenderPipelineManager.DoRenderLoop_Internal(): n/a
+  PreLateUpdate.DirectorUpdateAnimationEnd: avg 0.00ms  max 0.00ms
+  PostLateUpdate.UpdateCustomRenderTextures: avg 0.00ms  max 0.02ms
+  GPU Frame Time: avg 3.51ms  max 12.45ms
+  CPU Main Thread Frame Time: avg 13.47ms  max 27.14ms
+  CPU Render Thread Frame Time: avg 2.08ms  max 6.58ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 13.16ms  max 27.02ms
+  Camera.Render: avg 0.00ms  max 0.00ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.01ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.07ms  max 0.13ms
+  renderers=3733 active=3575 castShadow=148 materials=601 textmesh=75 behaviours=889 particles=22 lights=2 gos=8768
+  mb Billboard x95
+  mb VrmPose x139
+  mb FabaoSkin x457
+  mb SleeveDrape x139
+  mb BirdWing x22
+  mb KitFlicker x16
+  codeopt=Release screen=2560x1440 quality=Ultra vsync=0
+
+[C_hall] fps=65.5 p50=15.9ms p95=18.9ms worst=30.6ms
+  Main Thread: avg 15.23ms  max 29.97ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 1290  max 1467
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 4217842  max 4815321
+  GC Allocated In Frame: avg 82514  max 144912
+  BehaviourUpdate: avg 2.55ms  max 4.14ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.28ms  max 5.41ms
+  FixedBehaviourUpdate: avg 4.22ms  max 15.79ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.29ms  max 8.44ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.41ms  max 0.74ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.06ms  max 0.14ms
+  ParticleSystem.Update: avg 0.02ms  max 0.07ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 4.22ms  max 15.80ms
+  Update.ScriptRunBehaviourUpdate: avg 2.55ms  max 4.15ms
+  QY.SimStep: avg 4.22ms  max 15.78ms
+  QY.WorldSync: avg 2.02ms  max 3.37ms
+  QY.ActorViews: avg 1.56ms  max 2.69ms
+  QY.WeaponViews: avg 0.37ms  max 0.65ms
+  QY.VrmPose: avg 0.12ms  max 0.19ms
+  QY.CityCrowd: avg 0.46ms  max 3.53ms
+  QY.OnGUI: avg 1.67ms  max 4.02ms
+  PostLateUpdate.FinishFrameRendering: n/a
+  CullScriptable: avg 0.29ms  max 0.54ms
+  RenderPipelineManager.DoRenderLoop_Internal(): n/a
+  PreLateUpdate.DirectorUpdateAnimationEnd: avg 0.00ms  max 0.00ms
+  PostLateUpdate.UpdateCustomRenderTextures: avg 0.01ms  max 0.01ms
+  GPU Frame Time: avg 3.53ms  max 10.21ms
+  CPU Main Thread Frame Time: avg 12.80ms  max 27.87ms
+  CPU Render Thread Frame Time: avg 1.96ms  max 4.41ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 12.58ms  max 26.74ms
+  Camera.Render: avg 0.00ms  max 0.00ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.01ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.06ms  max 0.10ms
+  renderers=3607 active=3470 castShadow=162 materials=589 textmesh=76 behaviours=861 particles=22 lights=2 gos=8581
+  mb Billboard x100
+  mb VrmPose x139
+  mb FabaoSkin x424
+  mb SleeveDrape x139
+  mb BirdWing x22
+  mb KitFlicker x16
+  codeopt=Release screen=2560x1440 quality=Ultra vsync=0

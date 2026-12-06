@@ -29,18 +29,13 @@ namespace Qingyun.Core
             if (!ai.Sense || A.Phantom || A.Kind == "puppet" || A.Kind.EndsWith("_bird")) { ai.SenseRest = false; return; }
             bool order = ai.TacticT > 0 && (ai.Tactic == 2 || ai.Tactic == 3);
             bool ownMist = A.Evil && A.InMist != null && A.InMist.Team == A.Team;
-            Actor near = null; float nd2 = 1e12f;
-            for (int i = 0; i < w.Actors.Count; i++)
-            {
-                var B = w.Actors[i]; if (B.Dead || B.Gone || B.Team == A.Team || B.Phantom) continue;
-                float d2 = B.Chest.DistanceSq(A.Chest); if (d2 < nd2) { nd2 = d2; near = B; }
-            }
             bool threat = false; for (int i = 0; i < A.NThr; i++) if (A.Threats[i].Eta < 2.5f) { threat = true; break; }
+            // 最近敌人的距离只拿来跟几个半径比: 先看便宜的条件, 真要比时才扫全场(几百人同场时每个 AI 每帧扫两遍很贵), 结果与原来逐项相同
             if (ai.SenseRest)
             {
-                if (A.Ling >= A.MaxLing * RestHigh || threat || nd2 < RestWakeR * RestWakeR || busy || ownMist || ai.NoSenseRest || (ai.TacticT > 0 && ai.Tactic == 1)) ai.SenseRest = false;
+                if (A.Ling >= A.MaxLing * RestHigh || threat || busy || ownMist || ai.NoSenseRest || (ai.TacticT > 0 && ai.Tactic == 1) || FoeWithin(A, w, RestWakeR * RestWakeR, false)) ai.SenseRest = false;
             }
-            else if (!ai.NoSenseRest && !busy && !ownMist && !threat && A.Ling < A.MaxLing * RestLow && nd2 > RestSafeR * RestSafeR && !(ai.TacticT > 0 && ai.Tactic == 1))
+            else if (!ai.NoSenseRest && !busy && !ownMist && !threat && A.Ling < A.MaxLing * RestLow && !(ai.TacticT > 0 && ai.Tactic == 1) && !FoeWithin(A, w, RestSafeR * RestSafeR, true))
                 ai.SenseRest = true;
 
             if (!ai.SenseRest)
@@ -51,12 +46,29 @@ namespace Qingyun.Core
             // 收神识回蓝: 不出手(攻击计时压住)、不遁(遁行不回蓝); 不强制落地, 可以继续飞
             ai.AtkT = MathF.Max(ai.AtkT, .5f); ai.BurstN = 0; A.WantDash = false;
             if (order) return;      // 撤退/固守令: 移动听玩家的
+            Actor near = null; float nd2 = 1e12f;
+            for (int i = 0; i < w.Actors.Count; i++)
+            {
+                var B = w.Actors[i]; if (B.Dead || B.Gone || B.Team == A.Team || B.Phantom) continue;
+                float d2 = B.Chest.DistanceSq(A.Chest); if (d2 < nd2) { nd2 = d2; near = B; }
+            }
             if (near != null && nd2 < 45f * 45f)
             {
                 Vec3 away = new Vec3(A.Pos.X - near.Pos.X, 0, A.Pos.Z - near.Pos.Z);
                 mv = away.LengthSq > 1e-4f ? SafeFleeDir(A, away.Normalized() * .6f, w, AvFoot) : Vec3.Zero;      // 退开时绕开墙/建筑/断崖
             }
             else mv = Vec3.Zero;      // 已拉开距离: 原地调息
+        }
+
+        /// <summary>A 的敌人(不含已死 / 不在场 / 幻影)里有没有离胸口距离平方 &lt; r2(inclusive: ≤ r2)的。等价于「最近敌人的距离平方 &lt; r2」, 但找到一个就停。</summary>
+        static bool FoeWithin(Actor A, IWorldView w, float r2, bool inclusive)
+        {
+            for (int i = 0; i < w.Actors.Count; i++)
+            {
+                var B = w.Actors[i]; if (B.Dead || B.Gone || B.Team == A.Team || B.Phantom) continue;
+                float d2 = B.Chest.DistanceSq(A.Chest); if (d2 < r2 || (inclusive && d2 == r2)) return true;
+            }
+            return false;
         }
     }
 }

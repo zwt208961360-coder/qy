@@ -191,6 +191,10 @@ namespace Qingyun.Core
                 E5Cadre(X, true, u => u.Def && u.Group == 19, false, 0);
                 E5Cadre(X, true, u => u.Def && u.Group >= 24, false, -1, true);
                 E5Cadre(X, false, u => !u.Def, false);
+                // 编好队再排一次开局阵位(守眼步卒按队分到各座薄弱处), 队正重新落在本队上空
+                E5ArmyPosts(X, true); foreach (var u in M.Units) if (!u.Wall) E5Snap(u);
+                foreach (var sq in M.Squads) { var L = sq.Leader; if (L == null) continue; var c = sq.Center; float lz = c.Z + (sq.Def ? -2 : 2); E5Airborne(L, c.X + 1.5f, FloorAt(c.X + 1.5f, lz), lz); }
+                X.PostKey = -1;
             }
         }
 
@@ -269,6 +273,12 @@ namespace Qingyun.Core
             var E = Evil5; int ph = E.Phase; bool ret = E.Retreat, sally = ph >= 2 && Time < X.SallyEndT; const float N = MathF.PI;
             int hallK = 0, defK = 0, coreK = 0, guardK = 0; bool down = E.HallDown;
             bool press = ph == 2 && !ret && X.Held && X.GuardUp;      // 守门百人队堵着门洞: 黑甲盾枪顶上去
+            // 阶段 0 去薄弱处: 一个十人队整队去同一座(按队号轮流分到三座), 不把一队人拆到三处 —— 队正跟着本队(MortalTune.LeadR)才跟得住
+            var eyeN = new int[4, 3]; var eyeK = new int[4, 3];
+            static int EyeG(int g) => g == 0 ? 0 : g == 1 ? 1 : g == 7 ? 2 : g == 18 ? 3 : -1;
+            static int SqEye(MortalUnit u) => u.Squad != null ? u.Squad.Id % 3 : u.Slot % 3;
+            if (ph == 0 && !start) foreach (var u in X.M.Units) { int g = EyeG(u.Group); if (g >= 0 && !u.Wall && !u.Busy) eyeN[g, SqEye(u)]++; }
+            int EyeSlot(MortalUnit u, ref int per) { int g = EyeG(u.Group), e = SqEye(u); per = Math.Max(per, eyeN[g, e]); return e + 3 * eyeK[g, e]++; }
             foreach (var u in X.M.Units)
             {
                 if (u.Wall || u.Busy) continue;
@@ -296,7 +306,7 @@ namespace Qingyun.Core
                     case 0:      // 盾
                         float ssp = T.BODY.ShieldRowSp;      // 盾兵横队的间距(盾板之间留多大的缝, Tuning.Bodies.cs)
                         if (start) p = RowAt(i, 11, ssp, 0, 140, 1.6f);
-                        else if (ph == 0) { p = EyeRing(i, 11, 9f, .25f, out yaw, true); leash = 22; }
+                        else if (ph == 0) { int per = 11, k = EyeSlot(u, ref per); p = EyeRing(k, per, 9f, .25f, out yaw, true); leash = 22; }
                         else if (ph == 1) { p = RowAt(i, 11, ssp, 0, 84, 1.6f); leash = 6; }
                         else if (!ret) { p = RowAt(i, 11, ssp, 0, -5, -1.7f); leash = 30; run = 1; }
                         else if (down) { p = CoreSpot(guardK++, 9.5f); leash = 10; run = 1; }
@@ -307,7 +317,7 @@ namespace Qingyun.Core
                         if (u.Group == 21 && down) { p = CoreSpot(coreK, coreK++ < 34 ? 3.4f : 6.6f); leash = 10; run = 1; break; }
                         if (u.Group == 21) { p = hallK < 76 ? HallWreckSpot(hallK++, out yaw) : RowAt(i, 10, 3.6f, 0, CityPlan.HallZ + CityPlan.HallHD + 8f, -1.5f); leash = 10; run = 1; break; }
                         if (start) p = RowAt(i, wr ? 10 : 11, 1.8f, 0, wr ? 152 : 146, 1.6f);
-                        else if (ph == 0) { p = wr ? EyeRing(i, 10, CityPlan.EyeW * .5f + 1.1f, 0, out yaw, true) : EyeRing(i, 11, 6.5f, .75f, out yaw, true); if (wr) yaw += N; leash = wr ? 6 : 22; }
+                        else if (ph == 0) { int per = wr ? 10 : 11, k = EyeSlot(u, ref per); p = wr ? EyeRing(k, per, CityPlan.EyeW * .5f + 1.1f, 0, out yaw, true) : EyeRing(k, per, 6.5f, .75f, out yaw, true); if (wr) yaw += N; leash = wr ? 6 : 22; }
                         else if (ph == 1) { p = RowAt(i, wr ? 10 : 11, 2.2f, 0, wr ? 96 : 90, 1.6f); leash = 6; }
                         else if (!ret) { p = wr ? RowAt(i, 10, 2f, 0, 1, -1.5f) : RowAt(i, 11, 2.2f, 0, -11, -1.7f); leash = wr ? 20 : 30; run = 1; }
                         else if (down) { p = CoreSpot(coreK, coreK++ < 34 ? 3.4f : 6.6f); leash = 10; run = 1; }
@@ -330,7 +340,7 @@ namespace Qingyun.Core
                     // —— 禁军 ——
                     case 18:      // 守眼步卒
                         if (ret) { p = down ? CoreDefPost(1000 + defK++) : DefHallSpot(defK++); leash = 14; run = 1; }
-                        else if (ph == 0) { p = EyeRing(i, 10, 6f + ((i / 3) % 2) * 2f, .5f, out yaw, true); leash = 22; }      // 守眼步卒也站罩外那半圈, 迎着黑甲军
+                        else if (ph == 0) { int per = 10, k = EyeSlot(u, ref per); p = EyeRing(k, per, 6f + ((k / 3) % 2) * 2f, .5f, out yaw, true); leash = 22; }      // 守眼步卒也站罩外那半圈, 迎着黑甲军
                         else { p = RowAt(i, 10, 2.4f, 0, 31, 1.6f); yaw = 0; leash = 16; }      // 大阵破: 退到护城河边(墙头弓手掩护)
                         break;
                     case 19:      // 门后骑兵
@@ -425,8 +435,8 @@ namespace Qingyun.Core
             if (!E.Retreat) foreach (var u in X.Guard) u.RoutT = 0;      // 守门的死守: 队正战死也不散
             if (X.Braced) foreach (var b in X.Brace) if (b.U != null) b.U.RoutT = 0;      // 结着阵: 队正战死也不散(同守门的)
             MortalStep(X.M, dt);
-            E5ReinLead(X);
-            E5CaptainLead(X.GuardCaptain, X.Guard);
+            E5ReinLead(X, dt);
+            E5CaptainLead(X.GuardCaptain, X.Guard, dt);
             E5Volley(X);
             E5ClimbTick(X, dt);
             E5Wreck(X);      // 凡人拆阵眼 / 器械 / 承天殿(Sim.Evil5.Tactics.cs)
@@ -534,15 +544,15 @@ namespace Qingyun.Core
         }
 
         /// <summary>援军百夫长护队(不占 M.Captain): 跟着援军的重心。</summary>
-        void E5ReinLead(Evil5Army X) => E5CaptainLead(X.ReinCaptain, X.Rein);
+        void E5ReinLead(Evil5Army X, float dt) => E5CaptainLead(X.ReinCaptain, X.Rein, dt);
 
-        /// <summary>自己护队的百夫长(援军 / 守门百人队; 不占 M.Captain): 跟着本队活着的人的重心。</summary>
-        void E5CaptainLead(Actor C, List<MortalUnit> men)
+        /// <summary>自己护队的百夫长(援军 / 守门百人队; 不占 M.Captain): 跟着本队人最密的那一团(MortalGuard, 同什长一套)。</summary>
+        void E5CaptainLead(Actor C, List<MortalUnit> men, float dt)
         {
             if (C == null || C.Dead || C.Gone || C.Ai == null || men.Count == 0) return;
-            Vec3 c = Vec3.Zero; int n = 0; foreach (var u in men) if (!u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; }
-            if (n == 0) { if (C.Ai.Leader != null && MortalOf(C.Ai.Leader) != null) C.Ai.Leader = null; return; }
-            c /= n; MortalGuard(C, c, c, MortalTune.GuardR + 15, MortalTune.CaptainR, men);
+            int n = 0; foreach (var u in men) if (!u.A.Dead && !u.A.Gone) n++;
+            if (n == 0) { if (C.Ai.Leader != null && MortalOf(C.Ai.Leader) != null) C.Ai.Leader = null; C.Ai.TetherT = 0; return; }
+            MortalGuard(C, null, MortalTune.GuardR + 15, MortalTune.CaptainR, men, dt, Evil5Mortals?.M.Route);
         }
 
         // ================= 守门禁军百人队(策划 2026-12-06) =================

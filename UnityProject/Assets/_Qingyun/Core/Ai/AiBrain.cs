@@ -186,7 +186,7 @@ namespace Qingyun.Core
             Mist fm = null; bool bigFight = false;
             if (A.Evil)
             {
-                int living = 0; for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }
+                int living = 0; for (int i = 0; i < w.Actors.Count && living < 3; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }      // 只看够不够 3 人: 数到 3 就停(性能; 几百人同场时每次思考都要数一遍)
                 bigFight = living >= 3;      // 邪道知道青云功法灌伤快, 倾向起雾结阵、呆在雾内应战
                 var ms = w.Mists; for (int i = 0; i < ms.Length; i++) { var m0 = ms[i]; if (m0.On && m0.Live && m0.Team == A.Team && A.Chest.DistanceSq(m0.C) < 45f * 45f) { fm = m0; break; } }
                 if (bigFight && fm == null && A.Loadout.Mist && w.XSkill(A) == 0 && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && !bloodReserve)
@@ -225,7 +225,7 @@ namespace Qingyun.Core
                 A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
                 // —— 走位: 保持距离 + 左右/上下游斗 ——
                 ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.8f, 1.8f); ai.StrafeT = rng.Range(1.3f, 2.8f); }      // 上下对称: 原先偏上(-1.2~2.6), 双方都"比对手高一点" → 越打越高, 3 分钟能爬到 128 米限高
-                int packSize = 0; for (int i = 0; i < w.Actors.Count; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
+                int packSize = 0; for (int i = 0; i < w.Actors.Count && packSize < 2; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
                 if (packSize >= 2 && !antiY)
                 {
                     // 多人战优先占据目标周围不同方位，避免所有敌人挤成一团从正面排队。
@@ -280,8 +280,10 @@ namespace Qingyun.Core
                 A.WantDash = false;
                 if (A.Fly) mv.Y = -1;      // 主动落地吃满回蓝
             }
-            AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || ai.StyWard != null, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
-            AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
+            bool follow = TetherBusy(A, ai);      // 带队修士在圈外 / 本队正在推进: 不停下回蓝、调息(AiBrain.Tether.cs)
+            AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || ai.StyWard != null || follow, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
+            AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0 || follow, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
+            AiTether(A, ai, T2, w, dt, ref mv);      // 带队修士跟着本队: 在本队周围作战, 随队推进(AiBrain.Tether.cs)
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
             AiTacticalBlink(A, T2, brawl, antiY || linHunt || ai.OrderT > 0, w, act, ai, dt, ref fr);      // 战术遁法(AiBrain.Blink.cs): 截击 / 扑向枯竭之敌 / 闪避蓄力重招
