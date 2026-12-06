@@ -122,6 +122,7 @@ namespace Qingyun.Game
             if (Pressed("tiyun") && !ctl) Do("tiyun", (s, a) => s.KeyTiyun(a));          // 梯云纵(按住下降键 = 向下, Core 读 Input.Down)
             if (Pressed("jiangang") && !ctl) Do("jiangang", (s, a) => s.KeyJiangang(a));  // 护体剑罡(开/关)
             if (Pressed("nizhong") && !ctl) Do("nizhong", (s, a) => s.KeyNizhong(a));    // 匿众纱
+            if (!ctl && OnAct == null) foreach (var k in Sim.WudaoKeys) if (Pressed(k)) Sim.KeyWudao(P, k);      // 武道(Sim.Wudao.cs): 只在单机; 联机房间没有武者门派
             if (Pressed("wx_draw") && !ctl) Do("wx_draw", (s, a) => s.KeyWxDraw(a));      // 基础五行诀: 摄取
             if (Pressed("wx_cast") && !ctl) Do("wx_cast", (s, a) => s.KeyWxCast(a));      // 放
             if (Pressed("wx_imbue") && !ctl) Do("wx_imbue", (s, a) => s.KeyWxImbue(a));  // 附(下一次出手)

@@ -93,7 +93,7 @@ namespace Qingyun.Core
         public void PressAct(Actor P, string act)
         {
             if (Mode != GameMode.Fight || Ready > 0 || P.Dead || P.CtlW != null) return;      // 御剑中: 不能举盾/再发剑
-            if (act == "sword" && AtkList(P).TrueForAll(s => s.State != WState.Orbit || s.Broken)) return;
+            if (act == "sword" && !P.Loadout.Quan && AtkList(P).TrueForAll(s => s.State != WState.Orbit || s.Broken)) return;      // 武者: 左键打拳罡(FireSword → FireQuan, Sim.Wudao.cs)
             if (act == "wave") { if (P.WaveCd > 0) return; if (P.Ling < 30) { NoMana(P); return; } RunAct(P, act, null); return; }      // 剑气: 立即出手, 不排队等来剑
             if (act == "shield" && !P.ShieldUp && P.SlashT <= 0 && (MeleeTarget(P, T.MISC.MELEE_RANGE) != null || MeleeMachineAhead(P))) { MeleeSlash(P); return; }
             if ((act == "shield" || act == "jade" || act == "qi") && (P.ShieldCd > 0 || P.ShieldUp)) return;

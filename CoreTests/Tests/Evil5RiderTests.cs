@@ -154,13 +154,13 @@ namespace Qingyun.Core.Tests
             RunFight(sim, 20);
             var r = R.Riders.First(x => !x.Lead && !x.Bird.Dead && x.ManState == 0 && x.Bird.Pos.Y > 15);
             // 正对骑手胸口射一支器械符箭(守方弓弩的箭走同一套"Team.Player 的 Actor 都可命中")
-            var M = r.Man; float hp = M.Hp; M.Invuln = 0;
+            var M = r.Man; float hp = M.Hp; M.Invuln = 0; sim.Freeze = 0;      // 2026-12-06 别处的顿帧(Hitstop)会把这两帧整个冻住, 箭不动
             var s = sim.Evil5.Shots.First(x => !x.On); s.On = true; s.Kind = 1; s.Pos = s.Prev = M.Chest + new Vec3(0, 0, -1); s.Vel = new Vec3(0, 0, 60); s.K = E5.ARROW_K; s.Life = 3; s.Aim = M.Chest;
             sim.Step(1 / 30f); sim.Step(1 / 30f);
             Assert.True(M.Hp < hp, "rider not hit " + M.Chest + " bird " + r.Bird.Chest);
             Assert.NotEqual(0, r.ManState);
             // 坐骑同样: 床弩一箭
-            var r2 = R.Riders.First(x => x != r && !x.Bird.Dead && x.ManState == 0 && x.Bird.Pos.Y > 15); var B = r2.Bird; float bh = B.Hp; B.Invuln = 0;
+            var r2 = R.Riders.First(x => x != r && !x.Bird.Dead && x.ManState == 0 && x.Bird.Pos.Y > 15); var B = r2.Bird; float bh = B.Hp; B.Invuln = 0; sim.Freeze = 0;
             var s2 = sim.Evil5.Shots.First(x => !x.On); s2.On = true; s2.Kind = 0; s2.Pos = s2.Prev = B.Chest + new Vec3(0, 0, -1.2f); s2.Vel = new Vec3(0, 0, 75); s2.K = E5.BOLT_K; s2.Life = 3; s2.Aim = B.Chest;
             sim.Step(1 / 30f); sim.Step(1 / 30f);
             Assert.True(B.Hp < bh || r2.ManState != 0, "mount not hit");

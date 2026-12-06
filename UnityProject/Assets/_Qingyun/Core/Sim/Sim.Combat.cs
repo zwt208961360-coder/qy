@@ -208,7 +208,7 @@ namespace Qingyun.Core
                 if (B.Ling < 0) { B.Ling = 0; ShieldBreak(B); }
                 return;
             }
-            if (HurtActor(B, dmg * RealmDmgK(A, B) / B.St.Pow, A.Chest)) { Burst(B.Chest, 0xfff2b0, 16, 11, .35f, .6f); if (A.IsPlayer || B.IsPlayer) { DoShake(.3f); Hitstop(.07f); } }
+            if (HurtActor(B, dmg * RealmDmgK(A, B) / B.St.Pow, A.Chest)) { Burst(B.Chest, 0xfff2b0, 16, 11, .35f, .6f); if (A.IsPlayer || B.IsPlayer) { DoShake(.3f); Hitstop(.07f); } WudaoMeleeHit(A, B); }      // 沸血经的拳留内伤(Sim.Wudao.cs)
         }
     }
 }

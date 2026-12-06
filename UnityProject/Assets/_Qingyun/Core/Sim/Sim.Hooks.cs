@@ -18,6 +18,7 @@ namespace Qingyun.Core
             dmg = ChandingAbsorb(B, dmg, from);      // 禅定罩先吸收(Sim.XSkill.cs)
             dmg = XindengDamage(B, dmg, from);
             dmg = FengyuDamage(B, dmg, from);
+            dmg = WudaoDamage(B, dmg, from);        // 护体罡气: 以真气代受(Sim.Wudao.cs)
             dmg = ChantuiDamage(B, dmg, from);      // 蝉蜕衣: 重击由衣服代受(Sim.NewFabao.cs)
             return dmg;
         }
@@ -29,8 +30,9 @@ namespace Qingyun.Core
             NewFabaoTick(A, dt);        // 血蝠/判书/梯云纵/护体剑罡/蝉蜕衣/匿众纱(Sim.NewFabao.cs)
             WuxingTick(A, dt);          // 五行诀: 摄取 / 悬着 / 附着 / 身上的湿火风照见 / 雨幕灯火 / 土墙(Sim.Wuxing*.cs)
             EvilPalaceTick(A, dt);      // 邪道第三章: 夺宝结算(Sim.Evil3.cs)
+            WudaoTick(A, dt);           // 武道: 罡气 / 封脉 / 内伤 / 催功·走火 / 拳罡消散(Sim.Wudao.cs)
         }
-        bool HookGuardHit(Actor B, Weapon w) => BatGuardHit(B, w) || FengyuGuardHit(B, w) || XindengGuardHit(B, w);
+        bool HookGuardHit(Actor B, Weapon w) => BatGuardHit(B, w) || FengyuGuardHit(B, w) || XindengGuardHit(B, w) || WudaoGuardHit(B, w);
         bool HookClash(Weapon w, Weapon o) => FengyuClash(w, o);
         bool HookBodyHit(Actor B, Weapon w) => WxBodyHit(B, w) || FengyuBodyHit(B, w) || XindengBodyHit(B, w) || BatBodyHit(B, w);
 
@@ -41,6 +43,6 @@ namespace Qingyun.Core
     public static partial class AiBrain
     {
         static bool HookThink(Actor A, float dt, IWorldView w, IActorActions act, ref InputFrame fr)
-            => AiWuxing(A, dt, w, act, ref fr) || AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr);
+            => AiWuxing(A, dt, w, act, ref fr) || AiNewFabao(A, dt, w, act, ref fr) || AiFlee(A, dt, w, act, ref fr) || AiXindeng(A, dt, w, act, ref fr) || AiFengyu(A, dt, w, act, ref fr) || AiWudao(A, dt, w, act, ref fr);
     }
 }
