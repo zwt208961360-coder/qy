@@ -22,6 +22,7 @@ description: 青云(QingyunUnity)项目的开发规矩。改玩法、数值、�
 
 ## 工程约定
 
+- 接活前先读 `Docs/CODE_MAP.md` 里对应的一节(主循环与钩子 / 公用系统 / 各关), 知道该看哪些文件、改了牵动哪里; 改了钩子、加了关卡或挪了函数, 顺手改地图。给子代理写任务说明时也让它先读这一节。
 - 核心模拟是纯 C#(`UnityProject/Assets/_Qingyun/Core`，`Sim` 是跨 `Sim.*.cs` 的 partial 类，AI 在 `AiBrain*.cs`)；Unity 画面在 `Game/`。
 - 测试：`cd CoreTests && dotnet test --filter <名字>`。量平衡前用 `dotnet build --no-incremental`，否则可能测到旧 dll。
 - Unity 截图工具同一时间只能一个人用：`mkdir cmd/.lock` 占用，用完 `rmdir`。运行 `bash cmd/run.sh '[...]'`，命令表在 `Game/AutoShot.cs`。
