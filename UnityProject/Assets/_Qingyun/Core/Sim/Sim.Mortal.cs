@@ -33,8 +33,12 @@ namespace Qingyun.Core
         public static int ThinkK = 3; public static float FleeT = .7f;
         /// <summary>编制(用户定): 十人队一名筑基(什长), 每满百人一名结丹(百夫长), 万人一名本阵营元婴。</summary>
         public static int SquadSize = 10, CaptainPer = 100, MarshalPer = 10000;
-        /// <summary>带队修士离本队(锚点)超过 LeadR 米就回队; 护队: 只打离本队 GuardR 米内的敌人(或正在打自己的); 百夫长同理(CaptainR)。</summary>
-        public static float LeadR = 22f, GuardR = 40f, CaptainR = 35f;
+        /// <summary>
+        /// 带队修士跟着本队(策划 2026-12-06「队正会跟着自己的部下一起突进而不是脱离军队独自作战」): 什长在本队(人最密那一团, ClusterR 米)重心 LeadR 米内作战、随队推进 / 冲锋, 出圈就回;
+        /// 百夫长同理, 跟着整支百人队人最密的那一团(CaptainR)。护队: 只打离本队 GuardR 米内的敌人(或正在打自己的; 飞剑射程够得着, 不必追过去)。
+        /// 原先 LeadR 22 / CaptainR 35 且圈里照常绕着目标打、看不见敌人就朝最近的敌人摸, 实测什长平均离队 19 米、两成时间在 22 米外。
+        /// </summary>
+        public static float LeadR = 10f, GuardR = 40f, CaptainR = 14f, ClusterR = 15f;
         /// <summary>什长阵亡: 本队士气受挫, 散开后撤 RoutT 秒, 之后并入邻队。</summary>
         public static float RoutT = 5f;
         /// <summary>修士先打修士(策划定的战术, AiBrain.PickTarget): AI 修士(主角除外)CultFirstR 米内看得见敌方修士时只打修士, 没有才打凡人。</summary>
@@ -239,7 +243,7 @@ namespace Qingyun.Core
 
         /// <summary>
         /// 带队修士每帧: 什长阵亡 → 本队受挫后撤(RoutT 秒)再并入邻队; 什长活着 → 护队(AiState.Leader = 队里离重心最近的兵, 只打队伍 GuardR 米内或正在打自己的敌人),
-        /// 离锚点(默认本队重心)超过 LeadR 就下"回队"令(AiState.OrderMove)。百夫长跟着整边军队的重心。修士本身仍走正常 AI。
+        /// 并跟着本队(跟随锚点 AiState.Tether*, 见 MortalGuard / AiBrain.Tether.cs: 在本队 LeadR 米内作战, 随队推进)。百夫长跟着整边军队人最密的那一团(CaptainR)。修士本身仍走正常 AI。
         /// </summary>
         public void MortalLeadTick(MortalArmy M, float dt)
         {
@@ -253,32 +257,56 @@ namespace Qingyun.Core
                     continue;
                 }
                 if (L.Ai == null || L.IsPlayer) continue;
-                var c = sq.Center; if (sq.Alive == 0) { if (L.Ai.Leader != null && MortalOf(L.Ai.Leader) != null) L.Ai.Leader = null; continue; }
-                MortalGuard(L, c, M.Anchor != null ? M.Anchor(sq) : c, MortalTune.GuardR, MortalTune.LeadR, sq.Men);
+                if (sq.Alive == 0) { if (L.Ai.Leader != null && MortalOf(L.Ai.Leader) != null) L.Ai.Leader = null; L.Ai.TetherT = 0; continue; }
+                MortalGuard(L, M.Anchor != null ? M.Anchor(sq) : (Vec3?)null, MortalTune.GuardR, MortalTune.LeadR, sq.Men, dt, M.Route);
             }
             for (int s = 0; s < 2; s++)
             {
                 var C = M.Captain[s]; if (C == null || C.Dead || C.Gone || C.Ai == null) continue;
-                Vec3 c = Vec3.Zero; int n = 0; foreach (var u in M.Units) if ((u.Def ? 1 : 0) == s && !u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; }
-                if (n == 0) { if (C.Ai.Leader != null && MortalOf(C.Ai.Leader) != null) C.Ai.Leader = null; continue; }
-                c /= n; MortalGuard(C, c, c, MortalTune.GuardR + 15, MortalTune.CaptainR, M.Units);
+                MortalGuard(C, null, MortalTune.GuardR + 15, MortalTune.CaptainR, M.Units, dt, M.Route, s == 1);
             }
         }
 
-        void MortalGuard(Actor L, Vec3 c, Vec3 anchor, float guard, float lead, List<MortalUnit> men)
+        /// <summary>
+        /// 带队修士护队、跟队(敌我同一套): 本队所在处 = 本队人最密的那一团的重心(MortalTune.ClusterR 米内; 关卡给了锚点就取锚点旁那一团; 队伍被打散、有人上了墙也不会落在半空的"平均位置")。
+        /// AiState.Leader = 那一团里离重心最近的兵(只打它 guard 米内或正在打自己的敌人); AiState.Tether* = 跟随锚点(AiBrain.Tether.cs: 在本队 follow 米内作战, 随队推进 / 冲锋, 没敌人时回到队里)。
+        /// side: 只算这一边的兵(null = 不限)。
+        /// </summary>
+        void MortalGuard(Actor L, Vec3? anchor, float guard, float follow, List<MortalUnit> men, float dt, Func<Vec3, Vec3, Vec3> route, bool? side = null)
         {
-            MortalUnit near = null; float bd = 1e9f;
-            foreach (var u in men) if (!u.A.Dead && !u.A.Gone && u.A.Team == L.Team) { float d = FlatDist(u.A.Pos, c); if (d < bd) { bd = d; near = u; } }
-            if (near != null) { L.Ai.Leader = near.A; L.Ai.LeashR = guard; }
-            var d2 = anchor - L.Pos; d2.Y = 0; float dl = d2.Length;
-            if (dl > lead)
+            var ai = L.Ai; float cr = MortalTune.ClusterR, cr2 = cr * cr; bool had = ai.TetherT > 0;
+            bool Mine(MortalUnit u) => !u.A.Dead && !u.A.Gone && u.A.Team == L.Team && (side == null || u.Def == side.Value);
+            // 取团: 关卡给了锚点 → 锚点旁的那个兵; 否则挑"ClusterR 米内人最多"的兵(上一帧的锚点附近 +1.5 人, 不来回跳); 人多时隔几个挑一个当候选
+            MortalUnit seed = null; float best = -1;
+            if (anchor.HasValue) { float bd = 1e9f; foreach (var u in men) if (Mine(u)) { float d = u.A.Pos.DistanceSq(anchor.Value); if (d < bd) { bd = d; seed = u; } } }
+            else
             {
-                var dir = d2 / dl; var mv = dir * .9f; if (L.Fly) mv.Y = MathUtil.Clamp((anchor.Y + 4 - L.Pos.Y) * .2f, -.4f, .4f); L.Ai.OrderMove = mv; L.Ai.OrderT = .3f;
-                // 回队令会被门派走位(雾都雾阵占位等)盖掉: 离得太远、手上又没有本队附近的对手时, 再往回带一把(速度偏置, 由 MoveActor 照常积分、照常碰撞)
-                var tg = L.Target; bool busy = tg != null && !tg.Dead && FlatDist(tg.Pos, c) < guard;
-                if (!busy) { float k = MathF.Min(1, (dl - lead) / 6f) * T.MISC.BASE_RUN * .7f; L.Vel.X += dir.X * k; L.Vel.Z += dir.Z * k; }
+                int alive = 0; foreach (var u in men) if (Mine(u)) alive++;
+                int step = Math.Max(1, alive / 40), k = 0;
+                foreach (var u in men)
+                {
+                    if (!Mine(u) || (k++ % step) != 0) continue;
+                    float sc = 0; foreach (var o in men) if (Mine(o) && FlatDist2(o.A.Pos, u.A.Pos) < cr2 && MathF.Abs(o.A.Pos.Y - u.A.Pos.Y) < 4f) sc++;
+                    if (had && FlatDist2(u.A.Pos, ai.TetherC) < cr2) sc += 1.5f;
+                    if (sc > best) { best = sc; seed = u; }
+                }
             }
+            if (seed == null) { ai.TetherT = 0; return; }
+            Vec3 c = Vec3.Zero; int n = 0;
+            foreach (var o in men) if (Mine(o) && FlatDist2(o.A.Pos, seed.A.Pos) < cr2 && MathF.Abs(o.A.Pos.Y - seed.A.Pos.Y) < 4f) { c += o.A.Pos; n++; }
+            c /= Math.Max(1, n);
+            MortalUnit near = seed; float nd = 1e9f;
+            foreach (var o in men) if (Mine(o)) { float d = o.A.Pos.DistanceSq(c); if (d < nd) { nd = d; near = o; } }
+            ai.Leader = near.A; ai.LeashR = guard;
+            // 本队的水平速度(锚点逐帧的位移, 平滑; 换团 / 死人造成的跳变不算)
+            var v = had && dt > 0 ? (c - ai.TetherC) / dt : Vec3.Zero; v.Y = 0;
+            if (v.LengthSq > 15f * 15f) v = ai.TetherV;
+            ai.TetherV = had ? Vec3.Lerp(ai.TetherV, v, 1 - MathF.Exp(-dt * 3f)) : Vec3.Zero;
+            ai.TetherC = c; ai.TetherR = follow; ai.TetherT = .5f;
+            ai.TetherGo = route != null && FlatDist2(L.Pos, c) > follow * follow ? route(L.Pos, c) : c;      // 出了圈: 隔着城墙就按凡人的路走(高过城墙的照直飞)
         }
+
+        static float FlatDist2(Vec3 a, Vec3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return dx * dx + dz * dz; }
 
         // ================= 每帧 =================
         /// <summary>整支凡人军队走一帧(关卡每帧 Tick 里调用): 箭矢 → 每个兵(决策 + 出手 + 预写速度)。</summary>

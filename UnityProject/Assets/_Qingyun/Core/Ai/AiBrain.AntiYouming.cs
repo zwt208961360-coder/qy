@@ -86,7 +86,7 @@ namespace Qingyun.Core
             A.WantDash = dist > 5f && A.Ling > A.MaxLing * .15f;
             // 扑过去(进攻性遁术): 遁完还有法力打(AtkBlinkMana), 一遁够得着(≤ AntiYoumingPounceR), 与其他战术遁法共用 TbGap 间隔。
             // 原先只要法力 > 26、远于 9 米就扑, 皇城里风雨楼一放幽冥刺, 罩内正道就隔着罩子一遍遍扑(一局六七十次, AiBlinkUsageTests)
-            if (A.Loadout.Blink && !A.Evil && A.MergeT <= 0 && A.BlinkCd <= 0 && A.MoveLockT <= 0 && AtkBlinkMana(A) && dist > 9f && dist <= AntiYoumingPounceR && w.Time >= A.Ai.TbNext)
+            if (A.Loadout.Blink && !A.Evil && A.MergeT <= 0 && A.BlinkCd <= 0 && A.MoveLockT <= 0 && AtkBlinkMana(A) && dist > 9f && dist <= AntiYoumingPounceR && w.Time >= A.Ai.TbNext && InTether(A.Ai, T2))
             { if (AiBlink(A, (T2.Chest - A.Chest).Normalized(), act, BkYmChase)) { fr.Blink = true; A.Ai.TbNext = w.Time + TbGap; } }
             if (A.MergeT > 0) { A.MergeDir = (T2.Chest - A.Chest).Normalized(); if (dist < 3.2f) { A.MergeT = 0; A.BlinkCd = Sim.MergeCd; } }
         }
