@@ -429,7 +429,7 @@ namespace Qingyun.Core
             spec.Ai = MortalCadreAi(GxTune.SquadSkill, spec.Loadout);
             spec.Loadout.Yudeng = false;
             var A = SpawnUnit(spec); A.Sect = sect; A.Def.Shield.Name = Sects.GuardName(A); if (A.Ai != null) A.Ai.Monk = false;
-            A.Loadout.Yudeng = false; A.Loadout.Piaoyao = false;
+            ApplyKit(A, sect, L => { L.Yudeng = false; L.Piaoyao = false; });      // 法宝多样化: 带队修士按门派模板轮流取(Sim.Kits.cs); 本关仍不带羽灯、飘摇
             Gx.Cadre.Add(A); return A;
         }
 

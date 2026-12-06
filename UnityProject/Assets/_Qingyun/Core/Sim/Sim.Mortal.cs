@@ -41,6 +41,8 @@ namespace Qingyun.Core
         public static float CultFirstR = 40f;
         /// <summary>带队修士(什长/百夫长)的 AI 参数, 敌我同一套(观星楼、皇城共用 MortalCadreAi); 差别只来自门派配置(有没有破雾)和技巧值。</summary>
         public static float CadreWaveP = .14f, CadreBeamP = .35f, CadrePalmP = .25f, CadreDefP = .85f;
+        /// <summary>操器械的凡人(2026-12-06): 这么近(米)有敌人而器械打不着(射界外 / 看不见)时, 离开器械拿随身兵器迎战; 身边 MountBackR 米内没敌人了再回去操作。通用(观星楼、皇城、驰援飞舟)。</summary>
+        public static float MountMeleeR = 4f, MountBackR = 6f;
     }
 
     /// <summary>十人队: 什长(筑基修士, 普通 AI)与兵。</summary>
@@ -78,6 +80,8 @@ namespace Qingyun.Core
         public MortalSquad Squad; public float RoutT;
         /// <summary>赶往岗位的步速(相对跑速; 皇城 .8, 观星楼赶路 1、梯上 .6)与"到岗"的距离(米; 楼梯路点要走准)。</summary>
         public float Run = .8f, Near = 1.2f;
+        /// <summary>操器械的兵暂时离开器械近身迎战(MortalMounted; 敌人走了自动回去)。</summary>
+        public bool OffMount;
     }
 
     public delegate bool MortalDanger(Actor A, out Vec3 away);
@@ -135,6 +139,27 @@ namespace Qingyun.Core
         public static float MortalHpK(GuanxingPlan.Role r)
             => r == GuanxingPlan.Role.Shield ? GxTune.ShieldHpK : r == GuanxingPlan.Role.Spear ? GxTune.SpearHpK : r == GuanxingPlan.Role.Cavalry ? GxTune.CavHpK
              : r == GuanxingPlan.Role.Officer ? GxTune.OfficerHpK : r == GuanxingPlan.Role.Ballista ? GxTune.CrewHpK : GxTune.ArcherHpK;
+
+        /// <summary>
+        /// 此兵此刻在操器械: 关卡说他在器械上(M.Mounted), 且没有暂时下来近身迎战。
+        /// MortalTune.MountMeleeR 米内有敌人(凡人或修士)而器械打不着(射界外 / 看不见) → 下来拿随身兵器打; MountBackR 米内没敌人了 → 回去。
+        /// </summary>
+        bool MortalMounted(MortalArmy M, MortalUnit u)
+        {
+            if (M.Mounted == null || !M.Mounted(u)) { u.OffMount = false; return false; }
+            var A = u.A; var eye = A.Chest + new Vec3(0, .4f, 0);
+            float r = u.OffMount ? MortalTune.MountBackR : MortalTune.MountMeleeR; bool near = false, blind = false;
+            void See(Actor B)
+            {
+                if (B.Dead || B.Gone || B.Phantom || B.Team == A.Team || B.Pos.DistanceSq(A.Pos) > r * r) return;
+                if (M.Apart != null && M.Apart(A.Pos, B.Pos)) return;
+                near = true; if ((M.Arc != null && !M.Arc(u, B)) || !GxLos(eye, B.Chest)) blind = true;
+            }
+            for (int i = 0; i < M.Units.Count; i++) if (M.Units[i].Def != u.Def) See(M.Units[i].A);
+            for (int i = 0; i < Actors.Count; i++) if (!IsMortalSoldier(Actors[i])) See(Actors[i]);
+            u.OffMount = u.OffMount ? near : blind;
+            return !u.OffMount;
+        }
 
         static bool MortalRanged(GuanxingPlan.Role r) => r == GuanxingPlan.Role.Archer || r == GuanxingPlan.Role.Officer || r == GuanxingPlan.Role.Ballista;
 
@@ -327,7 +352,7 @@ namespace Qingyun.Core
             Vec3 dir = dxz > .01f ? new Vec3(to.X / dxz, 0, to.Z / dxz) : new Vec3(MathF.Sin(A.Yaw), 0, MathF.Cos(A.Yaw));
             bool reach = MortalReach(M, A, H), level = reach && MathF.Abs(dy) < 3.2f;
             Vec3 mv = Vec3.Zero; float face = MathUtil.LookYaw(to.X, to.Z);
-            bool archer = MortalRanged(R), mounted = M.Mounted != null && M.Mounted(u);
+            bool archer = MortalRanged(R), mounted = MortalMounted(M, u);
             float dmgOf = R == GuanxingPlan.Role.Spear ? GxTune.SpearDmg : R == GuanxingPlan.Role.Shield ? GxTune.ShieldDmg : GxTune.SwordDmg;
 
             if (s.Act == GxAct.Jump)
@@ -410,7 +435,7 @@ namespace Qingyun.Core
         Actor MortalPick(MortalArmy M, MortalUnit u, out int why)
         {
             var A = u.A; bool ranged = MortalRanged(u.S.Role); Actor best = null; float bd = 1e9f, sense = MortalTune.Sense;
-            bool mounted = M.Mounted != null && M.Mounted(u); if (mounted && M.MountedSense > 0) sense = M.MountedSense;      // 操弩手: 望斗瞭望看得远, 只挑射界里的
+            bool mounted = MortalMounted(M, u); if (mounted && M.MountedSense > 0) sense = M.MountedSense;      // 操弩手: 望斗瞭望看得远, 只挑射界里的
             for (int i = 0; i < M.Units.Count; i++)
             {
                 var e = M.Units[i]; if (e.Def == u.Def) continue; var B = e.A; if (B.Dead || B.Gone) continue;

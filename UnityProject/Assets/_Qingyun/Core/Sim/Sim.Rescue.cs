@@ -159,6 +159,7 @@ namespace Qingyun.Core
                     if (!boss)      // 法宝多样化: 厉枭之外的守阵修士按座次轮流取雾都配置模板(Sects.Templates; 不带羽灯, 同原配置)
                     {
                         L = Sects.Template("wudu", NextKit("wudu")); L.Yudeng = false;
+                        if (L.Orb == 0) L.Orb = 1;      // 2026-12-06: 守阵的至少一颗控水珠(全无珠的血蝠套守不住阵眼, 同门不带主角也能破完五眼, 站桩必输破了)
                         if (!elder && !RT.KEEPER_KIT) { L.Mist = false; L.Palm = false; }
                     }
                     var s = new ActorSpec { Kind = "rescue_keeper" + i, Name = boss ? "厉枭" : elder ? "血羽执事" : "守阵邪修", Team = Team.Enemy, Realm = elder ? 2 : 1, Stage = boss ? RT.BOSS_STAGE : elder ? RT.ELDER_STAGE : Math.Min(3, RT.KEEPER_STAGE + (k == RT.KEEPERS - 1 ? 1 : 0)), Evil = true, Fly = true,

@@ -208,6 +208,7 @@ namespace Qingyun.Core.Tests
             // 门外 20 米: 墙头弓手的自卫距离内(通用凡人逻辑: 先打敌方凡人, 没缠上己方修士的敌修只在 MortalTune.SelfDefR = 30 米内才射; 原为 30 米外)
             var P = sim.Player; P.Pos = new Vec3(0, 0, 80);
             foreach (var a in sim.Gx.Allies) a.A.Gone = true;      // 只看陆沉一人(禁军另测)
+            foreach (var c in sim.Gx.Cadre) if (c.Team == Team.Player) c.Gone = true;      // 2026-12-06 己方带队修士也撤走: 他们改按门派模板取配置后缠斗得更多, 弓手按规矩先射正与己方修士缠斗的敌修, 不再看得出"射主角"
             float hp0 = P.Hp + P.Qi;
             for (int i = 0; i < 60 * 12; i++) { P.Pos = new Vec3(0, 0, 80); P.Vel = Vec3.Zero; sim.Step(1 / 60f); }
             Assert.True(sim.Gx.ArrowHits > 0, "中箭");
@@ -774,6 +775,30 @@ namespace Qingyun.Core.Tests
             if (maxF < 2) foreach (var c in G.Cadre.Where(c => !c.Dead)) _out.WriteLine($"  {c.Name} {c.Pos} tgt={c.Target?.Name}");
             Assert.True(maxF >= 2, "主角不进楼, 禁军就不往上打: 最高 " + maxF + " 层");
             Assert.False(G.Cleared[2], "禁军是在二层还没肃清时就上来的(不等楼层状态)");
+        }
+
+        [Fact]
+        public void Ballista_crew_leaves_the_ballista_to_fight_an_enemy_next_to_it_then_returns()
+        {
+            // 通用凡人逻辑(Sim.Mortal.cs MortalMounted, 2026-12-06): 操器械的凡人身边 MortalTune.MountMeleeR 米内有敌人而器械打不着 → 下来拿随身兵器迎战; 敌人走了再回去
+            var sim = AlarmSim(36, false, out _); var G = sim.Gx; sim.DamageStructure(G.Gate, 1e6f, sim.Player);
+            var crew = G.Soldiers.First(s => s.Mount >= 0 && !s.A.Dead); var u = sim.MortalOf(crew.A);
+            var foe = G.Allies.Concat(G.Soldiers).First(s => s.Ally != crew.Ally && !s.A.Dead && s.Role == GuanxingPlan.Role.Shield);      // 敌方盾兵
+            foreach (var s in G.Allies) if (s != foe && !s.A.Dead) s.A.Gone = true;
+            foe.A.MaxHp = foe.A.Hp = 1e6f; var fu = sim.MortalOf(foe.A);
+            G.M.Arc = (w, B) => w != u;      // 这名弩手的床弩射界里谁都没有(等同敌人钻到弩下 / 弩后; 观星楼床弩本身不设射界)
+            Vec3 back = crew.A.Pos + new Vec3(0, 0, 2.5f);
+            float st0 = crew.StrikeT; bool off = false;
+            for (int i = 0; i < 60 * 6; i++)
+            {
+                foe.A.Pos = new Vec3(back.X, crew.A.Pos.Y, back.Z); foe.A.Vel = Vec3.Zero; if (fu != null) { fu.Post = foe.A.Pos; }
+                sim.Step(1 / 60f); off |= u.OffMount;
+            }
+            Assert.True(off, $"crew never left the ballista: crew {crew.A.Pos} f{crew.Floor} yaw {crew.A.Yaw:0.00} tgt {crew.Tgt?.Name} why {u.Why} foe {foe.A.Pos} act {crew.Act} task {u.Task} busy {u.Busy} mount {crew.Mount} shot {crew.ShotT}");
+            Assert.True(crew.StrikeT > st0, "crew did not fight the enemy next to him");
+            foe.A.Gone = true; for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
+            Assert.False(u.OffMount, "crew did not go back to the ballista");
+            Assert.True(crew.Mount >= 0);
         }
 
         [Fact]

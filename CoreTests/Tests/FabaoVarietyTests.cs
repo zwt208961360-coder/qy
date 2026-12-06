@@ -17,7 +17,7 @@ namespace Qingyun.Core.Tests
             var T = new Tuning();
             foreach (var kv in Sects.Templates)
             {
-                Assert.InRange(kv.Value.Length, 3, 4);
+                Assert.InRange(kv.Value.Length, 4, 5);      // 2026-12-06 每派 4~5 套
                 var seen = new HashSet<string>();
                 for (int i = 0; i < kv.Value.Length; i++)
                 {
@@ -31,20 +31,74 @@ namespace Qingyun.Core.Tests
             }
         }
 
-        static void CheckKits(Sim sim, IEnumerable<Actor> cultivators, string where, ITestOutputHelper o)
+        /// <summary>
+        /// 每人通过槽位校验; 同门派 ≥3 人时至少 3 种配置; 「主武器是控水珠」(两颗以上, Sects.OrbMain)的不超过该门派人数的一半。
+        /// sectOf: 没设 Actor.Sect 的(如小镇的雾都劫掠者)按这个归门派。
+        /// </summary>
+        static void CheckKits(Sim sim, IEnumerable<Actor> cultivators, string where, ITestOutputHelper o, System.Func<Actor, string> sectOf = null)
         {
-            var T = sim.T; var bySect = new Dictionary<string, HashSet<string>>(); var cnt = new Dictionary<string, int>();
+            var T = sim.T; var bySect = new Dictionary<string, HashSet<string>>(); var cnt = new Dictionary<string, int>(); var orb = new Dictionary<string, int>();
             foreach (var a in cultivators)
             {
+                string sect = sectOf != null ? sectOf(a) : a.Sect;
                 var err = new List<string>(); Gear.SlotErrors(a.Loadout, 0, T, err, where + " " + a.Name); Assert.True(err.Count == 0, string.Join("; ", err));
-                if (!bySect.TryGetValue(a.Sect, out var hs)) bySect[a.Sect] = hs = new HashSet<string>();
-                hs.Add(Gear.Serialize(a.Loadout, null)); cnt[a.Sect] = (cnt.TryGetValue(a.Sect, out var c) ? c : 0) + 1;
+                if (!bySect.TryGetValue(sect, out var hs)) bySect[sect] = hs = new HashSet<string>();
+                hs.Add(Gear.Serialize(a.Loadout, null)); cnt[sect] = (cnt.TryGetValue(sect, out var c) ? c : 0) + 1;
+                if (Sects.OrbMain(a.Loadout)) orb[sect] = (orb.TryGetValue(sect, out var k) ? k : 0) + 1;
             }
             foreach (var kv in bySect)
             {
-                o.WriteLine($"{where} {kv.Key}: {cnt[kv.Key]} 人 {kv.Value.Count} 种配置");
+                int om = orb.TryGetValue(kv.Key, out var k) ? k : 0;
+                o.WriteLine($"{where} {kv.Key}: {cnt[kv.Key]} 人 {kv.Value.Count} 种配置, 控水珠为主 {om}");
                 if (cnt[kv.Key] >= 3) Assert.True(kv.Value.Count >= 3, $"{where} {kv.Key} 只有 {kv.Value.Count} 种配置");
+                Assert.True(om * 2 <= cnt[kv.Key], $"{where} {kv.Key} 控水珠为主的 {om}/{cnt[kv.Key]} 超过一半");
             }
+        }
+
+        [Fact]
+        public void Template_sequence_keeps_orb_main_at_most_half_in_every_prefix()
+        {
+            foreach (var id in Sects.Ids)
+                for (int n = 1; n <= 20; n++)
+                {
+                    int om = 0; for (int i = 0; i < n; i++) if (Sects.OrbMain(Sects.Template(id, i))) om++;
+                    Assert.True(om * 2 <= n, $"{id} 前 {n} 个里控水珠为主的 {om} 个");
+                }
+        }
+
+        [Fact]
+        public void Guanxing_leaders_use_legal_varied_kits()
+        {
+            var sim = GuanxingTests.NewSim(11); sim.StartFight(Sim.GxKind); sim.Ready = 0;
+            var all = sim.Actors.Where(a => !a.IsPlayer && a.Kind == "fighter" && !string.IsNullOrEmpty(a.Sect) && !sim.Gx.Squad.Contains(a)).ToList();
+            Assert.True(all.Count >= 3, "leaders " + all.Count);
+            CheckKits(sim, all, "观星楼", _out);
+            Assert.All(all, a => { Assert.False(a.Loadout.Yudeng); Assert.False(a.Loadout.Piaoyao); });      // 本关原规则: 不带羽灯、飘摇
+        }
+
+        [Fact]
+        public void Town_raiders_use_legal_varied_kits()
+        {
+            var env = new WorldEnv { Kind = "mortal_town", SpawnX = 0, SpawnZ = 150, FlyRadius = 205, Destructible = true, Structures = new List<Structure>() };      // 不建城(TownPlan.Build 用静态表, 和别的测试并行会撞)
+            var sim = new Sim(null, env, new RecordingEvents(), new Rng(5)); sim.EnvFactory = k => env; sim.CreatePlayer();
+            sim.StartFight("town_blood_pit");
+            var all = sim.Actors.Where(a => a.Kind == "town_raider").ToList();
+            Assert.True(all.Count >= 3);
+            CheckKits(sim, all, "小镇", _out, a => "wudu");
+        }
+
+        [Fact]
+        public void Tower_unnamed_foes_use_legal_varied_kits()
+        {
+            int floors = 0;
+            for (int f = 1; f <= 12; f++)
+            {
+                var sim = new Sim(null, null, new RecordingEvents(), new Rng(3)); sim.CreatePlayer(); sim.TowerSect = "qingyun"; sim.StartFight(Sim.TowerPrefix + f);
+                var all = sim.Actors.Where(a => a.Team == Team.Enemy && a.Kind == "fighter" && !string.IsNullOrEmpty(a.Sect) && !Sim.TowerNamed.Contains(a.Name)).ToList();
+                if (all.Count == 0) continue; floors++;
+                CheckKits(sim, all, "试剑塔" + f + "层", _out);
+            }
+            Assert.True(floors > 0);
         }
 
         [Fact]
@@ -61,7 +115,7 @@ namespace Qingyun.Core.Tests
         public void Rescue_sects_use_at_least_three_legal_kits()
         {
             var sim = RescueBalanceTests.NewSim(11); sim.StartFight(Sim.RescueKind); sim.Ready = 0;
-            var all = sim.Actors.Where(a => !a.IsPlayer && !string.IsNullOrEmpty(a.Sect) && (a.Kind.StartsWith("rescue_keeper") || a.Kind == "rs_ally")).ToList();
+            var all = sim.Actors.Where(a => !a.IsPlayer && !string.IsNullOrEmpty(a.Sect) && (a.Kind.StartsWith("rescue_keeper") || a.Kind == "rs_ally") && a.Name != "厉枭").ToList();      // 阵主厉枭有名有姓, 保持门派默认
             Assert.True(all.Count > 20);
             CheckKits(sim, all, "驰援", _out);
             Assert.Contains(all, a => a.Loadout.Xuefu); Assert.Contains(all, a => a.Loadout.Tiyun);
