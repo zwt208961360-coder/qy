@@ -300,7 +300,6 @@ namespace Qingyun.Core
                     return TowerSpot(0, 14);
                 case 3:
                     TowerFoe("wudu", "雾中客", 1, st, gf, sk, TowerSpot(0, -10));
-                    sc.Add(new ScriptedBark { T = 3.6f, Who = me, Text = "他在云里回血。一聚云，就用破雾掌打散。" });
                     return TowerSpot(0, 16);
                 case 4:
                     {
@@ -326,7 +325,6 @@ namespace Qingyun.Core
                         var b = TowerFoe("wudu", "守城人·右", 1, st, gf, sk, TowerSpot(8, -8));
                         foreach (var x in TowerFoes) { x.Ai.Want = 8; x.Ai.YudengP = 0; }
                         TowerFortMist(a.Pos, a); TowerFortMist(b.Pos, b); TowerFortMist(TowerSpot(0, -18), a);
-                        sc.Add(new ScriptedBark { T = 3.6f, Who = me, Text = "三团雾城……先破雾，再杀人。" });
                         return TowerSpot(0, 17);
                     }
                 case 7:

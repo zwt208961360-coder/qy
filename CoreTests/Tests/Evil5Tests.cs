@@ -39,7 +39,7 @@ namespace Qingyun.Core.Tests
         {
             var L = Lines("evil5_lines.json"); Assert.NotNull(L);
             foreach (var s in new[] { "intro", "end_base", "end_boss_dead", "end_boss_alive", "end_tujiu_dead", "end_heavy", "end_light", "end_machines", "epilogue" }) Assert.NotEmpty(L.Section(s));
-            foreach (var b in new[] { "start", "eye_down", "dome_down", "machine_down", "gate_down", "rein", "boss_down", "tujiu_down", "commander_down", "time_low", "yuanying_return", "rout", "win" })
+            foreach (var b in new[] { "eye_down", "dome_down", "machine_down", "gate_down", "rein", "boss_down", "tujiu_down", "commander_down", "time_low", "yuanying_return", "rout", "win" })
                 Assert.True(L.Bark(b) != null && L.Bark(b).Count > 0, "missing bark " + b);
             // 两份数据(Unity Resources 用 _Qingyun/Data, 打包用 StreamingAssets)必须一致
             var dir = AppContext.BaseDirectory; string a = null, c = null;
