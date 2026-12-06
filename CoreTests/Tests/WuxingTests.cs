@@ -78,51 +78,170 @@ namespace Qingyun.Core.Tests
             float d = w.Dmg; w.State = beam ? WState.Orbit : WState.Idle; return d;
         }
 
+        static WxTag LastSkillTag(Sim sim, Actor p, bool beam) => sim.WxTagOf((beam ? p.Beams : p.Palms).LastOrDefault(x => sim.WxTagOf(x) != null));
+
+        /// <summary>不摄取也能出, 只耗法力(法力/冷却同不开五行时的原招); 不碰身前、不抽空气; 青云阳金威力 ×YangPowK。</summary>
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void Miaojue_and_zhangjue_power_follows_the_energy_amount(bool beam)
+        public void Miaojue_and_zhangjue_need_no_draw_and_cost_only_mana(bool beam)
         {
-            var (sim, p) = W("wudu"); p.Loadout.Pofog = 1; p.Loadout.Palm = true; p.Loadout.Nianhua = false; sim.EnsurePools(p); sim.CalcStats(p);
-            p.Gongfa.Clear(); sim.CalcStats(p);      // 去掉心法: 不算阴阳
-            var X = sim.T.WX;
-            sim.T.WX.On = false; float baseD = SkillDmg(sim, p, beam); sim.T.WX.On = true;
-            float air = SkillDmg(sim, p, beam);      // 身前没有: 抽空气
-            Assert.Equal(baseD * X.PowAir, air, 2);
-            p.WxEl = Wx.Wood; p.WxForm = WxForm.Plain; p.WxN = 2; p.WxAmt = 1; p.WxHoldT = 10;
-            float full = SkillDmg(sim, p, beam);
-            Assert.Equal(baseD * X.PowFull, full, 2);
-            Assert.Equal(Wx.None, p.WxEl);      // 整团吃掉
-            p.WxEl = Wx.Wood; p.WxN = 1; p.WxAmt = .6f; p.WxHoldT = 10;
-            Assert.Equal(baseD * sim.WxSkillPowK(.6f), SkillDmg(sim, p, beam), 2);
-            Assert.True(full > baseD && air < baseD * .8f);
+            var (sim, p) = W("qingyun"); var X = sim.T.WX;
+            X.On = false; float l0 = p.MaxLing; float baseD = SkillDmg(sim, p, beam); float cost0 = l0 - p.Ling, cd0 = beam ? p.BeamCd : p.PalmCd; X.On = true;
+            Assert.Equal(Wx.None, p.WxEl);
+            float d = SkillDmg(sim, p, beam);
+            Assert.Equal(cost0, p.MaxLing - p.Ling, 3);      // 只耗法力, 和原来一样多
+            Assert.Equal(cd0, beam ? p.BeamCd : p.PalmCd, 3);
+            Assert.Equal(baseD * X.YangPowK * (beam ? 1 : X.SharpDmgK), d, 2);      // 掌诀·剑芒 = 附剑芒: 锋锐
+            Assert.Equal(Wx.None, p.WxEl); Assert.Equal(0, p.WxDraws); Assert.Equal(0f, p.WxDrawT);      // 没摄, 身前也没东西
+            var tag = LastSkillTag(sim, p, beam); Assert.NotNull(tag); Assert.True(tag.Skill); Assert.Equal(Wx.Metal, tag.El); Assert.Equal(WxForm.Jianmang, tag.Form); Assert.False(tag.Boost);
+            Assert.True(sim.WxInnerCur(p, out var inner)); Assert.Equal(Wx.Metal, inner.El);
+            Assert.Contains("体内五行·剑芒", Wuxing.SkillText(inner, beam));
         }
 
-        [Fact]
-        public void Miaojue_carries_cast_nature_and_zhangjue_carries_imbue_nature()
+        /// <summary>四派各出自己体内的那一行: 青云剑芒(多穿)、雾都雾、风雨楼风(默认第一套)、心灯庙灯火(掌诀照见)。</summary>
+        [Theory]
+        [InlineData("qingyun", true)]
+        [InlineData("wudu", true)]
+        [InlineData("wudu", false)]
+        [InlineData("fengyu", true)]
+        [InlineData("fengyu", false)]
+        [InlineData("xindeng", false)]
+        public void Each_sect_fires_its_own_inner_element(string sect, bool beam)
         {
-            // 妙诀·木 = 放木: 定身; 掌诀·木 = 附木: 缠(束缚)
-            var (sim, p) = W("wudu"); p.Gongfa.Clear(); p.Loadout.Pofog = 1; p.Loadout.Palm = true; p.Loadout.Nianhua = false; sim.EnsurePools(p); sim.CalcStats(p);
-            var d = Dummy(sim, 0, 8);
-            p.WxEl = Wx.Wood; p.WxForm = WxForm.Plain; p.WxN = 1; p.WxAmt = 1; p.WxHoldT = 10; p.Lock = d; p.Ling = p.MaxLing;
+            var (sim, p) = W(sect); var d = Dummy(sim, 0, 8); p.Lock = d; p.Ling = p.MaxLing;
+            Assert.True(sim.WxInnerCur(p, out var inner));
+            var want = sect == "qingyun" ? WxForm.Jianmang : sect == "wudu" ? WxForm.Fog : sect == "fengyu" ? WxForm.Wind : WxForm.Lamp;
+            Assert.Equal(want, inner.Form);
+            Assert.Equal(sect == "fengyu" ? 2 : 1, sim.WxInnerCount(p));
+            int mist0 = sim.MistN; float h = d.Hp;
+            Assert.True(beam ? sim.FireSword(p, d.Chest, d, null, true) : sim.FireWave(p, d.Chest, d, true));
+            var tag = LastSkillTag(sim, p, beam); Assert.Equal(want, tag.Form);
+            Assert.Equal(inner.Yang ? 1f : sim.T.WX.YinLastK, tag.LastK, 3);
+            Run(sim, 1.5f, new[] { d }, () => d.Hp < h);
+            Assert.True(d.Hp < h, "没打中");
+            switch (want)
+            {
+                case WxForm.Jianmang: Assert.Equal(sim.T.WX.MangPierce, tag.Pierce); break;      // 已穿过一人, 还能再穿
+                case WxForm.Fog: Assert.Equal(mist0 + 1, sim.MistN); break;
+                case WxForm.Wind: if (beam) Assert.True(p.WxWindT > 0, "妙诀·风: 风裹自身"); break;      // 掌诀·风的出手改动见 Fengyu_switches_between_wind_and_rain
+                case WxForm.Lamp: Assert.True(d.WxLitT > 0, "掌诀·灯火: 照见"); break;
+            }
+            Assert.Equal(Wx.None, p.WxEl); Assert.Equal(0, p.WxDraws);
+        }
+
+        /// <summary>风雨楼两套: 风(掌风快)↔ 雨(命中湿 + 锁定变短、妙诀落雨幕), 切换键 / Sim.WxCycleInner。</summary>
+        [Fact]
+        public void Fengyu_switches_between_wind_and_rain()
+        {
+            var (sim, p) = W("fengyu"); var d = Dummy(sim, 0, 8); p.Lock = d;
+            Assert.True(sim.WxInnerCur(p, out var a0)); Assert.Equal(WxForm.Wind, a0.Form);
+            float spWind = SkillPalmSpeed(sim, p, d);
+            Assert.True(sim.WxCycleInner(p)); Assert.Equal(Wx.Water, p.WxInnerEl); Assert.Equal(WxForm.Rain, p.WxInnerForm); Assert.Equal(2, p.WxInnerN);
+            Assert.True(sim.WxInnerCur(p, out var a1)); Assert.Equal(WxForm.Rain, a1.Form);
+            Assert.Contains("体内五行·雨", Wuxing.SkillText(a1, false)); Assert.Contains("体内五行·风", Wuxing.SkillText(a0, true));
+            float spRain = SkillPalmSpeed(sim, p, d);
+            Assert.Equal(sim.T.WX.WindSpeedK, spWind / spRain, 2);      // 风掌快
+            // 雨掌: 命中挂湿 + 锁定变短(阴: ×YinLastK)
+            d.WxWetT = 0; d.WxRainT = 0; p.PalmCd = 0; p.Ling = p.MaxLing; float h = d.Hp; d.Invuln = 0;
+            Assert.True(sim.FireWave(p, d.Chest, d, true));
+            Run(sim, 1.5f, new[] { d }, () => d.Hp < h);
+            Assert.True(d.WxWetT > 0 && d.WxRainT > sim.T.WX.RainLockT, "雨掌: 湿 + 锁定变短(阴更久)");
+            // 雨妙诀: 命中处落雨幕
+            p.BeamCd = 0; p.Ling = p.MaxLing; h = d.Hp; d.Invuln = 0;
             Assert.True(sim.FireSword(p, d.Chest, d, null, true));
-            Run(sim, 1.5f, new[] { d }, () => d.RootT > 0);
-            Assert.True(d.RootT > 0, "妙诀·木应定身");
-            var (sim2, q) = W("wudu"); q.Gongfa.Clear(); q.Loadout.Pofog = 1; q.Loadout.Palm = true; sim2.EnsurePools(q); sim2.CalcStats(q);
-            var e = Dummy(sim2, 0, 8);
-            q.WxEl = Wx.Fire; q.WxForm = WxForm.Plain; q.WxN = 1; q.WxAmt = 1; q.WxHoldT = 10; q.Ling = q.MaxLing;
-            Assert.True(sim2.FireWave(q, e.Chest, e, true));
-            Run(sim2, 1.5f, new[] { e }, () => e.WxBurnT > 0);
-            Assert.True(e.WxBurnT > 0 && e.WxBurnT <= sim2.T.WX.ScorchT + .01f, "掌诀·火 = 附火(灼)");
-            // 阴的心法时长更长: 雾都(阴水)掌诀·雾 → 命中留雾; 风雨楼妙诀·雨 → 锁定变短更久
-            var (sim3, r) = W("fengyu"); r.Loadout.Pofog = 1; r.Loadout.Nianhua = false; sim3.EnsurePools(r); sim3.CalcStats(r);
-            var f = Dummy(sim3, 0, 8);
-            r.WxEl = Wx.Water; r.WxForm = sim3.WxFormOf(r, Wx.Water); r.WxN = 1; r.WxAmt = 1; r.WxHoldT = 10; r.Lock = f; r.Ling = r.MaxLing;
-            Assert.Equal(WxForm.Rain, r.WxForm);
-            Assert.True(sim3.FireSword(r, f.Chest, f, null, true));
-            Run(sim3, 1.5f, new[] { f }, () => f.WxRainT > 0);
-            Assert.True(f.WxRainT > sim3.T.WX.RainLockT, "阴: 时长 ×YinLastK");
-            Assert.Contains(sim3.WxZones, z => z.Kind == WxForm.Rain);
+            Run(sim, 1.5f, new[] { d }, () => d.Hp < h);
+            Assert.Contains(sim.WxZones, z => z.Kind == WxForm.Rain && z.Owner == p);
+            // 再切回风
+            Assert.True(sim.WxCycleInner(p)); Assert.Equal(Wx.Wood, p.WxInnerEl);
+            // 只有一套的切不了
+            var (sim2, q) = W("qingyun"); Assert.False(sim2.WxCycleInner(q));
+        }
+
+        static float SkillPalmSpeed(Sim sim, Actor p, Actor d)
+        {
+            p.PalmCd = 0; p.Ling = p.MaxLing;
+            Assert.True(sim.FireWave(p, d.Chest, d, true));
+            var w = p.Palms.First(x => x.State == WState.Fly); float s = w.Speed; w.State = WState.Idle; return s;
+        }
+
+        /// <summary>身前悬着同一行(化后同名也算)的元素: 加一档并用掉它一次; 不同行不加成也不消耗。</summary>
+        [Fact]
+        public void Same_line_element_in_front_boosts_and_is_consumed()
+        {
+            // 阳(青云 金/剑芒): 威力再 ×BoostPowK
+            var (sim, p) = W("qingyun"); var X = sim.T.WX;
+            float plain = SkillDmg(sim, p, true);
+            p.WxEl = Wx.Metal; p.WxForm = WxForm.Jianmang; p.WxN = 2; p.WxAmt = 1; p.WxHoldT = 10;
+            float boosted = SkillDmg(sim, p, true);
+            Assert.Equal(plain * X.BoostPowK, boosted, 2); Assert.Equal(1, p.WxN); Assert.Equal(Wx.Metal, p.WxEl); Assert.True(LastSkillTag(sim, p, true).Boost);
+            Assert.Equal(1, p.WxSkillBoosts);
+            boosted = SkillDmg(sim, p, false); Assert.Equal(Wx.None, p.WxEl);      // 用完最后一次就散
+            p.WxEl = Wx.Earth; p.WxForm = WxForm.Plain; p.WxN = 1; p.WxAmt = 1; p.WxHoldT = 10;
+            Assert.Equal(plain, SkillDmg(sim, p, true), 2); Assert.Equal(1, p.WxN); Assert.Equal(Wx.Earth, p.WxEl);      // 不同行: 不加成、不消耗
+            // 阴(雾都 水/雾): 时长再 ×BoostLastK
+            var (s2, q) = W("wudu");
+            SkillDmg(s2, q, false); Assert.Equal(X.YinLastK, LastSkillTag(s2, q, false).LastK, 3);
+            q.WxEl = Wx.Water; q.WxForm = WxForm.Fog; q.WxN = 1; q.WxAmt = 1; q.WxHoldT = 10;
+            SkillDmg(s2, q, false); Assert.Equal(X.YinLastK * X.BoostLastK, LastSkillTag(s2, q, false).LastK, 3); Assert.Equal(Wx.None, q.WxEl);
+            // 化后同名也算: 风雨楼体内雨(水), 身前是摄来的水(化成雨)
+            var (s3, r) = W("fengyu"); s3.WxCycleInner(r);
+            r.WxEl = Wx.Water; r.WxForm = s3.WxFormOf(r, Wx.Water); r.WxN = 1; r.WxAmt = 1; r.WxHoldT = 10;
+            SkillDmg(s3, r, false); Assert.True(LastSkillTag(s3, r, false).Boost);
+            // 风雨楼体内风时, 身前的水(雨)不同行
+            r.WxEl = Wx.Water; r.WxForm = WxForm.Rain; r.WxN = 1; r.WxHoldT = 10; s3.WxCycleInner(r);
+            SkillDmg(s3, r, false); Assert.False(LastSkillTag(s3, r, false).Boost); Assert.Equal(1, r.WxN);
+        }
+
+        /// <summary>没修五行心法的人没有妙诀/掌诀(凡人、杂兵、去掉心法的人); 不开五行时按旧规矩能出。</summary>
+        [Fact]
+        public void No_wuxing_gongfa_no_miaojue_or_zhangjue()
+        {
+            var (sim, p) = W("qingyun"); p.Gongfa.RemoveAll(g => g.Id == "qingyun"); sim.CalcStats(p); p.Ling = p.MaxLing;
+            Assert.False(sim.WxSkillOk(p)); Assert.False(sim.WxInnerCur(p, out _));
+            Assert.False(sim.FireSword(p, new Vec3(0, 1, 20), null, null, true));
+            Assert.False(sim.FireWave(p, new Vec3(0, 1, 20), null, true));
+            Assert.True(sim.FireSword(p, new Vec3(0, 1, 20), null, null), "普通飞剑照常");
+            sim.Step(Dt); Assert.Equal(Wx.None, p.WxInnerEl); Assert.Equal(0, p.WxInnerN);
+            sim.T.WX.On = false; p.BeamCd = 0; Assert.True(sim.FireSword(p, new Vec3(0, 1, 20), null, null, true), "不开五行: 旧规矩"); sim.T.WX.On = true;
+            var m = sim.CreateActor(new ActorSpec { Kind = "soldier", Name = "兵", Team = Team.Enemy, Realm = 0, X = 1, Z = 1, Loadout = new Loadout { Swords = 0, Palm = true, Pofog = 2 }, Ai = new AiState() });
+            m.Gongfa = Sects.GongfaOf("qingyun"); sim.EnsurePools(m); m.Ling = 999;
+            Assert.False(sim.WxSkillOk(m), "凡人");
+            Assert.False(sim.FireWave(m, new Vec3(0, 1, 20), null, true));
+        }
+
+        /// <summary>AI 按局面切体内五行: 要追(远)用风、近处压锁定用雨、残血要跑用风。</summary>
+        [Fact]
+        public void Ai_switches_inner_element_by_situation()
+        {
+            var (sim, p) = W("qingyun");
+            var A = sim.CreateActor(new ActorSpec { Kind = "fighter", Name = "风雨楼", Team = Team.Player, Realm = 1, Stage = 2, X = 0, Z = 0, Loadout = Sects.LoadoutOf("fengyu"), Ai = new AiState { Skill = .8f } });
+            Sects.Apply(A, "fengyu"); sim.EnsurePools(A); sim.CalcStats(A); A.Hp = A.MaxHp; A.Ling = A.MaxLing; sim.Step(Dt);
+            var e = Dummy(sim, 0, 40);
+            Assert.Equal(Wx.Wood, A.WxInnerEl);
+            e.Pos = new Vec3(0, 0, 15); sim.UpdateBoxes(e); sim.WxAiStep(A, e);
+            Assert.Equal(Wx.Water, A.WxInnerEl);      // 近: 雨
+            e.Pos = new Vec3(0, 0, 45); sim.UpdateBoxes(e); sim.WxAiStep(A, e);
+            Assert.Equal(Wx.Wood, A.WxInnerEl);      // 远, 要追: 风
+            e.Pos = new Vec3(0, 0, 15); sim.UpdateBoxes(e); A.Hp = A.MaxHp * .3f; sim.WxAiStep(A, e);
+            Assert.Equal(Wx.Wood, A.WxInnerEl);      // 残血要跑: 风
+            Assert.True(A.WxInnerSwitches >= 2);
+        }
+
+        /// <summary>同境界两人(一个玩家一个 AI、敌我两边)出同一招, 威力与效果一致。</summary>
+        [Fact]
+        public void Same_realm_same_miaojue()
+        {
+            var (sim, p) = W("fengyu");
+            Actor Mk(Team t, float x) { var a = sim.CreateActor(new ActorSpec { Kind = "fighter", Name = "x", Team = t, Realm = 1, Stage = 2, X = x, Z = 0, Loadout = Sects.LoadoutOf("fengyu"), Ai = new AiState() }); Sects.Apply(a, "fengyu"); sim.EnsurePools(a); sim.CalcStats(a); a.Ling = a.MaxLing; return a; }
+            var A = Mk(Team.Player, -3); var B = Mk(Team.Enemy, 3);
+            foreach (var beam in new[] { true, false })
+            {
+                float da = SkillDmg(sim, A, beam), db = SkillDmg(sim, B, beam);
+                Assert.Equal(da, db, 3);
+                var ta = LastSkillTag(sim, A, beam); var tb = LastSkillTag(sim, B, beam);
+                Assert.Equal(ta.Form, tb.Form); Assert.Equal(ta.LastK, tb.LastK, 4); Assert.Equal(ta.Pierce, tb.Pierce);
+            }
         }
 
         // ---------------- 摄取 ----------------
@@ -399,9 +518,10 @@ namespace Qingyun.Core.Tests
         public void Keybinds_are_free_and_net_mapped()
         {
             var t = new KeyBindTable();
-            foreach (var id in new[] { "wx_draw", "wx_cast", "wx_imbue" }) { Assert.NotNull(KeyBindTable.Find(id)); foreach (var c in t.Codes(id)) Assert.Null(t.Conflict(id, c)); }
+            var ids = new[] { "wx_draw", "wx_cast", "wx_imbue", "wx_cycle" };
+            foreach (var id in ids) { Assert.NotNull(KeyBindTable.Find(id)); Assert.NotEmpty(t.Codes(id)); foreach (var c in t.Codes(id)) Assert.Null(t.Conflict(id, c)); }
             string wire = System.IO.File.ReadAllText(System.IO.Path.Combine(H.Root(), "UnityProject", "Assets", "_Qingyun", "Net", "Pure", "WireTypes.cs"));
-            foreach (var id in new[] { "wx_draw", "wx_cast", "wx_imbue" }) Assert.Contains("\"" + id + "\"", wire);
+            foreach (var id in ids) Assert.Contains("\"" + id + "\"", wire);
         }
 
         /// <summary>房间 3v3(AI 对 AI): 确实用了五行, 且从没在没摄取的情况下得到元素。</summary>
@@ -424,7 +544,8 @@ namespace Qingyun.Core.Tests
                 foreach (var a in prevEl.Keys) { draws += a.WxDraws; uses += a.WxCasts + a.WxImbues + a.WxSkillFires; _out.WriteLine($"{map} {a.Sect}: 摄{a.WxDraws} 放{a.WxCasts} 附{a.WxImbues} 妙诀掌诀{a.WxSkillFires} 附中{a.WxImbueHits} 烧{a.WxBurnDealt:0} 回{a.WxHealed:0}"); }
             }
             Assert.Equal(0, bad);
-            Assert.True(draws > 4, "draws=" + draws); Assert.True(uses > 4, "uses=" + uses);
+            // 2026-12-06 妙诀/掌诀随心法修成: 带这两招的 AI 只摄与体内五行同一行的来源(演武场/云海多半没有), 所以不再要求摄取次数; 妙诀/掌诀照用
+            Assert.True(uses > 4, "uses=" + uses + " draws=" + draws);
         }
     }
 }

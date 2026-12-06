@@ -154,8 +154,9 @@ namespace Qingyun.Net.Wire
         public const short WxDraw = 15;        // "wx_draw"  -> Sim.KeyWxDraw  (基础五行诀·摄取)
         public const short WxCast = 16;        // "wx_cast"  -> Sim.KeyWxCast  (放)
         public const short WxImbue = 17;       // "wx_imbue" -> Sim.KeyWxImbue (附)
+        public const short WxCycle = 18;       // "wx_cycle" -> Sim.KeyWxCycle (切换体内五行)
 
-        private static readonly string[] Names = { null, "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra", "xuefu", "panshu", "tiyun", "jiangang", "nizhong", "xfn+", "xfn-", "wx_draw", "wx_cast", "wx_imbue" };
+        private static readonly string[] Names = { null, "piao", "you+", "you-", "yudeng", "seal", "roar", "vajra", "xuefu", "panshu", "tiyun", "jiangang", "nizhong", "xfn+", "xfn-", "wx_draw", "wx_cast", "wx_imbue", "wx_cycle" };
 
         /// <summary>动作字符串 -> Arg; 不是门派动作返回 0。</summary>
         public static short FromString(string a)

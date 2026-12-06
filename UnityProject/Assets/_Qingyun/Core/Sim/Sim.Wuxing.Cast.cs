@@ -194,25 +194,25 @@ namespace Qingyun.Core
             }
         }
 
-        // ================= 五行妙诀(原破雾) / 五行掌诀(原破雾掌) =================
-        /// <summary>威力系数: 空气(AirAmt) → PowAir, 满一团(1) → PowFull, 中间线性。</summary>
-        public float WxSkillPowK(float amt) => WX.PowAir + (WX.PowFull - WX.PowAir) * (MathF.Min(1, MathF.Max(0, amt)) - WX.AirAmt) / MathF.Max(.01f, 1 - WX.AirAmt);
+        // ================= 五行妙诀(原破雾) / 五行掌诀(原破雾掌): 随心法修成, 五行养在体内 =================
+        /// <summary>出手时身前悬着的一团能不能给体内五行加成: 同一行(化后同名也算, 同一人同一行化成的样子相同)才算。</summary>
+        public bool WxSkillBoostable(Actor A, WxAffinity af) => A.WxEl != Wx.None && A.WxN > 0 && A.WxDrawT <= 0 && A.WxEl == af.El;
 
         /// <summary>
-        /// 挂在 FireSword(妙诀, 拈花指除外) / FireWave(掌诀) 出手成功处: 吃掉身前悬着的整团(没有就当场抽一点空气, 不费时不费法力),
-        /// 威力 ×WxSkillPowK(量); 阳的心法这一行再 ×YangPowK, 阴的带出的时长 ×YinLastK。妙诀带「放」的性质, 掌诀带「附」的性质。
+        /// 挂在 FireSword(妙诀, 拈花指除外) / FireWave(掌诀) 出手成功处: 出当前体内五行这一行(Actor.WxInnerIdx), 不吃身前那团、不抽空气(法力已在出手处照原来付过)。
+        /// 阳的心法威力 ×YangPowK, 阴的带出的时长 ×YinLastK; 身前悬着同一行的元素时再提高一档(阳 ×BoostPowK 威力 / 阴 ×BoostLastK 时长), 用掉那一团一次。
+        /// 妙诀带「放」的性质, 掌诀带「附」的性质。
         /// </summary>
         void WxSkillFire(Actor A, Weapon w, bool beam)
         {
-            if (A == null || w == null || !WxCanUse(A)) return;
-            Wx el; WxForm f; float amt;
-            bool air = !(A.WxEl != Wx.None && A.WxN > 0);
-            if (!air) { el = A.WxEl; f = A.WxForm; amt = A.WxAmt; A.WxN = 1; WxUse(A); }
-            else { el = WxAirElOf(A); f = WX.AirTransforms ? WxFormOf(A, el) : WxForm.Plain; amt = WX.AirAmt; }
-            bool aff = (!air || WX.AirTransforms) & WxAffinityOf(A, el, out var af);      // 空气那一点化不成形: 只带本行本性, 不算阴阳
-            float k = WxSkillPowK(amt) * (aff && af.Yang ? WX.YangPowK : 1);
+            if (A == null || w == null || !WxInnerCur(A, out var af)) return;
+            Wx el = af.El; WxForm f = af.Form;
+            bool boost = WxSkillBoostable(A, af);
+            if (boost) { WxUse(A); A.WxSkillBoosts++; }
+            float k = af.Yang ? WX.YangPowK * (boost ? WX.BoostPowK : 1) : 1;
+            float L = af.Yang ? 1 : WX.YinLastK * (boost ? WX.BoostLastK : 1);
             w.Dmg *= k;
-            var tag = new WxTag { El = el, Form = f, Skill = true, Beam = beam, Amt = amt, LastK = aff && !af.Yang ? WX.YinLastK : 1 };
+            var tag = new WxTag { El = el, Form = f, Skill = true, Beam = beam, Amt = 1, Boost = boost, LastK = L };
             if (beam) tag.Pierce = f == WxForm.Jianmang ? WX.MangPierce + 1 : (f == WxForm.Plain && el == Wx.Metal ? 1 : 0);      // 放金 = 穿人
             else { WxImbueMods(w, el, f); if (f == WxForm.Jianmang) tag.Pierce = WX.MangPierce; }
             _wxW[w] = tag; A.WxSkillFires++;
@@ -222,18 +222,18 @@ namespace Qingyun.Core
         /// <summary>五行妙诀命中: 带这一行「放」的性质(放金穿人、放木定身、放水回自己的血、放火点着、放土撞飞; 风裹自己、雨幕/雾/灯火落在命中处或身边), 时长 ×LastK, 区域随量变小。</summary>
         void WxSkillBeamHit(Actor B, Weapon w, WxTag tg)
         {
-            var A = w.Owner; float L = tg.LastK, a = MathF.Min(1, tg.Amt);
+            var A = w.Owner; float L = tg.LastK;
             switch (tg.Form)
             {
                 case WxForm.Wind: if (A != null) A.WxWindT = MathF.Max(A.WxWindT, WX.WindT * L); break;
-                case WxForm.Rain: if (A != null) WxAddZone(A, WxForm.Rain, B.Chest, WX.RainR, WX.RainLife * L * a); B.WxRainT = MathF.Max(B.WxRainT, WX.RainLockT * L); break;
-                case WxForm.Fog: if (A != null) WxSpawnMist(A, B.Chest, WX.FogHitR, WX.FogHitLife * L * a); break;
-                case WxForm.Lamp: if (A != null) WxAddZone(A, WxForm.Lamp, A.Chest + new Vec3(0, 1.2f, 0), WX.LampR, WX.LampLife * L * a); break;
+                case WxForm.Rain: if (A != null) WxAddZone(A, WxForm.Rain, B.Chest, WX.RainR, WX.RainLife * L); B.WxRainT = MathF.Max(B.WxRainT, WX.RainLockT * L); break;
+                case WxForm.Fog: if (A != null) WxSpawnMist(A, B.Chest, WX.FogHitR, WX.FogHitLife * L); break;
+                case WxForm.Lamp: if (A != null) WxAddZone(A, WxForm.Lamp, A.Chest + new Vec3(0, 1.2f, 0), WX.LampR, WX.LampLife * L); break;
                 case WxForm.Plain:
                     switch (tg.El)
                     {
                         case Wx.Wood: if (!B.Fly) RootActor(B, WX.VineRoot * L); break;      // 定身只定得住脚踏实地的(腾云的定不住)
-                        case Wx.Water: if (A != null) { float t = WX.HealT * L; A.WxHealT = t; A.WxHealRate = A.MaxHp * WX.HealFrac * a / t; } break;
+                        case Wx.Water: if (A != null) { float t = WX.HealT * L; A.WxHealT = t; A.WxHealRate = A.MaxHp * WX.HealFrac / t; } break;
                         case Wx.Fire: WxIgnite(B, WX.BurnT * L, WX.BurnDps, A); break;
                         case Wx.Earth:
                             {
@@ -436,13 +436,22 @@ namespace Qingyun.Core
         public void WxAiStep(Actor A, Actor T2)
         {
             var ai = A.Ai; if (ai == null || Mode != GameMode.Fight || Ready > 0) return;
+            {
+                bool ok = T2 != null && !T2.Dead && !T2.Gone && T2.Team != A.Team;
+                WxAiInner(A, T2, ok, ok ? A.Chest.DistanceTo(T2.Chest) : 999);      // 体内五行有几套的(风雨楼 风/雨): 按局面切; 切换不耗法力、不占出手, 摄取中也能切
+            }
             if (A.WxDrawT > 0 || A.Stagger > 0 || A.CtlW != null || A.TiaoxiT > 0 || A.MergeT > 0 || A.BloodT > 0) return;
             bool tOk = T2 != null && !T2.Dead && !T2.Gone && T2.Team != A.Team; float dT = tOk ? A.Chest.DistanceTo(T2.Chest) : 999;
             float sk = ai.Skill;
-            bool forSkill = (A.Loadout.Pofog > 0 && !A.Loadout.Nianhua) || A.Loadout.Palm;      // 带五行妙诀/掌诀: 摄来的一团留给它们吃(放/附另花法力、还要用掉一团)
+            bool hasSkill = WxInnerCur(A, out var inner) && ((A.Loadout.Pofog > 0 && !A.Loadout.Nianhua) || A.Loadout.Palm);
             bool holding = A.WxEl != Wx.None && A.WxN > 0;
-            if (holding && !(forSkill && A.WxHoldT > 3)) { if (A.ZhefuT <= 0) WxAiUse(A, T2, tOk, dT); return; }      // 蛰伏中可以摄, 不出手; 留给妙诀/掌诀的那团快散了才放/附
-            if (holding && A.WxAmt >= WX.AmtMax - .01f) return;      // 已经满一团: 等妙诀/掌诀
+            if (holding)
+            {
+                // 和体内五行同一行的一团留着给妙诀/掌诀吃加成(快散了才照常放/附; 火悬着耗法力, 不留); 不同行照常放/附
+                bool keep = hasSkill && WxSkillBoostable(A, inner) && A.WxEl != Wx.Fire && A.WxHoldT > 3;
+                if (!keep && A.ZhefuT <= 0) WxAiUse(A, T2, tOk, dT);      // 蛰伏中可以摄, 不出手
+                return;
+            }
             if (tOk && T2.Realm <= 0) return;      // 正对着凡人: 一剑就倒, 不值得停下来摄
             if (A.WxPend != Wx.None || Time - A.WxEmptyT < WX.AiGap || A.Ling < WX.DrawCost + WxAiKeep(A) || WxThreatened(A)) return;
             if (WxRng.Next() > .35f + .5f * sk) return;
@@ -454,9 +463,8 @@ namespace Qingyun.Core
             {
                 if (s.Kind == WxSrcKind.Part && !s.Slow) continue;      // AI 不摄会掉耐久的部件(门、梯、柱、灯塔、阵眼…分不清是谁家的, 摄了会拆自家的阵、惊动守军); 只摄打不坏的部件、地面、雾、残骸
                 if (s.Kind == WxSrcKind.Mist && s.Mist.Team == A.Team) continue;      // 自家的雾(邪修在里面回蓝、藏身)不去抽; 抽敌人的雾正好破雾
-                if (s.Kind == WxSrcKind.Air) continue;      // 空气那一点不值得停下来摄(妙诀/掌诀出手时自己会抽)
-                if (holding && s.El != A.WxEl) continue;      // 手里有一团没满: 只补同一行(换一行旧的就散了)
-                if (forSkill && s.El == Wx.Fire && !holding) continue;      // 留给妙诀/掌诀的不摄火(火悬着一直耗法力)
+                if (s.Kind == WxSrcKind.Air) continue;      // 空气那一点不值得停下来摄
+                if (hasSkill && s.El != inner.El) continue;      // 带妙诀/掌诀的: 法力先紧着这两招, 只摄与体内五行同一行的(留着吃加成); 摄别的行再放/附, 法力就挤掉了本门的招(驰援守阵邪修、邪四代打都因此漂移)
                 float sc = s.El == Wx.Fire ? 1.2f : s.El == Wx.Metal ? 1f : s.El == Wx.Wood ? 1f : s.El == Wx.Earth ? .7f : .6f;
                 if (s.El == Wx.Water && hurt) sc += 3;
                 if (melee && s.El == Wx.Metal) sc += 1.5f;
@@ -473,6 +481,26 @@ namespace Qingyun.Core
         float WxAiKeep(Actor A) => MathF.Max(WX.AiReserve * A.MaxLing, WxAiBigKeep(A));
         /// <summary>带幽冥刺的: 摄/放之后法力要够蓄一发幽冥刺(带判书再加判书一张), 跟风雨楼 AI 起蓄的门槛一致。</summary>
         float WxAiBigKeep(Actor A) => A.Loadout.Youming ? A.MaxLing * (YoumingCostK + .12f) + (A.Loadout.Panshu && T.FABAO.TryGetValue("panshu", out var F) ? F.Cost : 0) : 0;
+
+        /// <summary>
+        /// AI 切换体内五行(只有一套的不切): 每套按局面打分, 挑最高的。
+        /// 风: 要追(对面在雨幕够不着的地方)、要跑(残血 / 有来剑)。雨: 对面在雨幕距离内——遮蔽、压对方锁定。
+        /// 其他形(日后进阶心法)暂按 0 分, 不主动切走。
+        /// </summary>
+        void WxAiInner(Actor A, Actor T2, bool tOk, float dT)
+        {
+            int n = WxInnerCount(A); if (n < 2) return;
+            bool run = A.Hp < A.MaxHp * .45f || WxThreatened(A), chase = tOk && dT > WX.RainRange;
+            Wx best = Wx.None; float bs = -99;
+            for (int i = 0; i < n; i++)
+            {
+                if (!WxInnerAt(A, i, out var a)) continue;
+                float sc = a.Form == WxForm.Wind ? (run || chase ? 2 : 0) : a.Form == WxForm.Rain ? (tOk && !chase ? 1 : 0) : 0;
+                if (a.El == A.WxInnerEl) sc += .25f;      // 差不多时不来回切
+                if (sc > bs) { bs = sc; best = a.El; }
+            }
+            if (best != Wx.None && best != A.WxInnerEl) WxSetInner(A, best);
+        }
 
         Actor WxHurtAlly(Actor A, float frac)
         {

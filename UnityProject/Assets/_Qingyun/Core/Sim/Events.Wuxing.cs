@@ -30,5 +30,7 @@ namespace Qingyun.Core
         public virtual void WxWallRaised(Structure s, Actor by) { }
         /// <summary>土墙没了(broken = 被打穿; 否则到时自己塌)。</summary>
         public virtual void WxWallGone(Structure s, bool broken) { }
+        /// <summary>切换了体内五行(五行妙诀/掌诀之后出 el/form 这一行; 当前值也在 a.WxInnerEl / WxInnerForm)。</summary>
+        public virtual void WxInnerSwitch(Actor a, Wx el, WxForm form) { }
     }
 }

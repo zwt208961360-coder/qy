@@ -125,6 +125,7 @@ namespace Qingyun.Game
             if (Pressed("wx_draw") && !ctl) Do("wx_draw", (s, a) => s.KeyWxDraw(a));      // 基础五行诀: 摄取
             if (Pressed("wx_cast") && !ctl) Do("wx_cast", (s, a) => s.KeyWxCast(a));      // 放
             if (Pressed("wx_imbue") && !ctl) Do("wx_imbue", (s, a) => s.KeyWxImbue(a));  // 附(下一次出手)
+            if (Pressed("wx_cycle") && !ctl) Do("wx_cycle", (s, a) => s.KeyWxCycle(a));  // 切换体内五行
             if (Pressed("mist") && !ctl) Do("mist", (s, a) => s.KeyMist(a));
             if (Pressed("sword") && !ctl) Do("sword", (s, a) => s.PressAct(a, "sword"));
             if (Pressed("guard") && !ctl) Do("gd+K", (s, a) => s.GuardDown(a, DefKind.Sword)); if (Released("guard")) Do("gd-K", (s, a) => s.GuardUp(a, DefKind.Sword));

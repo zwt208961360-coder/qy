@@ -46,7 +46,7 @@ namespace Qingyun.Core
         /// </summary>
         public bool FireSword(Actor A, Vec3? point, Actor tgtAct, Weapon interceptW, bool beam = false)
         {
-            if (A.Dead || A.Stagger > 0 || (beam ? (A.BeamCd > 0 || (A.Loadout.Pofog == 0 && !A.Loadout.Nianhua)) : A.SwordCd > 0)) return false;
+            if (A.Dead || A.Stagger > 0 || (beam ? (A.BeamCd > 0 || (A.Loadout.Pofog == 0 && !A.Loadout.Nianhua) || (!A.Loadout.Nianhua && !WxSkillOk(A))) : A.SwordCd > 0)) return false;      // 五行妙诀要修了五行心法(Sim.Wuxing.cs WxSkillOk)
             var list = beam ? A.Beams : AtkList(A);
             var w = PickOrbit(list); if (w == null) return false;
             var F = WeaponF(w); float q = w.Q, cost = F.Cost * CostK(q);
@@ -66,7 +66,7 @@ namespace Qingyun.Core
                 if (adv) { w.Life *= AdvK(T.Pofog.AdvRange); w.Dmg *= AdvK(T.Pofog.AdvDmg); }
             }
             if (beam) { A.BeamCd = F.Cd; if (A.IsPlayer) Events.Banner(A.Loadout.Nianhua ? "拈花指" : "五行妙诀", 1); } else A.SwordCd = F.Cd;
-            if (beam && !A.Loadout.Nianhua) WxSkillFire(A, w, true);      // 五行妙诀: 吃掉身前的一团(或抽一点空气), 威力按量(Sim.Wuxing.Cast.cs)
+            if (beam && !A.Loadout.Nianhua) WxSkillFire(A, w, true);      // 五行妙诀: 出体内五行这一行; 身前悬着同一行的元素时加一档(Sim.Wuxing.Cast.cs)
             WxOnFire(A, w);      // 五行诀: 附着的一团附到这一件上(Sim.Wuxing.Cast.cs)
             A.CastT = .35f; Sfx("xiu"); return true;
         }
@@ -80,6 +80,7 @@ namespace Qingyun.Core
         {
             var F = palm ? T.Palm : T.Wave; var list = palm ? A.Palms : A.Waves;
             if (!(palm ? A.Loadout.Palm : A.Loadout.Wave) || (palm ? A.PalmCd : A.WaveCd) > 0 || A.Ling < F.Cost || A.Dead || A.Stagger > 0) return false;
+            if (palm && !WxSkillOk(A)) return false;      // 五行掌诀要修了五行心法
             Weapon w = null; for (int i = 0; i < list.Count; i++) if (list[i].State == WState.Idle) { w = list[i]; break; }
             if (w == null) return false;
             float scale = MathF.Max(1f, MathF.Min(2.2f, chargeScale));

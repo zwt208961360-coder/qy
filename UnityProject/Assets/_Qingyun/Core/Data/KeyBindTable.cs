@@ -66,6 +66,7 @@ namespace Qingyun.Core
             A("wx_draw", "五行·摄取(对准什么摄什么)", Fab, BindCtx.Fight, "T"),
             A("wx_cast", "五行·放", Fab, BindCtx.Fight, "N", "Mouse3"),
             A("wx_imbue", "五行·附(下一次出手)", Fab, BindCtx.Fight, "M", "Mouse4"),
+            A("wx_cycle", "切换体内五行(妙诀/掌诀出哪一行)", Fab, BindCtx.Fight, "O"),      // Sim.KeyWxCycle; 风雨楼 风 ↔ 雨
         };
 
         /// <summary>不能绑定的键: Esc(取消/菜单)、F2(开发面板)、Tab(跳过剧情/观战切换)。</summary>

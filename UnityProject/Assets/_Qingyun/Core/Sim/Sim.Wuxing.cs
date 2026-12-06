@@ -9,8 +9,15 @@ namespace Qingyun.Core
         // ---- 身前悬着的一团 ----
         /// <summary>悬着的元素(None = 没有)。WxForm = 被心法化成的样子; WxN = 还能用几次; WxHoldT = 再过几秒不出手就散。</summary>
         public Wx WxEl; public WxForm WxForm; public int WxN; public float WxHoldT;
-        /// <summary>这一团的能量量(满一团 = 1, 空气 0.25; 见 WuxingTune.Amt*)。五行妙诀/掌诀的威力按它算。</summary>
+        /// <summary>这一团的能量量(满一团 = 1, 空气 0.25; 见 WuxingTune.Amt*)。</summary>
         public float WxAmt; public int WxSkillFires;
+        // ---- 体内五行(心法修成, 五行妙诀/掌诀出这一行) ----
+        /// <summary>当前用的是第几套体内五行(按 Sim.WxInnerAt 的顺序; 只有一套时恒为 0)。切换: Sim.WxCycleInner / KeyWxCycle。</summary>
+        public int WxInnerIdx;
+        /// <summary>当前体内五行(每帧由 Sim 刷新; None = 没修五行心法, 没有妙诀/掌诀)。WxInnerN = 一共几套(≥2 时可切换)。</summary>
+        public Wx WxInnerEl; public WxForm WxInnerForm; public int WxInnerN;
+        /// <summary>统计: 妙诀/掌诀吃到同一行加成的次数、切换次数。</summary>
+        public int WxSkillBoosts, WxInnerSwitches;
         // ---- 摄取中 ----
         /// <summary>&gt;0 = 正在摄取, 剩余秒数; WxDrawMax = 这次摄取总时长(进度 = 1 − WxDrawT/WxDrawMax)。WxSrc = 正在摄的来源(含元素与位置)。</summary>
         public float WxDrawT, WxDrawMax; public WxSrc WxSrc;
@@ -42,8 +49,9 @@ namespace Qingyun.Core
         public float Dist;
     }
 
-    /// <summary>附在一件法宝上(或五行诀自己放出去的金针/藤蔓/火)的五行。Shot = 五行诀放出的飞行物; Pierce = 还能再穿几人。</summary>
-    public sealed class WxTag { public Wx El; public WxForm Form; public bool Shot; public int Pierce; public bool Skill, Beam; public float Amt, LastK = 1; }
+    /// <summary>附在一件法宝上(或五行诀自己放出去的金针/藤蔓/火)的五行。Shot = 五行诀放出的飞行物; Pierce = 还能再穿几人。
+    /// Skill =五行妙诀/掌诀(Beam 区分; El/Form = 出手时的体内五行); Boost = 吃到了身前同一行的加成; Amt 恒为 1(旧字段, 画面按它画包裹大小)。</summary>
+    public sealed class WxTag { public Wx El; public WxForm Form; public bool Shot; public int Pierce; public bool Skill, Beam, Boost; public float Amt, LastK = 1; }
 
     /// <summary>雨幕 / 灯火这类留在场上一段时间的五行区域。</summary>
     public sealed class WxZone { public WxForm Kind; public Vec3 C; public float R, Life, Max; public Team Team; public Actor Owner; }
@@ -75,6 +83,72 @@ namespace Qingyun.Core
             return false;
         }
         public WxForm WxFormOf(Actor A, Wx el) => WxAffinityOf(A, el, out var a) ? a.Form : WxForm.Plain;
+
+        // ---------------- 体内五行(五行妙诀/掌诀随心法修成) ----------------
+        /// <summary>
+        /// A 的第 i 套体内五行: 按功法列表顺序数心法占的格子, 同一行只算第一门(同 WxAffinityOf)。
+        /// 例: 风雨楼(听雨诀 + 雾都诀)= 风(阴木)、雨(阴水)两套, 雾都诀的水已被听雨诀占了不另算。
+        /// </summary>
+        public bool WxInnerAt(Actor A, int i, out WxAffinity aff)
+        {
+            aff = default; if (A?.Gongfa == null || i < 0) return false;
+            int n = 0;
+            foreach (var g in A.Gongfa)
+            {
+                if (g.Lv <= 0 || !Wuxing.Gongfa.TryGetValue(g.Id, out var arr)) continue;
+                foreach (var a in arr)
+                {
+                    if (!WxAffinityOf(A, a.El, out var first) || first.Form != a.Form || first.Yang != a.Yang) continue;      // 这一行前面已有别的心法占了
+                    if (n++ == i) { aff = a; return true; }
+                }
+            }
+            return false;
+        }
+        /// <summary>A 一共有几套体内五行(0 = 没修五行心法)。</summary>
+        public int WxInnerCount(Actor A) { int n = 0; while (WxInnerAt(A, n, out _)) n++; return n; }
+
+        /// <summary>
+        /// 能不能出五行妙诀/掌诀: 要能用五行(修士、不是冲关中的周牧这类)且修了五行心法。凡人、没有五行心法的人没有这两招。
+        /// 不开五行(WX.On = false, 平衡对照)时按旧规矩: 装备了就能出, 不带五行效果。
+        /// </summary>
+        public bool WxSkillOk(Actor A) => !WX.On || (WxCanUse(A) && WxInnerAt(A, 0, out _));
+
+        /// <summary>当前体内五行(妙诀/掌诀出这一行)。没有返回 false。</summary>
+        public bool WxInnerCur(Actor A, out WxAffinity aff)
+        {
+            aff = default; if (A == null || !WX.On || !WxCanUse(A)) return false;
+            int n = WxInnerCount(A); if (n == 0) return false;
+            if (A.WxInnerIdx < 0 || A.WxInnerIdx >= n) A.WxInnerIdx = 0;
+            return WxInnerAt(A, A.WxInnerIdx, out aff);
+        }
+
+        /// <summary>刷新 Actor.WxInnerEl / WxInnerForm / WxInnerN(给画面读; 心法变了也跟着变)。</summary>
+        void WxInnerRefresh(Actor A)
+        {
+            if (WxInnerCur(A, out var a)) { A.WxInnerEl = a.El; A.WxInnerForm = a.Form; A.WxInnerN = WxInnerCount(A); }
+            else { A.WxInnerEl = Wx.None; A.WxInnerForm = WxForm.Plain; A.WxInnerN = 0; }
+        }
+
+        /// <summary>切到下一套体内五行(玩家与 AI 同一入口)。只有一套或没有时返回 false。不耗法力、不占出手。</summary>
+        public bool WxCycleInner(Actor A)
+        {
+            if (A == null || A.Dead || !WX.On || !WxCanUse(A)) return false;
+            int n = WxInnerCount(A); if (n < 2) return false;
+            A.WxInnerIdx = (A.WxInnerIdx + 1) % n; A.WxInnerSwitches++;
+            WxInnerRefresh(A);
+            Events.WxInnerSwitch(A, A.WxInnerEl, A.WxInnerForm);
+            if (A.IsPlayer) Events.Hint("体内五行·" + Wuxing.Label(A.WxInnerEl, A.WxInnerForm), 1.2f);
+            return true;
+        }
+
+        /// <summary>切到指定的一行(AI 用; 已经是或没有这一行返回 false)。</summary>
+        public bool WxSetInner(Actor A, Wx el)
+        {
+            if (A == null || !WX.On || !WxCanUse(A) || A.WxInnerEl == el) return false;
+            int n = WxInnerCount(A);
+            for (int i = 0; i < n; i++) if (WxInnerAt(A, i, out var a) && a.El == el) { A.WxInnerIdx = (i + n - 1) % n; return WxCycleInner(A); }
+            return false;
+        }
         public int WxUsesOf(Actor A, Wx el) => (WX.Uses.TryGetValue(el, out var n) ? n : 1) + (WxAffinityOf(A, el, out _) ? WX.AffinityUses : 0);
         public float WxDrawTimeOf(Actor A, WxSrc s) => WX.DrawT * (s.Slow ? WX.SlowK : 1) * (WxAffinityOf(A, s.El, out _) ? WX.AffinityDrawK : 1);
 
@@ -258,6 +332,7 @@ namespace Qingyun.Core
                 if (A.Dead || A.Gone) return;
             }
             WxStatusTick(A, dt);
+            WxInnerRefresh(A);
             if (Mode != GameMode.Fight) return;
             // 摄取
             if (A.WxDrawT > 0)
@@ -281,7 +356,13 @@ namespace Qingyun.Core
             if (A.WxPend != Wx.None) { A.WxPendT -= dt; if (A.WxPendT <= 0) A.WxPend = Wx.None; }
         }
 
-        // ================= 玩家按键(默认键见 KeyBindTable: wx_draw 摄取 T / wx_cast 放 N·侧键1 / wx_imbue 附 M·侧键2) =================
+        // ================= 玩家按键(默认键见 KeyBindTable: wx_draw 摄取 T / wx_cast 放 N·侧键1 / wx_imbue 附 M·侧键2 / wx_cycle 切换体内五行 O) =================
+        /// <summary>切换体内五行(一门心法对应几行的, 如风雨楼 风 ↔ 雨): 五行妙诀/掌诀出哪一行。</summary>
+        public void KeyWxCycle(Actor P)
+        {
+            if (P == null || P.Dead) return;
+            if (!WxCycleInner(P) && P.IsPlayer) Events.Hint(P.WxInnerN == 0 ? "未修五行心法" : "体内只有一行五行", 1.2f);
+        }
         /// <summary>摄取: 对准什么摄什么; 摄取中再按 = 取消。</summary>
         public void KeyWxDraw(Actor P)
         {

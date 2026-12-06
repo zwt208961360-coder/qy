@@ -15,11 +15,16 @@ namespace Qingyun.Core
     /// <summary>摄取来源的种类。</summary>
     public enum WxSrcKind { None, Part, Mist, Relic, Pillar, Ground, CloudSea, Air }
 
-    /// <summary>一门心法在五行里占的一格: 哪一行、阴还是阳、化成什么。</summary>
+    /// <summary>
+    /// 一门心法在五行里占的一格: 哪一行、阴还是阳、化成什么。同一格也是这门心法修出来的「体内五行」:
+    /// 修了它, 这一行养在体内, 五行妙诀/五行掌诀就出这一行(Miao / Zhang 是给 HUD 读的说明)。
+    /// </summary>
     public struct WxAffinity
     {
         public Wx El; public bool Yang; public WxForm Form;
-        public WxAffinity(Wx el, bool yang, WxForm form) { El = el; Yang = yang; Form = form; }
+        /// <summary>五行妙诀(远程一束, 带这一行「放」的性质)/ 五行掌诀(近身一掌, 带「附」的性质)在这一行的效果说明。</summary>
+        public string Miao, Zhang;
+        public WxAffinity(Wx el, bool yang, WxForm form, string miao = null, string zhang = null) { El = el; Yang = yang; Form = form; Miao = miao; Zhang = zhang; }
     }
 
     /// <summary>
@@ -87,14 +92,37 @@ namespace Qingyun.Core
         /// <summary>
         /// 心法 id → 占的格子。一门心法可以占一到两格(风雨楼 = 阴木 + 阴水)。
         /// 一个人修了几门心法都占同一行时, 取功法列表里排在前面的那门(风雨楼的听雨诀排在雾都诀前面, 所以风雨楼摄水化雨不化雾)。
+        /// 同一张表也是「心法 → 体内五行」: 修了哪门心法(层数 &gt; 0), 就有它每一格的五行妙诀/掌诀; 一门心法占两格的(风雨楼)可以切换(Sim.WxCycleInner)。
+        /// 日后的进阶心法在这里追加一项(或给已有心法的数组追加一格)即可带来别的行。
         /// </summary>
         public static readonly Dictionary<string, WxAffinity[]> Gongfa = new Dictionary<string, WxAffinity[]>
         {
-            ["qingyun"] = new[] { new WxAffinity(Wx.Metal, true, WxForm.Jianmang) },                                      // 青云剑诀: 阳金(乾、庚)
-            ["wudu"] = new[] { new WxAffinity(Wx.Water, false, WxForm.Fog) },                                             // 雾都诀: 阴水(癸)
-            ["tingyu"] = new[] { new WxAffinity(Wx.Wood, false, WxForm.Wind), new WxAffinity(Wx.Water, false, WxForm.Rain) },      // 风雨楼听雨诀: 阴木(巽) + 阴水
-            ["xindeng"] = new[] { new WxAffinity(Wx.Fire, false, WxForm.Lamp) },                                          // 心灯录: 阴火(丁)
+            ["qingyun"] = new[] { new WxAffinity(Wx.Metal, true, WxForm.Jianmang,      // 青云剑诀: 阳金(乾、庚)
+                "剑芒一束, 命中多穿两人", "掌风带锋锐: 伤害更高、更磨对方法宝, 多穿一人") },
+            ["wudu"] = new[] { new WxAffinity(Wx.Water, false, WxForm.Fog,      // 雾都诀: 阴水(癸)
+                "命中处留下一小团雾", "命中处炸出一小团雾") },
+            ["tingyu"] = new[] {      // 风雨楼听雨诀: 阴木(巽) + 阴水
+                new WxAffinity(Wx.Wood, false, WxForm.Wind, "命中后风裹自身: 移动加快", "掌风更快、转向更灵、追得更久"),
+                new WxAffinity(Wx.Water, false, WxForm.Rain, "命中处落一片雨幕(幕里的敌人锁不住幕外的人), 目标锁定距离变短", "命中挂「湿」, 目标锁定距离变短") },
+            ["xindeng"] = new[] { new WxAffinity(Wx.Fire, false, WxForm.Lamp,      // 心灯录: 阴火(丁)
+                "身边悬一盏灯: 照出匿踪与雾里的敌人, 灯下队友回气血", "命中后目标被「照见」") },
         };
+
+        /// <summary>体内五行的显示名: 「体内五行·剑芒」。</summary>
+        public static string InnerLabel(WxAffinity a) => a.El == Wx.None ? "" : "体内五行·" + Label(a.El, a.Form);
+
+        /// <summary>
+        /// 五行妙诀(beam)/ 五行掌诀的技能说明(HUD 技能栏、背包读): 「体内五行·X」+ 本行效果 + 阴阳 + 同一行加成。
+        /// </summary>
+        public static string SkillText(WxAffinity a, bool beam)
+        {
+            if (a.El == Wx.None) return "未修五行心法: 用不了";
+            string fx = beam ? a.Miao : a.Zhang;
+            if (string.IsNullOrEmpty(fx)) fx = beam ? "带" + Name(a.El) + "「放」的性质" : "带" + Name(a.El) + "「附」的性质";
+            return InnerLabel(a) + "(" + (a.Yang ? "阳" : "阴") + Name(a.El) + "): " + fx + "。"
+                + (a.Yang ? "阳偏爆发, 威力更足。" : "阴偏持续, 带出的状态更久。")
+                + "五行养在体内, 出手不需摄取, 只耗法力; 身前悬着同一行的元素时提高一档(用掉它一次)。";
+        }
 
         // ---------------- 第二步占位: 相克 / 相生 ----------------
         /// <summary>相克: 金克木、木克土、土克水、水克火、火克金(第二步的对撞用; 第一步不生效)。</summary>
@@ -176,12 +204,12 @@ namespace Qingyun.Core
         public float AmtPart = 1f, AmtRelic = .8f, AmtMist = .8f, AmtSlow = .6f, AirAmt = .25f, AmtMax = 1f;
         public Wx AirEl = Wx.Earth;       // 空气里五行都有: 摄空气得本门心法那一行(第一门); 没有五行心法的得土(空气配比先做均匀, 场景配比留到以后)
 
-        // —— 五行妙诀(原破雾) / 五行掌诀(原破雾掌) ——
-        // 出手时吃掉身前悬着的整团(没有就当场从空气里抽 AirAmt, 不费时不费法力), 威力 = 基础 × 线性(量): 空气 0.25 → ×PowAir(.75), 满一团 1 → ×PowFull(1.1)。
-        // 妙诀带这一行「放」的性质, 掌诀带这一行「附」的性质(化过的用化后的)。阳的心法(青云阳金)偏爆发: 威力再 ×YangPowK; 阴的偏持续: 带出的状态/区域时长 ×YinLastK。
-        public float PowAir = .75f, PowFull = 1.1f;
+        // —— 五行妙诀(原破雾) / 五行掌诀(原破雾掌): 随心法修成, 五行养在体内(2026-12-06 再定) ——
+        // 出手不吃身前那一团、不抽空气, 只耗法力(法力/冷却/基础威力同原来的破雾、破雾掌)。哪一行、什么效果由心法定(Wuxing.Gongfa, 当前用哪一行见 Actor.WxInnerIdx)。
+        // 妙诀带这一行「放」的性质, 掌诀带这一行「附」的性质(化过的用化后的)。阳的心法(青云阳金)偏爆发: 威力 ×YangPowK; 阴的偏持续: 带出的状态/区域时长 ×YinLastK。
+        // 同一行加成: 出手时身前悬着与当前体内五行同一行的元素(化后同名也算), 提高一档——阳: 威力再 ×BoostPowK; 阴: 时长再 ×BoostLastK; 用掉那一团一次(WxN − 1, 用完就散)。不同行不加成也不消耗。
         public float YangPowK = 1.1f, YinLastK = 1.3f;
-        public bool AirTransforms = false;   // 出手时当场抽的那点空气不「化」、不算阴阳, 只带本行本性(true = 也化)
+        public float BoostPowK = 1.15f, BoostLastK = 1.3f;
     }
 
     public partial class Tuning
