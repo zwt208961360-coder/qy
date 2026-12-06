@@ -424,13 +424,23 @@ namespace Qingyun.Core
                 if (MathUtil.SegSegDist2(w.A, w.B, o.A, o.B) < rr * rr) { if (HookClash(w, o)) { if (w.State != WState.Fly) return; continue; } ResolveClash(w, o); if (w.State != WState.Fly) return; }
             }
             // 3) 命中对方身体
+            // 粗筛(纯性能, 不改结果): 剑身线段与人身线段的包围盒在任一轴上隔得比两者半径和还远, 就不可能碰上, 省掉几百人 × 每把飞剑的 SegSegDist2
+            float bx0 = MathF.Min(w.A.X, w.B.X), bx1 = MathF.Max(w.A.X, w.B.X), by0 = MathF.Min(w.A.Y, w.B.Y), by1 = MathF.Max(w.A.Y, w.B.Y), bz0 = MathF.Min(w.A.Z, w.B.Z), bz1 = MathF.Max(w.A.Z, w.B.Z);
             for (int i = 0; i < Actors.Count; i++)
             {
-                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == w.Team || w.Hit.Contains(B) || (B.Invuln > 0 && !BatPierce(B, w))) continue;      // 血蝠: 同一群蝙蝠不吃彼此造成的受击无敌(Sim.NewFabao.cs) | Gone: 藏起来的师弟等不在场的人
-                float rr = w.R + B.HbR;
+                var B = Actors[i]; if (B.Dead || B.Gone || B.Team == w.Team) continue;
+                float rr = w.R + B.HbR, pad = rr + .05f;
+                if (MathF.Min(B.HbA.X, B.HbB.X) > bx1 + pad || MathF.Max(B.HbA.X, B.HbB.X) < bx0 - pad || MathF.Min(B.HbA.Z, B.HbB.Z) > bz1 + pad || MathF.Max(B.HbA.Z, B.HbB.Z) < bz0 - pad
+                    || MathF.Min(B.HbA.Y, B.HbB.Y) > by1 + pad || MathF.Max(B.HbA.Y, B.HbB.Y) < by0 - pad) continue;
+                if (w.Hit.Contains(B) || (B.Invuln > 0 && !BatPierce(B, w))) continue;      // 血蝠: 同一群蝙蝠不吃彼此造成的受击无敌(Sim.NewFabao.cs) | Gone: 藏起来的师弟等不在场的人
                 if (MathUtil.SegSegDist2(w.A, w.B, B.HbA, B.HbB) < rr * rr)
                 {
-                    if (HookBodyHit(B, w)) { if (w.State != WState.Fly) return; continue; }
+                    if (HookBodyHit(B, w))
+                    {
+                        if (w.State != WState.Fly) return;
+                        bx0 = MathF.Min(w.A.X, w.B.X); bx1 = MathF.Max(w.A.X, w.B.X); by0 = MathF.Min(w.A.Y, w.B.Y); by1 = MathF.Max(w.A.Y, w.B.Y); bz0 = MathF.Min(w.A.Z, w.B.Z); bz1 = MathF.Max(w.A.Z, w.B.Z);      // 钩子可能改了剑身
+                        continue;
+                    }
                     w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
                     HurtActor(B, w.Dmg * RealmDmgK(w.Owner, B) / B.St.Pow, w.Pos);
                     if (w.IsOrb) BindActor(B, w);

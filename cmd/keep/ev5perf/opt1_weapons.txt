@@ -1,0 +1,86 @@
+ok
+vsync 0 | 
+[A_outer] fps=43.3 p50=21.0ms p95=34.2ms worst=42.9ms
+  Main Thread: avg 23.04ms  max 43.05ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 2934  max 3204
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 7642279  max 7972879
+  GC Allocated In Frame: avg 94559  max 1035369
+  BehaviourUpdate: avg 2.44ms  max 7.59ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.24ms  max 5.29ms
+  FixedBehaviourUpdate: avg 9.89ms  max 28.80ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.93ms  max 11.18ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.48ms  max 0.84ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.09ms  max 0.56ms
+  ParticleSystem.Update: avg 0.02ms  max 0.04ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 9.89ms  max 28.80ms
+  Update.ScriptRunBehaviourUpdate: avg 2.44ms  max 7.59ms
+  QY.SimStep: avg 9.88ms  max 28.79ms
+  QY.WorldSync: avg 1.93ms  max 6.90ms
+  QY.OnGUI: avg 2.01ms  max 5.93ms
+  GPU Frame Time: avg 5.25ms  max 8.70ms
+  CPU Main Thread Frame Time: avg 19.70ms  max 40.39ms
+  CPU Render Thread Frame Time: avg 2.38ms  max 8.85ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 19.47ms  max 39.79ms
+  Camera.Render: avg 0.00ms  max 0.02ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.00ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.06ms  max 0.45ms
+  simparts(ms/step) steps=442 s0=0.107 s1=0.036 s2=4.540 s3=0.001 s4=0.530 s5=0.252 s6=2.298 s7=0.003 s8=0.813 s9=0.195 s10=0.521 s11=3.442 s12=0.203 s14=0.362 s15=0.157 s16=0.351 s17=0.015 s19=0.110 s20=0.197 s21=0.310 s22=0.105 s23=0.331 s24=0.396 s25=0.089 s26=1.250 s27=2.757 s28=0.041 s29=0.487 s30=0.141
+  renderers=4061 active=3895 castShadow=249 materials=597 textmesh=194 behaviours=957 particles=21 lights=2 gos=8656
+  mb VrmPose x124
+  mb FabaoSkin x428
+  mb Billboard x218
+  mb BirdWing x22
+  mb SleeveDrape x124
+  mb KitFlicker x17
+  screen=2560x1440 quality=Ultra vsync=0
+ev5 ph=0 dome=True eyes=3 door=9000 mach=9 aim=1 shots=9 hold=0.0 retreat=False hall=1.00 core=1.00 atk=52 def=33 rein=0 actors=477 t=15 P=(0, 6, 208) hp=112 mode=Fight won=False fail= | dome still up (run again next frame) | 
+[B_melee] fps=56.1 p50=18.6ms p95=29.5ms worst=56.3ms
+  Main Thread: avg 17.77ms  max 58.66ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 1680  max 2021
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 4831870  max 5099977
+  GC Allocated In Frame: avg 98142  max 1215099
+  BehaviourUpdate: avg 2.71ms  max 8.21ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.23ms  max 14.13ms
+  FixedBehaviourUpdate: avg 5.83ms  max 22.51ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 4.21ms  max 21.78ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.41ms  max 0.74ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.07ms  max 0.52ms
+  ParticleSystem.Update: avg 0.02ms  max 0.05ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 5.83ms  max 22.51ms
+  Update.ScriptRunBehaviourUpdate: avg 2.71ms  max 8.22ms
+  QY.SimStep: avg 5.82ms  max 22.48ms
+  QY.WorldSync: avg 2.17ms  max 4.22ms
+  QY.OnGUI: avg 2.15ms  max 10.81ms
+  GPU Frame Time: avg 3.50ms  max 11.37ms
+  CPU Main Thread Frame Time: avg 15.05ms  max 52.86ms
+  CPU Render Thread Frame Time: avg 2.42ms  max 10.95ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 14.53ms  max 48.05ms
+  Camera.Render: avg 0.00ms  max 0.00ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.00ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.07ms  max 0.20ms
+  simparts(ms/step) steps=327 s0=0.062 s1=0.035 s2=5.840 s3=0.001 s4=0.657 s5=0.335 s6=1.068 s7=0.005 s8=0.861 s9=0.249 s10=0.540 s11=4.683 s12=0.221 s14=0.382 s15=0.149 s16=0.467 s17=0.034 s19=0.209 s20=0.504 s21=0.415 s22=0.065 s23=0.126 s24=0.166 s25=0.024 s26=0.559 s27=4.461 s28=0.028 s29=0.035 s30=0.141
+  renderers=3669 active=3507 castShadow=163 materials=569 textmesh=76 behaviours=897 particles=22 lights=2 gos=8707
+  mb VrmPose x139
+  mb FabaoSkin x456
+  mb BirdWing x22
+  mb SleeveDrape x139
+  mb Billboard x106
+  mb KitFlicker x14
+  screen=2560x1440 quality=Ultra vsync=0
+ev5 ph=2 dome=False eyes=0 door=0 mach=9 aim=2 shots=13 hold=13.9 retreat=False hall=1.00 core=1.00 atk=44 def=33 rein=0 actors=592 t=30 P=(-14, 10, 40) hp=112 mode=Fight won=False fail= | 

@@ -1,0 +1,125 @@
+ok
+vsync 0 | 
+[A_outer] fps=25.7 p50=35.0ms p95=65.5ms worst=89.4ms
+  Main Thread: avg 38.70ms  max 89.44ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 2865  max 3177
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 7696490  max 7892491
+  GC Allocated In Frame: avg 100712  max 1051704
+  BehaviourUpdate: avg 2.54ms  max 7.59ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.24ms  max 3.64ms
+  FixedBehaviourUpdate: avg 25.26ms  max 73.79ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 4.03ms  max 10.94ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.47ms  max 0.68ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.07ms  max 0.73ms
+  ParticleSystem.Update: avg 0.02ms  max 0.03ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 25.26ms  max 73.79ms
+  Update.ScriptRunBehaviourUpdate: avg 2.54ms  max 7.59ms
+  QY.SimStep: avg 25.25ms  max 73.76ms
+  QY.WorldSync: avg 2.05ms  max 7.01ms
+  QY.OnGUI: avg 2.22ms  max 5.77ms
+  GPU Frame Time: avg 6.85ms  max 17.44ms
+  CPU Main Thread Frame Time: avg 35.48ms  max 86.71ms
+  CPU Render Thread Frame Time: avg 2.40ms  max 12.42ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 35.16ms  max 86.35ms
+  Camera.Render: avg 0.00ms  max 0.00ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.00ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.07ms  max 0.20ms
+  renderers=4031 active=3859 castShadow=243 materials=561 textmesh=190 behaviours=960 particles=21 lights=2 gos=8611
+  mb SleeveDrape x124
+  mb Billboard x217
+  mb FabaoSkin x434
+  mb KitFlicker x17
+  mb BirdWing x22
+  mb VrmPose x124
+  screen=2560x1440 quality=Ultra vsync=0
+ev5perf skirmish=642 inst / drawn 229 in 8 clusters fires=54 | ev5 ph=0 dome=True eyes=3 door=9000 mach=9 aim=2 shots=2 hold=0.0 retreat=False hall=1.00 core=1.00 atk=53 def=33 rein=0 actors=477 t=15 P=(0, 6, 208) hp=112 mode=Fight won=False fail= | dome still up (run again next frame) | 
+[B_melee] fps=51.2 p50=17.2ms p95=39.2ms worst=429.3ms
+  Main Thread: avg 19.50ms  max 488.38ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 1571  max 1858
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 4470883  max 4793283
+  GC Allocated In Frame: avg 94608  max 1267374
+  BehaviourUpdate: avg 2.59ms  max 5.69ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.22ms  max 3.98ms
+  FixedBehaviourUpdate: avg 7.40ms  max 81.62ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.87ms  max 12.11ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.39ms  max 0.67ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.07ms  max 0.71ms
+  ParticleSystem.Update: avg 0.02ms  max 0.05ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 7.40ms  max 81.63ms
+  Update.ScriptRunBehaviourUpdate: avg 2.59ms  max 5.69ms
+  QY.SimStep: avg 7.40ms  max 81.58ms
+  QY.WorldSync: avg 2.16ms  max 5.31ms
+  QY.OnGUI: avg 1.98ms  max 5.93ms
+  GPU Frame Time: avg 3.56ms  max 21.32ms
+  CPU Main Thread Frame Time: avg 17.36ms  max 486.48ms
+  CPU Render Thread Frame Time: avg 2.23ms  max 9.17ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 16.41ms  max 482.82ms
+  Camera.Render: avg 0.00ms  max 0.00ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.00ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.07ms  max 0.22ms
+  renderers=3854 active=3681 castShadow=163 materials=609 textmesh=76 behaviours=950 particles=22 lights=2 gos=8887
+  mb SleeveDrape x139
+  mb Billboard x152
+  mb FabaoSkin x462
+  mb KitFlicker x15
+  mb BirdWing x22
+  mb VrmPose x139
+  screen=2560x1440 quality=Ultra vsync=0
+ev5perf skirmish=642 inst / drawn 224 in 8 clusters fires=54 | ev5 ph=2 dome=False eyes=0 door=0 mach=9 aim=1 shots=8 hold=14.1 retreat=False hall=1.00 core=1.00 atk=46 def=31 rein=0 actors=592 t=30 P=(-18.79, 10.234, 35.742) hp=112 mode=Fight won=False fail= | 
+[C_hall] fps=69.6 p50=15.7ms p95=17.6ms worst=25.9ms
+  Main Thread: avg 14.34ms  max 25.69ms
+  Render Thread: n/a
+  Batches Count: avg 0  max 0
+  SetPass Calls Count: avg 1464  max 1618
+  Draw Calls Count: avg 0  max 0
+  Triangles Count: avg 3687000  max 4079753
+  GC Allocated In Frame: avg 81039  max 261920
+  BehaviourUpdate: avg 2.62ms  max 5.64ms
+  PreLateUpdate.ScriptRunBehaviourLateUpdate: avg 2.05ms  max 9.00ms
+  FixedBehaviourUpdate: avg 3.67ms  max 11.16ms
+  UniversalRenderTotal: avg 0.00ms  max 0.00ms
+  Gfx.WaitForPresentOnGfxThread: avg 0.00ms  max 0.00ms
+  GUI.Repaint: avg 3.72ms  max 9.63ms
+  PostLateUpdate.UpdateAllRenderers: avg 0.37ms  max 0.57ms
+  Shadows.RenderShadowMap: avg 0.00ms  max 0.00ms
+  MainLightShadow: avg 0.07ms  max 0.15ms
+  ParticleSystem.Update: avg 0.02ms  max 0.07ms
+  FixedUpdate.ScriptRunBehaviourFixedUpdate: avg 3.68ms  max 11.16ms
+  Update.ScriptRunBehaviourUpdate: avg 2.62ms  max 5.64ms
+  QY.SimStep: avg 3.67ms  max 11.15ms
+  QY.WorldSync: avg 2.12ms  max 5.26ms
+  QY.OnGUI: avg 1.90ms  max 4.83ms
+  GPU Frame Time: avg 2.70ms  max 5.44ms
+  CPU Main Thread Frame Time: avg 12.02ms  max 23.31ms
+  CPU Render Thread Frame Time: avg 2.14ms  max 7.64ms
+  Gfx.PresentFrame: avg 0.00ms  max 0.00ms
+  Gfx.WaitForGfxCommandsFromMainThread: avg 11.52ms  max 22.73ms
+  Camera.Render: avg 0.00ms  max 0.01ms
+  Inl_DrawOpaqueObjects: avg 0.00ms  max 0.00ms
+  Inl_DrawTransparentObjects: avg 0.00ms  max 0.00ms
+  GC.Alloc: avg 0.06ms  max 0.17ms
+  renderers=3664 active=3520 castShadow=169 materials=597 textmesh=79 behaviours=835 particles=22 lights=2 gos=8649
+  mb SleeveDrape x139
+  mb Billboard x63
+  mb FabaoSkin x437
+  mb KitFlicker x14
+  mb BirdWing x22
+  mb VrmPose x139
+  screen=2560x1440 quality=Ultra vsync=0
+ev5perf skirmish=642 inst / drawn 198 in 7 clusters fires=54 | ev5 ph=2 dome=False eyes=0 door=0 mach=9 aim=0 shots=2 hold=60.0 retreat=True hall=1.00 core=1.00 atk=34 def=31 rein=0 actors=592 t=43 P=(0, 40, 30) hp=112 mode=Fight won=False fail= | 

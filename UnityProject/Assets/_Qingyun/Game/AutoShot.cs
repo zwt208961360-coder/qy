@@ -137,7 +137,8 @@ namespace Qingyun.Game
                 {   // perf <秒> <标签>: 采样帧时间 + 渲染/脚本统计, 写进 done.flag 的日志
                     float dur = a.Length > 1 ? float.Parse(a[1]) : 5; string tag = a.Length > 2 ? a[2] : "perf";
                     string[] names = { "Main Thread", "Render Thread", "Batches Count", "SetPass Calls Count", "Draw Calls Count", "Triangles Count", "GC Allocated In Frame",
-                        "BehaviourUpdate", "PreLateUpdate.ScriptRunBehaviourLateUpdate", "FixedBehaviourUpdate", "UniversalRenderTotal", "Gfx.WaitForPresentOnGfxThread", "GUI.Repaint", "PostLateUpdate.UpdateAllRenderers", "Shadows.RenderShadowMap", "MainLightShadow", "ParticleSystem.Update" };
+                        "BehaviourUpdate", "PreLateUpdate.ScriptRunBehaviourLateUpdate", "FixedBehaviourUpdate", "UniversalRenderTotal", "Gfx.WaitForPresentOnGfxThread", "GUI.Repaint", "PostLateUpdate.UpdateAllRenderers", "Shadows.RenderShadowMap", "MainLightShadow", "ParticleSystem.Update",
+                        "FixedUpdate.ScriptRunBehaviourFixedUpdate", "Update.ScriptRunBehaviourUpdate", "QY.SimStep", "QY.WorldSync", "QY.ActorViews", "QY.WeaponViews", "QY.VrmPose", "QY.CityCrowd", "QY.OnGUI", "PostLateUpdate.FinishFrameRendering", "CullScriptable", "RenderPipelineManager.DoRenderLoop_Internal()", "PreLateUpdate.DirectorUpdateAnimationEnd", "PostLateUpdate.UpdateCustomRenderTextures", "GPU Frame Time", "CPU Main Thread Frame Time", "CPU Render Thread Frame Time", "Gfx.PresentFrame", "Gfx.WaitForGfxCommandsFromMainThread", "Camera.Render", "Inl_DrawOpaqueObjects", "Inl_DrawTransparentObjects", "GC.Alloc" };
                     var recs = new System.Collections.Generic.List<Unity.Profiling.ProfilerRecorder>();
                     foreach (var nm in names) { var pr = new Unity.Profiling.ProfilerRecorder(nm, 1); if (!pr.IsRunning) pr.Start(); recs.Add(pr); }
                     var sums = new double[names.Length]; var maxs = new double[names.Length]; int frames = 0; float t0 = Time.realtimeSinceStartup; float worst = 0;
@@ -167,7 +168,13 @@ namespace Qingyun.Game
                         + " gos=" + UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Length + NL;
                     var byType = new System.Collections.Generic.Dictionary<string, int>(); foreach (var mb in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)) { var tn = mb.GetType().Name; byType[tn] = byType.TryGetValue(tn, out var q) ? q + 1 : 1; }
                     foreach (var kv in byType) if (kv.Value >= 5) log += "  mb " + kv.Key + " x" + kv.Value + NL;
-                    log += "  screen=" + Screen.width + "x" + Screen.height + " quality=" + QualitySettings.names[QualitySettings.GetQualityLevel()] + " vsync=" + QualitySettings.vSyncCount + NL;
+                    log += "  codeopt=" +
+#if UNITY_EDITOR
+                        UnityEditor.Compilation.CompilationPipeline.codeOptimization +
+#else
+                        (Debug.isDebugBuild ? "dev" : "release") +
+#endif
+                        " screen=" + Screen.width + "x" + Screen.height + " quality=" + QualitySettings.names[QualitySettings.GetQualityLevel()] + " vsync=" + QualitySettings.vSyncCount + NL;
                 }
                 else if (c == "shot")
                 {

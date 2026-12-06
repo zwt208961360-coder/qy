@@ -186,7 +186,7 @@ namespace Qingyun.Core
             Mist fm = null; bool bigFight = false;
             if (A.Evil)
             {
-                int living = 0; for (int i = 0; i < w.Actors.Count; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }
+                int living = 0; for (int i = 0; i < w.Actors.Count && living < 3; i++) { var o = w.Actors[i]; if (!o.Dead && !o.Gone) living++; }      // 只看够不够 3 人: 数到 3 就停(性能; 几百人同场时每次思考都要数一遍)
                 bigFight = living >= 3;      // 邪道知道青云功法灌伤快, 倾向起雾结阵、呆在雾内应战
                 var ms = w.Mists; for (int i = 0; i < ms.Length; i++) { var m0 = ms[i]; if (m0.On && m0.Live && m0.Team == A.Team && A.Chest.DistanceSq(m0.C) < 45f * 45f) { fm = m0; break; } }
                 if (bigFight && fm == null && A.Loadout.Mist && w.XSkill(A) == 0 && w.CanMistCast(A) && A.MistCd <= 0 && A.Ling > A.MaxLing * .3f && !bloodReserve)
@@ -225,7 +225,7 @@ namespace Qingyun.Core
                 A.Yaw = MathUtil.AngLerp(A.Yaw, MathUtil.LookYaw(ad.X, ad.Z), 1 - MathF.Exp(-dt * 8));
                 // —— 走位: 保持距离 + 左右/上下游斗 ——
                 ai.StrafeT -= dt; if (ai.StrafeT <= 0) { ai.Strafe = rng.Next() < .5f ? -1 : 1; ai.Dy = rng.Range(-1.8f, 1.8f); ai.StrafeT = rng.Range(1.3f, 2.8f); }      // 上下对称: 原先偏上(-1.2~2.6), 双方都"比对手高一点" → 越打越高, 3 分钟能爬到 128 米限高
-                int packSize = 0; for (int i = 0; i < w.Actors.Count; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
+                int packSize = 0; for (int i = 0; i < w.Actors.Count && packSize < 2; i++) { var mate = w.Actors[i]; if (mate != A && !mate.Dead && !mate.Gone && mate.Team == A.Team && mate.Ai != null) packSize++; }
                 if (packSize >= 2 && !antiY)
                 {
                     // 多人战优先占据目标周围不同方位，避免所有敌人挤成一团从正面排队。
