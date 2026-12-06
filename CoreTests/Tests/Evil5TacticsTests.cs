@@ -573,6 +573,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Mortals_do_not_idle_next_to_enemies()
         {
             var sim = Start(17); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; var M = X.M;
+            sim.E5Bats.Off = true;      // 2026-12-06 人剑合一拆回 Vy=0 / CastT .25 后, 种子 17 上血蝠和兵马在门破前就啃碎了核心收场, 一次贴身样本都没有; 这条只看凡人, 同 Black_army_* 几条关掉血蝠和兵马
             int cases = 0, idle = 0;
             for (int f = 0; f < 30 * 150; f++)
             {

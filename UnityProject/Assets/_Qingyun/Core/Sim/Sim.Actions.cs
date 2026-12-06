@@ -133,7 +133,7 @@ namespace Qingyun.Core
             A.MergeT = A.MergeMax; A.MergeDir = A.AimDir.LengthSq > .01f ? A.AimDir.Normalized() : new Vec3(0, 0, -1); A.MergeHit.Clear();
             A.Fly = true; A.CloudBroken = false; A.OnGround = false; A.WantLand = false;
             A.ShieldUp = false; A.ShieldHeld = A.JadeHeld = A.QiHeld = false;
-            A.Vel = A.MergeDir * (T.Sword.Speed * A.St.Wspd);      // 人剑合一速度 = 同境界飞剑(法宝)速度 A.Vy = 0; A.CastT = .25f;
+            A.Vel = A.MergeDir * (T.Sword.Speed * A.St.Wspd); A.Vy = 0; A.CastT = .25f;      // 人剑合一速度 = 同境界飞剑(法宝)速度(2026-12-02 起后两句被并进注释没执行, 2026-12-06 拆回)
             if (A.IsPlayer) { Events.Banner("人剑合一", 1); DoShake(.22f); }
             Burst(A.Chest, 0x9feaff, 24, 10, .5f, .9f); Sfx("blink");
             if (GongfaAdv(A, "qingyun")) MergeVolley(A);      // 高级青云心法: 合剑同时三剑齐发
