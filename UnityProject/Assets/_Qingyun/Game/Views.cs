@@ -558,7 +558,7 @@ namespace Qingyun.Game
             W = w; Root = new GameObject("W_" + w.Name); Root.transform.SetParent(parent, false);
             bool ours = w.Team == Team.Player;
             Color tint = ours ? new Color(.7f, .9f, 1f) : new Color(.85f, .6f, 1f);
-            _wxShot = w.Kind == WeaponKind.Sword && (w.Name == "金针" || w.Name == "剑芒" || w.Name == "藤蔓" || w.Name == "火");
+            _wxShot = w.Kind == WeaponKind.Sword && (w.Name == "金针" || w.Name == "剑芒" || w.Name == "藤蔓" || w.Name == "火" || w.Name == Sim.QuanName);      // 拳罡: 武者隔空打出的罡劲(Sim.Wudao.cs)
             if (w.Bat) { _batK = _batSeq++; }
             if (_wxShot) { tint = BuildWxShot(w); }
             else if (w.Bat)
@@ -665,7 +665,7 @@ namespace Qingyun.Game
                 _trail = Root.AddComponent<TrailRenderer>(); _trail.time = .22f; _trail.startWidth = w.Bat ? .06f * w.VisualScale : w.IsOrb ? .22f : .1f; _trail.endWidth = 0; _trail.minVertexDistance = .1f; _trail.emitting = false;
                 if (w.Bat) tint = new Color(.8f, .05f, .08f);      // 血蝠拖细细的血丝
                 _trailM = Mats.Glass(new Color(tint.r, tint.g, tint.b, .6f)); _trail.sharedMaterial = _trailM;
-                if (_wxShot) { _trailM = Mats.Glow(new Color(tint.r, tint.g, tint.b, .8f), 1.8f, false); _trail.sharedMaterial = _trailM; _trail.time = w.Name == "剑芒" ? .3f : w.Name == "火" ? .35f : .25f; _trail.startWidth = w.Name == "火" ? .45f : w.Name == "藤蔓" ? .16f : w.Name == "剑芒" ? .14f : .06f; }
+                if (_wxShot) { _trailM = Mats.Glow(new Color(tint.r, tint.g, tint.b, .8f), 1.8f, false); _trail.sharedMaterial = _trailM; _trail.time = w.Name == "剑芒" ? .3f : w.Name == "火" ? .35f : .25f; _trail.startWidth = w.Name == "火" ? .45f : w.Name == Sim.QuanName ? .32f : w.Name == "藤蔓" ? .16f : w.Name == "剑芒" ? .14f : .06f; }
                 else if (!w.Bat && FabaoModels.Has("sword_qingyun")) FabaoModels.StyleTrail(_trail, w.IsPestle || w.IsFinger ? new Color(1f, .8f, .45f) : w.IsOrb ? new Color(.45f, .8f, 1f) : tint, w.IsOrb || w.IsPestle);      // 精模在用时: 加色发光拖尾(金刚杵用宽拖尾)
             }
             if (_m != null) _m0 = _m.HasProperty("_Color") ? _m.GetColor("_Color") : _m.HasProperty(IdBase) ? _m.GetColor(IdBase) : Color.white;
@@ -702,6 +702,14 @@ namespace Qingyun.Game
                     var seg = Prim.Make(PrimitiveType.Cylinder, _core, _m, new Vector3(Mathf.Cos(a) * .05f, Mathf.Sin(a) * .05f, z), new Vector3(.08f - i * .01f, .16f, .08f - i * .01f), "vine"); seg.transform.localRotation = Quaternion.Euler(90 + Mathf.Sin(a) * 15f, Mathf.Cos(a) * 15f, 0);
                     var lf = Prim.Make(PrimitiveType.Cube, _core, leaf, new Vector3((i % 2 == 0 ? 1 : -1) * .1f, 0, z), new Vector3(.14f, .015f, .08f), "leaf"); lf.transform.localRotation = Quaternion.Euler(0, (i % 2 == 0 ? 35 : -35), 20);
                 }
+                return c;
+            }
+            if (w.Name == Sim.QuanName)
+            {   // 拳罡: 一团发亮的罡劲 + 外圈光晕; 修罗场 橙红, 玄岳 淡金
+                bool xl = w.Owner != null && w.Owner.Sect == "xiuluo";
+                var c = xl ? new Color(1f, .45f, .15f) : new Color(1f, .85f, .5f); _m = Mats.Glow(c, 2.4f, false);
+                Prim.Make(PrimitiveType.Sphere, _core, _m, Vector3.zero, Vector3.one * .38f, "quan core");
+                var halo = Prim.Make(PrimitiveType.Quad, _core, Art.GlowTex(Art.SoftPuffTex, new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f, .7f)), Vector3.zero, Vector3.one * 1.1f, "quan halo"); halo.AddComponent<Billboard>();
                 return c;
             }
             {

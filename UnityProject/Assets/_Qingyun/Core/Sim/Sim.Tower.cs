@@ -380,7 +380,7 @@ namespace Qingyun.Core
                 case 10:
                     {
                         var c = TowerSpot(Env.SpawnX, Env.SpawnZ);
-                        (string sect, string name, float dx, float dz)[] r = { ("wudu", "血池余孽", -14, -22), ("fengyu", "夜行客", 16, -26), ("wudu", "炼魂客", -24, -44), ("fengyu", "断魂刺", 22, -48) };
+                        (string sect, string name, float dx, float dz)[] r = { ("wudu", "血池余孽", -14, -22), ("fengyu", "夜行客", 16, -26), ("xiuluo", "擂台客", -24, -44), ("fengyu", "断魂刺", 22, -48) };
                         for (int i = 0; i < r.Length; i++) { var x = r[i]; var a = TowerFoe(x.sect, x.name, 1, st, gf, sk, TowerSpot(c.X + x.dx, c.Z + x.dz)); a.Ai.YudengP = .3f; }
                         return c;
                     }

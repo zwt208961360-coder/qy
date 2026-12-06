@@ -168,10 +168,10 @@ namespace Qingyun.Core
             string[] atkLooks = { "xueying", "guishou" };
             for (int i = 0; i < E5.ATK_JD + E5.ATK_ZJ; i++)
             {
-                bool jd = i < E5.ATK_JD; string sect = i % 3 == 2 ? "fengyu" : "wudu";
-                if (i % 9 == 4) sect = "mingyue";      // 冥约会(远空岑骸一脉, Sim.Fulu.cs): 每九人换下一名雾都修士, 人数/境界/站位不变(结丹 1、筑基 5)
+                bool jd = i < E5.ATK_JD; string sect = i % 3 == 2 ? "fengyu" : i % 6 == 4 ? "xiuluo" : "wudu";      // 2026-12-06 武道: 每 6 人里 1 个原雾都弟子换成修罗场卖给雾都的斗士(人数不变, Docs/DESIGN_武道.md)
+                if (i % 9 == 3) sect = "mingyue";      // 冥约会(远空岑骸一脉, Sim.Fulu.cs): 第 3、12、21、30、39、48 号原雾都修士(结丹 1、筑基 5)换成冥约会, 与修罗场(i % 6 == 4)不重叠, 人数/境界/站位不变
                 float a = Rng.Next() * 6.283f, r = 6 + Rng.Next() * 30;
-                var A = SpawnSiege(true, jd ? "siege_evil_jd" : "siege_evil", (sect == "fengyu" ? (jd ? "风雨楼结丹" : "风雨楼杀手") : (jd ? "雾都结丹" : "雾都弟子")), sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.ATK_SKILL, sp.X + MathF.Cos(a) * r * 1.4f, sp.Z + 8 + MathF.Sin(a) * r * .6f, atkLooks[i % 2]);
+                var A = SpawnSiege(true, jd ? "siege_evil_jd" : "siege_evil", (sect == "fengyu" ? (jd ? "风雨楼结丹" : "风雨楼杀手") : sect == "xiuluo" ? (jd ? "修罗场擂主" : "修罗场斗士") : (jd ? "雾都结丹" : "雾都弟子")), sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.ATK_SKILL, sp.X + MathF.Cos(a) * r * 1.4f, sp.Z + 8 + MathF.Sin(a) * r * .6f, atkLooks[i % 2]);
                 if (sect == "mingyue") { A.Name = jd ? "冥约会典契" : "冥约会契客"; A.Tag = "mingyue"; }
             }
             // 分派目标: 三座阵眼平分(厉无咎坐镇南阵眼, 屠九随墨寒)
@@ -181,14 +181,14 @@ namespace Qingyun.Core
             int total = E5.DEF_JD + E5.DEF_ZJ;
             for (int i = 0; i < total; i++)
             {
-                bool jd = i < E5.DEF_JD; bool monk = i % 4 == 3; string sect = monk ? "xindeng" : "qingyun";
-                if (!monk && i % 8 == 1) sect = "longhu";      // 龙虎坛(远空卓鸣霄一脉, Sim.Fulu.cs): 每八人换下一名青云修士, 人数/境界/岗位不变(结丹 1、筑基 3)
+                bool jd = i < E5.DEF_JD; bool monk = i % 4 == 3; string sect = monk ? "xindeng" : i % 8 == 1 ? "xuanyue" : "qingyun";      // 2026-12-06 武道: 每 8 人里 1 个原青云弟子换成在京里做教头的玄岳弟子(人数不变)
+                if (!monk && i % 8 == 5) sect = "longhu";      // 龙虎坛(远空卓鸣霄一脉, Sim.Fulu.cs): 第 5、13、21、29 号原青云修士(结丹 1、筑基 3)换成龙虎坛, 与玄岳(i % 8 == 1)不重叠, 人数/境界/岗位不变
                 int role = i < 18 ? 2 : i < 18 + E5.DEF_HARASS ? 6 : 4, post = i % 3;      // 守眼 / 出阵骚扰(开局在墙头) / 预备队
                 float x, y = 0, z;
                 if (role == 2) { var e = CityPlan.Eyes[post]; float a = Rng.Next() * 6.283f, r = 6 + Rng.Next() * 9; x = e.X + MathF.Cos(a) * r; z = e.Z + MathF.Sin(a) * r; }
                 else if (role == 6) { int k = i - 18; x = k < 4 ? -52 + k * 10 : 22 + (k - 4) * 10; z = CityPlan.InnerS; y = CityPlan.WallH; }
                 else { x = -12 + (i - 26) * 4; z = -12; }
-                string name = monk ? (jd ? "心灯庙禅师" : "心灯庙武僧") : (jd ? "青云执事" : "青云弟子");
+                string name = monk ? (jd ? "心灯庙禅师" : "心灯庙武僧") : sect == "xuanyue" ? (jd ? "玄岳教头" : "玄岳弟子") : (jd ? "青云执事" : "青云弟子");
                 var D = SpawnSiege(false, jd ? "siege_right_jd" : "siege_right", name, sect, jd ? 2 : Tuning.R_JIDI, jd ? Rng.Int(3) : 1 + Rng.Int(3), E5.DEF_SKILL, x, z, monk ? "mingdeng" : defLooks[i % defLooks.Length], y);
                 D.SiegeRole = role; D.SiegePost = post;      // role 6: 门后待命, 随骑兵反冲锋(Sim.Evil5.Tactics.cs E5SallyTick)
                 if (sect == "longhu") { D.Name = jd ? "龙虎坛法师" : "龙虎坛道士"; D.Tag = "longhu"; }

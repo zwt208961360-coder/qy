@@ -124,6 +124,7 @@ namespace Qingyun.Game
             if (Pressed("nizhong") && !ctl) Do("nizhong", (s, a) => s.KeyNizhong(a));    // 匿众纱
             if (Pressed("fulu_summon") && !ctl) Do("fulu_summon", (s, a) => s.KeyFuluSummon(a));      // 符箓: 召将 / 立契(Sim.Fulu.cs)
             if (Pressed("fulu_tal") && !ctl) Do("fulu_tal", (s, a) => s.KeyFuluTalisman(a));          // 符箓: 五雷符 / 勾魂符
+            if (!ctl && OnAct == null) foreach (var k in Sim.WudaoKeys) if (Pressed(k)) Sim.KeyWudao(P, k);      // 武道(Sim.Wudao.cs): 只在单机; 联机房间没有武者门派
             if (Pressed("wx_draw") && !ctl) Do("wx_draw", (s, a) => s.KeyWxDraw(a));      // 基础五行诀: 摄取
             if (Pressed("wx_cast") && !ctl) Do("wx_cast", (s, a) => s.KeyWxCast(a));      // 放
             if (Pressed("wx_imbue") && !ctl) Do("wx_imbue", (s, a) => s.KeyWxImbue(a));  // 附(下一次出手)

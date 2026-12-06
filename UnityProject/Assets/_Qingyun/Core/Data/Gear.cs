@@ -55,6 +55,13 @@ namespace Qingyun.Core
             B("seal", null, GearSlot.Free, "seal", L => L.Seal, (L, v) => L.Seal = v),
             B("roar", null, GearSlot.Free, "roar", L => L.Roar, (L, v) => L.Roar = v),
             B("vajra", null, GearSlot.Free, "vajra", L => L.Vajra, (L, v) => L.Vajra = v),
+            // 武道(玄岳 / 修罗场, Sim.Wudao.cs; 只有武者的门派默认带)
+            B("quan", "quan", GearSlot.Attack, "lmb", L => L.Quan, (L, v) => L.Quan = v),
+            B("gang", "gang", GearSlot.Defense, "gang", L => L.Gang, (L, v) => L.Gang = v),
+            B("dianxue", "dianxue", GearSlot.Spell, "dianxue", L => L.Dianxue, (L, v) => L.Dianxue = v),
+            B("cuigong", "cuigong", GearSlot.Spell, "cuigong", L => L.Cuigong, (L, v) => L.Cuigong = v),
+            B("chuangong", "chuangong", GearSlot.Free, "chuangong", L => L.Chuangong, (L, v) => L.Chuangong = v),
+            B("ranxue", "ranxue", GearSlot.Free, "ranxue", L => L.Ranxue, (L, v) => L.Ranxue = v),
             // 新法宝(Sim.NewFabao.cs; 门派默认不带, 从 Sects.PoolOf 的「门派可用法宝」装上)
             B("xuefu", "xuefu", GearSlot.Spell, "xuefu", L => L.Xuefu, (L, v) => L.Xuefu = v),
             B("panshu", "panshu", GearSlot.Free, "panshu", L => L.Panshu, (L, v) => L.Panshu = v),      // 只配合幽冥刺, 不单独出手: 不占位

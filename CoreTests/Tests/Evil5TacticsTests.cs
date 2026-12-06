@@ -55,6 +55,9 @@ namespace Qingyun.Core.Tests
         {
             // 不放墨寒出手: 只看黑甲军开拔到阵眼后确实在砸(阵眼掉血里有凡人那一份)
             var sim = Start(7); var E = sim.Evil5; sim.T.God = true;
+            // 2026-12-06 阵眼加厚到打不穿: 这条只验「凡人砸阵眼算数」。原来靠修士 60 秒内打不穿三处(seed 7 原本 50 秒破阵, 黑甲军刚到只砸了 600),
+            // 换了门派后同一种子 44 秒就破、黑甲军还没到; 六个种子量过破阵时间并没有整体变快(见 Docs/DESIGN_武道.md), 是测试前提踩在边上
+            foreach (var e in E.Eyes) { e.MaxHp *= 100; e.Hp = e.MaxHp; }
             Run(sim, 60f);
             _out.WriteLine($"60s: eyes {string.Join(",", E.Eyes.Select(e => e.Hp.ToString("0")))} mortal dmg {E.MortalEyeDmg:0} wrecks {sim.Evil5Mortals.Wrecks} sorties {E.HarassSorties} backs {E.HarassBacks}");
             Assert.True(E.MortalEyeDmg > 0, "the black army never reached the eyes");
