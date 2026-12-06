@@ -44,7 +44,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(36, L.Count(s => s.Name.StartsWith("窗·")));
             Assert.All(L.Where(s => GuanxingPlan.IsWallPart(s.Name) || s.Name.StartsWith("大柱")), s => { Assert.False(s.Indestructible, s.Name); Assert.InRange(s.MaxHp, 200, 3000); Assert.NotEmpty(s.Boxes); });
             Assert.All(L.Where(s => s.Name.StartsWith("院墙")), s => Assert.True(MathF.Max(s.W, s.D) <= GuanxingPlan.CourtSeg + .01f, s.Name));
-            Assert.All(L.Where(s => s.Name.StartsWith("楼板") || s.Name == "观星台" || s.Name == "台沿"), s => Assert.True(s.Indestructible, s.Name));
+            Assert.All(L.Where(s => s.Name.StartsWith("楼板") || s.Name == "观星台" || s.Name == "台沿"), s => Assert.True(s.Massive && !s.Indestructible && s.MaxHp >= GuanxingPlan.HpMassive, s.Name));      // 2026-12-06 起敌方没有打不坏的东西: 梁架改大体量高耐久
             Assert.Equal(L.Count, L.Select(s => s.Id).Distinct().Count());
             var posts = GuanxingPlan.Posts();
             Assert.InRange(posts.Count, 40, 80);
@@ -472,9 +472,9 @@ namespace Qingyun.Core.Tests
             P.Pos = new Vec3(0, .05f, 100); for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
             Assert.True(A.Pos.Y < 1.5f, "站在被打坏的楼板上的凡人没掉下去: y=" + A.Pos.Y); Assert.False(A.Dead && false);
             Assert.Equal(1, s.Floor);      // 掉到一层后按实际高度重新登记楼层
-            // 柱脚与梯口那一小块、梁架不可破坏: 柱子不会悬空, 木梯上来总有落脚处
+            // 柱脚与梯口那一小块属梁架(大体量, 耐久 HpMassive): 柱子不会悬空, 木梯上来总有落脚处
             var top = GuanxingPlan.StairTop(2); Assert.InRange(sim.GroundAt(top.X, y2 + .3f, top.Z), y2 - .01f, y2 + .01f);
-            Assert.Contains(sim.Env.Structures, q => q.Name == "楼板1" && q.Indestructible && q.Boxes.Count >= 12);
+            Assert.Contains(sim.Env.Structures, q => q.Name == "楼板1" && q.Massive && q.State != StructState.Destroyed && q.Boxes.Count >= 12);
         }
 
         [Fact]

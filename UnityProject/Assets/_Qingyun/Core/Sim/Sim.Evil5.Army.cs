@@ -20,8 +20,14 @@ namespace Qingyun.Core
         /// <summary>总开关(false = 不出凡人军队, 回到只有修士的皇城)。</summary>
         public static bool On = true;
         // —— 守城 · 禁军(一个百人队) ——
-        /// <summary>南墙弓手(门东西各半) / 每座南墙器械旁的器械手 / 每座阵眼的守眼步卒(盾、枪各半) / 正阳门后骑兵。另有校尉 2、旗手 2。共 36 + 12 + 30 + 18 + 4 = 100。</summary>
-        public static int WALL_ARCHERS = 36, CREW_PER = 2, EYE_GUARD = 10, GATE_CAV = 18;
+        /// <summary>南墙弓手(门东西各半) / 每座南墙器械旁的器械手 / 每座阵眼的守眼步卒(盾、枪各半) / 正阳门后骑兵。另有校尉 2、旗手 2。共 36 + 12 + 30 + 50 + 4 = 132。
+        /// 骑兵 2026-12-06 策划定为 50(原 18): 五个十人队, 各一名筑基队正, 门后列队待命, 门破即冲出。</summary>
+        public static int WALL_ARCHERS = 36, CREW_PER = 2, EYE_GUARD = 10, GATE_CAV = 50;
+        // —— 守城 · 守门禁军百人队(2026-12-06 策划点名的增兵: 「骑兵冲出去以后一个禁军百人队盾兵枪兵会死命堵住门口」) ——
+        /// <summary>盾 / 枪(另有校尉 2、旗手 2; 共 40 + 56 + 4 = 100; 十个十人队各一名筑基队正 + 一名结丹百夫长)。</summary>
+        public static int GUARD_SHIELDS = 40, GUARD_SPEARS = 56;
+        /// <summary>门破后骑兵先冲出去, 过 GUARD_DELAY 秒守门百人队开上门洞; 前排(盾墙 + 两排枪)离岗不超过 GUARD_LEASH 米(不追击、不后退); 盾枪活着的少于 GUARD_HOLD_MIN 人算人墙被打穿。</summary>
+        public static float GUARD_DELAY = 5f, GUARD_LEASH = 1.2f; public static int GUARD_HOLD_MIN = 15;
         // —— 攻城 · 黑甲军(一个百人队) ——
         /// <summary>盾 / 枪 / 破阵手。另有都尉 2、旗手 2。共 33 + 33 + 30 + 4 = 100。</summary>
         public static int ATK_SHIELDS = 33, ATK_SPEARS = 33, WRECKERS = 30;
@@ -76,6 +82,10 @@ namespace Qingyun.Core
         public readonly float[] StairNextT = new float[2];
         /// <summary>邪道援军百人队: 兵 / 百夫长(百夫长不占 M.Captain, 自己护队)。</summary>
         public readonly List<MortalUnit> Rein = new List<MortalUnit>(); public Actor ReinCaptain; public float ReinT = -99;
+        /// <summary>守门禁军百人队(编组 24 盾 / 25 枪 / 26 校尉旗手) / 百夫长(不占 M.Captain, 自己护队) / 已开上门洞 / 人墙还立着 / 被打穿的时刻 / 前排补位次数。</summary>
+        public readonly List<MortalUnit> Guard = new List<MortalUnit>(); public Actor GuardCaptain; public bool GuardUp, Held; public float GuardBrokeT = -99; public int GuardFills;
+        /// <summary>门洞前排: [0..8] 盾墙, [9..24] 盾后两排枪(对着盾缝); 死一个就从后排挑最近的同兵种补上。</summary>
+        public readonly MortalUnit[] GateFront = new MortalUnit[Sim.GateFrontN];
     }
 
     /// <summary>走马道上墙的人: 进度(秒) / 南墙哪一侧(−1 西 / +1 东)。</summary>
@@ -97,7 +107,7 @@ namespace Qingyun.Core
             if (!E5Army.On || Evil5 == null) return;
             var X = Evil5Mortals = new Evil5Army(); var M = X.M;
             M.Apart = E5Apart; M.Route = E5Route; M.Danger = E5Danger;
-            M.Rear = u => u.A.Pos + new Vec3(((u.Slot % 5) - 2) * 3f, 0, u.Def ? -12f : 12f);      // 什长阵亡: 攻方往城外退, 守方往城里退(墙头的被 KeepIn 夹在墙上)
+            M.Rear = u => u.Group >= 24 ? u.Post : u.A.Pos + new Vec3(((u.Slot % 5) - 2) * 3f, 0, u.Def ? -12f : 12f);      // 什长阵亡: 攻方往城外退, 守方往城里退(墙头的被 KeepIn 夹在墙上); 守门的不退
             M.Blocked = (p, team) => team == Team.Player && Evil5 != null && Evil5.DomeOn && CityPlan.InDome(p);
             float H = CityPlan.WallH, ws = CityPlan.InnerS;
             const float N = MathF.PI;      // 黑甲军面朝北(城); 禁军面朝南(城外) = 0
@@ -142,6 +152,10 @@ namespace Qingyun.Core
             for (int i = 0; i < E5Army.EYE_GUARD * 3; i++) { bool sh = (i / 3) % 2 == 0; U(sh ? GuanxingPlan.Role.Shield : GuanxingPlan.Role.Spear, true, sh ? "禁军盾兵" : "禁军枪兵", 0, 0, 0, 0, 18, i, 5); }
             // —— 正阳门后的骑兵(待命, 门破反冲锋) ——
             for (int i = 0; i < E5Army.GATE_CAV; i++) U(GuanxingPlan.Role.Cavalry, true, "禁军骑兵", 0, 0, 0, 0, 19, i, 4);
+            // —— 守门禁军百人队(门后两侧待命; 骑兵冲出去后开上门洞死守) ——
+            for (int i = 0; i < E5Army.GUARD_SHIELDS; i++) X.Guard.Add(U(GuanxingPlan.Role.Shield, true, "守门盾兵", 0, 0, 0, 0, 24, i, 4));
+            for (int i = 0; i < E5Army.GUARD_SPEARS; i++) X.Guard.Add(U(GuanxingPlan.Role.Spear, true, "守门枪兵", 0, 0, 0, 0, 25, i, 4));
+            for (int i = 0; i < 4; i++) { var u = U(GuanxingPlan.Role.Officer, true, i < 2 ? "守门校尉" : "守门旗手", 0, 0, 0, 0, 26, i, 4); u.Flag = i >= 2; X.Guard.Add(u); }
 
             // —— 攻城 · 黑甲军(先在外城南门内集结, 开战后开拔去阵眼) ——
             for (int i = 0; i < E5Army.ATK_SHIELDS; i++) U(GuanxingPlan.Role.Shield, false, "黑甲盾兵", 0, 0, 0, N, 0, i, 0);
@@ -154,7 +168,14 @@ namespace Qingyun.Core
             foreach (var u in M.Units) if (!u.Wall) E5Snap(u);
             X.PostKey = -1;      // 下一帧按阶段 0 重排: 黑甲军开拔去阵眼
             // —— 编制: 十人队一名筑基队正, 每满百人一名结丹百夫长(MortalCadre); 元婴 = 天上那五位, 不另加 ——
-            if (E5Army.Squads) { E5Cadre(X, true, u => u.Def, false); E5Cadre(X, false, u => !u.Def, false); }
+            if (E5Army.Squads)
+            {   // 守城禁军: 墙头 + 守薄弱处(8 队)与门后骑兵(5 队)合一个百夫长(132 人); 守门百人队自成一队(10 队 + 自己的百夫长)
+                int main = 0; foreach (var u in M.Units) if (u.Def && u.Group <= 19) main++;
+                E5Cadre(X, true, u => u.Def && u.Group < 19, false, main);
+                E5Cadre(X, true, u => u.Def && u.Group == 19, false, 0);
+                E5Cadre(X, true, u => u.Def && u.Group >= 24, false, -1, true);
+                E5Cadre(X, false, u => !u.Def, false);
+            }
         }
 
         void E5Snap(MortalUnit u)
@@ -183,10 +204,13 @@ namespace Qingyun.Core
         }
 
         /// <summary>一边的带队修士: 普通修士 AI(SiegeRole 0, 不进 Evil5.Attackers/Defenders, 不算攻城修士名额), 由 MortalLeadTick 管回队护队; 援军的百夫长不占 M.Captain, 由 E5ReinLead 护队。</summary>
-        void E5Cadre(Evil5Army X, bool def, Func<MortalUnit, bool> pick, bool rein)
+        /// <param name="capN">按多少人算百夫长(−1 = 按挑中的人数; 例如墙头和骑兵分开编队、合一个百夫长)。</param>
+        /// <param name="ownCap">百夫长自己护本队(守门百人队), 不占 M.Captain。</param>
+        void E5Cadre(Evil5Army X, bool def, Func<MortalUnit, bool> pick, bool rein, int capN = -1, bool ownCap = false)
         {
             var M = X.M; int n = 0; foreach (var u in M.Units) if (pick(u)) n++;
             MortalCadre(n, out int zj, out int jd, out _);
+            if (capN >= 0) jd = capN / MortalTune.CaptainPer;
             var leaders = new List<Actor>();
             for (int i = 0; i < zj; i++)
             {
@@ -198,15 +222,16 @@ namespace Qingyun.Core
             }
             Actor cap = null;
             if (jd > 0)
-                cap = SpawnSiege(!def, def ? "siege_right_jd" : "siege_evil_jd", def ? "禁军百夫长·青云执事" : rein ? "援军百夫长·雾都结丹" : "黑甲百夫长·雾都结丹", def ? "qingyun" : "wudu", 2, Rng.Int(3), def ? E5.DEF_SKILL : E5.ATK_SKILL, 0, def ? -16 : 156, def ? "linchuan" : "xueying");
-            var made = MortalOrganize(M, pick, leaders, rein ? null : cap);
+                cap = SpawnSiege(!def, def ? "siege_right_jd" : "siege_evil_jd", def ? (ownCap ? "守门百夫长·青云执事" : "禁军百夫长·青云执事") : rein ? "援军百夫长·雾都结丹" : "黑甲百夫长·雾都结丹", def ? "qingyun" : "wudu", 2, Rng.Int(3), def ? E5.DEF_SKILL : E5.ATK_SKILL, 0, def ? -16 : 156, def ? "linchuan" : "xueying");
+            var made = MortalOrganize(M, pick, leaders, rein || ownCap ? null : cap);
             if (rein) X.ReinCaptain = cap;
+            if (ownCap) X.GuardCaptain = cap;
             foreach (var sq in made)
-            {
-                var L = sq.Leader; if (L == null) continue; var c = sq.Center;
-                L.Pos = new Vec3(c.X + 1.5f, FloorAt(c.X + 1.5f, c.Z + (def ? -2 : 2)), c.Z + (def ? -2 : 2)); UpdateBoxes(L);
+            {   // 带队修士在本队上空(飞着入场)
+                var L = sq.Leader; if (L == null) continue; var c = sq.Center; float lz = c.Z + (def ? -2 : 2);
+                E5Airborne(L, c.X + 1.5f, FloorAt(c.X + 1.5f, lz), lz);
             }
-            if (cap != null) { var c = Vec3.Zero; int k = 0; foreach (var sq in made) { c += sq.Center; k++; } if (k > 0) c /= k; cap.Pos = new Vec3(c.X, FloorAt(c.X, c.Z), c.Z + (def ? -4 : 4)); UpdateBoxes(cap); }
+            if (cap != null) { var c = Vec3.Zero; int k = 0; foreach (var sq in made) { c += sq.Center; k++; } if (k > 0) c /= k; float cz = c.Z + (def ? -4 : 4); E5Airborne(cap, c.X, FloorAt(c.X, cz), cz); }
             foreach (var L in leaders) if (L != null) Fix(L);
             if (cap != null) Fix(cap);
             void Fix(Actor L)
@@ -227,11 +252,20 @@ namespace Qingyun.Core
         {
             var E = Evil5; int ph = E.Phase; bool ret = E.Retreat, sally = ph >= 2 && Time < X.SallyEndT; const float N = MathF.PI;
             int hallK = 0, defK = 0, coreK = 0, guardK = 0; bool down = E.HallDown;
+            bool press = ph == 2 && !ret && X.Held && X.GuardUp;      // 守门百人队堵着门洞: 黑甲盾枪顶上去
             foreach (var u in X.M.Units)
             {
                 if (u.Wall || u.Busy) continue;
                 if (u.Task == 6) { if (!ret) continue; u.Task = 0; }      // 还没上墙的: 撤离时改去围殿
                 int i = u.Slot; Vec3 p; float yaw = u.Def ? 0 : N, leash = u.Leash, run = .8f;
+                if (press && !u.Def && u.Group <= 7 && !X.Cleared)
+                {   // 盾兵贴着人墙排成横队(门洞宽 10 米), 枪兵跟在盾后往缝里捅, 破阵手与都尉在桥头等
+                    if (u.Group == 0) { p = RowAt(i, 9, T.BODY.ShieldRowSp, 0, 9.9f, 1.5f); leash = 30; run = 1; }
+                    else if (u.Group == 1) { p = RowAt(i, 9, 1.1f, 0, 16.5f, 1.5f); leash = 30; run = 1; }
+                    else if (u.Group == 7) { p = RowAt(i, 10, 2f, 0, 25f, 1.5f); leash = 12; }
+                    else { p = new Vec3((i % 2 == 0 ? -1 : 1) * (6 + i), 0, 23f); leash = 10; }
+                    u.Post = p; u.PostYaw = N; u.Leash = leash; u.Run = run; continue;
+                }
                 switch (u.Group)
                 {
                     // —— 黑甲军 ——
@@ -277,10 +311,18 @@ namespace Qingyun.Core
                         break;
                     case 19:      // 门后骑兵
                         if (ret) { p = down ? CoreDefPost(1000 + defK++) : DefHallSpot(defK++); leash = 14; run = 1; }
-                        else if (ph < 2) { p = RowAt(i, 6, 3f, 0, -14, -3.5f); leash = 8; }
-                        else if (sally) { p = RowAt(i, 6, 3.5f, 0, 30, 3.5f); leash = 45; run = 1; }      // 门破: 出门反冲锋
-                        else { p = RowAt(i, 6, 3f, 0, -18, -3.5f); leash = 30; }
+                        else if (ph < 2) { p = RowAt(i, 10, 2.6f, 0, -12, -3.5f); leash = 8; }      // 门后五个十人队, 一队一排
+                        else if (sally) { p = RowAt(i, 10, 3.5f, 0, 30, 3.5f); leash = 45; run = 1; }      // 门破: 出门反冲锋
+                        else { p = RowAt(i, 10, 3.2f, 0, 34, 3f); leash = 35; }      // 冲完: 门洞已被守门百人队堵上, 留在门外接着打
                         break;
+                    case 24: case 25: case 26:      // 守门百人队: 门破前在门后两侧待命; 开上门洞后由 E5GuardTick 排前排 / 后备
+                    {
+                        if (ret) { p = down ? CoreDefPost(1000 + defK++) : GuardHallSpot(X.Guard.IndexOf(u)); leash = 14; run = 1; break; }      // 撤: 守殿的两侧(殿前已站满原来的禁军)
+                        if (X.GuardUp) continue;
+                        int k = X.Guard.IndexOf(u); float sg = k % 2 == 0 ? -1 : 1; int j = k / 2;
+                        p = new Vec3(sg * (14 + (j % 7) * 1.5f), 0, -4 - (j / 7) * 1.6f); leash = 6;
+                        break;
+                    }
                     default: continue;
                 }
                 u.Post = p; u.PostYaw = yaw; u.Leash = leash; u.Run = run;
@@ -295,6 +337,8 @@ namespace Qingyun.Core
         }
 
         /// <summary>撤到殿前的禁军站位(贴着殿前檐, 挡在黑甲军和殿之间)。</summary>
+        /// <summary>守门百人队撤回承天殿后的位置: 殿的东西两侧, 每侧五列。</summary>
+        static Vec3 GuardHallSpot(int k) { float sg = k % 2 == 0 ? -1 : 1; int j = Math.Max(0, k) / 2; return new Vec3(sg * (CityPlan.HallHW + 3f + (j % 5) * 1.8f), 0, CityPlan.HallZ - CityPlan.HallHD + 1f + (j / 5) * 2.3f); }
         static Vec3 DefHallSpot(int k) => new Vec3(((k % 12) - 5.5f) * 3.6f, 0, CityPlan.HallZ + CityPlan.HallHD + 3.5f + (k / 12) * 2f);
 
         // ================= 地形判断(给 Sim.Mortal) =================
@@ -304,7 +348,7 @@ namespace Qingyun.Core
             var E = Evil5; if (E == null) return false;
             float hy = CityPlan.WallH - 2.5f; if (a.Y > hy || b.Y > hy) return false;
             if (InInner(a) == InInner(b)) return false;
-            return E.Door != null && E.Door.State != StructState.Destroyed;
+            return E.Door != null && E.Door.State != StructState.Destroyed && Evil5Breaches == 0;      // 城墙打穿了一段: 内外连通(Sim.Evil5.Walls.cs)
         }
 
         /// <summary>地面上城内外之间走正阳门洞; 城里进出宫城走两侧甬道(E5PalaceRoute, Sim.Evil5.Tactics.cs)。</summary>
@@ -312,6 +356,7 @@ namespace Qingyun.Core
         {
             float hy = CityPlan.WallH - 2.5f; if (a.Y > hy || b.Y > hy) return b;
             bool ia = InInner(a), ib = InInner(b); if (ia == ib) return ia ? E5PalaceRoute(a, b) : b;
+            if (E5BreachRoute(a, b, ia, ib, out var wp)) return wp;      // 城墙打穿的缺口(Sim.Evil5.Walls.cs)
             float gx = MathUtil.Clamp(a.X, -3, 3);
             if (!ia) return MathF.Abs(a.X) < 4 && a.Z < 19.2f ? new Vec3(gx, 0, -4) : new Vec3(gx * .5f, 0, 18);      // 先到门洞口(z 18), 到了就穿门(旧版判定线 17 与路点 18 对不上, 人会停在门口)
             return MathF.Abs(a.X) < 4 && a.Z > -1.2f ? new Vec3(gx, 0, 20) : new Vec3(gx * .5f, 0, 0);
@@ -341,22 +386,26 @@ namespace Qingyun.Core
                 if (E.Phase == 2) { X.SallyEndT = Time + E5Army.CAV_SALLY_T; X.ClearT = Time + E5Army.CLEAR_T; }      // 门破: 骑兵出门反冲锋
                 X.Phase = E.Phase;
             }
+            E5GuardTick(X);      // 守门百人队: 开上门洞 / 前排补位 / 人墙还立不立着
             if (E.Phase == 2 && !X.Cleared && !E.Retreat && E5PlazaClear(X, Time >= X.ClearT)) { X.Cleared = true; E5SendUpWall(X); }
-            int key = E.Phase * 16 + (X.Cleared ? 1 : 0) + (E.Retreat ? 2 : 0) + (E.Phase >= 2 && Time >= X.SallyEndT ? 4 : 0) + (X.Rein.Count > 0 ? 8 : 0) + (E.HallDown ? 64 : 0);
+            int key = E.Phase * 16 + (X.Cleared ? 1 : 0) + (E.Retreat ? 2 : 0) + (E.Phase >= 2 && Time >= X.SallyEndT ? 4 : 0) + (X.Rein.Count > 0 ? 8 : 0) + (E.HallDown ? 64 : 0) + (X.GuardUp ? 128 : 0) + (X.Held ? 256 : 0);
             if (key != X.PostKey) { X.PostKey = key; E5ArmyPosts(X); }
             foreach (var u in X.M.Units)      // 被打下墙的: 就地成了地面上的兵
                 if (u.Wall && !u.Climbing && !u.A.Dead && u.A.Pos.Y < CityPlan.WallH - 3f) { u.Wall = false; u.X0 = u.Z0 = -1e9f; u.X1 = u.Z1 = 1e9f; u.Post = u.A.Pos; u.Leash = 30; u.Task = 0; }
+            if (!E.Retreat) foreach (var u in X.Guard) u.RoutT = 0;      // 守门的死守: 队正战死也不散
             MortalStep(X.M, dt);
             E5ReinLead(X);
+            E5CaptainLead(X.GuardCaptain, X.Guard);
             E5Volley(X);
             E5ClimbTick(X, dt);
             E5Wreck(X);      // 凡人拆阵眼 / 器械 / 承天殿(Sim.Evil5.Tactics.cs)
             E5CavWatch(X);
         }
 
-        /// <summary>门内广场清完了: 黑甲军进来了(CLEAR_R 内至少 10 人), 守方地面的人一个不剩。</summary>
+        /// <summary>门内广场清完了: 守门的人墙已被打穿(X.Held = false), 黑甲军进来了(CLEAR_R 内至少 10 人), 守方地面的人一个不剩(人墙打穿后满 CLEAR_T / 2 秒就不等死绝)。</summary>
         bool E5PlazaClear(Evil5Army X, bool late = false)
         {
+            if (X.Held) return false;
             int us = 0; var c = InnerPlaza; float r = E5Army.CLEAR_R;
             foreach (var u in X.M.Units)
             {
@@ -454,12 +503,100 @@ namespace Qingyun.Core
         }
 
         /// <summary>援军百夫长护队(不占 M.Captain): 跟着援军的重心。</summary>
-        void E5ReinLead(Evil5Army X)
+        void E5ReinLead(Evil5Army X) => E5CaptainLead(X.ReinCaptain, X.Rein);
+
+        /// <summary>自己护队的百夫长(援军 / 守门百人队; 不占 M.Captain): 跟着本队活着的人的重心。</summary>
+        void E5CaptainLead(Actor C, List<MortalUnit> men)
         {
-            var C = X.ReinCaptain; if (C == null || C.Dead || C.Gone || C.Ai == null || X.Rein.Count == 0) return;
-            Vec3 c = Vec3.Zero; int n = 0; foreach (var u in X.Rein) if (!u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; }
+            if (C == null || C.Dead || C.Gone || C.Ai == null || men.Count == 0) return;
+            Vec3 c = Vec3.Zero; int n = 0; foreach (var u in men) if (!u.A.Dead && !u.A.Gone) { c += u.A.Pos; n++; }
             if (n == 0) { if (C.Ai.Leader != null && MortalOf(C.Ai.Leader) != null) C.Ai.Leader = null; return; }
-            c /= n; MortalGuard(C, c, c, MortalTune.GuardR + 15, MortalTune.CaptainR, X.Rein);
+            c /= n; MortalGuard(C, c, c, MortalTune.GuardR + 15, MortalTune.CaptainR, men);
+        }
+
+        // ================= 守门禁军百人队(策划 2026-12-06) =================
+        /// <summary>门洞前排的位数: 盾墙 9 + 盾后两排枪各 8(对着盾缝)。</summary>
+        public const int GateFrontN = 25;
+
+        /// <summary>前排第 k 位(门洞宽 10 米, 门扇在 z 10; 盾墙在门扇线里侧 z 8.2, 枪在 6.8 / 5.4)。盾间距读 T.BODY.ShieldRowSp。</summary>
+        Vec3 GateFrontPos(int k)
+        {
+            float sp = T.BODY.ShieldRowSp;
+            if (k < 9) return new Vec3(MathUtil.Clamp((k - 4) * sp, -4.3f, 4.3f), 0, 8.2f);
+            int j = k - 9, row = j / 8, col = j % 8;
+            return new Vec3(MathUtil.Clamp((col - 3.5f) * sp, -4.3f, 4.3f), 0, 6.8f - row * 1.4f);
+        }
+
+        /// <summary>
+        /// 每帧: 门破后过 GUARD_DELAY 秒(骑兵已冲出去), 守门百人队开上门洞 —— 盾在前排成盾墙、枪在后从盾缝里刺, 其余在门内广场排成后备; 前排不追击、不后退(GUARD_LEASH),
+        /// 死一个就从后备里挑最近的同兵种补上(盾没了用枪顶)。盾枪活着的少于 GUARD_HOLD_MIN 人 = 人墙被打穿(X.Held = false), 门内清场才开始算。撤离令下来后随全军退往承天殿。
+        /// </summary>
+        void E5GuardTick(Evil5Army X)
+        {
+            var E = Evil5; if (X.Guard.Count == 0) { X.Held = false; return; }
+            int alive = 0; foreach (var u in X.Guard) if (u.Group != 26 && !u.A.Dead && !u.A.Gone) alive++;
+            bool held = !E.Retreat && E.Phase <= 2 && alive >= E5Army.GUARD_HOLD_MIN;
+            if (X.Held && !held && E.Phase == 2 && !E.Retreat) { X.GuardBrokeT = Time; X.ClearT = MathF.Max(X.ClearT, Time + E5Army.CLEAR_T * .5f); E5Hint("守门的禁军被打穿了", 3f); }
+            X.Held = held;
+            if (E.Phase != 2 || E.Retreat) return;
+            if (!X.GuardUp)
+            {
+                if (Time < E.GateOpenT + E5Army.GUARD_DELAY) return;
+                X.GuardUp = true; E5GuardForm(X); return;
+            }
+            if (X.M.Frame % 6 != 0) return;
+            for (int k = 0; k < GateFrontN; k++)
+            {
+                var h = X.GateFront[k]; if (h != null && !h.A.Dead && !h.A.Gone) continue;
+                var pos = GateFrontPos(k); int want = k < 9 ? 24 : 25; MortalUnit best = null; float bd = 1e9f;
+                foreach (var u in X.Guard)
+                {
+                    if (u.Task != 9 || u.A.Dead || u.A.Gone || u.Group == 26) continue;
+                    float d = FlatDist(u.A.Pos, pos) + (u.Group == want ? 0 : 50);
+                    if (d < bd) { bd = d; best = u; }
+                }
+                X.GateFront[k] = best; if (best == null) continue;
+                E5GuardTake(best, k); X.GuardFills++;
+            }
+        }
+
+        void E5GuardTake(MortalUnit u, int k) { u.Task = 8; u.Post = GateFrontPos(k); u.PostYaw = 0; u.Leash = E5Army.GUARD_LEASH; u.Run = 1; u.Near = .5f; }
+
+        /// <summary>开上门洞: 盾按序号填盾墙(不够用枪), 枪填盾后两排, 其余在门洞后的广场排成后备(每排 9 人, 盾在前、枪在后, 校尉旗手最后)。</summary>
+        void E5GuardForm(Evil5Army X)
+        {
+            var sh = new List<MortalUnit>(); var sp = new List<MortalUnit>(); var of = new List<MortalUnit>();
+            foreach (var u in X.Guard) { if (u.A.Dead || u.A.Gone) continue; (u.Group == 24 ? sh : u.Group == 25 ? sp : of).Add(u); }
+            Array.Clear(X.GateFront, 0, X.GateFront.Length);
+            for (int k = 0; k < GateFrontN; k++)
+            {
+                var src = k < 9 ? (sh.Count > 0 ? sh : sp) : (sp.Count > 0 ? sp : sh); if (src.Count == 0) break;
+                var u = src[0]; src.RemoveAt(0); X.GateFront[k] = u; E5GuardTake(u, k);
+            }
+            var rest = new List<MortalUnit>(sh); rest.AddRange(sp); rest.AddRange(of);
+            for (int i = 0; i < rest.Count; i++)
+            {
+                var u = rest[i]; u.Task = 9; u.Post = new Vec3(((i % 9) - 4) * 1.1f, 0, 3.6f - (i / 9) * 1.4f); u.PostYaw = 0; u.Leash = 3f; u.Run = 1; u.Near = .8f;
+            }
+        }
+
+        /// <summary>攻城修士(SiegeSteer): 人墙还立着时在门外压制 —— 站位在护城河桥头一带(z 24~33), 朝门洞里的人墙出手。返回 false = 不用压制。</summary>
+        bool E5GuardPress(Actor A, ref Vec3 post, ref Vec3 obj)
+        {
+            var X = Evil5Mortals; if (X == null || !X.Held || !X.GuardUp) return false;
+            float sg = A.Id % 2 == 0 ? -1 : 1;
+            post = new Vec3(sg * (3 + (A.Id % 5) * 3f), 0, 24 + (A.Id % 4) * 3f); obj = new Vec3(0, 0, CityPlan.InnerS);
+            return true;
+        }
+
+        /// <summary>压制人墙的出手点: 按 Id 轮到前排还活着的一人(没有就后备里的)。</summary>
+        bool E5GuardAim(Actor A, out Vec3 aim)
+        {
+            aim = Vec3.Zero; var X = Evil5Mortals; if (X == null || !X.Held || !X.GuardUp) return false;
+            int k0 = A.Id % GateFrontN;
+            for (int j = 0; j < GateFrontN; j++) { var h = X.GateFront[(k0 + j) % GateFrontN]; if (h != null && !h.A.Dead && !h.A.Gone) { aim = h.A.Chest; return true; } }
+            foreach (var u in X.Guard) if (!u.A.Dead && !u.A.Gone) { aim = u.A.Chest; return true; }
+            return false;
         }
     }
 }

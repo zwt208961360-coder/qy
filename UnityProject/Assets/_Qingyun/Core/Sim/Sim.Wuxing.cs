@@ -88,8 +88,8 @@ namespace Qingyun.Core
 
         bool WxIsWall(Structure s) { if (s == null || s.Name != Wuxing.WallName) return false; foreach (var w in _wxWalls) if (w.S == s) return true; return false; }
 
-        /// <summary>这个部件摄取时掉不掉耐久: 打得坏(场景可破坏、部件不是打不坏的)才掉; 打不坏的照样能摄, 但慢一倍。五行诀的土墙总是掉。</summary>
-        bool WxPartDamageable(Structure s) => WxIsWall(s) || (Env.Destructible && !s.Indestructible);
+        /// <summary>这个部件摄取时掉不掉耐久: 场景可破坏、部件不是打不坏的、也不是大体量承重件(Structure.Massive: 城墙、梁架…)才掉; 其余照样能摄, 但慢一倍(AI 只摄这类)。五行诀的土墙总是掉。</summary>
+        bool WxPartDamageable(Structure s) => WxIsWall(s) || (Env.Destructible && !s.Indestructible && !s.Massive);
 
         WxSrc WxPartSrc(Structure s, Vec3 pt, Vec3 from)
         {

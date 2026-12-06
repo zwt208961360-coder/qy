@@ -8,7 +8,7 @@ namespace Qingyun.Core
     /// Core 坐标(北 = -z)。由南向北: 门前广场(出生点) → 外院南墙·观星门 → 外院(床弩/盾阵/骑兵) → 楼门 → 四层楼(天井贯通) → 楼顶观星台(浑天仪)。
     /// 没有禁制: 天井上下贯通直通楼顶, 楼外空域不设高度限制, 会飞的人可以直接飞上观星台。
     /// 楼体分部件耐久: 院墙每段、楼墙每段(窗间墙墩/窗槛)、每扇窗、每根大柱、两道门各自有耐久, 打坏哪块哪块消失(碰撞随之去掉), 其余照旧; 不做承重坍塌。
-    /// 楼板按柱网分格可破坏; 观星台台沿(凡人的栏杆)、浑天仪、梁架不可破坏。开局已破损(魔道先前强攻过一轮, Sim.Guanxing GxWreck)。
+    /// 楼板按柱网分格可破坏; 观星台台沿(凡人的栏杆)、浑天仪、梁架是大体量部件(HpMassive, 2026-12-06 起可破坏)。开局已破损(魔道先前强攻过一轮, Sim.Guanxing GxWreck)。
     /// 阁内(各层室内, Indoor)不能飞; 四层有一根浑天仪机关柱(MarkedPillar)。
     /// 纯数据 + 纯函数, Core 与外观层共用。
     /// </summary>
@@ -83,8 +83,13 @@ namespace Qingyun.Core
         public const float HpBarricade = 700, HpBallista = 900;
         /// <summary>一层的木梯(两跑 + 转角平台 + 栏杆, 整架算一件): 约 6 剑。打坏了禁军改从梯井抛索攀上去(Sim.Guanxing GxClimb)。</summary>
         public const float HpStair = 1200;
-        /// <summary>一块楼板 / 观星台台面(按柱网分格, 约 9~10 米见方, 带楞木): 约 8 剑。打坏就是一个洞, 人能上下穿, 站在上面的掉下去; 残骸落在下一层(矮, 跨得过)。梁架、柱脚、梯口那一小块不可破坏。</summary>
+        /// <summary>一块楼板 / 观星台台面(按柱网分格, 约 9~10 米见方, 带楞木): 约 8 剑。打坏就是一个洞, 人能上下穿, 站在上面的掉下去; 残骸落在下一层(矮, 跨得过)。梁架、柱脚、梯口那一小块属大体量部件(HpMassive)。</summary>
         public const float HpSlab = 1600;
+        /// <summary>
+        /// 大体量部件(2026-12-06 起敌方部件一律可破坏, 原来不可破坏的几件): 门楼(院门上的楼) / 梁架(每层柱脚 + 梯口那一小块) / 台沿 / 浑天仪。耐久定成门的十几倍, 一般打不掉。
+        /// 打掉之后: 门楼塌成矮瓦砾(院门更宽); 梁架塌了柱脚、梯口没了(站在上面的人掉下去, 凡人兵从那一层的木梯上不去, 会飞的不受影响); 台沿塌了凡人走得下台(会摔); 浑天仪碎了机关同样炸开(只一次)。
+        /// </summary>
+        public const float HpMassive = 40000;
         /// <summary>院墙分段长度(米)。</summary>
         public const float CourtSeg = 10;
         /// <summary>楼体墙面部件(院墙段 / 楼墙段 / 窗棂): 外观层逐件画、按状态显隐。大柱、门、拒马、床弩另画。</summary>
@@ -124,7 +129,7 @@ namespace Qingyun.Core
             CWall("院墙·北西", CX0, CZ0 - ht, 0, CZ0 + ht); CWall("院墙·北东", 0, CZ0 - ht, CX1, CZ0 + ht);
             CWall("院墙·西南", CX0 - ht, -6, CX0 + ht, CZ1 - ht); CWall("院墙·西北", CX0 - ht, CZ0 + ht, CX0 + ht, -6);
             CWall("院墙·东南", CX1 - ht, -6, CX1 + ht, CZ1 - ht); CWall("院墙·东北", CX1 - ht, CZ0 + ht, CX1 + ht, -6);
-            { var s = S(StructureKind.Archway, "门楼", 0, CZ1, GateW + 4, CWallT + 1, CWallH + 4, 1, true); s.Boxes.Add(B(0, CZ1, GateW * .5f + .2f, ht, GateH, CWallH)); L.Add(s); }
+            { var s = S(StructureKind.Archway, "门楼", 0, CZ1, GateW + 4, CWallT + 1, CWallH + 4, HpMassive); s.Massive = true; s.RubbleH = .4f; s.Boxes.Add(B(0, CZ1, GateW * .5f + .2f, ht, GateH, CWallH)); L.Add(s); }
             { var s = S(StructureKind.Gate, "观星门", 0, CZ1, GateW, CWallT * .6f, GateH, HpGate); s.Boxes.Add(B(0, CZ1, GateW * .5f, ht * .6f, 0, GateH)); L.Add(s); }
             // —— 外院: 拒马 ——
             foreach (var (x, z) in new[] { (-26f, 30f), (26f, 30f), (-8f, 33f), (8f, 33f), (-44f, 12f), (44f, 12f) }) L.Add(Barricade(x, z, 0, 0));
@@ -180,12 +185,12 @@ namespace Qingyun.Core
                 }
             }
             { var s = S(StructureKind.Gate, "楼门", tx, tz + o, DoorW, WallT, DoorH, HpGate); s.Boxes.Add(B(tx, tz + o, DoorW * .5f, hwt * 1.1f, 0, DoorH)); L.Add(s); }
-            // —— 楼板 / 观星台台面: 按柱网分格, 一格一块可破坏(天井、梯井口留洞); 柱脚与梯口的小块连同梁架不可破坏(柱子、梯口不悬空, 也不做承重坍塌) ——
+            // —— 楼板 / 观星台台面: 按柱网分格, 一格一块可破坏(天井、梯井口留洞); 柱脚与梯口的小块连同梁架是大体量部件(HpMassive, 一般打不掉; 柱子、梯口不悬空, 也不做承重坍塌) ——
             float[] grid = { -TH, -21f, -10.5f, 0f, 10.5f, 21f, TH };
             for (int lv = 1; lv <= Storeys; lv++)
             {
                 float y = lv * SH, ya = y - SlabT; bool top = lv == Storeys;
-                var frame = S(StructureKind.Pavilion, top ? "观星台" : "楼板" + lv, tx, tz, TH * 2, TH * 2, y, 1, true);
+                var frame = S(StructureKind.Pavilion, top ? "观星台" : "楼板" + lv, tx, tz, TH * 2, TH * 2, y, HpMassive); frame.Massive = true; frame.RubbleY = ya; frame.RubbleH = .02f; frame.RubbleK = .02f;      // 梁架塌了只是柱脚、梯口那几小块没了(不在楼心堆一座瓦砾)
                 foreach (var gx in new[] { -21f, -10.5f, 0f, 10.5f, 21f }) foreach (var gz in new[] { -21f, -10.5f, 0f, 10.5f, 21f })
                     if (IsPillarSpot(gx, gz)) frame.Boxes.Add(B(tx + gx, tz + gz, .95f, .95f, ya, y));
                 frame.Boxes.Add(B((StairX0 + StairX1) * .5f, WellZ0 - 1.4f, StairW * .5f, 1.4f, ya, y));      // 梯口(木梯上来踏上楼面的那一小块)
@@ -203,10 +208,10 @@ namespace Qingyun.Core
             }
             // —— 观星台: 台沿矮墙(1.3 米石栏, 凡人走不下台; 会飞的人飞得过去) + 浑天仪 ——
             {
-                float y = SummitY, e = TH - .4f; var s = S(StructureKind.Wall, "台沿", tx, tz, TH * 2, TH * 2, 1.3f, 1, true);
+                float y = SummitY, e = TH - .4f; var s = S(StructureKind.Wall, "台沿", tx, tz, TH * 2, TH * 2, 1.3f, HpMassive); s.Massive = true; s.RubbleY = y; s.RubbleH = .02f; s.RubbleK = .02f;
                 s.Boxes.Add(B(tx, tz + e, TH, .4f, y, y + 1.3f)); s.Boxes.Add(B(tx, tz - e, TH, .4f, y, y + 1.3f));
                 s.Boxes.Add(B(tx + e, tz, .4f, TH, y, y + 1.3f)); s.Boxes.Add(B(tx - e, tz, .4f, TH, y, y + 1.3f)); L.Add(s);
-                var a = Armillary; var h = S(StructureKind.Statue, "浑天仪", a.X, a.Z, 7, 7, 8, 1, true);
+                var a = Armillary; var h = S(StructureKind.Statue, "浑天仪", a.X, a.Z, 7, 7, 8, HpMassive); h.Massive = true; h.RubbleY = y; h.RubbleH = .6f;
                 h.Boxes.Add(B(a.X, a.Z, 3.5f, 3.5f, y, y + 1.4f)); h.Boxes.Add(B(a.X, a.Z, 2.4f, 2.4f, y + 1.4f, y + 6.4f)); L.Add(h);
             }
             // —— 柱(每层: 天井四角 + 四边中点 + 外圈四根) ——

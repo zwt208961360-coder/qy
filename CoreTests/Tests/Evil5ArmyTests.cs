@@ -25,8 +25,8 @@ namespace Qingyun.Core.Tests
             var sim = Start(); var X = sim.Evil5Mortals; Assert.NotNull(X);
             int def = X.M.Units.Count(u => u.Def), atk = X.M.Units.Count(u => !u.Def);
             _out.WriteLine($"def {def} atk {atk} total {def + atk}, actors {sim.Actors.Count}");
-            Assert.InRange(def + atk, 150, 250);
-            Assert.Equal(100, def); Assert.Equal(100, atk);      // 双方各一个百人队(策划定的编制); 邪道援军百人队门破后才来
+            Assert.InRange(def + atk, 150, 450);
+            Assert.Equal(100 - 18 + E5Army.GATE_CAV + 100, def); Assert.Equal(100, atk);      // 守方: 禁军(骑兵 2026-12-06 加到 50) + 守门百人队; 攻方一个百人队; 邪道援军百人队门破后才来
             Assert.All(X.M.Units, u =>
             {
                 var A = u.A; Assert.Equal(0, A.Realm); Assert.Null(A.Ai); Assert.False(A.St.CanFly); Assert.False(A.Fly); Assert.Equal(0, A.MaxQi);
@@ -98,7 +98,7 @@ namespace Qingyun.Core.Tests
             for (; t < 40 && !down; t += 1 / 30f)
             {
                 sim.Step(1 / 30f);
-                foreach (var u in X.M.Units) if (u.Def && u.Wall && u.Group == 10 && u.S.Tgt != null && !u.S.Tgt.Dead && u.S.Tgt.Pos.Y < 3 && !u.S.Tgt.Fly && sim.Time - u.S.ShotT < .1f) { down = true; break; }
+                foreach (var u in X.M.Units) if (u.Def && u.Wall && u.Group == 10 && u.S.Tgt != null && !u.S.Tgt.Dead && u.S.Tgt.Pos.Y < CityPlan.WallH - 2 && sim.Time - u.S.ShotT < .1f) { down = true; break; }      // 2026-12-06 起修士飞着入场: 墙头往下射(目标低于墙顶)即可, 不再要求目标落地
             }
             _out.WriteLine($"first wall shot at a grounded attacker after {t:0.0}s; arrows {X.M.Arrows - a0}; atk alive {X.M.Alive(false)}/{X.AtkN}");
             Assert.True(down, "no wall archer shot down at a grounded attacker");
@@ -144,6 +144,7 @@ namespace Qingyun.Core.Tests
             foreach (bool def in new[] { true, false })
             {
                 int n = M.Units.Count(u => u.Def == def); Sim.MortalCadre(n, out int zj, out int jd, out _);
+                if (def) jd = M.Units.Count(u => u.Def && u.Group <= 19) / MortalTune.CaptainPer;      // 守门百人队的百夫长自己护队(X.GuardCaptain), 不占 M.Captain
                 var sq = M.Squads.Where(q => q.Def == def).ToList();
                 Assert.Equal(zj, sq.Count);
                 Assert.All(sq, q => { Assert.NotNull(q.Leader); Assert.Equal(Tuning.R_JIDI, q.Leader.Realm); Assert.InRange(q.Men.Count, 8, 12); Assert.NotNull(q.Leader.Ai);

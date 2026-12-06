@@ -136,7 +136,7 @@ namespace Qingyun.Core
         // ================================================================ 结构
         public static int SeedUsed = 7;
         /// <summary>
-        /// 生成全部结构(Id 从 1 起)。墙、角楼、城门墩为不可破坏; 民居/商铺可被打塌; 阵眼、器械、门扇的名字以「阵眼」「器械·」「正阳门·门扇」开头,
+        /// 生成全部结构(Id 从 1 起)。墙段、角楼、正阳门(门墩 + 城门楼)、马道是大体量部件(Massive), 2026-12-06 起可破坏, 真实耐久由 Sim.Evil5 设(E5.WALL_HP / TOWER_HP); 民居/商铺可被打塌; 阵眼、器械、门扇的名字以「阵眼」「器械·」「正阳门·门扇」开头,
         /// 由 Sim.Evil5 识别与结算(只吃邪道的伤害)。
         /// </summary>
         public static List<Structure> Build(int seed = 7)
@@ -167,7 +167,7 @@ namespace Qingyun.Core
             void WallRun(StructureKind k, string nm, float a, float b, float c, bool ns)
             {
                 int n = Math.Max(1, (int)MathF.Ceiling((b - a) / 36f)); float len = (b - a) / n;
-                for (int i = 0; i < n; i++) { float m = a + (i + .5f) * len; Solid(k, nm, ns ? m : c, ns ? c : m, ns ? S : E, len, WallT, WallH, 9000, true); }
+                for (int i = 0; i < n; i++) { float m = a + (i + .5f) * len; var w = Solid(k, nm, ns ? m : c, ns ? c : m, ns ? S : E, len, WallT, WallH, 9000); w.Massive = true; w.RubbleH = .3f; }      // 按段可破坏(真实耐久由 Sim.Evil5 设: E5.WALL_HP), 打穿一段 = 一道凡人走得过的缺口
             }
             // 角楼: 墩台 12×12 与墙顶齐平 + 台上空心楼(同 TownPlan 角楼画法)
             for (int i = 0; i < 4; i++)
@@ -175,10 +175,10 @@ namespace Qingyun.Core
                 float x = i % 2 == 0 ? -InnerHW : InnerHW, z = i < 2 ? InnerN : InnerS; float yaw = z < 0 ? N : S;
                 var boxes = new List<BoxCol> { new BoxCol(x, z, 6, 6, 0, 0, WallH) };
                 foreach (var b in BuildingShell.Hollow(x, z, yaw, 9, 9, 4.2f, 1, 1.8f, false, 2.2f)) boxes.Add(Lift(b, WallH));
-                var s = Add(StructureKind.CornerTower, (z < 0 ? "北" : "南") + (x < 0 ? "西" : "东") + "角楼", x, z, yaw, 12, 12, WallH + 4.2f, 9000, boxes, true);
-                s.RoofH = 2.2f; s.DoorW = 1.8f;
+                var s = Add(StructureKind.CornerTower, (z < 0 ? "北" : "南") + (x < 0 ? "西" : "东") + "角楼", x, z, yaw, 12, 12, WallH + 4.2f, 9000, boxes);
+                s.RoofH = 2.2f; s.DoorW = 1.8f; s.Massive = true; s.RubbleH = .3f;
             }
-            // 正阳门: 门墩 + 门楣 + 城门楼(不可破坏) —— 门扇另立一座结构(可破, 破则成破口)
+            // 正阳门: 门墩 + 门楣 + 城门楼(大体量, 耐久很高) —— 门扇另立一座结构(可破, 破则成破口)
             {
                 float x = 0, z = InnerS, yaw = N;      // 局部 +lz 朝城内(北)
                 float pier = (2 * gHalf - GateW) * .25f;
@@ -188,8 +188,8 @@ namespace Qingyun.Core
                     BuildingShell.Box(x, z, yaw, 0, 0, GateW * .5f, WallT * .5f + 1, GateDoorH, WallH),
                 };
                 foreach (var b in BuildingShell.Hollow(x, z, yaw, 22, 9, 5f, 1, 2.6f, true, 2.6f)) boxes.Add(Lift(b, WallH));
-                var g = Add(StructureKind.Gate, "正阳门", x, z, yaw, 2 * gHalf, WallT + 2, WallH + 5f, 9000, boxes, true);
-                g.DoorW = GateW; g.BackDoor = true; g.RoofH = 2.6f; g.Floors = 1;
+                var g = Add(StructureKind.Gate, "正阳门", x, z, yaw, 2 * gHalf, WallT + 2, WallH + 5f, 9000, boxes);
+                g.DoorW = GateW; g.BackDoor = true; g.RoofH = 2.6f; g.Floors = 1; g.Massive = true; g.RubbleH = .3f;
                 var door = Add(StructureKind.Wall, "正阳门·门扇", x, z, S, GateW, 1.6f, GateDoorH, 1, new List<BoxCol> { new BoxCol(x, z, GateW * .5f, .8f, 0, 0, GateDoorH) });
                 door.MaxHp = door.Hp = 1;      // 真实耐久由 Sim.Evil5 设置(E5.GATE_HP)
                 // 马道: 南墙内侧两条, 可走上墙顶
@@ -198,7 +198,7 @@ namespace Qingyun.Core
                     var steps = new List<BoxCol>(); int nStep = (int)(WallH / .35f);
                     float x0 = sd * 20f;
                     for (int k = 0; k < nStep; k++) steps.Add(new BoxCol(x0 + sd * (k + .5f) * .6f, InnerS - WallT * .5f - 1.6f, .32f, 1.5f, 0, 0, (k + 1) * .35f));
-                    Add(StructureKind.Stairs, "马道", x0 + sd * nStep * .3f, InnerS - WallT * .5f - 1.6f, S, nStep * .6f, 3f, WallH, 1, steps, true);
+                    var ramp = Add(StructureKind.Stairs, "马道", x0 + sd * nStep * .3f, InnerS - WallT * .5f - 1.6f, S, nStep * .6f, 3f, WallH, 1, steps); ramp.Massive = true; ramp.RubbleH = .3f;
                 }
             }
 

@@ -7,7 +7,7 @@ namespace Qingyun.Core
     // · 承天殿部件耐久(CityPlan.HallParts): 拆到主体结构垮(屋架毁 / 柱断一半 / 台基毁)殿就塌, 露出殿中的阵法核心; 毁掉核心才胜。没有护盾、不随战况加血。
     // · 凡人拆东西: 邪道凡人够得着阵眼 / 墙头器械 / 承天殿部件、身边没有对手时动手砸(凡人的伤害算数)。
     // · 宫城寻路: 中轴上的午门、中和殿门洞窄, 地面上进出宫城走两侧甬道(x = ±20)。
-    // · 正道修士出阵骚扰(SiegeRole 6): 打了就走、不恋战, 拖时间。
+    // · 正道修士不出罩子(2026-12-06 撤掉出阵骚扰): 大阵在时在阵内固守; SiegeRole 6 那批修士等反冲锋时机(E5.SALLY_AT, 默认门破)与骑兵一同杀出, 冲完回门内配合堵门。
     // · 门破后守够 E5.HOLD_T 秒: 邪道援军百人队杀到, 正道开始撤离(往承天殿且战且退)。
 
     public partial class Actor
@@ -23,7 +23,7 @@ namespace Qingyun.Core
         {
             var E = Evil5; E.Hall.Clear(); E.Hall.AddRange(CityPlan.HallParts());
             E.HallShell = null;
-            foreach (var s in Env.Structures) if (s.Name == "承天殿") { E.HallShell = s; s.Indestructible = true; s.RubbleH = .3f; break; }      // 整座殿只当外壳(画面 / 碰撞), 耐久看部件; 部件垮了外壳跟着塌(瓦砾矮, 人能走进去砸核心)
+            foreach (var s in Env.Structures) if (s.Name == "承天殿") { E.HallShell = s; s.Massive = true; s.RubbleH = .3f; break; }      // 整座殿只当外壳(画面 / 碰撞), 耐久看部件: 打在外壳上的伤害转给最近的部件(E5StructHook, Sim.Evil5.Walls.cs); 部件垮了外壳跟着塌(瓦砾矮, 人能走进去砸核心)
             E.Core = CityPlan.ArrayCore(E5.CORE_HP); E.CoreDown = false; E.MortalCoreDmg = 0;
         }
 
@@ -295,68 +295,80 @@ namespace Qingyun.Core
             E5Hint("援军到了，正道退守阵法核心——拆塌承天殿，毁掉核心", 5f);
         }
 
-        // ================= 正道修士出阵骚扰(SiegeRole 6) =================
-        /// <summary>骚扰的人歇在哪: 罩里、自己那处薄弱处一侧的城墙后面。</summary>
+        // ================= 正道修士随骑兵反冲锋(SiegeRole 6; 策划 2026-12-06: 「正道不再出去骚扰, 而是等阵破后和骑兵一起反冲锋」) =================
+        /// <summary>反冲锋的修士冲锋前在哪等: 罩里、自己那处薄弱处一侧的城墙后面(门后)。</summary>
         static Vec3 HarassHome(Actor A) => new Vec3(CityPlan.Eyes[Math.Clamp(A.SiegePost, 0, 2)].X * .35f, 0, CityPlan.InnerS - 10f);
 
+        /// <summary>反冲锋发动的时刻 / 结束的时刻(E5SallyTick 设; 开局 −99)。冲锋时长与骑兵一致(E5Army.CAV_SALLY_T)。</summary>
+        public float E5SallyT = -99, E5SallyEndT = -99; bool _e5SallyDone;
+
         /// <summary>
-        /// 大阵在时: 歇 HAR_REST 秒 → 挑一个在阵眼边上干活的邪道(先挑凡人, 本座阵眼优先)飞出去打 HAR_OUT 秒 → 时间到 / 气血低于 HAR_HP / 目标没了就飞回罩里(不管身边有没有人), 再歇。
-        /// 出去时交给 AiBrain 打, 回来的路上只管飞。
+        /// 每帧: 到了反冲锋的时机(E5.SALLY_AT: 0 = 正阳门破、与五十骑同出(默认); 1 = 大阵破), DEF_HARASS 名修士(SiegeRole 6)一同杀出;
+        /// 冲锋 CAV_SALLY_T 秒后改为普通守军(SiegeRole 4: 门破后守在门内, 配合堵门的禁军百人队)。骑兵出门仍以门破为准(门没破出不去)。
+        /// </summary>
+        void E5SallyTick()
+        {
+            var E = Evil5;
+            if (E5SallyT < 0)
+            {
+                if (E.Phase < (E5.SALLY_AT == 1 ? 1 : 2)) return;
+                E5SallyT = Time; E5SallyEndT = Time + E5Army.CAV_SALLY_T;
+                foreach (var a in E.Defenders) if (!a.Dead && !a.Gone && a.SiegeRole == 6) { a.SiegeHarOut = true; E.HarassSorties++; }
+                return;
+            }
+            if (_e5SallyDone || Time < E5SallyEndT) return;
+            _e5SallyDone = true;
+            foreach (var a in E.Defenders) if (a.SiegeRole == 6) { a.SiegeRole = 4; if (a.SiegeHarOut && !a.Dead) E.HarassBacks++; a.SiegeHarOut = false; a.SiegeHarTgt = null; }
+        }
+
+        /// <summary>
+        /// SiegeRole 6 的走位: 反冲锋前在门后(罩里)待命, 不出罩子(E5DefKeepInDome 另有硬性约束); 反冲锋时飞到门外骑兵冲锋的那片(z≈34)交给 AiBrain 打, 离那片 22 米以上就往回拉。
         /// </summary>
         void HarassSteer(Actor A, float dt)
         {
-            var E = Evil5; A.SiegeHarT -= dt;
             if (A.SiegeHarOut)
             {
-                var T2 = A.SiegeHarTgt;
-                if (A.SiegeHarT <= 0 || A.Hp < A.MaxHp * E5.HAR_HP || T2 == null || T2.Dead || T2.Gone)
-                { A.SiegeHarOut = false; A.SiegeHarT = E5.HAR_REST * Rng.Range(.8f, 1.2f); A.SiegeHarTgt = null; E.HarassBacks++; }
-                else
-                {
-                    if (A.Target == null || A.Target.Dead || A.Target.Team == A.Team) A.Target = T2;
-                    float d = FlatDist(A.Pos, T2.Pos); if (d > 9) SteerTo(A, T2.Pos, true, dt);
-                    return;
-                }
+                var goal = new Vec3(((A.Id % 5) - 2) * 6f, 0, 34f + (A.Id % 3) * 4f); float d = FlatDist(A.Pos, goal);
+                if (d > 22) SteerTo(A, goal, true, dt);
+                return;
             }
             var home = HarassHome(A); float dh = FlatDist(A.Pos, home);
-            if (dh > 5) { SteerTo(A, home, true, dt); return; }
-            if (A.SiegeHarT > 0) return;
-            var pick = HarassPick(A);
-            if (pick == null) { A.SiegeHarT = 1.5f; return; }
-            A.SiegeHarOut = true; A.SiegeHarTgt = pick; A.SiegeHarT = E5.HAR_OUT * Rng.Range(.85f, 1.15f); A.Target = pick; E.HarassSorties++;
+            if (dh > 6) SteerTo(A, home, true, dt);
         }
 
-        Actor HarassPick(Actor A)
+        /// <summary>
+        /// MoveActor 末尾(SiegeDomePush 开头): 大阵在时正道修士(不含凡人兵)不出罩子 —— 出了罩面就按径向推回罩里(与邪道被推出罩外对称)。
+        /// 例外: E5.SALLY_AT = 1 时大阵一破就反冲锋, 不受此限(那时罩子已没了)。
+        /// </summary>
+        /// <summary>带凡人兵的修士(队正 / 守门百夫长)。</summary>
+        bool E5IsCadre(Actor A)
         {
-            var E = Evil5; Actor best = null; float bd = 1e9f; int own = Math.Clamp(A.SiegePost, 0, 2);
-            var X = Evil5Mortals;
-            for (int pass = 0; pass < 2 && best == null; pass++)
-            {
-                if (pass == 0 && X != null)
-                    foreach (var u in X.M.Units)
-                    {
-                        if (u.Def || u.A.Dead || u.A.Gone) continue;
-                        float d = EyeScore(u.A.Pos, own); if (d < bd) { bd = d; best = u.A; }
-                    }
-                if (pass == 1)
-                    foreach (var a in E.Attackers)
-                    {
-                        if (a.Dead || a.Gone) continue;
-                        float d = EyeScore(a.Pos, own); if (d < bd) { bd = d; best = a; }
-                    }
-            }
-            return best;
-            float EyeScore(Vec3 p, int k)
-            {
-                float s = 1e9f;
-                for (int i = 0; i < 3; i++)
-                {
-                    var e = E.Eyes[i]; if (e == null || e.State == StructState.Destroyed) continue;
-                    float d = FlatDist(p, CityPlan.Eyes[i]); if (d > 26) continue;
-                    s = MathF.Min(s, d + (i == k ? 0 : 40));
-                }
-                return s;
-            }
+            var X = Evil5Mortals; if (X == null) return false;
+            if (A == X.GuardCaptain) return true;
+            foreach (var q in X.M.Squads) if (q.Leader == A) return true;
+            return false;
         }
+
+        void E5DefKeepInDome(Actor A)
+        {
+            var E = Evil5; if (E == null || A.Team != Team.Enemy || A.Dead || A.Gone || IsMortalSoldier(A) || A.Realm <= 0) return;
+            if (A.SiegeRole == 0 && !E5IsCadre(A)) return;      // 既不按攻守站位走、也不带兵的(剧情 / 测试摆放)不管; 带兵的队正、百夫长照样不出罩
+            if (!E.DomeOn)
+            {
+                // 罩子没了、还没到反冲锋的时机: 反冲锋的修士守在城墙以内(门后待命), 不提前出城
+                if (A.SiegeRole == 6 && !A.SiegeHarOut && A.Pos.Z > CityPlan.InnerS + 3) { A.Pos.Z = CityPlan.InnerS + 3; if (A.Vel.Z > 0) A.Vel.Z = 0; UpdateBoxes(A); }
+                return;
+            }
+            var C = CityPlan.DomeC; float pad = A.HbR + .6f, rx = CityPlan.DomeRX - pad, rz = CityPlan.DomeRZ - pad, h = CityPlan.DomeH - pad;
+            float dx = A.Pos.X - C.X, dz = A.Pos.Z - C.Z, dy = MathF.Max(0, A.Pos.Y - C.Y);
+            float ex = dx / rx, ey = dy / h, ez = dz / rz, e2 = ex * ex + ey * ey + ez * ez;
+            if (e2 <= 1) return;
+            float k = 1 / MathF.Sqrt(e2);
+            A.Pos.X = C.X + dx * k; A.Pos.Z = C.Z + dz * k; if (A.Fly) A.Pos.Y = MathF.Max(Env.TerrainH(A.Pos.X, A.Pos.Z), C.Y + dy * k);
+            Vec3 n = new Vec3(dx / (rx * rx), dy / (h * h), dz / (rz * rz)); if (n.LengthSq > 1e-12f) n = n.Normalized();
+            float vout = A.Vel.X * n.X + A.Vel.Y * n.Y + A.Vel.Z * n.Z; if (vout > 0) A.Vel -= n * vout;
+            UpdateBoxes(A);
+        }
+
     }
 }
