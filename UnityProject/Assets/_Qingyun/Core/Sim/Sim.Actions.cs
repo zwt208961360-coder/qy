@@ -48,7 +48,7 @@ namespace Qingyun.Core
         {
             if (A.Dead || A.Stagger > 0 || (beam ? (A.BeamCd > 0 || (A.Loadout.Pofog == 0 && !A.Loadout.Nianhua) || (!A.Loadout.Nianhua && !WxSkillOk(A))) : A.SwordCd > 0)) return false;      // 五行妙诀要修了五行心法(Sim.Wuxing.cs WxSkillOk)
             var list = beam ? A.Beams : AtkList(A);
-            var w = PickOrbit(list); if (w == null) return false;
+            var w = PickOrbit(list); if (w == null) return !beam && A.Loadout.Quan && FireQuan(A, point, tgtAct, interceptW);      // 武者没有飞行法宝: 打拳罡(Sim.Wudao.cs)
             var F = WeaponF(w); float q = w.Q, cost = F.Cost * CostK(q);
             if (A.Ling < cost) { NoMana(A); return false; }
             A.Ling -= cost;
@@ -160,7 +160,7 @@ namespace Qingyun.Core
         public const int QingyunVolleyN = 3;
         /// <summary>随身剑近身斩门派系数: 青云剑修最高。</summary>
         public const float QingyunMeleeK = 1.5f;
-        public static float MeleeSectK(Actor A) => Sects.UsesGuardSword(A) ? QingyunMeleeK : 1f;      // 青云(含未设门派的老剧情青云 NPC)
+        public static float MeleeSectK(Actor A) => Sects.UsesGuardSword(A) ? QingyunMeleeK : Sects.IsWudao(A.Sect) ? WudaoMeleeK(A) : 1f;      // 武者的拳(Sim.Wudao.cs)      // 青云(含未设门派的老剧情青云 NPC)
 
         /// <summary>退出人剑合一(保留当前速度, 自然滑落)</summary>
         public void EndSwordMerge(Actor A)

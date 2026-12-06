@@ -62,6 +62,12 @@ namespace Qingyun.Core
             A("jiangang", "护体剑罡(开/关)", Fab, BindCtx.Fight, "Digit0"),
             A("chantui", "蝉蜕衣(被动, 不用按键)", Fab, BindCtx.Fight),
             A("nizhong", "匿众纱", Fab, BindCtx.Fight, "Minus"),
+            // 武道(Sim.Wudao.cs: KeyGang / KeyDianxue / KeyChuangong / KeyRanxue / KeyCuigong; 拳罡走左键)
+            A("gang", "护体罡气(开/关)", Fab, BindCtx.Fight, "Equals"),
+            A("dianxue", "点穴", Fab, BindCtx.Fight, "Semicolon"),
+            A("chuangong", "传功", Fab, BindCtx.Fight, "Quote"),
+            A("ranxue", "燃血", Fab, BindCtx.Fight, "LeftBracket"),
+            A("cuigong", "催功", Fab, BindCtx.Fight, "RightBracket"),
             // 基础五行诀(人人都有, 不占法宝槽; Sim.KeyWxDraw / KeyWxCast / KeyWxImbue, 见 Sim.Wuxing.cs)
             A("wx_draw", "五行·摄取(对准什么摄什么)", Fab, BindCtx.Fight, "T"),
             A("wx_cast", "五行·放", Fab, BindCtx.Fight, "N", "Mouse3"),
@@ -152,7 +158,7 @@ namespace Qingyun.Core
                 case "WheelUp": return "滚轮上"; case "WheelDown": return "滚轮下";
                 case "Space": return "空格"; case "LeftShift": return "Shift"; case "RightShift": return "右Shift";
                 case "LeftCtrl": return "Ctrl"; case "RightCtrl": return "右Ctrl"; case "LeftAlt": return "Alt"; case "RightAlt": return "右Alt";
-                case "Enter": return "回车"; case "Backspace": return "退格"; case "Backquote": return "`"; case "Minus": return "-"; case "Equals": return "=";
+                case "Enter": return "回车"; case "Backspace": return "退格"; case "Backquote": return "`"; case "Minus": return "-"; case "Equals": return "="; case "Semicolon": return ";"; case "Quote": return "'"; case "LeftBracket": return "["; case "RightBracket": return "]";
                 case "LeftArrow": return "←"; case "RightArrow": return "→"; case "UpArrow": return "↑"; case "DownArrow": return "↓";
             }
             if (code.Length == 6 && code.StartsWith("Digit")) return code.Substring(5);

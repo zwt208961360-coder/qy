@@ -686,7 +686,7 @@ namespace Qingyun.Core
             float yaw = MathUtil.LookYaw(X.BraceF.X, X.BraceF.Z);
             foreach (var b in X.Brace)
             {
-                if (b.U != null && (b.U.A.Dead || b.U.A.Gone)) b.U = null;
+                if (b.U != null && (b.U.A.Dead || b.U.A.Gone)) { b.U.Task = 0; b.U = null; }      // 2026-12-06 结阵中阵亡的人也要清掉结阵任务(原来留着 Task 10, 解阵后还挂着)
                 if (b.U == null && b.Kind <= 1)
                 {   // 盾排 / 枪排空了: 从后备挑最近的同兵种(盾排没盾了用枪顶)
                     E5BraceSlot best = null; float bd = 1e9f;

@@ -65,6 +65,7 @@ namespace Qingyun.Core
             float om = A.MaxQi; A.MaxQi = MathUtil.JsRound(r.Qi * s * 10) / 10;
             A.Qi = om > 0 ? MathF.Min(A.MaxQi, A.Qi / om * A.MaxQi) : A.MaxQi;      // 改境界时保持比例, 初次为满
             XindengStats(A, r, gm);      // 心灯录: 护体真气加成 / 心灯被毁(Sim.Xindeng.cs)
+            WudaoStats(A);               // 武道: 抱元功 / 沸血经 改真气上限(Sim.Wudao.cs)
             if (GongfaLv(A, "tingyu") > 0) A.MaxHp = MathF.Max(1, MathUtil.JsRound(A.MaxHp * TingyuHpK));      // 听雨诀: 蛰伏换爆发, 最大气血减半
         }
 

@@ -150,7 +150,7 @@ namespace Qingyun.Core
             }
         }
 
-        static float w_WinOfK(Actor A, DefKind k, Tuning T) => T.FabOf(k).Win * (.6f + .4f * A.Def.Get(k).Q);
+        static float w_WinOfK(Actor A, DefKind k, Tuning T) => T.FabOf(k).Win * (.6f + .4f * A.Def.Get(k).Q) * (k == DefKind.Sword && A.WdArt && Sim.WudaoJieli(A) ? WudaoTune.JieliWin : 1);
 
         /// <summary>每帧决策。返回的 InputFrame 同时已通过 act 执行完动作; 移动由调用方用 A.Mv/A.WantDash 去 MoveActor。</summary>
         public static InputFrame Think(Actor A, float dt, IWorldView w, IActorActions act)

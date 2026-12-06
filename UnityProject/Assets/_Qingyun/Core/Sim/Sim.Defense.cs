@@ -58,8 +58,8 @@ namespace Qingyun.Core
         public bool BreakThrough(Actor B, Weapon w, float frac, Vec3 at) => w != null && BreakThrough(B, w.Dmg * RealmDmgK(w.Owner, B) / MathF.Max(.1f, B.St.Pow), frac, at);
 
         /// <summary>精防窗口(秒): 只有随身剑有; 耐久低则更窄。</summary>
-        public float WinOfK(Actor A, DefKind kind) => T.FabOf(kind).Win * (.6f + .4f * A.Def.Get(kind).Q);
-        public float WinOf(Actor A) => FabOf(A).Win * (.6f + .4f * DefObjOf(A).Q);
+        public float WinOfK(Actor A, DefKind kind) => T.FabOf(kind).Win * (.6f + .4f * A.Def.Get(kind).Q) * WudaoWinK(A, kind);
+        public float WinOf(Actor A) => FabOf(A).Win * (.6f + .4f * DefObjOf(A).Q) * WudaoWinK(A, A.DefKind);      // 抱元功: 拳架借力卸力(Sim.Wudao.cs)
 
         /// <summary>
         /// 耐久自愈(法宝/防御法宝通用, 玩家与 AI 相同): 损毁者 REPAIR_T 秒后以 REPAIR_Q 耐久恢复;
