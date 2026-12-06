@@ -178,3 +178,5 @@ QY_TOWER_TUNE=1 QY_TOWER_N=100 QY_TOWER_IT=8 QY_TOWER_OUT=out.txt dotnet test --
 - `GameApp.cs`：OnGUI 里调用 `DrawTowerHud`。
 - `GameApp.Journey.cs`：标题菜单加「试剑塔」按钮和子菜单。
 - `AutoShot.cs`：加 `tower` 命令。
+
+**法宝多样化（2026-12-06）**：各层无名塔中修士（守城人、劫道人等）按门派模板轮流取配置；有名的秦朗、净远、雾中客、夜枭、净慈、净忍、沈孤鸿、千面塔主保持原配置（`Sim.TowerNamed`）。净慈、净忍两人配置相同，建议策划各定一套。

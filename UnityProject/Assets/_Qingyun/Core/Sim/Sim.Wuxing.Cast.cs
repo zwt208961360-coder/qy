@@ -494,7 +494,7 @@ namespace Qingyun.Core
             public bool Hidden;
             /// <summary>自己 55% 血以下 / 治疗距离内有队友 50% 血以下 → 水团; SelfHurt = 只算自己(雾都化雾回血只回雾里的自己)。</summary>
             public bool Hurt, SelfHurt;
-            /// <summary>要掩体: 有来剑或自己 60% 血以下, 对面 6~45 米(同土墙「放」的条件)。</summary>
+            /// <summary>要掩体: 被远程压着打——自己 60% 血以下, 对面 6~45 米(土墙「放」的条件里的这一半; 单是有来剑不去摄, 见 WxAiSituation), 且敌人都在墙挡得住的一面(WxOneSide)。</summary>
             public bool Wall;
             /// <summary>对面举盾, 或靠着两件以上木构部件 → 火(点着绕过盾, 火打木构 ×3)。</summary>
             public bool Covered;
@@ -506,7 +506,7 @@ namespace Qingyun.Core
             Hidden = WxFoeHidden(A, T2),
             SelfHurt = A.Hp < A.MaxHp * .55f,
             Hurt = A.Hp < A.MaxHp * .55f || WxHurtAlly(A, .5f) != null,
-            Wall = tOk && dT > 6 && dT < 45 && (A.Hp < A.MaxHp * .6f || WxIncoming(A)),
+            Wall = tOk && dT > 6 && dT < 45 && A.Hp < A.MaxHp * .6f && WxOneSide(A, T2),      // 被远程压着打(60% 血以下)才去摄土; 单是有来剑不算——地面/石柱摄一次 1.6 秒, 来剑不到一秒就到, 满血时见剑就停下来摄只是白白停手(驰援守阵邪修因此一局摄十几次, 同门自己破了阵)。有来剑不挡这次摄取, 摄到手后有来剑照样立墙(WxAiUse)
             Covered = tOk && (T2.ShieldUp || WxNearWood(T2.Chest, 8) >= 2),
         };
 
@@ -528,6 +528,23 @@ namespace Qingyun.Core
                     return 0;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// 土墙只挡一面: 45 米内的敌方修士都在墙挡得住的那一面(和对手的方向夹角不超过墙宽在立墙距离上张开的半角, 约 40°)才值得立。
+        /// 四面受敌(驰援守阵邪修被二十几名同门围着、大阵战)立一道墙挡不住, 停下来摄那 1.6 秒只是白白停手。
+        /// </summary>
+        bool WxOneSide(Actor A, Actor T2)
+        {
+            Vec3 f = T2.Pos - A.Pos; f.Y = 0; if (f.LengthSq < 1e-4f) return true; f = f.Normalized();
+            float cosMax = MathF.Cos(MathF.Atan2(WX.WallW * .5f, WX.WallDist));
+            foreach (var B in Actors)
+            {
+                if (B == T2 || B.Dead || B.Gone || B.Team == A.Team || B.Realm <= 0 || B.Phantom || B.DecoyOf != null) continue;
+                Vec3 d = B.Pos - A.Pos; d.Y = 0; float l = d.Length; if (l > 45 || l < 1e-3f) continue;
+                if (d.Dot(f) / l < cosMax) return false;
+            }
+            return true;
         }
 
         /// <summary>对面躲着: 锁定的对手或 30 米内的敌方修士躲在雾里(不是自家这边的雾)或蛰伏; 或自己/治疗距离内的队友身在敌方的雾里。</summary>
@@ -622,7 +639,7 @@ namespace Qingyun.Core
             }
             if (el == Wx.Earth)
             {
-                if (canCast && (WxThreatened(A) || A.Hp < A.MaxHp * .6f) && dT > 6 && dT < 45) WxCast(A, T2, T2.Chest);
+                if (canCast && (WxThreatened(A) || A.Hp < A.MaxHp * .6f) && dT > 6 && dT < 45 && WxOneSide(A, T2)) WxCast(A, T2, T2.Chest);
                 else if (canImbue && (melee || late)) WxImbue(A);
                 return;
             }

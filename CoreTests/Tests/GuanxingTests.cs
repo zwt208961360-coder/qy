@@ -44,7 +44,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(36, L.Count(s => s.Name.StartsWith("窗·")));
             Assert.All(L.Where(s => GuanxingPlan.IsWallPart(s.Name) || s.Name.StartsWith("大柱")), s => { Assert.False(s.Indestructible, s.Name); Assert.InRange(s.MaxHp, 200, 3000); Assert.NotEmpty(s.Boxes); });
             Assert.All(L.Where(s => s.Name.StartsWith("院墙")), s => Assert.True(MathF.Max(s.W, s.D) <= GuanxingPlan.CourtSeg + .01f, s.Name));
-            Assert.All(L.Where(s => s.Name.StartsWith("楼板") || s.Name == "观星台" || s.Name == "台沿"), s => Assert.True(s.Indestructible, s.Name));
+            Assert.All(L.Where(s => s.Name.StartsWith("楼板") || s.Name == "观星台" || s.Name == "台沿"), s => Assert.True(s.Massive && !s.Indestructible && s.MaxHp >= GuanxingPlan.HpMassive, s.Name));      // 2026-12-06 起敌方没有打不坏的东西: 梁架改大体量高耐久
             Assert.Equal(L.Count, L.Select(s => s.Id).Distinct().Count());
             var posts = GuanxingPlan.Posts();
             Assert.InRange(posts.Count, 40, 80);
@@ -208,6 +208,7 @@ namespace Qingyun.Core.Tests
             // 门外 20 米: 墙头弓手的自卫距离内(通用凡人逻辑: 先打敌方凡人, 没缠上己方修士的敌修只在 MortalTune.SelfDefR = 30 米内才射; 原为 30 米外)
             var P = sim.Player; P.Pos = new Vec3(0, 0, 80);
             foreach (var a in sim.Gx.Allies) a.A.Gone = true;      // 只看陆沉一人(禁军另测)
+            foreach (var c in sim.Gx.Cadre) if (c.Team == Team.Player) c.Gone = true;      // 2026-12-06 己方带队修士也撤走: 他们改按门派模板取配置后缠斗得更多, 弓手按规矩先射正与己方修士缠斗的敌修, 不再看得出"射主角"
             float hp0 = P.Hp + P.Qi;
             for (int i = 0; i < 60 * 12; i++) { P.Pos = new Vec3(0, 0, 80); P.Vel = Vec3.Zero; sim.Step(1 / 60f); }
             Assert.True(sim.Gx.ArrowHits > 0, "中箭");
@@ -472,9 +473,9 @@ namespace Qingyun.Core.Tests
             P.Pos = new Vec3(0, .05f, 100); for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
             Assert.True(A.Pos.Y < 1.5f, "站在被打坏的楼板上的凡人没掉下去: y=" + A.Pos.Y); Assert.False(A.Dead && false);
             Assert.Equal(1, s.Floor);      // 掉到一层后按实际高度重新登记楼层
-            // 柱脚与梯口那一小块、梁架不可破坏: 柱子不会悬空, 木梯上来总有落脚处
+            // 柱脚与梯口那一小块属梁架(大体量, 耐久 HpMassive): 柱子不会悬空, 木梯上来总有落脚处
             var top = GuanxingPlan.StairTop(2); Assert.InRange(sim.GroundAt(top.X, y2 + .3f, top.Z), y2 - .01f, y2 + .01f);
-            Assert.Contains(sim.Env.Structures, q => q.Name == "楼板1" && q.Indestructible && q.Boxes.Count >= 12);
+            Assert.Contains(sim.Env.Structures, q => q.Name == "楼板1" && q.Massive && q.State != StructState.Destroyed && q.Boxes.Count >= 12);
         }
 
         [Fact]
@@ -777,6 +778,30 @@ namespace Qingyun.Core.Tests
         }
 
         [Fact]
+        public void Ballista_crew_leaves_the_ballista_to_fight_an_enemy_next_to_it_then_returns()
+        {
+            // 通用凡人逻辑(Sim.Mortal.cs MortalMounted, 2026-12-06): 操器械的凡人身边 MortalTune.MountMeleeR 米内有敌人 → 下来拿随身兵器迎战(2026-12-06 合并后改: 不再要求器械打不着, 贴脸一律下来); 敌人走了再回去
+            var sim = AlarmSim(36, false, out _); var G = sim.Gx; sim.DamageStructure(G.Gate, 1e6f, sim.Player);
+            var crew = G.Soldiers.First(s => s.Mount >= 0 && !s.A.Dead); var u = sim.MortalOf(crew.A);
+            var foe = G.Allies.Concat(G.Soldiers).First(s => s.Ally != crew.Ally && !s.A.Dead && s.Role == GuanxingPlan.Role.Shield);      // 敌方盾兵
+            foreach (var s in G.Allies) if (s != foe && !s.A.Dead) s.A.Gone = true;
+            foe.A.MaxHp = foe.A.Hp = 1e6f; var fu = sim.MortalOf(foe.A);
+            G.M.Arc = (w, B) => w != u;      // 这名弩手的床弩射界里谁都没有(等同敌人钻到弩下 / 弩后; 观星楼床弩本身不设射界)
+            Vec3 back = crew.A.Pos + new Vec3(0, 0, 2.5f);
+            float st0 = crew.StrikeT; bool off = false;
+            for (int i = 0; i < 60 * 6; i++)
+            {
+                foe.A.Pos = new Vec3(back.X, crew.A.Pos.Y, back.Z); foe.A.Vel = Vec3.Zero; if (fu != null) { fu.Post = foe.A.Pos; }
+                sim.Step(1 / 60f); off |= u.OffMount;
+            }
+            Assert.True(off, $"crew never left the ballista: crew {crew.A.Pos} f{crew.Floor} yaw {crew.A.Yaw:0.00} tgt {crew.Tgt?.Name} why {u.Why} foe {foe.A.Pos} act {crew.Act} task {u.Task} busy {u.Busy} mount {crew.Mount} shot {crew.ShotT}");
+            Assert.True(crew.StrikeT > st0, "crew did not fight the enemy next to him");
+            foe.A.Gone = true; for (int i = 0; i < 60 * 3; i++) sim.Step(1 / 60f);
+            Assert.False(u.OffMount, "crew did not go back to the ballista");
+            Assert.True(crew.Mount >= 0);
+        }
+
+        [Fact]
         public void Mortals_facing_enemies_never_stand_idle()
         {
             var sim = AlarmSim(36, false, out _); var G = sim.Gx;
@@ -802,7 +827,7 @@ namespace Qingyun.Core.Tests
                     if (!since.TryGetValue(s, out var r) || FlatDist(r.p, s.A.Pos) > .5f || MathF.Abs(r.p.Y - s.A.Pos.Y) > .5f || r.shot != s.ShotT || r.strike != s.StrikeT) { since[s] = (s.A.Pos, s.ShotT, s.StrikeT, t); continue; }
                     checks++;
                     float lim = s.Mount >= 0 ? MathF.Max(N, GxTune.BallistaCd * 1.2f + GxTune.BallistaAim + .5f) : N;      // 操床弩的: 一发装填 7 秒(±20%)+ 瞄 1.6 秒, 装填中不算发呆
-                    if (t - r.t > lim) { idle.Add($"{s.A.Name}@f{s.Floor}{s.A.Pos} duty={s.Duty}"); since[s] = (s.A.Pos, s.ShotT, s.StrikeT, t); }
+                    if (t - r.t > lim) { var uu = sim.MortalOf(s.A); var foes = string.Join(",", (s.Ally ? G.Soldiers : G.Allies).Where(e => !e.A.Dead && !e.A.Gone && FlatDist(e.A.Pos, s.A.Pos) < 25).Select(e => $"{e.A.Name}{e.A.Pos} d{FlatDist(e.A.Pos, s.A.Pos):0.0} ap{G.M.Apart?.Invoke(s.A.Pos, e.A.Pos)}")); idle.Add($"{s.A.Name}@f{s.Floor}{s.A.Pos} duty={s.Duty} mount={s.Mount} off={uu?.OffMount} tgt={s.Tgt?.Name} why={uu?.Why} act={s.Act} cd={s.Cd:0.0} foes[{foes}]"); since[s] = (s.A.Pos, s.ShotT, s.StrikeT, t); }
                 }
             }
             _out.WriteLine($"有敌在 25 米内的凡人: 发呆超过 {N} 秒的 {idle.Count} 次 / 采样 {checks}; " + string.Join("; ", idle.Take(8)));

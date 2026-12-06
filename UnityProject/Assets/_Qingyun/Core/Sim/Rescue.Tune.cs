@@ -38,7 +38,9 @@ namespace Qingyun.Core
         /// KEEPER_SKILL .9→.95(2026-12-05): 门派平衡把邪道雾内回法力 ×2.2 降到 ×1.4(Sim.MistLingK)后, 守阵邪修变弱, 主角不在场时同门 12 个种子里破阵 2 次; 提到 .95 后 12/12 仍破不了, 代打胜率 28%→25%。
         public static float KEEPER_SKILL = .95f, ELDER_SKILL = .9f, BOSS_SKILL = .95f, BEAST_SKILL = .5f;
         /// <summary>筑基守阵邪修的小境界(0 初期 .. 3 圆满; 最后一名再高一阶, 封顶圆满) / 结丹执事的小境界 / 厉枭的小境界。</summary>
-        public static int KEEPER_STAGE = 2, ELDER_STAGE = 1, BOSS_STAGE = 3;
+        /// ELDER_STAGE 1→2(2026-12-06): 五行 AI 改为「有对策才摄」后, 敌方(妖禽、守阵)不再整局摄土立墙, 主角不在场时同门自己破阵 1~3/40(换哪种五行改法都在这个数上下, 一次都不摄也是 1/40);
+        /// 实测(N=40 挂机 / N=20 代打): 结丹执事 中期→后期 → 不在场 40/40 破不了, 代打 30%; 守阵 AI .95→1 或筑基守阵圆满仍各有 1~2 个种子破阵; 守阵兼修九幽雾诀二层 40/40 但代打掉到 10%。
+        public static int KEEPER_STAGE = 2, ELDER_STAGE = 2, BOSS_STAGE = 3;
         /// <summary>雾都心法层数: 筑基守阵 / 结丹执事 / 厉枭(另修血煞诀二层; 4 层起是雾都高级心法: 破雾、破雾掌范围与威力大增)。
         /// 实测(N=40): 执事改 4 层胜率掉到 0~8%; 筑基守阵改圆满+九幽雾诀二层掉到约 25%。</summary>
         public static int KEEPER_GF = 3, ELDER_GF = 3, BOSS_GF = 4;

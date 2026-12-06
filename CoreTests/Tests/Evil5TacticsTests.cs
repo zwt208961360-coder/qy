@@ -60,21 +60,106 @@ namespace Qingyun.Core.Tests
             Assert.True(E.MortalEyeDmg > 0, "the black army never reached the eyes");
         }
 
-        [Fact] public void Harassers_hit_and_run_while_the_dome_holds()
+        // 2026-12-06 删去 Harassers_hit_and_run_while_the_dome_holds: 策划改了战术(「正道不再出去骚扰, 而是等阵破后和骑兵一起反冲锋」), 出阵骚扰整套撤掉, 换成下面两条。
+
+        [Fact] public void Righteous_cultivators_stay_inside_the_dome_while_it_holds()
         {
             var sim = Start(5); var E = sim.Evil5; sim.T.God = true;
-            var har = E.Defenders.Where(a => a.SiegeRole == 6).ToList(); Assert.Equal(E5.DEF_HARASS, har.Count);
-            float outMax = 0; var outT = har.ToDictionary(a => a, a => 0f);
-            for (float t = 0; t < 50; t += 1 / 30f)
+            int samples = 0, outside = 0; string worst = "";
+            for (int f = 0; f < 30 * 60 && E.DomeOn; f++)
             {
-                float f0 = sim.FightT; sim.Step(1 / 30f); float fd = sim.FightT - f0;
-                // 2026-12-06: 出阵时长按战斗时钟量(出阵计时本来就走战斗时钟)。原按步数量, 全场每杀一人顿帧 .05 秒, 开五行后杀得多, 一次出阵里顿帧累计 2 秒, 实际出阵时长没变也超线
-                foreach (var a in har) { if (a.Dead) continue; outT[a] = a.SiegeHarOut ? outT[a] + fd : 0; outMax = MathF.Max(outMax, outT[a]); }
+                sim.Step(1 / 30f); if (f % 10 != 0) continue;
+                foreach (var a in sim.Actors)
+                {
+                    if (a.Team != Team.Enemy || a.Dead || a.Gone || a.Realm <= 0 || Sim.IsMortalSoldier(a)) continue;
+                    samples++; if (!CityPlan.InDome(a.Pos, 3f /* 罩边上挨打时会被击退出半米一米, 下一帧推回 */)) { outside++; worst = a.Name + " " + a.Pos; }
+                }
             }
-            _out.WriteLine($"sorties {E.HarassSorties} backs {E.HarassBacks} longest sortie {outMax:0.0}s");
-            Assert.True(E.HarassSorties >= 3, "harassers did not sortie");
-            Assert.True(E.HarassBacks >= 2, "harassers did not come back");
-            Assert.True(outMax <= E5.HAR_OUT * 1.15f + 1.5f, "a harasser stayed out " + outMax);      // 不恋战(出阵计时按战斗时钟, 顿帧时略长于真实秒数)
+            _out.WriteLine($"samples {samples}, outside the dome {outside} {worst}; sorties {E.HarassSorties}");
+            Assert.True(samples > 500);
+            Assert.True(outside * 1000 <= samples, $"outside {outside}/{samples}: {worst}");      // 被重击击飞出罩面那一两帧不算(下一帧就推回); 走出去的会持续好多个采样
+            Assert.Equal(0, E.HarassSorties);      // 大阵在时没有人出阵
+        }
+
+        [Fact] public void Sally_cultivators_go_out_with_the_cavalry_when_the_gate_breaks()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            var sal = E.Defenders.Where(a => a.SiegeRole == 6).ToList(); Assert.Equal(E5.DEF_HARASS, sal.Count);
+            foreach (var a in sal) a.MaxHp = a.Hp = 1e6f;      // 只看时机与去向
+            Run(sim, 10f); BreakEyes(sim); Run(sim, 10f);
+            Assert.True(sim.E5SallyT < 0, "sallied before the gate broke (SALLY_AT = 0)");
+            Assert.All(sal, a => Assert.True(a.Pos.Z < CityPlan.InnerS + 6, "sally cultivator went out early " + a.Pos));
+            var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); Run(sim, .2f);
+            Assert.True(sim.E5SallyT >= 0); Assert.Equal(sim.E5SallyEndT, X.SallyEndT, 1);      // 与骑兵同时出、同时收
+            Assert.All(sal, a => Assert.True(a.SiegeHarOut));
+            RunFight(sim, 12f);
+            int outN = sal.Count(a => a.Pos.Z > CityPlan.InnerS + 6), cav = X.M.Units.Count(u => u.Group == 19 && !u.A.Dead && u.A.Pos.Z > CityPlan.InnerS + 6);
+            _out.WriteLine($"12s after the gate broke: sally cultivators outside {outN}/{sal.Count}, cavalry outside {cav}");
+            Assert.True(outN >= sal.Count / 2, "sally cultivators did not go out");
+            int rn = E5.ROUT_N, rm = E5.ROUT_M; E5.ROUT_N = E5.ROUT_M = 0;      // 守方修士打不死(上面设的), 攻方可能先溃散收场; 这里只看冲完回不回
+            try { RunFight(sim, E5Army.CAV_SALLY_T); } finally { E5.ROUT_N = rn; E5.ROUT_M = rm; }
+            Assert.All(sal, a => { Assert.Equal(4, a.SiegeRole); Assert.False(a.SiegeHarOut); });      // 冲完回门内, 配合堵门的禁军
+        }
+
+        [Fact] public void Sally_switch_can_launch_at_the_dome_falling()
+        {
+            int s0 = E5.SALLY_AT; E5.SALLY_AT = 1;
+            try { var sim = Start(3); sim.T.God = true; Run(sim, 2f); Assert.True(sim.E5SallyT < 0); BreakEyes(sim); Run(sim, .2f); Assert.True(sim.E5SallyT >= 0); Assert.Equal(1, sim.Evil5.Phase); }
+            finally { E5.SALLY_AT = s0; }
+        }
+
+        [Fact] public void Gate_guard_holds_the_gateway_and_refills_the_front()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            Assert.Equal(100, X.Guard.Count); Assert.NotNull(X.GuardCaptain); Assert.Equal(2, X.GuardCaptain.Realm);
+            Assert.Equal(10, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group >= 24)));
+            Assert.Equal(5, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group == 19)));      // 五十骑 = 五个十人队
+            BreakGate(sim); foreach (var a in E.Defenders.Where(a => !a.Dead).ToList()) sim.KillActor(a); E.NextReinT = 1e9f;
+            Run(sim, E5Army.GUARD_DELAY - 1); Assert.False(X.GuardUp, "guard came up before the cavalry went out");
+            RunFight(sim, 10f);
+            Assert.True(X.GuardUp); Assert.True(X.Held); Assert.False(X.Cleared);
+            int atPost = X.GateFront.Count(u => u != null && !u.A.Dead && Sim.FlatDist(u.A.Pos, u.Post) < 1.6f);
+            int shields = X.GateFront.Take(9).Count(u => u != null && u.Group == 24);
+            _out.WriteLine($"front at post {atPost}/{Sim.GateFrontN}, shields in the wall {shields}, fills {X.GuardFills}");
+            Assert.True(atPost >= 18, "guard did not form up in the gateway");
+            Assert.True(shields >= 7);
+            int f0 = X.GuardFills; var kill = X.GateFront.Where(u => u != null && !u.A.Dead).Take(4).ToList();
+            foreach (var u in kill) sim.KillActor(u.A);
+            Run(sim, 1f);
+            Assert.True(X.GuardFills >= f0 + 4, "dead front men not replaced");
+            Assert.All(X.GateFront, u => Assert.True(u == null || !u.A.Dead || X.Guard.Count(g => !g.A.Dead && g.Group != 26 && g.Task == 9) == 0));
+        }
+
+        [Fact] public void Wall_segment_can_be_breached_and_counts_as_the_city_falling()
+        {
+            var sim = Start(); var E = sim.Evil5; var P = sim.Player; sim.T.God = true; var X = sim.Evil5Mortals;
+            Assert.DoesNotContain(sim.Env.Structures, s => s.Indestructible);      // 皇城里没有打不坏的东西
+            Assert.True(sim.Evil5Walls.Count >= 20);
+            var w = sim.Evil5Walls.First(q => q.Kind == 0 && q.Side == 0 && q.S.X < 0 && q.S.X > -40);
+            Assert.Equal(E5.WALL_HP, w.S.MaxHp); Assert.InRange(E5.WALL_HP / E5.GATE_HP, 4f, 6f);
+            BreakEyes(sim); Assert.Equal(1, E.Phase);
+            var def = E.Defenders.First(a => !a.Dead); sim.DamageStructure(w.S, 5000, def); Assert.Equal(E5.WALL_HP, w.S.Hp);      // 守军的伤害不算
+            sim.DamageStructure(w.S, 5000, P); Assert.Equal(E5.WALL_HP - 5000, w.S.Hp);
+            var onIt = X.M.Units.Where(u => u.Wall && !u.A.Dead && u.A.Pos.X > w.S.X - w.S.W * .5f && u.A.Pos.X < w.S.X + w.S.W * .5f).ToList();
+            Assert.NotEmpty(onIt);
+            sim.DamageStructure(w.S, w.S.Hp + 1, P); Run(sim, .1f);
+            Assert.True(w.Breached); Assert.Equal(1, sim.Evil5Breaches); Assert.Equal(2, E.Phase);      // 破门阶段打穿一段 = 城破
+            Assert.NotEqual(StructState.Destroyed, E.Door.State);
+            Assert.All(onIt, u => Assert.True(u.A.Dead, "wall archer did not fall"));
+            Assert.All(w.S.Boxes, b => Assert.True(b.Y1 <= .4f, "breach is not walkable"));
+        }
+
+        [Fact] public void Cultivators_enter_flying()
+        {
+            var sim = Start(); int n = 0;
+            foreach (var a in sim.Actors)
+            {
+                if (a.Dead || a.Realm <= 0 || Sim.IsMortalSoldier(a) || a.Kind == "blood_bird") continue;
+                if (a.Kind == E5R.LeadKind) continue;      // 驭禽队正骑在鸟上(骑队自己摆位置)
+                n++; Assert.True(a.Fly, a.Name + " not flying"); Assert.True(a.Pos.Y > sim.FloorAt(a.Pos.X, a.Pos.Z) + 3f, a.Name + " too low " + a.Pos);
+            }
+            Assert.True(n > 90, "cultivators " + n);
+            Assert.All(sim.Evil5Mortals.M.Units, u => Assert.False(u.A.Fly));
         }
 
         [Fact] public void Wall_archers_volley_after_the_dome_falls()
@@ -116,6 +201,7 @@ namespace Qingyun.Core.Tests
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
             BreakGate(sim); E.NextReinT = 1e9f; foreach (var a in E.Defenders.Where(a => !a.Dead).ToList()) sim.KillActor(a);      // 只看凡人战术: 正道修士放着不管会把凡人一扫而空(那是墨寒和攻城修士的活)
+            foreach (var u in X.Guard) sim.KillActor(u.A);      // 只看人墙打穿之后的清场与上墙(堵门另有 Gate_guard_holds_the_gateway_and_refills_the_front)
             int mach0 = E.MachinesDown;
             RunFight(sim, E5Army.CLEAR_T + 60f);
             int onWall = X.M.Units.Count(u => !u.Def && u.Wall && !u.A.Dead);
@@ -132,11 +218,10 @@ namespace Qingyun.Core.Tests
             var sim = Start(); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
             BreakGate(sim); E.NextReinT = 1e9f;
             RunFight(sim, E5.HOLD_T - 1); Assert.False(E.Retreat); Assert.Empty(X.Rein);
-            RunFight(sim, 1.6f); Assert.True(E.Retreat);
+            RunFight(sim, 1.6f); Assert.True(E.Retreat, $"hold {E.HoldT:0.0} phase {E.Phase} mode {sim.Mode}");
             Assert.Equal(100, X.Rein.Count); Assert.All(X.Rein, u => { Assert.False(u.Def); Assert.Equal(Team.Player, u.A.Team); Assert.Equal(0, u.A.Realm); });
             // 编制: 援军也是十个十人队(筑基队正) + 一名结丹百夫长
-            // 按"队里有援军"数队: 什长战死的黑甲军散兵会并入最近的同侧队(MortalJoinSquad), 援军队里可能混进一两个(2026-12-06 全员软推后此种子出现 1 人)
-            var sq = X.M.Squads.Where(q => q.Men.Any(u => u.Group >= 20)).ToList();
+            var sq = X.M.Squads.Where(q => q.Men.Count > 0 && q.Men.Any(u => !u.Def && u.Group >= 20) && q.Men.Count(u => !u.Def && u.Group >= 20) * 2 > q.Men.Count).ToList();      // 以援军为主的队(24 起是守门禁军; 黑甲军残队可能并进来)
             Assert.Equal(10, sq.Count); Assert.All(sq, q => Assert.Equal(Tuning.R_JIDI, q.Leader.Realm));
             Assert.NotNull(X.ReinCaptain); Assert.Equal(2, X.ReinCaptain.Realm);
             // 正道撤离: 修士往承天殿退
@@ -269,6 +354,7 @@ namespace Qingyun.Core.Tests
                 if (f == 30 * 60 && E.Phase == 0) BreakEyes(sim);
                 if (f == 30 * 75 && E.Phase == 1) { var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); }
                 sim.Step(1 / 30f);
+                if (sim.Mode != GameMode.Fight) break;      // 2026-12-06: 这一关打完(攻城军溃散 / 胜)后场上凡人都停下, 不再算「挨着敌人发呆」。合并皇城第二轮后种子 17 在约 100 秒溃散, 之后冻住的 229 个样本全被算成发呆
                 if (f % 15 != 0) continue;
                 foreach (var u in M.Units)
                 {

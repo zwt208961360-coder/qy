@@ -205,11 +205,12 @@ namespace Qingyun.Core
 
         // ================= 配置 =================
         /// <summary>把一名修士整个换成某门派(功法层数 gf, 境界不变): 重建全部法宝(飞剑/剑气/控水珠/破雾/破雾掌/金刚杵)。</summary>
-        public void TowerApplySect(Actor A, string sect, int gf)
+        public void TowerApplySect(Actor A, string sect, int gf, Loadout kit = null)
         {
             if (A.YudengOn) StopYudeng(A);
             A.YoumingSt = 0; A.YoumingT = 0; A.FyYoumingW = null; A.CtlW = null; A.MergeT = 0; A.BloodT = 0;
             Sects.Apply(A, sect, gf);
+            if (kit != null) A.Loadout = kit;      // 法宝多样化: 非具名的塔中修士取门派模板(Sim.Kits.cs)
             if (!HasSenseArt(A)) A.Gongfa.Add(new GongfaLv("guanwei", Math.Max(1, gf - 1)));      // 邪道两派也会神识(G 开关、锁定)
             Weapons.RemoveAll(w => w.Owner == A);
             A.Swords.Clear(); A.Waves.Clear(); A.Orbs.Clear(); A.Beams.Clear(); A.Palms.Clear();
@@ -250,6 +251,9 @@ namespace Qingyun.Core
             return new Vec3(Env.SpawnX, FloorAt(Env.SpawnX, Env.SpawnZ) + up, Env.SpawnZ);
         }
 
+        /// <summary>有名有姓、单挑的塔中修士(保持门派默认配置); 其余敌方修士(点灯人、守城人、劫道人、雾傀、各层群战的)按门派模板轮流取。</summary>
+        public static readonly HashSet<string> TowerNamed = new HashSet<string> { "秦朗", "净远", "雾中客", "夜枭", "净慈", "净忍", "沈孤鸿", "千面塔主" };
+
         /// <summary>生一名塔中修士(幻身): 门派配置全套, 技能 skill; 气血/法力/护体真气就是本境界白板 + 功法。</summary>
         Actor TowerFoe(string sect, string name, int realm, int stage, int gf, float skill, Vec3 at, string kind = "fighter", string look = "", Team team = Team.Enemy)
         {
@@ -261,7 +265,7 @@ namespace Qingyun.Core
                     DefP = MathUtil.Clamp(.5f + skill * .5f, 0, 1), MistUse = true, BeamP = L.Pofog > 0 || L.Nianhua ? (evil ? .9f : .4f) : 0, PalmP = L.Palm ? .35f : 0, Prefer = "player", YudengP = evil ? .5f : 0, WantFly = AirOnly },
             };
             var a = SpawnUnit(s);
-            TowerApplySect(a, sect, gf); ResetActor(a);
+            TowerApplySect(a, sect, gf, team == Team.Enemy && kind == "fighter" && !TowerNamed.Contains(name) ? KitFor(sect) : null); ResetActor(a);
             TowerFull(a);
             a.Pos = at; if (AirOnly) { a.Fly = true; a.OnGround = false; } else { a.Fly = false; a.OnGround = true; }
             UpdateBoxes(a);

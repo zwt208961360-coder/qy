@@ -232,7 +232,7 @@ namespace Qingyun.Core
             var G = Gx; var r = new Rng(1 + (int)(Rng.Next() * 999983)); bool any = false;
             foreach (var s in Env.Structures)
             {
-                if (s.Indestructible || s.State == StructState.Destroyed) continue;
+                if (s.Indestructible || s.Massive || s.State == StructState.Destroyed) continue;      // 门楼 / 梁架 / 台沿 / 浑天仪(大体量, 2026-12-06 起可破坏)不碰
                 string n = s.Name; bool gate = s == G.Gate || s == G.Door; float pBreak;
                 if (gate) pBreak = 0;
                 else if (n.StartsWith("院墙·南", StringComparison.Ordinal)) pBreak = 0;      // 墙头有弓手: 只伤不塌
@@ -429,7 +429,7 @@ namespace Qingyun.Core
             spec.Ai = MortalCadreAi(GxTune.SquadSkill, spec.Loadout);
             spec.Loadout.Yudeng = false;
             var A = SpawnUnit(spec); A.Sect = sect; A.Def.Shield.Name = Sects.GuardName(A); if (A.Ai != null) A.Ai.Monk = false;
-            A.Loadout.Yudeng = false; A.Loadout.Piaoyao = false;
+            ApplyKit(A, sect, L => { L.Yudeng = false; L.Piaoyao = false; });      // 法宝多样化: 带队修士按门派模板轮流取(Sim.Kits.cs); 本关仍不带羽灯、飘摇
             Gx.Cadre.Add(A); return A;
         }
 
@@ -558,7 +558,7 @@ namespace Qingyun.Core
         void GxStructureFell(Structure st)
         {
             if (Gx == null || FightKind != GxKind || st.Boxes.Count == 0) return;
-            if (GuanxingPlan.IsMarked(st)) GxArmillaryBlast();      // 浑天仪机关柱塌了
+            if (GuanxingPlan.IsMarked(st) || st.Name == "浑天仪") GxArmillaryBlast();      // 浑天仪机关柱塌了(浑天仪本身被打碎: 机关同样炸开, 只一次)
             float y0 = float.MaxValue, y1 = 0; foreach (var b in st.Boxes) { y0 = MathF.Min(y0, b.Y0); y1 = MathF.Max(y1, b.Y1); }
             for (int pass = 0; pass < 2; pass++)
                 foreach (var s in pass == 0 ? Gx.Soldiers : Gx.Allies)

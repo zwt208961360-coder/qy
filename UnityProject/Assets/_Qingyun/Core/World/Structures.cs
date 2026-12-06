@@ -33,6 +33,11 @@ namespace Qingyun.Core
         /// <summary>器械(守城器械、床弩、拒马): 近身斩可以拆(Sim.Combat.cs MeleeStructure)。按名字认, 各关建器械时名字以这三种开头。</summary>
         public bool IsMachine => Name.StartsWith("器械") || Name.StartsWith("床弩") || Name.StartsWith("拒马");
         public int Id; public StructureKind Kind; public string Name=""; public float X,Z,Yaw,W,D,H,Hp,MaxHp; public bool Indestructible; public StructState State;
+        /// <summary>
+        /// 大体量 / 承重的部件(城墙、角楼、城门楼、梁架、台沿、香炉这类): 五行诀摄取它不掉耐久(AI 只摄这类, 慢一倍), 开局破损也不碰它。
+        /// 与能不能打坏无关 —— 2026-12-06 起敌方的部件一律可破坏(耐久调高), 原来靠 Indestructible 区分"摄不摄"的地方改看这个标记。
+        /// </summary>
+        public bool Massive;
         /// <summary>外壳参数(与 BuildingShell.Hollow 的入参一致, 外观层按它画墙/门洞/楼层): 层数、门洞宽、后墙是否开门、屋顶高。</summary>
         public int Floors = 1; public float DoorW = 2.2f; public bool BackDoor; public float RoofH = 1.6f; public bool Hollow; public List<BoxCol> Boxes=new List<BoxCol>(); public int Variant,Seed;
         /// <summary>

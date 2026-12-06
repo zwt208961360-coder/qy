@@ -176,9 +176,7 @@ namespace Qingyun.Core
                     if (Env == null || Env.Walkable(x, z)) break;
                 }
                 bool yudeng = i < TownYudengN;
-                var L = yudeng
-                    ? new Loadout { Swords = 0, Orb = 0, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Palm = true, Blood = true, Yudeng = true }      // 羽灯: 幻出两只鸟妖缠斗, 自己放破雾/破雾掌
-                    : new Loadout { Swords = 0, Orb = 2, Pofog = 2, Guard = true, Jade = false, Qi = true, Blink = true, Wave = false, Mist = true, Blood = true };      // 控水珠(雾都)
+                var L = KitFor("wudu", k => { k.Yudeng = yudeng; if (yudeng) k.Orb = 0; else k.Orb = Math.Max(1, k.Orb); });      // 法宝多样化(2026-12-06): 按雾都模板轮流取(血蝠 / 聚云 / 破雾掌等各不同); 原编成照旧: 三名羽灯不带珠、两名带控水珠
                 var e = new ActorSpec { Kind = "town_raider", Name = names[i], Team = Team.Enemy, Realm = 1, Stage = Math.Min(stages[i], StoryTune.TownRaiderStageMax), Evil = true, Fly = true, Look = "xueying", HbR = .46f, X = x, Y = 3 + i * .8f, Z = z,
                     Loadout = L,
                     Ai = new AiState { Skill = StoryTune.TownRaiderSkill, Sense = true, CanFly = true, WantFly = true, Want = 8, AtkMin = 1.9f, AtkMax = 3.1f, Aggr = 1f, WaveP = 0, BeamP = StoryTune.TownRaiderBeamP, PalmP = yudeng ? .3f : 0, DefP = .7f, MistUse = true, Prefer = "player", YudengP = yudeng ? .8f : 0 } };
@@ -213,6 +211,7 @@ namespace Qingyun.Core
         /// <summary>剧情战斗: puppet / zhaoling / cloudgroup / town_blood_pit。</summary>
         public void StartFight(string kind, bool sandbox = false)
         {
+            ResetKits();      // 法宝多样化: 门派模板座次清零(Sim.Kits.cs)
             if (StartTowerFight(kind)) return;     // 试剑塔 tower_N(Sim.Tower.cs); 其他战斗: 退出试剑塔(换回陆沉)
             if (StartHuntFight(kind)) return;      // 正道第四章·围猎撼山兕(见 Sim.Hunt.cs); 其他战斗: 退出围猎状态
             if (StartRescueFight(kind)) return;    // 正道第五章·驰援 锁龙涧破阵(见 Sim.Rescue.cs); 其他战斗: 退出

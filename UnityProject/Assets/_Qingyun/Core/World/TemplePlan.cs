@@ -74,7 +74,7 @@ namespace Qingyun.Core
             // 中庭: 钟楼(东) 鼓楼(西) 两层小楼, 香炉, 放生池(不可破坏的池沿不做碰撞)
             Hollow(StructureKind.BellTower, "钟楼", 22, 16, -MathF.PI / 2, 8, 8, 2 * BuildingShell.StoryH, 2, 2.0f, false, 2.2f, 1500);
             Hollow(StructureKind.BellTower, "鼓楼", -22, 16, MathF.PI / 2, 8, 8, 2 * BuildingShell.StoryH, 2, 2.0f, false, 2.2f, 1500);
-            Add(StructureKind.Shrine, "铜香炉", 0, 18, S, 2.6f, 2.6f, 2.4f, 0, BuildingShell.Solid(0, 18, S, 2.6f, 2.6f, 2.4f), true);
+            { var lu = Add(StructureKind.Shrine, "铜香炉", 0, 18, S, 2.6f, 2.6f, 2.4f, 20000, BuildingShell.Solid(0, 18, S, 2.6f, 2.6f, 2.4f)); lu.Massive = true; lu.RubbleH = .5f; }      // 2026-12-06 起可破坏(敌方寺里的东西): 耐久 6000(大殿的五倍上下), 一般打不翻; 翻了只剩矮矮一堆铜块, 无别的后果
             // 东侧僧寮(两排), 西侧塔林(五座小塔) + 一座五层佛塔
             for (int i = 0; i < 3; i++) Hollow(StructureKind.Dwelling, "僧寮", 40, 30 - i * 22, -MathF.PI / 2, 16, 9, 4.2f, 1, 2.0f, false, 1.6f, 700);
             Add(StructureKind.Pagoda, "心灯塔", -40, -40, S, 8, 8, 5 * 3.4f, 3200, BuildingShell.Pagoda(-40, -40, S, 8, 5));
