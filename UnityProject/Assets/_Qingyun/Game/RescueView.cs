@@ -131,7 +131,7 @@ namespace Qingyun.Game
         void Dome(GameApp app, Sim sim, RescueState R, float u, float power, float t)
         {
             float grow = R == null ? 0 : R.Voyage ? Mathf.Clamp01((u - 1.15f) / .7f) : 1f;
-            float fade = R != null && R.Won ? 0 : 1;
+            float fade = R != null && (R.Won || R.Collapsed) ? Mathf.Clamp01(1 - (sim.Time - R.CollapseT) / 1.2f) : 1;      // 破阵: 阵罩 1.2 秒内散去(之后接着打, 不再合拢)
             bool show = grow > .01f && fade > 0;
             if (_domeGo.activeSelf != show) _domeGo.SetActive(show);
             if (!show) return;
@@ -140,7 +140,7 @@ namespace Qingyun.Game
             Color baseC = Color.Lerp(new Color(.45f, .75f, 1f), new Color(.95f, .8f, .45f), .3f + .2f * Mathf.Sin(t * .3f));
             if (warn) baseC = Color.Lerp(baseC, new Color(1f, .2f, .25f), .5f + .5f * Mathf.Sin(t * 12f));
             float flash = since < .6f ? (1 - since / .6f) * 2f : 0;
-            SetCol(_domeMat, Hdr(baseC, (.55f + .6f * power + flash) * grow));
+            SetCol(_domeMat, Hdr(baseC, (.55f + .6f * power + flash + (fade < 1 ? 1.5f * fade : 0)) * grow * fade));      // 破阵时先亮一下再散
             var cam = app.Cam != null ? app.Cam.transform.position : Vector3.zero;
             var c0 = _domeGo.transform.position; float ty = t * .03f;
             for (int k = 0; k < _unit.Length; k++)

@@ -10,7 +10,7 @@ namespace Qingyun.Core.Tests
 {
     /// <summary>
     /// 正道第五章 驰援·锁龙涧破阵 平衡模拟: 主角交给 AI(技能 .7 ≈ 普通玩家, Sim.RescueProxyHero), 跑 N 个种子统计胜率。
-    /// 胜 = 五眼全碎; 负 = 计时归零 / 主角战死。目标胜率 40%~60%(Docs/SETTINGS_正道第五章·驰援.md 第八节)。
+    /// 胜 = 五眼全碎(破阵)之后再杀光血羽会邪修与噬灵鹫(cleared); 负 = 计时归零(破阵前) / 主角战死(破阵前 hero_dead、破阵后 dead_after)。目标胜率 40%~60%(Docs/SETTINGS_正道第五章·驰援.md 第八节)。
     /// 环境变量: RESCUE_SIM_N(缺省 40; 0 = 跳过)、RESCUE_IDLE_N(挂机测试种子数, 缺省 40; 0 = 跳过)、RESCUE_SIM_SKILL、RESCUE_SIM_SET="EYE_HP=600;HUNTERS=1"(只在本进程内改 RT)。
     /// 同时记录单步耗时(无头性能)。
     /// </summary>
@@ -41,7 +41,10 @@ namespace Qingyun.Core.Tests
             return sim;
         }
 
-        public struct Result { public bool Win; public string How; public float T; public int Eyes, Fallen, Reassigns, Pulses, Keepers, Hunters; public float HeroHpK, StepMs, StepMaxMs; public int Actors, Weapons; }
+        public struct Result { public bool Win, Collapsed; public string How; public float T, BreakT; public int Eyes, Fallen, Reassigns, Pulses, Keepers, Hunters, FoesLeft; public float HeroHpK, StepMs, StepMaxMs; public int Actors, Weapons; }
+
+        /// <summary>破阵后不再计时(要杀光残部才胜), 模拟在五分钟之外再多给这么多秒(关内计时之外的步数上限), 到了算 "cap"(负)。</summary>
+        public const float RoutCap = 240f;
 
         public static Result RunOne(int seed, float skill = .7f, Action<Sim, float> onStep = null)
         {
@@ -49,16 +52,16 @@ namespace Qingyun.Core.Tests
             sim.StartFight(Sim.RescueKind); sim.Ready = 0; sim.RescueProxyHero(skill);
             var R = sim.Rescue; var P = sim.RescueHero; var r = new Result { Actors = sim.Actors.Count, Weapons = sim.Weapons.Count };
             var sw = new Stopwatch(); long ticks = 0, maxT = 0; int steps = 0;
-            for (float t = 0; t < RT.TIME_LIMIT + 20; t += 1 / 30f)
+            for (float t = 0; t < RT.TIME_LIMIT + RoutCap; t += 1 / 30f)
             {
                 sw.Restart(); sim.Step(1 / 30f); sw.Stop(); ticks += sw.ElapsedTicks; maxT = Math.Max(maxT, sw.ElapsedTicks); steps++;
                 onStep?.Invoke(sim, 1 / 30f);      // 统计钩子(AiBlinkUsageTests: 遁术用量)
-                if (R.Won) { r.Win = true; r.How = "broken"; break; }
+                if (R.Won) { r.Win = true; r.How = "cleared"; break; }
                 if (sim.RescueFailed) { r.How = "timeout"; break; }
-                if (P.Dead) { r.How = "hero_dead"; break; }
+                if (P.Dead) { r.How = R.Collapsed ? "dead_after" : "hero_dead"; break; }
             }
             if (r.How == null) r.How = "cap";
-            r.T = R.Elapsed; r.Eyes = 5 - R.EyesLeft; r.Fallen = R.Fallen.Count; r.Reassigns = R.Reassigns; r.Pulses = R.Pulses; r.HeroHpK = P.Hp / P.MaxHp;
+            r.T = R.Elapsed; r.Collapsed = R.Collapsed; r.BreakT = R.Collapsed ? R.CollapseAt : -1; r.FoesLeft = sim.RescueFoesLeft(); r.Eyes = 5 - R.EyesLeft; r.Fallen = R.Fallen.Count; r.Reassigns = R.Reassigns; r.Pulses = R.Pulses; r.HeroHpK = P.Hp / P.MaxHp;
             foreach (var e in R.Eyes) r.Keepers += e.KeepersAlive; foreach (var h in R.Hunters) if (!h.Dead && !h.Gone) r.Hunters++;
             r.StepMs = (float)(ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, steps)); r.StepMaxMs = (float)(maxT * 1000.0 / Stopwatch.Frequency);
             return r;
@@ -74,12 +77,13 @@ namespace Qingyun.Core.Tests
             sim.StartFight(Sim.RescueKind); sim.Ready = 0;
             var R = sim.Rescue; var P = sim.Player; if (gone) P.Gone = true;
             var r = new Result();
-            for (float t = 0; t < RT.TIME_LIMIT + 20; t += 1 / 30f)
+            for (float t = 0; t < RT.TIME_LIMIT + RoutCap; t += 1 / 30f)
             {
                 sim.Step(1 / 30f);
-                if (R.Won) { r.Win = true; r.How = "broken"; break; }
+                if (R.Won) { r.Win = true; r.How = "cleared"; break; }
                 if (sim.RescueFailed) { r.How = "timeout"; break; }
                 if (P.Dead) { r.How = "hero_dead"; break; }
+                if (gone && R.Collapsed) { r.How = "broken"; break; }      // 主角不在场时同门自己破了阵: 已算漏洞, 不必再打下去
             }
             if (r.How == null) r.How = "cap";
             r.T = R.Elapsed; r.Eyes = 5 - R.EyesLeft; r.Fallen = R.Fallen.Count; r.HeroHpK = P.Hp / P.MaxHp;
@@ -138,15 +142,17 @@ namespace Qingyun.Core.Tests
             {
                 var r = rs[i]; if (r.Win) { wins++; tw += r.T; } tall += r.T; fall += r.Fallen; eyes += r.Eyes; ms += r.StepMs; mx = Math.Max(mx, r.StepMaxMs);
                 how.TryGetValue(r.How, out int c); how[r.How] = c + 1;
-                sb.AppendLine($"seed {3000 + i * 11}: {(r.Win ? "WIN " : "LOSS")} {r.How,-9} t={r.T,5:0}s eyes={r.Eyes} fallen={r.Fallen,2} keepers={r.Keepers,2} hunters={r.Hunters} reassign={r.Reassigns,2} pulses={r.Pulses} hero={r.HeroHpK:0.00} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms actors={r.Actors} weapons={r.Weapons}");
+                sb.AppendLine($"seed {3000 + i * 11}: {(r.Win ? "WIN " : "LOSS")} {r.How,-10} t={r.T,5:0}s break={(r.Collapsed ? r.BreakT.ToString("0") + "s" : "-"),5} foesLeft={r.FoesLeft,2} eyes={r.Eyes} fallen={r.Fallen,2} keepers={r.Keepers,2} hunters={r.Hunters} reassign={r.Reassigns,2} pulses={r.Pulses} hero={r.HeroHpK:0.00} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms actors={r.Actors} weapons={r.Weapons}");
             }
             float rate = wins / (float)n;
+            int broke = rs.Count(r => r.Collapsed);
+            sb.AppendLine($"formation broken {broke}/{n}; of those won {wins}/{broke}; avg break time {(broke > 0 ? rs.Where(r => r.Collapsed).Average(r => r.BreakT) : 0):0}s");
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; avg win time {(wins > 0 ? tw / wins : 0):0}s; avg fight {tall / n:0}s; avg eyes {eyes / n:0.0}; avg fallen {fall / n:0.0}; outcomes {string.Join(", ", how.Select(kv => kv.Key + "=" + kv.Value))}; step avg {ms / n:0.00}ms worst {mx:0.0}ms");
             _out.WriteLine(sb.ToString());
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "rescue_balance.txt"), sb.ToString());
             // 目标 40~60%。// 实测 22%(N=40, 种子 3000+11i), 射程翻倍后, 待用户决定(翻倍本身把胜率抬到 55%, 守阵拴绳 22→34 / 盯防 30→50 修"同门自己破阵"后掉到 22%); 断言 = 实测 ±15 个百分点。2026-12-05 门派平衡调整(雾内回法力 ×1.4)+ 守阵 AI .9→.95 后实测 25%, 仍在区间内
             // 待重量: 法宝多样化(实测 12%)与五行妙诀/掌诀(未含多样化时实测 40%)合并后的数
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .05f, .35f);      // 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量; 阵眼不再算挡人的身体)后实测 20%(8/40), 区间 = 实测 ±15, 低于 40~60% 目标, 待用户定, 没有为此调任何数值; 之前: 2026-12-06 飞舟改分部件楼船(船员十人队 + 床弩 + 灵核 + 登船)+ 妖禽 3/4 + 追杀 25 秒后实测 32%(13/40), 区间 = 实测 ±15(原 .15~.45); 低于 40~60% 目标, 待用户定; 之前: 2026-12-06 人物身体互挡 + 武器的体后实测 30%(12/40), 区间 = 实测 ±15(原 .10~.40), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f && string.IsNullOrEmpty(set)) Assert.InRange(rate, .05f, .35f);      // 2026-12-06 破阵后不再结束(邪修震荡 2 秒后接着打, 杀光邪修与妖禽才胜)后全量里实测 8%(3/40; 破阵 5/40, 破阵后赢 3/5), 仍在区间内, 没改区间也没调数值(策划: 驰援平衡不用管); 之前: 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量; 阵眼不再算挡人的身体)后实测 20%(8/40), 区间 = 实测 ±15, 低于 40~60% 目标, 待用户定, 没有为此调任何数值; 之前: 2026-12-06 飞舟改分部件楼船(船员十人队 + 床弩 + 灵核 + 登船)+ 妖禽 3/4 + 追杀 25 秒后实测 32%(13/40), 区间 = 实测 ±15(原 .15~.45); 低于 40~60% 目标, 待用户定; 之前: 2026-12-06 人物身体互挡 + 武器的体后实测 30%(12/40), 区间 = 实测 ±15(原 .10~.40), 没有为此调任何数值; 之前: 2026-12-06 合并法宝多样化 + 五行妙诀/掌诀后实测 25%(10/40), 区间 = 实测 ±15
         }
     }
 }

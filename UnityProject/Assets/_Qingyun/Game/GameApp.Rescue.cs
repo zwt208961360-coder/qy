@@ -6,7 +6,7 @@ using Qingyun.Core;
 namespace Qingyun.Game
 {
     /// <summary>
-    /// 正道第五章「驰援 · 锁龙涧」: 旅程入口(第四章之后找试剑执事)、标题直入、剧情流程(飞舟过涧 → 遭伏迫降 → 五分钟破五眼 → 按阵亡名单的尾声)、
+    /// 正道第五章「驰援 · 锁龙涧」: 旅程入口(第四章之后找试剑执事)、标题直入、剧情流程(飞舟过涧 → 遭伏迫降 → 五分钟破五眼 → 破阵后杀光血羽会残部 → 按阵亡名单的尾声)、
     /// 战斗 HUD(倒计时 / 阵力 / 阵震预警 / 五眼列表与分队 / 阵眼标记 / 推荐去处箭头 / 同门人数)、超时失败面板。玩法见 Core/Sim/Sim.Rescue.cs。
     /// </summary>
     public partial class GameApp
@@ -133,7 +133,9 @@ namespace Qingyun.Game
             var R = Sim.Rescue; float W = Screen.width, H = Screen.height, s = Mathf.Clamp(H / 900f, .7f, 1.5f), t = Time.unscaledTime;
             bool fight = Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Dead || Sim.Mode == GameMode.Wait;
             var P = Local;
-            if (fight && !R.Won && !Hud.InDialogue && _rescueFail.Length == 0 && !Sim.RescueFailed)
+            bool hudOn = fight && !R.Won && !Hud.InDialogue && _rescueFail.Length == 0 && !Sim.RescueFailed;
+            if (hudOn && R.Collapsed) DrawRescueRoutHud(R, P, W, H, s, t);      // 破阵之后: 计时没了, 改显示血羽会残部
+            if (hudOn && !R.Collapsed)
             {
                 // —— 倒计时 + 阵力 ——
                 float left = R.TimeLeft; bool urgent = left <= 60;
@@ -215,10 +217,57 @@ namespace Qingyun.Game
             }
         }
 
+        /// <summary>破阵之后的 HUD: 「锁龙阵已破」+ 血羽会残部(厉枭 / 血羽执事 / 守阵邪修 / 噬灵鹫) + 阵崩震荡剩余 + 同门人数 + 屏幕外最近敌人的箭头。</summary>
+        void DrawRescueRoutHud(RescueState R, Actor P, float W, float H, float s, float t)
+        {
+            int elders = 0, keepers = 0, birds = 0; bool boss = R.Boss != null && !R.Boss.Dead && !R.Boss.Gone;
+            foreach (var e in R.Eyes)
+            {
+                foreach (var k in e.Keepers) if (!k.Dead && !k.Gone && k != R.Boss) { if (k.Realm >= 2) elders++; else keepers++; }
+                birds += e.BeastsAlive;
+            }
+            int left = Sim.RescueFoesLeft();
+            float cw = 420 * s, cx = (W - cw) * .5f, cy = 24 * s;
+            Hud.Text(new Rect(cx, cy, cw, 50 * s), "锁龙阵已破", Hud.Title, new Color(1f, .86f, .5f), TextAnchor.MiddleCenter);
+            Hud.Text(new Rect(cx, cy + 46 * s, cw, 22 * s), "血羽会残部 " + left + "　·　杀光才算解围", Hud.Small, new Color(.92f, .9f, .85f), TextAnchor.MiddleCenter);
+            if (R.ShockLeft > 0 && R.Shocked.Count > 0)
+                Hud.Text(new Rect(0, H * .66f, W, 34 * s), "邪修被阵崩震住了——" + R.ShockLeft.ToString("0.0") + " 息！", Hud.Title, new Color(.8f + .2f * Mathf.Sin(t * 10), .7f, 1f), TextAnchor.MiddleCenter);
+
+            // —— 残部列表 ——
+            float px = W - 300 * s, py = 140 * s, pw = 284 * s, rowH = 24 * s;
+            var rows = new List<(string, Color)>
+            {
+                ("厉枭　" + (boss ? "在" : "伏诛"), boss ? new Color(1f, .55f, .45f) : new Color(.55f, .6f, .6f)),
+                ("血羽执事　" + elders, elders > 0 ? new Color(.95f, .75f, .7f) : new Color(.55f, .6f, .6f)),
+                ("守阵邪修　" + keepers, keepers > 0 ? new Color(.85f, .82f, .78f) : new Color(.55f, .6f, .6f)),
+                ("噬灵鹫　" + birds, birds > 0 ? new Color(.85f, .82f, .78f) : new Color(.55f, .6f, .6f)),
+            };
+            var panel = new Rect(px, py, pw, 38 * s + rowH * rows.Count); Hud.Box(panel, new Color(.06f, .03f, .04f, .74f)); Hud.Frame(panel, new Color(.85f, .45f, .45f, .8f), 1.2f);
+            Hud.Text(new Rect(px + 10 * s, py + 6 * s, pw - 20 * s, 24 * s), "血羽会残部", Hud.Label, new Color(1f, .8f, .75f));
+            for (int i = 0; i < rows.Count; i++) Hud.Text(new Rect(px + 14 * s, py + 34 * s + i * rowH, pw - 28 * s, 20 * s), rows[i].Item1, Hud.Small, rows[i].Item2);
+            Hud.Text(new Rect(px, panel.yMax + 4 * s, pw, 40 * s), "阵已破，邪修不再守眼——\n全都扑向你和同门。", Hud.Small, new Color(.75f, .78f, .8f), TextAnchor.UpperCenter);
+
+            // —— 同门 ——
+            Hud.Text(new Rect(20 * s, H * .30f, 260 * s, 22 * s), "驰援同门 " + R.PartyAlive + "/" + R.Party.Count + (R.Fallen.Count > 0 ? "　殒 " + R.Fallen.Count : ""), Hud.Label, new Color(1f, .9f, .6f));
+
+            // —— 最近的敌人在屏幕外: 贴边箭头 ——
+            var cam = Cam; if (cam == null || P == null) return;
+            Actor near = null; float nd = 1e9f;
+            foreach (var a in Sim.Actors) { if (a.Team != Team.Enemy || a.Dead || a.Gone || a.Phantom || Sim.IsRescueEye(a)) continue; float d = HDistXZ(P.Pos, a.Pos); if (d < nd) { nd = d; near = a; } }
+            if (near == null) return;
+            var sp = cam.WorldToScreenPoint(U.V(near.Chest)); bool front = sp.z > 0; float gx = sp.x, gy = H - sp.y;
+            if (front && gx > 0 && gx < W && gy > 0 && gy < H) return;
+            var dir = new Vector2(sp.x - W * .5f, -(sp.y - H * .5f)); if (!front) dir = -dir; if (dir.sqrMagnitude < 1) dir = Vector2.up;
+            dir.Normalize(); float kk = Mathf.Min((W * .5f - 70 * s) / Mathf.Max(.001f, Mathf.Abs(dir.x)), (H * .5f - 60 * s) / Mathf.Max(.001f, Mathf.Abs(dir.y)));
+            var at = new Vector2(W * .5f, H * .5f) + dir * kk;
+            string arrow = Mathf.Abs(dir.x) > Mathf.Abs(dir.y) ? (dir.x > 0 ? "▶" : "◀") : (dir.y > 0 ? "▼" : "▲");
+            Hud.Text(new Rect(at.x - 80 * s, at.y - 22 * s, 160 * s, 44 * s), arrow + " " + near.Name + " " + Mathf.RoundToInt(nd) + "米", Hud.Label, new Color(1f, .6f, .5f), TextAnchor.MiddleCenter);
+        }
+
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
         /// <summary>
         /// AutoShot 指令: ch5(同标题按钮) / rescue [god](直接开战) / rsvoyage [u](飞舟过涧过场, 可定在 u) / rsambush / rscam 0..3 /
-        /// rseye i [hp比例|break](改阵眼) / rskeepers i(斩尽该眼守卫) / rstime 秒(改剩余时间) / rspulse(立即阵震前摇) / rswin / rsinfo。
+        /// rseye i [hp比例|break](改阵眼) / rskeepers i(斩尽该眼守卫) / rstime 秒(改剩余时间) / rspulse(立即阵震前摇) / rscollapse(只碎五眼) / rswin(碎眼并杀光敌方) / rsinfo。
         /// </summary>
         public string RescueShot(string[] a)
         {
@@ -259,11 +308,12 @@ namespace Qingyun.Game
             }
             if (c == "rstime" && a.Length > 1) { R.Elapsed = R.Limit - float.Parse(a[1]); return ""; }
             if (c == "rspulse") { R.PulseIn = RT.PULSE_WARN - .01f; return ""; }
-            if (c == "rswin") { foreach (var e in R.Eyes) if (!e.Broken) { foreach (var k in e.Keepers) if (!k.Dead) Sim.KillActor(k); Sim.KillActor(e.A); } return ""; }
+            if (c == "rswin") { foreach (var e in R.Eyes) if (!e.Broken) { foreach (var k in e.Keepers) if (!k.Dead) Sim.KillActor(k); Sim.KillActor(e.A); } foreach (var x in Sim.Actors.ToArray()) if (x.Team == Team.Enemy && !x.Dead && !x.Gone) Sim.KillActor(x); return ""; }      // 破阵后要杀光邪修与妖禽才胜
+            if (c == "rscollapse") { foreach (var e in R.Eyes) if (!e.Broken) Sim.KillActor(e.A); return ""; }      // 只碎五眼(看破阵震荡与之后的接着打)
             if (c == "rsinfo")
             {
                 string eyes = ""; foreach (var e in R.Eyes) eyes += e.Elem + (e.Broken ? "x" : Mathf.RoundToInt(e.HpK * 100) + "%k" + e.KeepersAlive + "b" + e.BeastsAlive + "s" + R.SquadAlive(e.I)) + " ";
-                return "rescue t=" + R.Elapsed.ToString("0") + " left=" + R.TimeLeft.ToString("0") + " voyage=" + R.Voyage + " u=" + R.BoatU.ToString("0.00") + " eyes=" + eyes + "party=" + R.PartyAlive + "/" + R.Party.Count + " pulses=" + R.Pulses + " won=" + R.Won + " fail=" + Sim.RescueFailed + " mode=" + Sim.Mode + " actors=" + Sim.Actors.Count + " | ";
+                return "rescue t=" + R.Elapsed.ToString("0") + " left=" + R.TimeLeft.ToString("0") + " voyage=" + R.Voyage + " u=" + R.BoatU.ToString("0.00") + " eyes=" + eyes + "party=" + R.PartyAlive + "/" + R.Party.Count + " pulses=" + R.Pulses + " collapsed=" + R.Collapsed + " foes=" + Sim.RescueFoesLeft() + " shock=" + R.ShockLeft.ToString("0.0") + " won=" + R.Won +" fail=" + Sim.RescueFailed + " mode=" + Sim.Mode + " actors=" + Sim.Actors.Count + " | ";
             }
             return "";
         }

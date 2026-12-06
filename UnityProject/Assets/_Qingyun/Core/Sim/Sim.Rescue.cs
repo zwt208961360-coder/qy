@@ -6,7 +6,9 @@ namespace Qingyun.Core
     // 正道第五章「驰援 · 锁龙涧破阵」(rescue_gorge, 场景 suolong_gorge)。设计见 Docs/SETTINGS_正道第五章·驰援.md, 数值见 Rescue.Tune.cs(RT)。
     // 五个阵眼 = 五个不走 AI 的 Actor(Kind rescue_eye0..4, 阵营 Enemy), 由守阵邪修(Kind rescue_keeper{i})与噬灵鹫(blood_bird)看守。
     // 二十五名正道修士分五队(五名结丹带队)各扑一眼; 阵眼碎 / 某队打光时自动重新分队。主角自由选择去哪一眼。
-    // 锁龙阵: 阵罩挡住正道出逃、定时阵震(按阵力)、持续抽灵; 五分钟未破 = 失败(OnRescueFailed); 五眼全碎 = 残敌四散 → OnFightWon。
+    // 锁龙阵: 阵罩挡住正道出逃、定时阵震(按阵力)、持续抽灵; 五分钟未破 = 失败(OnRescueFailed)。
+    // 五眼全碎 = 破阵(RescueCollapse): 计时停, 所有邪修阵崩震荡 RT.ROUT_STUN 秒(妖禽不受), 然后接着打 —— 邪修不再守眼、扑主角与同门, 同门不再分队、就近打;
+    // 场上血羽会邪修与噬灵鹫全部倒下才胜(RescueWin → OnFightWon); 破阵后主角战死仍是负。
     // 阵眼没有护罩、气血不多; 难点是守阵的邪修: 每眼一名结丹执事(金眼是阵主厉枭) + 筑基守阵, 主角一到就集火主角, 主角躲着不去破阵时厉枭点最近的执事去追杀他。
     // 钩子: Sim.Step(UpdateRescue) / UpdateEnemies(RescueStatic 跳过 AI, RescueSteer 改写走位) / HookIncomingDamage(RescueDamage) / StartFight(StartRescueFight)。
 
@@ -40,6 +42,10 @@ namespace Qingyun.Core
         public float AwayT;
         public float Elapsed, Limit = 300f, PulseIn, RebalT; public bool PulseWarn; public int Pulses; public float LastPulseT = -99;
         public bool Won, Voyage; public float BoatU = 2f, AmbushT = -1;
+        /// <summary>五眼全碎 = 破阵(之后计时停, 接着打到邪修与妖禽全倒)。CollapseT = 破阵时的 Sim.Time, CollapseAt = 破阵时的关内计时。</summary>
+        public bool Collapsed; public float CollapseT = -99, CollapseAt;
+        /// <summary>破阵那一刻被阵崩震住的邪修 / 震荡剩余秒数(RT.ROUT_STUN)。</summary>
+        public readonly List<Actor> Shocked = new List<Actor>(); public float ShockLeft;
         /// <summary>AI 代打主角当前去的阵眼(离线模拟)。</summary>
         public int HeroEye = -1;
         public int Warned;
@@ -47,7 +53,7 @@ namespace Qingyun.Core
         public float PulseDmg; public int Reassigns;
         public int EyesLeft { get { int n = 0; foreach (var e in Eyes) if (!e.Broken) n++; return n; } }
         public float Power => Eyes.Count == 0 ? 0 : EyesLeft / (float)Eyes.Count;
-        public float TimeLeft => MathF.Max(0, Limit - Elapsed);
+        public float TimeLeft => MathF.Max(0, Limit - (Collapsed ? CollapseAt : Elapsed));      // 破阵后计时停在破阵那一刻
         public int PartyAlive { get { int n = 0; foreach (var a in Party) if (!a.Dead) n++; return n; } }
         public int SquadAlive(int eye) { int n = 0; foreach (var kv in Squad) if (kv.Value == eye && !kv.Key.Dead && !kv.Key.Gone) n++; return n; }
     }
@@ -309,6 +315,14 @@ namespace Qingyun.Core
             R.Elapsed += dt;
             RescueWatch(R);
             if (R.Won) return;
+            if (R.Collapsed)
+            {   // 破阵之后: 阵震、抽灵、唤兽、计时、追杀、分队都停了; 邪修震荡完就扑主角与同门, 同门就近打(见 RescueRout*)
+                RescueShockTick(R, dt);
+                RescueRoutOrders(R);
+                RescueDome(R);
+                UpdateRescueShip(R, dt);
+                return;
+            }
             RescuePulse(R, dt);
             RescueSpawnTick(R, dt);
             if (!R.HuntSent)
@@ -349,9 +363,102 @@ namespace Qingyun.Core
                     if (!RescueSay("ally_down", a.Name, false) && R.Squad.TryGetValue(a, out int ei) && R.Eyes[ei].Lead == a) RescueSay("lead_down", a.Name);
                 }
             foreach (var e in R.Eyes) if (!e.Broken && e.A.Dead) EyeBroken(R, e);
-            if (R.Boss != null && R.Boss.Dead && _rsDeadSeen.Add(R.Boss)) RescueSay("boss_dead");
+            if (R.Boss != null && R.Boss.Dead && _rsDeadSeen.Add(R.Boss)) RescueSay(R.Collapsed ? "boss_dead_late" : "boss_dead");      // 破阵后金眼已碎, 不再喊「轰金眼」
             var me = RescueMe; if (me != null && me.Dead) return;
-            if (R.EyesLeft == 0 && !R.Won) RescueWin(R);
+            if (R.EyesLeft == 0 && !R.Collapsed) RescueCollapse(R);
+            if (R.Collapsed && !R.Won && RescueFoesLeft() == 0) RescueWin(R);      // 血羽会邪修与噬灵鹫全部倒下才胜
+        }
+
+        /// <summary>场上还站着的敌方(血羽会邪修 + 噬灵鹫; 不算阵眼与羽灯幻影)。</summary>
+        public int RescueFoesLeft()
+        {
+            int n = 0;
+            foreach (var a in Actors) if (a.Team == Team.Enemy && !a.Dead && !a.Gone && !a.Phantom && !IsRescueEye(a)) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// 破阵(五眼全碎): 锁龙阵崩解, 计时停、阵罩散; 场上所有邪修(厉枭、血羽执事、守阵邪修, 含追杀 / 登船 / 驰援别眼的)被阵崩震住 RT.ROUT_STUN 秒,
+        /// 噬灵鹫是妖禽, 不受。之后不再四散, 接着打(RescueRoutOrders / RescueRoutSteer)。
+        /// </summary>
+        void RescueCollapse(RescueState R)
+        {
+            R.Collapsed = true; R.CollapseT = Time; R.CollapseAt = R.Elapsed; R.PulseWarn = false;
+            RescueSay("all_broken");
+            R.Shocked.Clear();
+            foreach (var a in Actors)
+            {
+                if (a.Team != Team.Enemy || a.Dead || a.Gone || a.Phantom || IsRescueEye(a) || a.Kind == "blood_bird") continue;
+                R.Shocked.Add(a); Text(a.Chest, "震荡", "stun"); Burst(a.Chest, 0xb08cff, 14, 7, .5f, .6f);
+            }
+            R.ShockLeft = RT.ROUT_STUN; RescueShockTick(R, 0);
+            _rsSortie.Clear(); if (Ship != null) Ship.Boarders.Clear();      // 不再截击、不再登船: 全体扑人
+            RescueRoutOrders(R);
+            DoShake(1.1f); Sfx("shatter"); SlowK = .4f; SlowT = 1.2f;
+            Events.Hint("五眼尽碎——锁龙阵崩了！邪修被震住两息，趁现在杀光他们", 5f);
+        }
+
+        /// <summary>阵崩震荡: 不能行动(硬直 + 定身 + 禁身法), 每帧按剩余秒数设, 到时清零(同观星楼浑天仪的震荡 GxShockTick)。</summary>
+        void RescueShockTick(RescueState R, float dt)
+        {
+            if (R.Shocked.Count == 0) return;
+            R.ShockLeft -= dt; float left = MathF.Max(0, R.ShockLeft);
+            foreach (var A in R.Shocked)
+            {
+                if (A.Dead) continue;
+                A.Stagger = left; A.RootT = left; A.MoveLockT = left;
+                if (left > 0) { A.Mv = Vec3.Zero; A.WantDash = false; A.MergeT = 0; A.CastT = MathF.Max(A.CastT, MathF.Min(left, .2f)); }
+            }
+            if (left <= 0) { R.Shocked.Clear(); RescueSay("rout_rally", null, false); }
+        }
+
+        /// <summary>
+        /// 破阵后的双方战术(每帧刷新):
+        /// 邪修不再拴在阵眼上(Leader = null)。厉枭与血羽执事(结丹)专取主角; 筑基守阵邪修就近打正道修士, 主角在 FOCUS_R 内就先打主角; 噬灵鹫谁近啄谁。
+        /// 同门(含代打主角)不再按眼分队, 就近打。远了由 RescueRoutSteer 径直扑过去。
+        /// </summary>
+        void RescueRoutOrders(RescueState R)
+        {
+            var me = RescueMe; bool heroUp = me != null && !me.Dead && !me.Gone;
+            foreach (var kv in _rsGuard)
+            {
+                var k = kv.Key; if (k.Dead || k.Gone || k.Ai == null) continue;
+                k.Ai.Leader = null; k.Ai.LeashR = RT.KEEPER_WATCH;
+                if (k.Kind == "blood_bird") k.Ai.Prefer = null;
+                else if (k.Realm >= 2) k.Ai.Prefer = heroUp ? me.Kind : null;
+                else k.Ai.Prefer = heroUp && HDist(k.Pos, me.Pos) < RT.FOCUS_R ? me.Kind : null;
+            }
+            foreach (var a in R.Party) if (!a.Dead && a.Ai != null) { a.Ai.Leader = null; a.Ai.Prefer = null; a.Ai.LeashR = RT.TARGET_R; }
+            var hero = RescueHero; if (hero != null && !hero.Dead && hero.Ai != null) { hero.Ai.Leader = null; hero.Ai.Prefer = null; R.HeroEye = -1; }
+        }
+
+        /// <summary>破阵后 A 该扑向谁: 结丹邪修 → 主角; 其余邪修与妖禽 → 最近的正道修士(主角或同门, 不算凡人船员); 正道修士 → 最近的邪修或妖禽。</summary>
+        Actor RescueRoutGoal(Actor A)
+        {
+            var R = Rescue; var me = RescueMe; bool heroUp = me != null && !me.Dead && !me.Gone;
+            Actor best = null; float bd = 1e9f;
+            void Try(Actor b) { if (b == null || b.Dead || b.Gone || b == A) return; float d = HDist(A.Pos, b.Pos); if (d < bd) { bd = d; best = b; } }
+            if (A.Team == Team.Enemy)
+            {
+                if (A.Realm >= 2 && A.Kind != "blood_bird" && heroUp) return me;
+                if (heroUp) Try(me);
+                foreach (var a in R.Party) Try(a);
+            }
+            else foreach (var kv in _rsGuard) Try(kv.Key);
+            return best;
+        }
+
+        /// <summary>破阵后的走位(AiBrain.Think 之后): 离要打的人超过 RT.ROUT_CLOSE 就径直扑过去(远了开遁), 近了交给常规 AI。</summary>
+        void RescueRoutSteer(Actor A)
+        {
+            var R = Rescue;
+            if (A.Team == Team.Player ? A != RescueHero && !R.Squad.ContainsKey(A) : !_rsGuard.ContainsKey(A)) return;      // 只管修士与守阵的邪修 / 妖禽(船员、队正照旧)
+            if (A.RootT > 0) return;      // 震荡中
+            var g = RescueRoutGoal(A); if (g == null) return;
+            Vec3 d = g.Pos - A.Pos; d.Y = 0; float dist = d.Length; if (dist <= RT.ROUT_CLOSE) return;
+            Vec3 mv = d / dist;
+            if (A.Fly) { float gy = FloorAt(A.Pos.X, A.Pos.Z); float wantY = MathF.Max(g.Pos.Y + 4f, gy + 4f); mv.Y = MathUtil.Clamp((wantY - A.Pos.Y) * .3f, -1, 1); }
+            A.Mv = mv.LengthSq > 1 ? mv.Normalized() : mv; A.WantDash = dist > 40f && A.Ling > A.MaxLing * .35f;
         }
 
         void EyeBroken(RescueState R, RescueEye e)
@@ -372,15 +479,11 @@ namespace Qingyun.Core
 
         void RescueWin(RescueState R)
         {
-            R.Won = true; RescueSay("all_broken");
-            foreach (var a in Actors)
-            {
-                if (a.Team != Team.Enemy || a.Dead || a.Gone) continue;
-                Burst(a.Chest, 0x6a2a3a, 18, 8, .6f, .7f); if (!IsRescueEye(a)) Text(a.Chest, "遁走", "stun"); GoneActor(a);
-            }
+            R.Won = true; RescueSay("all_down");
+            foreach (var a in Actors) if (a.Team == Team.Enemy && !a.Dead && !a.Gone) GoneActor(a);      // 只剩不计胜负的东西(羽灯幻影等), 收掉
             if (Script != null) foreach (var it in Script) it.Done = true;
-            DoShake(1.1f); Sfx("shatter"); EndT = 3f; SlowK = .4f; SlowT = 1.2f;
-            Events.Hint("五眼尽碎——锁龙阵崩了！", 5f);
+            DoShake(.6f); EndT = 3f; SlowK = .4f; SlowT = 1.2f;
+            Events.Hint("血羽会伏尽——锁龙涧之围解了", 5f);
         }
 
         void RescueFail(string text)
@@ -650,6 +753,7 @@ namespace Qingyun.Core
         {
             if (!RescueOn || A.IsPlayer || A.Ai == null || A.Dead || A.Gone) return;
             var R = Rescue; if (R.Won) return;
+            if (R.Collapsed) { RescueRoutSteer(A); return; }      // 破阵后不再按眼拴人
             int eye; float leash;
             if (A.Team == Team.Player)
             {

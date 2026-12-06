@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Qingyun.Core.Tests
 {
-    /// <summary>正道第五章 驰援·锁龙涧: 开战布置 / 阵眼无护罩 / 守阵集火 / 血羽猎手 / 破五眼即胜 / 超时即败 / 飞舟过场 / 旅程收尾。挂机必败见 RescueBalanceTests。</summary>
+    /// <summary>正道第五章 驰援·锁龙涧: 开战布置 / 阵眼无护罩 / 守阵集火 / 血羽猎手 / 破阵震荡后接着打、杀光才胜 / 超时即败 / 飞舟过场 / 旅程收尾。挂机必败见 RescueBalanceTests。</summary>
     [Collection("RescueSerial")]
     public class RescueTests
     {
@@ -112,14 +112,80 @@ namespace Qingyun.Core.Tests
             Assert.All(R.Hunters, h => { Assert.Equal(2, h.Realm); Assert.Same(sim.Player, h.Ai.Leader); Assert.Equal("player", h.Ai.Prefer); });
         }
 
-        [Fact] public void Breaking_all_eyes_wins()
+        static void Run(Sim sim, float sec) { for (float t = 0; t < sec; t += 1 / 30f) sim.Step(1 / 30f); }
+
+        /// <summary>
+        /// 破阵那一刻: 场上所有邪修(厉枭、血羽执事、守阵邪修)被阵崩震住约 RT.ROUT_STUN 秒, 之后恢复行动、不再拴在阵眼上(结丹的盯主角);
+        /// 噬灵鹫不受震荡。破阵不判胜, 也没人四散离场。
+        /// 先碎木水火土四眼(那几眼的妖禽吃了碎眼反噬的硬直, 等它过去), 再碎金眼破阵, 看妖禽是否照常行动。
+        /// </summary>
+        [Fact] public void Breaking_the_formation_stuns_every_cultist_for_two_seconds_but_not_the_birds()
         {
-            var sim = Start(); bool won = false; sim.OnFightWon = () => won = true;
-            foreach (var e in sim.Rescue.Eyes) { foreach (var k in e.Keepers) sim.KillActor(k); sim.KillActor(e.A); }
+            var sim = Start(); var R = sim.Rescue;
+            for (int i = 1; i < 5; i++) sim.KillActor(R.Eyes[i].A);
+            Run(sim, 2.6f);
+            Assert.Equal(1, R.EyesLeft); Assert.False(R.Collapsed);
+            var birds = R.Eyes.Skip(1).SelectMany(e => e.Beasts).Where(b => !b.Dead && !b.Gone).ToList();
+            Assert.NotEmpty(birds);
+            sim.KillActor(R.Eyes[0].A);
+            for (int i = 0; i < 10 && !R.Collapsed; i++) sim.Step(1 / 30f);
+            Assert.True(R.Collapsed);
+            float t0 = sim.Time;
+            var cultists = sim.Actors.Where(a => a.Team == Team.Enemy && !a.Dead && !a.Gone && !sim.IsRescueEye(a) && a.Kind != "blood_bird").ToList();
+            Assert.True(cultists.Count >= 10, "cultists " + cultists.Count);
+            Assert.All(cultists, a => { Assert.Contains(a, R.Shocked); Assert.True(a.Stagger > 1.5f && a.RootT > 1.5f && a.MoveLockT > 1.5f, a.Name + " stagger " + a.Stagger); });
+            Assert.All(birds.Where(b => !b.Dead), b => { Assert.DoesNotContain(b, R.Shocked); Assert.True(b.Stagger <= .8f, "bird stagger " + b.Stagger); });
+            // 震荡中: 不能出手、不能走
+            var pos = cultists.ToDictionary(a => a, a => a.Pos);
+            while (sim.Time - t0 < 1.7f) sim.Step(1 / 30f);
+            Assert.All(cultists.Where(a => !a.Dead), a => { Assert.True(a.Stagger > 0 && a.RootT > 0, a.Name + " recovered early at " + (sim.Time - t0)); });
+            Assert.False(R.Won); Assert.All(cultists, a => Assert.False(a.Gone, a.Name + " left the field"));
+            // 约 2 秒后恢复行动, 不再拴在阵眼上: 结丹盯主角, 都能走动
+            while (sim.Time - t0 < RT.ROUT_STUN + .3f) sim.Step(1 / 30f);
+            Assert.Empty(R.Shocked);
+            var up = cultists.Where(a => !a.Dead).ToList();
+            Assert.All(up, a => Assert.Null(a.Ai.Leader));
+            Assert.True(up.Count(a => a.Stagger == 0 && a.RootT == 0 && a.MoveLockT <= 0) >= up.Count - 2, "still stunned: " + string.Join(",", up.Where(a => a.Stagger > 0 || a.RootT > 0).Select(a => a.Name + " " + a.Stagger.ToString("0.00") + "/" + a.RootT.ToString("0.00"))));      // 刚好挨了同门一下硬直的可以有一两个
+            Assert.All(cultists.Where(a => !a.Dead && a.Realm >= 2), a => Assert.Equal("player", a.Ai.Prefer));
+            Run(sim, 3f);
+            Assert.Contains(cultists, a => !a.Dead && a.Pos.DistanceTo(pos[a]) > 3f);      // 震荡完接着打(扑向主角与同门)
+            Assert.False(R.Won); Assert.True(sim.EAlive > 0);
+        }
+
+        /// <summary>破阵后不判胜、不四散、不再计时; 血羽会邪修与噬灵鹫全部倒下才胜。阵眼都碎了, 不再唤出新的妖禽。</summary>
+        [Fact] public void After_the_break_the_fight_goes_on_until_every_cultist_and_bird_is_down()
+        {
+            var sim = Start(); var R = sim.Rescue; bool won = false; sim.OnFightWon = () => won = true; sim.T.God = true;
+            foreach (var e in R.Eyes) { foreach (var k in e.Keepers) sim.KillActor(k); sim.KillActor(e.A); }
+            int birds0 = R.Eyes.Sum(e => e.Beasts.Count);
+            Run(sim, 4f);
+            Assert.True(R.Collapsed); Assert.Equal(0, R.EyesLeft);
+            Assert.False(R.Won); Assert.False(won);
+            Assert.True(sim.RescueFoesLeft() > 0, "birds all died within 4s; test needs a live bird");
+            Assert.Contains(R.Eyes.SelectMany(e => e.Beasts), b => !b.Dead && !b.Gone);      // 妖禽不四散
+            Assert.Empty(R.Shocked);      // 妖禽不震荡(邪修都死了, 没人可震)
+            // 计时停了: 原来的五分钟到了也不合拢
+            R.Elapsed = R.Limit + 5; Run(sim, .5f);
+            Assert.False(sim.RescueFailed); Assert.True(R.TimeLeft > 0);
+            Run(sim, 40f);      // 阵眼都碎了, 不再唤兽
+            Assert.Equal(birds0, R.Eyes.Sum(e => e.Beasts.Count));
+            if (!R.Won) Assert.True(sim.RescueFoesLeft() > 0);
+            foreach (var a in sim.Actors.ToList()) if (a.Team == Team.Enemy && !a.Dead) sim.KillActor(a);
             for (int i = 0; i < 30 * 8 && !won; i++) sim.Step(1 / 30f);
-            Assert.True(sim.Rescue.Won);
-            Assert.True(won);
-            Assert.Equal(0, sim.Rescue.EyesLeft);
+            Assert.True(R.Won); Assert.True(won);
+        }
+
+        [Fact] public void Hero_death_after_the_break_loses()
+        {
+            var sim = Start(); var R = sim.Rescue; var P = sim.Player;
+            foreach (var e in R.Eyes) sim.KillActor(e.A);
+            Run(sim, .5f);
+            Assert.True(R.Collapsed); Assert.False(R.Won);
+            P.Invuln = 0; P.Qi = 0; sim.HurtActor(P, P.Hp * 100 + 1e5f, P.Chest + new Vec3(1, 0, 0));
+            Assert.True(P.Dead);
+            Run(sim, 1f);
+            Assert.Equal(GameMode.Dead, sim.Mode);
+            Assert.False(R.Won);
         }
 
         [Fact] public void Eye_break_weakens_formation_and_backlashes_keepers()
@@ -218,7 +284,7 @@ namespace Qingyun.Core.Tests
             var L = RescueBalanceTests.Story5(); Assert.NotNull(L);
             foreach (var k in new[] { "deacon_call", "rescue_voyage", "rescue_ambush", "rescue_end_clean", "rescue_end_loss", "rescue_end_heavy", "rescue_epilogue" })
                 Assert.True(L.Section(k) != null && L.Section(k).Count > 0, k);
-            foreach (var k in new[] { "start", "eye_break", "pulse_warn", "time60", "timeout", "all_broken", "hunters" })
+            foreach (var k in new[] { "start", "eye_break", "pulse_warn", "time60", "timeout", "all_broken", "hunters", "rout_rally", "all_down", "boss_dead_late" })
                 Assert.True(L.Bark(k) != null && L.Bark(k).Count > 0, k);
         }
     }

@@ -6,7 +6,7 @@ namespace Qingyun.Core
     /// </summary>
     public static class RT
     {
-        /// <summary>限时(秒): 到时锁龙阵合拢 = 失败。</summary>
+        /// <summary>限时(秒): 到时锁龙阵合拢 = 失败。五眼全碎(破阵)后计时停, 不再合拢。</summary>
         public static float TIME_LIMIT = 300f;
         /// <summary>阵罩半径(米)。</summary>
         public const float DOME_R = 135f;
@@ -69,6 +69,12 @@ namespace Qingyun.Core
         public static float HUNT_IDLE_T = 25f;
         /// <summary>厉枭亲自出手(算在 HUNTERS 里)。</summary>
         public static bool HUNT_BOSS = true;
+
+        // ---- 破阵之后(五眼全碎: 阵崩震荡, 然后接着打; 2026-12-06 策划: 「驰援破阵不是结束, 所有邪修震荡 2 秒然后继续打」) ----
+        /// <summary>阵崩震荡: 破阵那一刻场上所有邪修(厉枭、血羽执事、守阵邪修)不能行动的秒数(硬直 + 定身 + 禁身法)。噬灵鹫是妖禽, 不受。</summary>
+        public static float ROUT_STUN = 2f;
+        /// <summary>破阵后不再按眼拴人: 双方离自己要打的人超过此距离(米)就径直扑过去, 近了交给常规 AI。</summary>
+        public static float ROUT_CLOSE = 30f;
 
         // ---- 正道修士 ----
         public static float ALLY_SKILL = .58f, LEAD_SKILL = .72f, LIN_SKILL = .85f;
