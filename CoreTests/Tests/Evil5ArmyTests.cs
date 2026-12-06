@@ -178,6 +178,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Squad_leaders_advance_and_charge_with_their_men()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 只看凡人队正: 两边修士都杀了以后, 母舰的血蝠和兵马(2026-12-06 加量)二十几秒就把阵法核心啃碎, 战斗结束、FightT 不再走, 下面按战斗钟的循环就停不下来
             var cavs = X.M.Units.Where(u => u.Def && u.Group == 19).ToList(); float cavHp = cavs[0].A.MaxHp;
             foreach (var u in cavs) u.A.MaxHp = u.A.Hp = 1e6f;      // 门破前骑兵钉成不死(同 Black_army_braces_against_the_cavalry_sally_then_presses_on)
             Run(sim, 20f); BreakEyes(sim);

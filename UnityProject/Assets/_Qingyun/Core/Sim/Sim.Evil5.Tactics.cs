@@ -110,7 +110,8 @@ namespace Qingyun.Core
             bool InZone(Vec3 p, float m) => E.HallDown ? FlatDist(p, c) < E5.SQUAD_LEASH + 6f - m : InHall(p, m);
             float dp = FlatDist(A.Pos, post);
             var T2 = A.Target; bool fighting = T2 != null && !T2.Dead && !T2.Gone && InZone(T2.Pos, -2f);
-            if (fighting && InZone(A.Pos, 0) && dp <= E5.SQUAD_LEASH) return;
+            if (fighting && InZone(A.Pos, 1f) && dp <= E5.SQUAD_LEASH) return;      // 离殿墙(殿门)留 1 米: 追到门口的兵马时, AiBrain 这一步跨不出殿
+
             if (A.Ai != null) A.Ai.NavCount = 0;      // 别沿着追殿外目标时算的绕行路点走出去
             if (dp > 1.2f) SteerTo(A, post, false, dt, 2.5f);
             else { A.Mv = Vec3.Zero; A.WantDash = false; }      // 站坛位

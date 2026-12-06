@@ -123,12 +123,14 @@ namespace Qingyun.Core.Tests
         // ================= 第二批起直扑阵法核心(策划 2026-12-06) =================
         static void RunUntil(Sim sim, Func<bool> done, float maxSec) { float t1 = sim.FightT + maxSec; for (int i = 0; i < 30 * 60 * 20 && sim.FightT < t1 && !done() && sim.Mode == GameMode.Fight; i++) sim.Step(1 / 30f); }
 
-        [Fact] public void Later_waves_dive_at_the_core_through_the_standing_hall_and_two_batches_break_it()
+        [Fact] public void Later_waves_dive_at_the_core_through_the_standing_hall_and_one_unopposed_batch_breaks_it()
         {
             int gm = E5Bat.GUARD_MAX; E5Bat.GUARD_MAX = 0;      // 没人拦(正道不回防)
             try
             {
                 var sim = Start(); sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats; bool won = false; sim.OnFightWon = () => won = true;
+                B.TroopsOff = true;      // 只看血蝠(兵马另测)
+                foreach (var g in E.CoreGuard) sim.KillActor(g);      // 殿中守坛小队也不在
                 int k = 0;
                 foreach (var a in sim.Actors.Where(x => x.Team == Team.Enemy && x.Realm > 0 && !Sim.IsMortalSoldier(x)).ToList())
                 {   // 没有正道修士拦路: 都挪到外城东南角定住(杀光会直接判胜)
@@ -140,16 +142,13 @@ namespace Qingyun.Core.Tests
                 RunUntil(sim, () => B.CoreLaunched > 0, E5Bat.GAP + 2);
                 var core = B.Swarms.Where(s => s.ToCore).ToList(); Assert.Equal(E5Bat.WAVE_N, core.Count);      // 第二批: 扑核心
                 B.NextT = 1e9f;      // 只看这一批
-                float hp0 = E.Core.Hp; RunUntil(sim, () => core.All(s => s.Done), 45);
-                float lost = hp0 - E.Core.Hp;
-                _out.WriteLine($"one batch unopposed: core {hp0:0} -> {E.Core.Hp:0} (lost {lost / E.Core.MaxHp:P0}), bats in {B.CoreBats}, hall down {E.HallDown}");
-                Assert.False(E.HallDown, "hall fell");      // 殿立着, 蝙蝠从门窗钻进去
-                Assert.InRange(lost, E.Core.MaxHp * .5f, E.Core.MaxHp);      // 一批: 打掉一半到全部
-                Assert.Equal(B.CoreBats * sim.E5BatCoreBite, lost, 1);      // 按只数算
+                float hp0 = E.Core.Hp; bool hallUp = true;
+                RunUntil(sim, () => { hallUp &= !E.HallDown; return core.All(s => s.Done) || E.CoreDown; }, 45);
+                _out.WriteLine($"one batch unopposed ({E5Bat.WAVE_N} swarms = {E5Bat.WAVE_N * E5Bat.BATS} bats): core {hp0:0} -> {E.Core.Hp:0}, bats in {B.CoreBats} (x {sim.E5BatCoreBite:0} = {B.CoreBats * sim.E5BatCoreBite:0}), hall down {E.HallDown}, won {won | E.Won}");
+                Assert.True(hallUp, "hall fell before the core");      // 殿立着, 蝙蝠从门窗钻进去
                 Assert.Equal(sim.E5BatDmg * Sim.StructDmgK, sim.E5BatCoreBite, 3);      // 一只啃多少 = 一只血蝠打建筑的通用算法(筑基拆建筑倍率 1)
-                B.NextT = sim.Time - B.StartT;      // 再放一批
-                RunUntil(sim, () => E.CoreDown, 45);
-                Assert.True(E.CoreDown && won | E.Won, "second batch did not break the core");
+                Assert.True(E.CoreDown && (won | E.Won), "one unopposed batch did not break the core");      // 第二批 15 群 375 只, 没人拦一批就够(老版 5 群要两批)
+                Assert.InRange(B.CoreBats * sim.E5BatCoreBite, hp0, hp0 + E5Bat.BATS * sim.E5BatCoreBite);      // 按只数算: 最后一口多出不到一群
             }
             finally { E5Bat.GUARD_MAX = gm; }
         }
@@ -157,6 +156,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Defenders_send_the_nearest_free_cultivators_to_intercept_then_go_back()
         {
             var sim = Start(5013); sim.T.God = true; var E = sim.Evil5; var B = sim.E5Bats;
+            B.TroopsOff = true;      // 只看为血蝠群回防(兵马队也会被派人拦, 拦法相同; 兵马在场 30 秒, 会把「拦完回岗」拖过这里的时限)
             foreach (var g in E.CoreGuard) sim.KillActor(g);      // 只验外面派人回防: 殿中守坛小队在的话, 钻进殿的蝠群 7 秒内就被打光, 远处派来的人还在路上(小队另有 Core_guard_squad_… 测)
             BreakEyes(sim);
             RunUntil(sim, () => B.CoreLaunched > 0, E5Bat.GAP + 2); B.NextT = 1e9f;
@@ -171,6 +171,7 @@ namespace Qingyun.Core.Tests
             var d0 = hunters.ToDictionary(h => h, h => Sim.FlatDist(h.Pos, door[h])); var dMin = hunters.ToDictionary(h => h, h => d0[h]);
             RunUntil(sim, () =>
             {
+                E.Core.Hp = E.Core.MaxHp;      // WAVE_N 15 以后一拨 375 只钻进去就够毁核心(收场后回防的人停在原地), 这里只看派人和回岗, 核心回满
                 foreach (var h in hunters) if (h.E5Hunt != null && !h.E5Hunt.Done) { closest = Math.Min(closest, Sim.FlatDist(h.Pos, h.E5Hunt.A.Pos)); dMin[h] = Math.Min(dMin[h], Sim.FlatDist(h.Pos, door[h])); }
                 return B.Swarms.All(s => !s.ToCore || s.Done);
             }, 50);

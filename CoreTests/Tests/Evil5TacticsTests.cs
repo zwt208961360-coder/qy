@@ -88,6 +88,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Sally_cultivators_go_out_with_the_cavalry_when_the_gate_breaks()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 2026-12-06 母舰加量(血蝠每拨 15 群 + 契坛兵马)后核心二十几秒就被啃碎、提前收场, 这条只测别的机制
             var sal = E.Defenders.Where(a => a.SiegeRole == 6).ToList(); Assert.Equal(E5.DEF_HARASS, sal.Count);
             foreach (var a in sal) a.MaxHp = a.Hp = 1e6f;      // 只看时机与去向
             Run(sim, 10f); BreakEyes(sim); Run(sim, 10f);
@@ -211,6 +212,7 @@ namespace Qingyun.Core.Tests
         [Fact] public void Black_army_braces_against_the_cavalry_sally_then_presses_on()
         {
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 2026-12-06 母舰加量(血蝠每拨 15 群 + 契坛兵马)后核心二十几秒就被啃碎、提前收场, 这条只测别的机制
             // 门破前骑兵钉成不死(同 Cavalry_counter_charges_only_after_the_gate_breaks: 攻方结丹的飞剑常在门破前就把门后的骑兵杀光); 门破时还原成原本的血量
             var cavs = X.M.Units.Where(u => u.Def && u.Group == 19).ToList(); float cavHp = cavs[0].A.MaxHp;
             foreach (var u in cavs) u.A.MaxHp = u.A.Hp = 1e6f;
@@ -336,6 +338,101 @@ namespace Qingyun.Core.Tests
             Assert.True(E.MortalMachineDmg > 0 || X.M.Units.Count(u => u.Def && u.Wall && u.A.Dead) > 0, "wall party neither wrecked machines nor killed archers");
         }
 
+        // ================= 进城后别在城墙上发呆(策划 2026-12-06:「我发现很多邪道攻进城池后就在城墙上站着无所事事。」) =================
+        /// <summary>闲着 = 没在走(水平速度 &lt; .5)、不在马道上、2.5 秒内没出过手(劈砍 / 放箭)。</summary>
+        static bool MortalIdle(Sim sim, MortalUnit u) => !u.Climbing && u.A.Hspeed < .5f && sim.Time - u.S.StrikeT > 2.5f && sim.Time - u.S.ShotT > 2.5f;
+
+        /// <summary>
+        /// 原因: 清场后上了墙的黑甲枪兵 / 破阵手(Task 7)把本侧墙头的弓手杀光、器械拆光以后, 岗位只剩「本侧墙段中间」, 又不归地面排岗(u.Wall 跳过), 就一直站在墙上到收场。
+        /// 改后: 本侧墙头打完(守方墙头的人死光、器械拆光)就走回马道顶、排队顺马道下墙, 回地面按当时的战术重排岗位(门内清场 / 围殿砸 / 护核心); 打完的那半边不再派人上去。
+        /// 量: 上了墙以后每秒采样墙上的黑甲兵, 闲着的比例; 本侧打完后 STAIR_T + 排队的时间内都下了墙。
+        /// </summary>
+        [Fact] public void Wall_party_comes_down_once_its_half_of_the_wall_is_done()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            sim.E5Bats.Off = true;      // 同 Black_army_clears_the_plaza_then_takes_the_wall: 只看凡人战术
+            BreakGate(sim); E.NextReinT = 1e9f; foreach (var a in E.Defenders.Where(a => !a.Dead).ToList()) sim.KillActor(a);
+            foreach (var u in X.Guard) sim.KillActor(u.A);
+            int samples = 0, idle = 0; float next = 0; var doneAt = new float[] { -1, -1 }; int stuck = 0;
+            for (int i = 0; i < 30 * 240 && sim.Mode == GameMode.Fight && !(X.WallDone[0] && X.WallDone[1] && !X.M.Units.Any(u => !u.Def && u.Wall && !u.A.Dead)); i++)
+            {
+                sim.Step(1 / 30f);
+                for (int s = 0; s < 2; s++) if (doneAt[s] < 0 && X.WallDone[s]) doneAt[s] = sim.Time;
+                if (sim.Time < next || X.Climbed == 0) continue; next = sim.Time + 1f;
+                foreach (var u in X.M.Units)
+                {
+                    if (u.Def || !u.Wall || u.A.Dead || u.A.Gone) continue;
+                    samples++; if (MortalIdle(sim, u)) idle++;
+                    int side = u.X0 + u.X1 < 0 ? 0 : 1;
+                    if (doneAt[side] >= 0 && sim.Time - doneAt[side] > 45f) stuck++;      // 本侧打完 45 秒了还在墙上
+                }
+            }
+            float k = idle / (float)Math.Max(1, samples);
+            int left = X.M.Units.Count(u => !u.Def && u.Wall && !u.A.Dead);
+            var down = X.M.Units.Where(u => !u.Def && !u.Wall && !u.A.Dead && (u.Group == 1 || u.Group == 7) && u.A.Pos.Z < CityPlan.InnerS).ToList();
+            _out.WriteLine($"climbed {X.Climbed}, descended {X.Descended}, wall done W {doneAt[0]:0} E {doneAt[1]:0}, still on wall {left}, wall samples {samples}, idle {idle} ({k:P0}), stuck {stuck}, back on the ground in the city {down.Count}");
+            Assert.True(X.Climbed > 0, "nobody went up the wall");
+            Assert.True(X.WallDone[0] || X.WallDone[1], "neither half of the wall was finished");
+            Assert.True(X.Descended > 0, "nobody came down");
+            Assert.Equal(0, stuck);
+            Assert.True(k < .15f, $"wall party idle {k:P0}");      // 改后这一局实测 1%; 代打 4 局采样: 改前墙上黑甲兵 59% 的采样在发呆, 改后 7%(多是马道顶排队)。阈值 15%(见设定文档第四节)
+            Assert.All(down, u => Assert.True(u.Post.Y < 3f && u.Task == 0, "descended unit has no ground post: " + u.Post + " task " + u.Task));      // 回地面按战术排岗
+        }
+
+        /// <summary>
+        /// 攻城修士进城后不发呆: 门破后进了城的攻城修士(SiegeRole 1)每秒采样一次, 闲着(没在走、2 秒内没放出飞剑 / 没在施法)的比例。
+        /// 排查结论: 修士这边没有站墙不动的毛病(打不着人时 SiegeSteer 把人拉回门内广场 / 殿前站位), 发呆的是上了墙的黑甲凡人(上一条); 这条守住修士这边。
+        /// </summary>
+        [Fact] public void City_attacker_cultivators_are_not_idle()
+        {
+            var sim = Start(5039); var E = sim.Evil5; sim.T.God = true;
+            sim.E5Bats.Off = true;      // 血蝠 / 兵马会提前啃碎核心收场
+            BreakGate(sim);
+            var busy = new System.Collections.Generic.Dictionary<Actor, float>(); int samples = 0, idle = 0; float next = sim.Time + 8f;
+            for (int i = 0; i < 30 * 60 && sim.Mode == GameMode.Fight; i++)
+            {
+                sim.Step(1 / 30f);
+                foreach (var w in sim.Weapons) if (w.Owner != null && w.State == WState.Fly) busy[w.Owner] = sim.Time;
+                foreach (var a in E.Attackers) if (a.CastT > 0) busy[a] = sim.Time;
+                if (sim.Time < next) continue; next = sim.Time + 1f;
+                foreach (var a in E.Attackers)
+                {
+                    if (a.Dead || a.Gone || a.IsPlayer || a.SiegeRole != 1 || !(Math.Abs(a.Pos.X) < CityPlan.InnerHW + 5 && a.Pos.Z < CityPlan.InnerS + 5)) continue;
+                    samples++; if (a.Hspeed < .6f && !(busy.TryGetValue(a, out var t) && sim.Time - t < 2f)) idle++;
+                }
+            }
+            float k = idle / (float)Math.Max(1, samples);
+            _out.WriteLine($"attacker cultivators in the city: samples {samples}, idle {idle} ({k:P1})");
+            Assert.True(samples > 50, "too few attackers got into the city");
+            Assert.True(k < .1f, $"city attackers idle {k:P1}");      // 这一局实测 0%; 代打 4 局采样改前改后都在 0%~1%(见设定文档第四节), 阈值 10%
+        }
+
+        /// <summary>守方同一条规矩: 正道撤离后, 墙头的禁军弓手 / 校尉旗手 WALL_IDLE_T 秒没出手(底下没有够得着的人)就顺马道下墙退往殿前, 不在墙上干站着。</summary>
+        [Fact] public void Righteous_wall_archers_come_down_after_the_retreat_when_idle()
+        {
+            float hold0 = E5.HOLD_T; E5.HOLD_T = 30f;
+            try
+            {
+                var sim = Start(); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; sim.E5Bats.Off = true;
+                BreakGate(sim); E.NextReinT = 1e9f;
+                RunFight(sim, E5.HOLD_T + 1f); Assert.True(E.Retreat);
+                var idleFor = new System.Collections.Generic.Dictionary<MortalUnit, float>(); float worst = 0; int wall0 = X.M.Units.Count(u => u.Def && u.Wall && !u.A.Dead && (u.Group == 10 || u.Group == 13));
+                for (int i = 0; i < 30 * 40; i++)
+                {
+                    sim.Step(1 / 30f);
+                    foreach (var u in X.M.Units)
+                    {
+                        if (!u.Def || !u.Wall || u.A.Dead || u.Group != 10 || u.RoutT > 0 || (u.X0 > -44.5f && u.X1 < 44.5f)) { idleFor.Remove(u); continue; }
+                        if (MortalIdle(sim, u)) { idleFor.TryGetValue(u, out var t); idleFor[u] = t + 1 / 30f; worst = Math.Max(worst, idleFor[u]); } else idleFor[u] = 0;
+                    }
+                }
+                int wall1 = X.M.Units.Count(u => u.Def && u.Wall && !u.A.Dead && (u.Group == 10 || u.Group == 13));
+                _out.WriteLine($"retreat: wall archers / flags {wall0} -> {wall1}, descended {X.M.Units.Count(u => u.Def && !u.Wall && !u.A.Dead && (u.Group == 10 || u.Group == 13))}, longest idle stand on the wall {worst:0.0}s");
+                Assert.True(worst < E5Army.WALL_IDLE_T + 1.5f + 20f * E5Army.STAIR_GAP, $"an archer stood idle on the wall {worst:0.0}s");      // 没仗可打 4 秒就走; 加上走到马道顶、排队(一人 .7 秒)的时间
+            }
+            finally { E5.HOLD_T = hold0; }
+        }
+
         [Fact] public void Reinforcements_arrive_on_time_and_the_righteous_fall_back()
         {
             float hold0 = E5.HOLD_T; E5.HOLD_T = 30f;      // 门破后守 30 秒就撤(默认 60 秒时守方修士多半已战死, 看不出"撤")
@@ -447,7 +544,8 @@ namespace Qingyun.Core.Tests
 
         [Fact] public void Hall_is_reachable_on_foot_and_by_air()
         {
-            var sim = Start(); var E = sim.Evil5; sim.T.God = true; BreakGate(sim); KillDefenders(sim);
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true; sim.E5Bats.Off = true;      // 2026-12-06 母舰加量(血蝠每拨 15 群 + 契坛兵马)后核心二十几秒就被啃碎、提前收场, 这条只测别的机制
+            BreakGate(sim); KillDefenders(sim);
             var X = sim.Evil5Mortals; X.SallyEndT = -1; X.Cleared = true;      foreach (var s in E.Hall) s.MaxHp = s.Hp = 1e9f;      // 跳过骑兵出城与清场; 殿不让砸塌(只看走路, 否则殿塌后岗位改成围核心)
             E.HoldT = E5.HOLD_T; RunFight(sim, .2f); Assert.True(E.Retreat);
             // 凡人: 从门外 / 门内广场各派几个去殿前、殿侧、殿后的砸殿位置

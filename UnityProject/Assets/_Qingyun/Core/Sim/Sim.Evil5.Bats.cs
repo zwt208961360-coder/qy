@@ -38,17 +38,18 @@ namespace Qingyun.Core
         /// 数量(策划 2026-12-06「得几百只, 皇城内得有点遮天蔽日」、「首批再多放几群」): 单只规格不动(一只的血、威力仍按筑基初期血蝠契算), 只加群数 ——
         /// FIRST_N 40 = 破阵那一刻 1000 只一齐出舰(加船边常绕的 120 只); 8 群 200 只时城里仰看是稀稀拉拉的小点, 24 群 600 只时还只是船肚子下一团加一道往下泻的蝠流, 40 群才铺满头顶;
         ///   每人最多 PER_TGT 2 群盯着, 40 群能同时压住 20 名正道修士(场上正道修士三十来名);
-        /// WAVE_N 5 = 之后每拨 125 只(一拨没人拦就打掉核心一半多, 见 Sim.E5BatCoreBite);
-        /// LIVE_CAP 50 = 首批 40 群 + 两拨扑核心(2 × 5)还没散时到顶: 首批加量不挤掉后补的扑核心批次(后补批次的规则不动)。
+        /// WAVE_N 15(2026-12-06 策划「破阵后空天母舰中召唤出极大量血蝠和兵马…要做出铺天盖地的效果」由 5 调到 15) = 之后每拨 375 只, 一拨 15 群从船底一直往下泻到殿前,
+        ///   平均每秒 25 只(5 群时每 15 秒一小撮, 中间天上是空的); 一群仍是 25 只、一只仍按筑基初期血蝠契算(一只啃核心 Sim.E5BatCoreBite);
+        /// LIVE_CAP 100 = 首批 40 群 + 四拨扑核心(4 × 15)还没散时到顶(扑核心的群从出舰到扑完约 20 秒, 最多叠两拨; 留到四拨是为了首批没打散时后补的照样出舰)。
         /// </summary>
-        public static int FIRST_N = 40, WAVE_N = 5, LIVE_CAP = 50, PER_TGT = 2;
+        public static int FIRST_N = 40, WAVE_N = 15, LIVE_CAP = 100, PER_TGT = 2;
         public static float GAP = 15f, RELEASE_T = 120f;
         /// <summary>
         /// 第二批起的群直扑阵法核心(策划 2026-12-06): 飞到承天殿的门窗外(离墙 ENTRY_OUT 米), 从门窗钻进殿里, 停在核心跟前 IN_R 米处(殿中守坛小队在这里拦),
         /// 每一扑(BITE_N 只 / BITE_GAP 秒, 同扑人)扑上核心;
         /// 每只扑上核心就耗掉自己, 打掉核心 Sim.E5BatCoreBite 点耐久(殿立着也打得到 —— 蝙蝠从门窗钻进去; 不受「核心只认墨寒」限制, 那条只管修士和凡人)。
         /// 一只啃掉多少不另设数: 就是一只血蝠打建筑的通用算法 = 一只的威力 × 结构系数 StructDmgK × 筑基的拆建筑倍率(= 3.12 × 4 × 1 ≈ 12.5)。
-        /// 一批 WAVE_N 5 群 = 125 只, 没人拦时打掉约 1560 = 核心(E5.CORE_HP 3000)的一半多, 两批毁掉 —— 正好落在策划定的「一批打掉一半到全部」。
+        /// 原来一批 5 群 = 125 只, 没人拦时打掉约 1560 = 核心(E5.CORE_HP 3000)的一半多(策划定的「一批打掉一半到全部」); 现在一批 15 群, 没人拦时一批就够毁核心。
         /// </summary>
         public static float ENTRY_OUT = 3f, ENTRY_R = 4f, IN_R = 5f;
         /// <summary>正道回防: 每有一群扑核心, 派 GUARD_PER 名最近的、手头没在缠斗(GUARD_FREE_R 米内没有正在打的对手)的修士回殿拦截, 同时回防的最多 GUARD_MAX 名; 拦完或蝠群散了回原岗位。</summary>
@@ -59,10 +60,12 @@ namespace Qingyun.Core
     {
         /// <summary>皇城 · 正道回殿拦截的那群血蝠(null = 没在回防) / 回防前的目标偏好(拦完还原)。</summary>
         public E5Swarm E5Hunt; public string E5HuntPrev;
+        /// <summary>皇城 · 聚合实体(血蝠群 / 母舰兵马队)里一只的血: 剩几只 = 气血 ÷ 这个数。</summary>
+        public float E5Unit = 1;
     }
 
     /// <summary>一群血蝠(A = 模拟实体)。</summary>
-    public sealed class E5Swarm
+    public sealed partial class E5Swarm
     {
         public Actor A, Tgt; public Vec3 Vel; public float Age, BiteT, Orbit;
         /// <summary>扑阵法核心的群(第二批起) / 走哪个门窗(E5CoreEntry 下标) / 已钻进殿里 / 已到核心跟前(正在扑) / 上一扑扑上核心的时刻(画面)。</summary>
@@ -73,7 +76,7 @@ namespace Qingyun.Core
         public int Left;
     }
 
-    public sealed class E5BatState
+    public sealed partial class E5BatState
     {
         public readonly List<E5Swarm> Swarms = new List<E5Swarm>();
         public bool Started; public float StartT = -99, NextT; public int Waves;
@@ -87,13 +90,15 @@ namespace Qingyun.Core
         public int CoreIn, InKilled, InShot;
         /// <summary>血蝠群专用随机源(破阵那一刻按时刻播种: 不打乱关卡和余波的随机序列, 同一种子可复现)。</summary>
         public Rng Rng = new Rng(3);
-        public int Alive { get { int n = 0; foreach (var s in Swarms) if (!s.Done) n++; return n; } }
+        /// <summary>在场的血蝠群数(不算母舰契坛的兵马队; LIVE_CAP 只管血蝠)。</summary>
+        public int Alive { get { int n = 0; foreach (var s in Swarms) if (!s.Done && s.Troop == FlTroop.None) n++; return n; } }
     }
 
     public partial class Sim
     {
         public E5BatState E5Bats;
-        public static bool IsE5Swarm(Actor a) => a != null && a.Kind == E5Bat.Kind;
+        /// <summary>母舰放下来的聚合实体: 血蝠群或契坛兵马队(一个 Actor 代表几十只; 不挡人身、不走 AI、挨打按只数结算)。</summary>
+        public static bool IsE5Swarm(Actor a) => a != null && (a.Kind == E5Bat.Kind || a.Kind == E5Troop.Kind);
 
         /// <summary>一只血蝠的血(= 筑基初期气血 × 血蝠契 Pay ÷ 默认分化数 Count)。</summary>
         public float E5BatBlood { get { var F = FbXuefu; return T.REALMS[E5Bat.REALM].Hp * F.Pay / Math.Max(1, F.Count); } }
@@ -113,11 +118,11 @@ namespace Qingyun.Core
             var B = E5Bats; var E = Evil5; if (B == null || E == null || !E5Bat.On || B.Off) return;
             if (!B.Started && !E.DomeOn && E.Phase >= 1)
             {
-                B.Started = true; B.StartT = Time; B.Rng = new Rng(1 + (int)(Time * 1000) % 999983);
-                E5BatLaunch(E5Bat.FIRST_N, false); B.Waves = 1; B.NextT = E5Bat.GAP;
-                E5Hint("母舰的血池开了——血蝠出舰，扑向正道修士", 4f);
+                B.Started = true; B.StartT = Time; B.Rng = new Rng(1 + (int)(Time * 1000) % 999983); B.TroopNextT = 0;
+                if (!B.BatsOff) { E5BatLaunch(E5Bat.FIRST_N, false); E5Hint("母舰的血池开了——血蝠出舰，扑向正道修士", 4f); }
+                B.Waves = 1; B.NextT = E5Bat.GAP;
             }
-            else if (B.Started && Time - B.StartT >= B.NextT && B.NextT <= E5Bat.RELEASE_T && !E.CoreDown)
+            else if (B.Started && !B.BatsOff && Time - B.StartT >= B.NextT && B.NextT <= E5Bat.RELEASE_T && !E.CoreDown)
             {
                 bool first = B.CoreLaunched == 0;
                 E5BatLaunch(E5Bat.WAVE_N, true); B.Waves++; B.NextT += E5Bat.GAP;      // 第二批起: 直扑阵法核心
@@ -128,11 +133,13 @@ namespace Qingyun.Core
                 }
                 B.GuardT = 0;
             }
+            if (B.Started) E5TroopsTick();      // 母舰契坛的兵马: 每 36 秒一轮签契(Sim.Evil5.Troops.cs)
+            E5TroopRingAssign();
             for (int i = B.Swarms.Count - 1; i >= 0; i--)
             {
                 var s = B.Swarms[i];
                 if (s.Done) { if (E5SwarmFlush(s)) B.Swarms.RemoveAt(i); continue; }
-                if (s.ToCore) E5CoreSwarmTick(s, dt); else E5SwarmTick(s, dt);
+                if (s.Troop != FlTroop.None) E5TroopTick(s, dt); else if (s.ToCore) E5CoreSwarmTick(s, dt); else E5SwarmTick(s, dt);
             }
             B.GuardT -= dt; if (B.GuardT <= 0) { B.GuardT = 1f; E5GuardRecall(); }      // 正道回防: 每秒补派一次(有人倒了、蝠群多了就再派)
         }
@@ -152,7 +159,7 @@ namespace Qingyun.Core
                     Ai = new AiState { Skill = 0, Sense = true, CanFly = true },
                 };
                 var A = CreateActor(spec);
-                A.MaxQi = 0; A.Qi = 0; A.MaxHp = E5Bat.BATS * E5BatBlood; A.Hp = A.MaxHp;      // 一群的气血 = 只数 × 一只的血; 蝙蝠没有护体真气
+                A.E5Unit = E5BatBlood; A.MaxQi = 0; A.Qi = 0; A.MaxHp = E5Bat.BATS * E5BatBlood; A.Hp = A.MaxHp;      // 一群的气血 = 只数 × 一只的血; 蝙蝠没有护体真气
                 A.Fly = true; A.OnGround = false; A.Vel = Vec3.Zero; UpdateBoxes(A);
                 var s = new E5Swarm { A = A, Orbit = R.Next() * 6.2832f, BiteT = R.Range(.3f, 1.2f), Left = E5Bat.BATS, ToCore = toCore };
                 s.Vel = new Vec3(MathF.Cos(a) * 6f, -4f, MathF.Sin(a) * 6f);      // 从池里四散涌出、往下扑
@@ -162,7 +169,7 @@ namespace Qingyun.Core
             }
         }
 
-        int E5SwarmCount(Actor A) => Math.Max(0, (int)MathF.Ceiling(A.Hp / MathF.Max(1e-3f, E5BatBlood) - 1e-3f));
+        int E5SwarmCount(Actor A) => Math.Max(0, (int)MathF.Ceiling(A.Hp / MathF.Max(1e-3f, A.E5Unit) - 1e-3f));
 
         void E5SwarmTick(E5Swarm s, float dt)
         {
@@ -270,8 +277,16 @@ namespace Qingyun.Core
         /// </summary>
         public void CoreBatDamage(int n, Actor by)
         {
-            var E = Evil5; var c = E?.Core; if (c == null || E.CoreDown || n <= 0) return;
-            float dmg = n * E5BatCoreBite; c.Hp -= dmg; if (E5Bats != null) E5Bats.CoreDmg += dmg;
+            if (n <= 0) return;
+            float dmg = n * E5BatCoreBite; if (E5Bats != null && Evil5?.Core != null && !Evil5.CoreDown) E5Bats.CoreDmg += dmg;
+            CoreSummonDamage(dmg, by);
+        }
+
+        /// <summary>母舰召来的东西(血蝠 / 契坛兵马)打在阵法核心上: 殿立着也算(从门窗钻进去 / 从殿门走进去), 不受「核心只认墨寒」限制(那条只管修士和凡人)。毁掉即胜。</summary>
+        public void CoreSummonDamage(float dmg, Actor by)
+        {
+            var E = Evil5; var c = E?.Core; if (c == null || E.CoreDown || dmg <= 0) return;
+            c.Hp -= dmg;
             var at = new Vec3(c.X, CityPlan.CoreY0 + CityPlan.CoreH * .5f, c.Z); Events.StructureHit(c, at, by);
             if (c.State == StructState.Intact && c.Hp < c.MaxHp * .6f) c.State = StructState.Damaged;
             if (c.Hp > 0) return;
@@ -291,7 +306,7 @@ namespace Qingyun.Core
             {
                 if (s.Done || !s.ToCore) continue;
                 int on = 0; foreach (var d in E.Defenders) if (d.E5Hunt == s) on++;
-                var entry = E5CoreEntry(s.Door, E.HallDown);
+                var entry = s.Troop != FlTroop.None ? s.A.Pos : E5CoreEntry(s.Door, E.HallDown);      // 兵马队: 派离它最近的人(同一条规则, 2026-12-06 起兵马队也算)
                 while (on < E5Bat.GUARD_PER && busy < E5Bat.GUARD_MAX)
                 {
                     Actor best = null; float bd = 1e18f;
@@ -338,8 +353,8 @@ namespace Qingyun.Core
         /// <summary>这一群散了(被打光 / 放完 / 到点): 撤出战场(Gone), 已放出去的蝙蝠照常飞完, 飞完再清掉这个实体。</summary>
         void E5SwarmEnd(E5Swarm s)
         {
-            var A = s.A; s.Done = true; s.Left = 0; s.Tgt = null;
-            if (!A.Gone) Burst(A.Chest, 0x7a0010, 34, 7, .9f, 1.2f);      // 散成一团血雾
+            var A = s.A; s.Done = true; s.Left = 0; s.Tgt = null; s.Ring = 0;
+            if (!A.Gone) Burst(A.Chest, s.Troop != FlTroop.None ? 0x8a9a80 : 0x7a0010, 34, 7, .9f, 1.2f);      // 散成一团血雾 / 兵马散成一团阴气
             A.Gone = true; A.Target = null; A.Lock = null; A.ShieldUp = false;
             if (Player != null && Player.Lock == A) Player.Lock = null;
         }
@@ -374,13 +389,16 @@ namespace Qingyun.Core
         {
             var st = E5Bats; if (st == null || B.Gone || B.Dead || dmg <= 0) return;
             int before = E5SwarmCount(B); B.Hp -= dmg; int after = E5SwarmCount(B);
-            st.BatsShot += before - after; B.QiHitT = Time;
-            if (before > after) { var sw = st.Swarms.Find(x => x.A == B); if (sw != null && sw.Inside) st.InShot += before - after; }
-            Burst(B.Chest, 0x9a0c20, 4 + 2 * Math.Min(8, before - after), 5, .35f, .5f);
+            var sw = st.Swarms.Find(x => x.A == B); bool troop = sw != null && sw.Troop != FlTroop.None;
+            if (troop) st.TroopsShot += before - after; else st.BatsShot += before - after;
+            B.QiHitT = Time;
+            if (before > after && sw != null && sw.Inside) st.InShot += before - after;
+            Burst(B.Chest, troop ? 0xb8c8a0 : 0x9a0c20, 4 + 2 * Math.Min(8, before - after), 5, .35f, .5f);
             if (after <= 0)
             {
-                B.Hp = 0; B.Dead = true; st.Killed++;      // 打光了: 算倒下(剑气按「打倒这人用掉的那份力道」接着往前)
-                foreach (var s in st.Swarms) if (s.A == B) { if (s.ToCore) st.CoreKilled++; if (s.Inside) st.InKilled++; E5SwarmEnd(s); break; }
+                B.Hp = 0; B.Dead = true;      // 打光了: 算倒下(剑气按「打倒这人用掉的那份力道」接着往前)
+                if (troop) st.TroopSquadsKilled++; else st.Killed++;
+                if (sw != null) { if (sw.ToCore && !troop) st.CoreKilled++; if (sw.Inside) st.InKilled++; E5SwarmEnd(sw); }
                 Sfx("shatter");
             }
             else foreach (var s in st.Swarms) if (s.A == B) { s.Left = after; break; }

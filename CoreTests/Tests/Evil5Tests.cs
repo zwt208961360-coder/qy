@@ -167,15 +167,25 @@ namespace Qingyun.Core.Tests
             Assert.NotNull(fail); Assert.Equal("time_gate", E.Fail);
         }
 
-        /// <summary>真实失败条件: 墨寒站着不动, 攻城军自己赢不了(拆不掉承天殿) —— 墨寒战死 / 溃散 / 拖到时限, 总之是败。</summary>
+        /// <summary>
+        /// 站桩胜率: 墨寒站着不动, 攻城军(连同母舰的血蝠、兵马)自己赢的局要少于一成。
+        /// 2026-12-06 策划放宽(原「站着不动必输」):「主角什么都不干胜率在百分之十以下就可以了」。20 个种子并行各跑一局(种子 23 + 5000 起每隔 13), 最多赢 1 局;
+        /// 不为做到 0% 去调数值。每局按战斗时钟跑到时限之后(顿帧 / 慢动作时 FightT 比步数慢)。
+        /// </summary>
         [Fact] public void Idle_hero_loses()
         {
-            var sim = Start(23); var E = sim.Evil5; bool won = false; string fail = null;
-            sim.OnFightWon = () => won = true; sim.OnEvilFailed = t => fail = t;
-            // 按战斗时钟跑到时限之后(顿帧/慢动作时 FightT 比步数慢: 600 秒时限约要 611 秒的步数; 原先按步数只跑 610 秒, 射程翻倍后正好差一秒没到时限)
-            for (int i = 0; i < 30 * (int)(E5.TIME_LIMIT + 120) && sim.FightT < E5.TIME_LIMIT + 5 && !won && fail == null && !sim.Player.Dead; i++) sim.Step(1 / 30f);
-            Assert.False(won, "idle hero won");
-            Assert.True(fail != null || sim.Player.Dead, "idle hero neither died nor failed: phase " + E.Phase);
+            const int N = 20; var won = new bool[N]; var how = new string[N];
+            System.Threading.Tasks.Parallel.For(0, N, k =>
+            {
+                int seed = k == 0 ? 23 : 5000 + 13 * (k - 1);
+                var sim = Start(seed); var E = sim.Evil5; bool w = false; string fail = null;
+                sim.OnFightWon = () => w = true; sim.OnEvilFailed = t => fail = t;
+                for (int i = 0; i < 30 * (int)(E5.TIME_LIMIT + 120) && sim.FightT < E5.TIME_LIMIT + 5 && !w && fail == null && !sim.Player.Dead; i++) sim.Step(1 / 30f);
+                won[k] = w; how[k] = $"seed {seed}: {(w ? "WIN" : fail ?? (sim.Player.Dead ? "dead" : "none"))} t={sim.FightT:0} phase {E.Phase} core {sim.CoreIntegrity:0.00}";
+                Assert.True(w || fail != null || sim.Player.Dead, "idle hero neither won, died nor failed: " + how[k]);
+            });
+            int wins = won.Count(x => x);
+            Assert.True(wins * 10 < N, $"idle hero won {wins}/{N}: " + string.Join("; ", how));
         }
 
         [Fact] public void Restart_rebuilds_the_city()

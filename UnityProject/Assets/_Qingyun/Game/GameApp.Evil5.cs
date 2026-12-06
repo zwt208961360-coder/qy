@@ -280,7 +280,7 @@ namespace Qingyun.Game
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
         /// <summary>
         /// AutoShot 指令: evil5 [intro] 开第五章(默认跳过开场对白) / ev5info / ev5eyes [n](打穿前 n 处薄弱处, 缺省全部) / ev5gate(打破门扇) /
-        /// ev5hold [秒](门破后计时, 到 HOLD_T 正道撤离; 援军门破即到) / ev5hall(援军到 + 拆塌承天殿, 露出阵法核心) / ev5win(拆殿 + 毁核心) / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
+        /// ev5hold [秒](门破后计时, 到 HOLD_T 正道撤离; 援军门破即到) / ev5hall(援军到 + 拆塌承天殿, 露出阵法核心) / ev5win(拆殿 + 毁核心) / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace | troops …) /
         /// ev5time 秒(把战斗时间拨到) / ev5fly(下一帧起飞一趟元婴掠空) / ev5fly cam [抬头弧度](镜头转向掠空的人) / ev5skip / ev5menu / ev5unlock [0] / ev5perf(画面统计)。
         /// </summary>
         public string Evil5Shot(string[] a)
@@ -335,7 +335,8 @@ namespace Qingyun.Game
                     {
                         if (!Sim.Evil5FlyPos(0, out var fp)) return "not flying | ";
                         var d = fp - P.Chest; float hz = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
-                        Ctl.Yaw = MathF.Atan2(-d.X, -d.Z);      // Sim.AimFrom: 方向 = (-sin yaw, ·, -cos yaw) Ctl.Pitch = a.Length > 2 ? float.Parse(a[2]) : Mathf.Clamp(MathF.Atan2(d.Y, hz), -1.1f, 1.15f);
+                        Ctl.Yaw = MathF.Atan2(-d.X, -d.Z);      // Sim.AimFrom: 方向 = (-sin yaw, ·, -cos yaw)
+                        Ctl.Pitch = a.Length > 2 ? float.Parse(a[2]) : Mathf.Clamp(MathF.Atan2(d.Y, hz), -1.1f, 1.15f);
                         return "flyer " + fp + " | ";
                     }
                     E.NextFlyT = Sim.FightT; return "fly next frame | ";
@@ -374,6 +375,7 @@ namespace Qingyun.Game
                             case "batsout": at = E5Bat.SHIP + new Vec3(46, -34, 72); look = E5Bat.SHIP + new Vec3(0, -24, 0); break;      // 破阵那一刻: 侧下方看血蝠群从船底涌出
                             case "skyup": at = new Vec3(14, 3, -16); look = new Vec3(0, 66, -52); break;      // 门内广场仰看: 母舰底下、头顶上的蝠群(遮天蔽日)
                             case "batcore": at = new Vec3(28, 15, -76); look = new Vec3(0, 5, -100); break;      // 殿前斜上方: 扑核心的蝠群停在承天殿门窗外往里钻
+                            case "troops": at = new Vec3(16, 44, -58); look = new Vec3(0, 6, -100); break;      // 中和殿南边高处斜看: 阴气索从母舰垂到殿前 / 殿两侧, 骨卒影卒成队往殿门涌, 头顶是蝠群: 阴气索从母舰垂到殿前、骨卒影卒成队往殿门涌, 头顶是蝠群
                             case "bats":      // 破阵后看血蝠群: 有在场的群就对着最高的那一群(刚出舰), 否则看母舰底下
                                 {
                                     E5Swarm best = null; if (Sim.E5Bats != null) foreach (var s in Sim.E5Bats.Swarms) if (!s.Done && (best == null || s.A.Pos.Y > best.A.Pos.Y)) best = s;
@@ -385,7 +387,7 @@ namespace Qingyun.Game
                         }
                         // weak / core: 固定机位(AutoShot.CamAt)看目标, 墨寒放到机位身后, 不挡镜头; 其余预设照旧跟着墨寒
                         AutoShot.CamAt = false;
-                        if (pr == "ship" || pr == "shipup" || pr == "bats" || pr == "batsout" || pr == "skyup" || pr == "batcore")
+                        if (pr == "ship" || pr == "shipup" || pr == "bats" || pr == "batsout" || pr == "skyup" || pr == "batcore" || pr == "troops")
                         {   // 母舰: 固定机位看船, 墨寒放到机位身后
                             AutoShot.CamAt = true; AutoShot.CamAtP = U.V(at); AutoShot.CamAtT = U.V(look); AutoShot.CamAtFov = pr == "ship" ? 50 : 0;
                             var back = (at - look).Normalized(); at = at + back * 6f + new Vec3(0, 1, 0);
@@ -404,7 +406,7 @@ namespace Qingyun.Game
                 case "ev5perf":
                     {
                         var k = _sceneRoot != null ? _sceneRoot.GetComponentInChildren<CitySkirmish>() : null; var f = _sceneRoot != null ? _sceneRoot.GetComponent<CityFires>() : null;
-                        return "ev5perf skirmish=" + (k != null ? k.Instances + " inst / drawn " + k.DrawnInstances + " in " + k.DrawnClusters + " clusters" : "off") + " fires=" + (f != null ? f.Count : 0) + " bats=" + Evil5Ship.DrawnBats + (Sim.E5Bats != null ? " swarms=" + Sim.E5Bats.Alive : "") + " | ";
+                        return "ev5perf skirmish=" + (k != null ? k.Instances + " inst / drawn " + k.DrawnInstances + " in " + k.DrawnClusters + " clusters" : "off") + " fires=" + (f != null ? f.Count : 0) + " bats=" + Evil5Ship.DrawnBats + (Sim.E5Bats != null ? " swarms=" + Sim.E5Bats.Alive : "") + " troops=" + Evil5Ship.DrawnTroops + (Sim.E5Bats != null ? "/" + Sim.E5Bats.TroopsAlive : "") + " ropes=" + Evil5Ship.DrawnRopes + " | ";
                     }
             }
             return "";

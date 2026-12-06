@@ -13,9 +13,9 @@ namespace Qingyun.Game
     /// </summary>
     public sealed class Evil5Ship : MonoBehaviour
     {
-        static Evil5Ship _i; static System.Func<Actor, bool> _mine; static readonly Actor _probe = new Actor { Kind = E5Bat.Kind };
-        /// <summary>上一帧画了多少只蝙蝠(AutoShot ev5perf 用)。</summary>
-        public static int DrawnBats;
+        static Evil5Ship _i; static System.Func<Actor, bool> _mine; static readonly Actor _probe = new Actor { Kind = E5Bat.Kind }, _probeT = new Actor { Kind = E5Troop.Kind };
+        /// <summary>上一帧画了多少只蝙蝠 / 多少个兵马 / 多少条阴气索(AutoShot ev5perf 用)。</summary>
+        public static int DrawnBats, DrawnTroops, DrawnRopes;
 
         Transform _root, _mist; Material _shieldMat; Mesh _pool, _bats; Vector3[] _pv; Color[] _pc; WorldEnv _env;
         readonly List<Vector3> _bv = new List<Vector3>(2048); readonly List<Color> _bc = new List<Color>(2048); readonly List<int> _bi = new List<int>(4096);
@@ -35,8 +35,8 @@ namespace Qingyun.Game
         /// <summary>WorldView.Skip 是单个委托(凡人兵、骑手、观星楼也会设): 包在已有的外面; 已经能跳过血蝠群就不再包。</summary>
         static void InstallSkip()
         {
-            var cur = WorldView.Skip; if (cur != null && cur(_probe)) return;
-            _mine = a => a.Kind == E5Bat.Kind || (cur != null && cur(a)); WorldView.Skip = _mine;
+            var cur = WorldView.Skip; if (cur != null && cur(_probe) && cur(_probeT)) return;
+            _mine = a => a.Kind == E5Bat.Kind || a.Kind == E5Troop.Kind || (cur != null && cur(a)); WorldView.Skip = _mine;      // 母舰的兵马队也不建 ActorView(这里按只数画)
         }
 
         static readonly Unity.Profiling.ProfilerMarker Pm = new Unity.Profiling.ProfilerMarker("QY.Evil5Ship");      // 帧时间分项(AutoShot perf)
@@ -44,7 +44,7 @@ namespace Qingyun.Game
 
         void Tick()
         {
-            DrawnBats = 0;
+            DrawnBats = 0; DrawnTroops = 0; DrawnRopes = 0;
             var app = GameApp.I; var sim = app != null ? app.Sim : null;
             bool on = sim != null && sim.Evil5On && sim.Evil5 != null;
             if (!on) { Show(false); return; }
@@ -63,12 +63,15 @@ namespace Qingyun.Game
                 _shieldMat.SetColor("_Color", new Color(1.6f, .14f, .1f, pulse));
             }
             DrawBats(sim, t);
+            _trT.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            DrawTroops(sim, t);
         }
 
         void Show(bool v)
         {
             if (_root != null && _root.gameObject.activeSelf != v) _root.gameObject.SetActive(v);
             if (_batT != null && _batT.gameObject.activeSelf != v) _batT.gameObject.SetActive(v);
+            if (_trT != null && _trT.gameObject.activeSelf != v) _trT.gameObject.SetActive(v);
         }
 
         // ============================================================ 构建
@@ -199,8 +202,14 @@ namespace Qingyun.Game
             _bats = new Mesh { name = "e5_bats" }; _bats.MarkDynamic();
             var bg = new GameObject("e5_swarm_bats"); bg.transform.SetParent(transform, false); _batT = bg.transform;      // 不挂在船下(船在浮动); 每帧摆回世界原点
             bg.AddComponent<MeshFilter>().sharedMesh = _bats; var br = bg.AddComponent<MeshRenderer>(); br.sharedMaterial = Mats.Glass(Color.white); br.shadowCastingMode = ShadowCastingMode.Off; br.receiveShadows = false;
+            // —— 母舰契坛的兵马与阴气索(动态网格, 世界坐标; 一个 draw call) ——
+            if (_trT != null) Destroy(_trT.gameObject);
+            _troops = new Mesh { name = "e5_troops", indexFormat = IndexFormat.UInt32 }; _troops.MarkDynamic();
+            var tg = new GameObject("e5_ship_troops"); tg.transform.SetParent(transform, false); _trT = tg.transform;
+            tg.AddComponent<MeshFilter>().sharedMesh = _troops; var tr = tg.AddComponent<MeshRenderer>(); tr.sharedMaterial = Mats.Glass(Color.white); tr.shadowCastingMode = ShadowCastingMode.Off; tr.receiveShadows = false;
         }
-        Transform _batT;
+        Transform _batT, _trT; Mesh _troops;
+        readonly List<Vector3> _tv = new List<Vector3>(8192); readonly List<Color> _tc = new List<Color>(8192); readonly List<int> _ti = new List<int>(12288);
 
         /// <summary>椭圆环楼(内半轴 ix/iz → 外半轴 ox/oz): 朝池子的内壁(y0 → y1) + 顶面(y1)。</summary>
         static void Ring(KitMesh k, float y0, float y1, float ix, float iz, float ox, float oz, int n, Color topC, Color wallC)
@@ -279,7 +288,7 @@ namespace Qingyun.Game
                 }
                 foreach (var s in B.Swarms)
                 {
-                    if (s.Done || s.A == null || s.A.Gone) continue;
+                    if (s.Done || s.A == null || s.A.Gone || s.Troop != FlTroop.None) continue;      // 兵马队另画(DrawTroops)
                     int n = s.Left; if (n <= 0) continue;
                     var c = U.V(s.A.Chest); var v = U.V(s.Vel); float vl = v.magnitude; var vd = vl > .3f ? v / vl : Vector3.forward;
                     int id = s.A.Id * 131;
@@ -321,6 +330,114 @@ namespace Qingyun.Game
             _bc.Add(body); _bc.Add(body); _bc.Add(body); _bc.Add(tip); _bc.Add(body); _bc.Add(tip);
             _bi.Add(b); _bi.Add(b + 2); _bi.Add(b + 3); _bi.Add(b); _bi.Add(b + 3); _bi.Add(b + 1);
             _bi.Add(b); _bi.Add(b + 5); _bi.Add(b + 4); _bi.Add(b); _bi.Add(b + 1); _bi.Add(b + 5);
+        }
+
+        // ============================================================ 母舰契坛的兵马(骨卒 / 影卒)与阴气索
+        /// <summary>
+        /// 每队一个模拟实体, 这里按剩下的只数一个个画: 滑降时一串挂在阴气索上(从队头往上排), 落地后排成方阵(肩宽 .8 米)朝前走, 到了核心边上挤成一团。
+        /// 每个兵 8 个十字交叉的竖片(身子 2、两腿各 2、两臂各 1), 腿和臂随步子摆; 骨卒骨白, 影卒近黑、两点绿眼。阴气索 = 两片交叉的长条(灰绿、半透明, 中间一道亮线)。
+        /// </summary>
+        void DrawTroops(Sim sim, float t)
+        {
+            _tv.Clear(); _tc.Clear(); _ti.Clear();
+            var B = sim.E5Bats; int figs = 0, ropes = 0;
+            if (B != null && B.Started)
+            {
+                foreach (var s in B.Swarms)
+                {
+                    if (s.Troop == FlTroop.None || s.Done || s.A == null || s.A.Gone) continue;
+                    int n = s.Left; if (n <= 0) continue;
+                    bool bone = s.Troop == FlTroop.Bone; int id = s.A.Id * 977;
+                    var p0 = U.V(s.A.Pos); var land = U.V(s.Land); var top = U.V(s.RopeTop);
+                    if (s.Leg == 0 || sim.Time - s.LandT < E5Troop.ROPE_FADE)
+                    {
+                        float a = s.Leg == 0 ? 1f : 1f - (sim.Time - s.LandT) / E5Troop.ROPE_FADE;
+                        Rope(top, land, a, t + s.Deck); ropes++;
+                    }
+                    if (s.Leg == 0)
+                    {   // 一串挂在索上: 队头在最下面, 往上一只隔 1.1 米
+                        var up = (top - p0); float ul = up.magnitude; var ud = ul > .1f ? up / ul : Vector3.up;
+                        for (int j = 0; j < n; j++)
+                        {
+                            float k = j * 1.1f; if (k > ul) break;
+                            var side = new Vector3(Mathf.Sin(j * 2.1f + id), 0, Mathf.Cos(j * 2.1f + id)) * .35f;
+                            Figure(p0 + ud * k + side + Vector3.down * 1.0f, Vector3.forward, t * 3f, id + j, bone, true); figs++;
+                        }
+                        continue;
+                    }
+                    // 方阵: 前进方向(到了核心边上就朝核心)
+                    Vector3 fwd;
+                    if (s.Leg == 2) { var c = U.V(CityPlan.CorePos); fwd = c - p0; fwd.y = 0; }
+                    else { var v = U.V(s.A.Vel); v.y = 0; fwd = v.sqrMagnitude > .01f ? v : new Vector3(Mathf.Sin(s.A.Yaw), 0, Mathf.Cos(s.A.Yaw)); }
+                    if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward; fwd.Normalize(); var right = new Vector3(fwd.z, 0, -fwd.x);
+                    int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(n))); float sp = s.Leg == 2 ? .62f : .82f;
+                    bool walking = s.Leg == 1; float gait = walking ? t * (bone ? 9f : 7.5f) : t * 2f;
+                    for (int j = 0; j < n; j++)
+                    {
+                        int r = j / cols, cc = j % cols; float x = (cc - (cols - 1) * .5f) * sp + (H(id + j, 1) - .5f) * .25f, z = -r * sp + (H(id + j, 2) - .5f) * .25f;
+                        var p = p0 + right * x + fwd * z; p.y = p0.y;
+                        if (s.Leg == 2 && r == 0 && sim.Time - s.DiveT < .3f) p += fwd * .25f;      // 前排扑上去咬
+                        Figure(p, fwd, gait + H(id + j, 3) * 6.28f, id + j, bone, false); figs++;
+                    }
+                }
+            }
+            DrawnTroops = figs; DrawnRopes = ropes;
+            _troops.Clear();
+            if (_tv.Count == 0) return;
+            _troops.SetVertices(_tv); _troops.SetColors(_tc); _troops.SetTriangles(_ti, 0); _troops.RecalculateBounds();
+        }
+
+        /// <summary>一个兵(原点在脚下): 十字交叉的竖片, 身高约 1.7 米。phase 是步子的相位; hang = 挂在索上(手举过头、腿并拢)。</summary>
+        void Figure(Vector3 p, Vector3 fwd, float phase, int seed, bool bone, bool hang)
+        {
+            var f = fwd; var r = new Vector3(f.z, 0, -f.x); var u = Vector3.up;
+            float sw = hang ? 0 : Mathf.Sin(phase) * .32f, h = bone ? 1.72f : 1.82f, w = bone ? .34f : .42f;
+            Color body = bone ? new Color(.78f, .74f, .62f) : new Color(.07f, .08f, .08f, .92f), limb = bone ? new Color(.66f, .62f, .5f) : new Color(.05f, .06f, .06f, .9f);
+            var hip = p + u * h * .5f; var top = p + u * h;
+            // 身子(含头): 正交两片
+            Strip(hip, top, w, r, body, body); Strip(hip, top, w * .7f, f, body, body);
+            // 腿: 胯 → 脚, 前后摆
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var foot = p + r * (s * w * .28f) + f * (sw * s);
+                var hp = hip + r * (s * w * .22f);
+                Strip(foot, hp, .1f, r, limb, limb); Strip(foot, hp, .1f, f, limb, limb);
+                // 臂: 肩 → 手(和腿反着摆; 挂在索上就举过头)
+                var sh = p + u * h * .8f + r * (s * w * .5f);
+                var hand = hang ? sh + u * .6f : sh - u * h * .32f - f * (sw * s * .8f) + r * (s * .06f);
+                Strip(hand, sh, .08f, f, limb, limb);
+            }
+            if (!bone)
+            {   // 影卒: 两点绿眼(朝前一小片, 夜里看得见)
+                var e = p + u * h * .92f + f * .12f; var eye = new Color(.4f, 1f, .55f);
+                Strip(e - u * .03f, e + u * .03f, .16f, f, eye, eye);
+            }
+        }
+
+        /// <summary>a → b 的一根竖条(宽 w, 片的法线是 n): 4 个顶点, 2 个三角形(Sprites/Default 不剔背面)。</summary>
+        void Strip(Vector3 a, Vector3 b, float w, Vector3 n, Color ca, Color cb)
+        {
+            var d = b - a; var side = Vector3.Cross(d, n); float sl = side.magnitude; side = sl > 1e-5f ? side / sl * (w * .5f) : Vector3.right * (w * .5f);
+            int i = _tv.Count;
+            _tv.Add(a - side); _tv.Add(a + side); _tv.Add(b + side); _tv.Add(b - side);
+            _tc.Add(ca); _tc.Add(ca); _tc.Add(cb); _tc.Add(cb);
+            _ti.Add(i); _ti.Add(i + 1); _ti.Add(i + 2); _ti.Add(i); _ti.Add(i + 2); _ti.Add(i + 3);
+        }
+
+        /// <summary>阴气索: 船底 → 落点, 两片交叉的宽条(灰绿、半透明, 上浓下淡) + 一道亮线, 慢慢扭动。</summary>
+        void Rope(Vector3 top, Vector3 land, float a, float t)
+        {
+            var d = land - top; var n1 = Vector3.Cross(d, Vector3.right).normalized; var n2 = Vector3.Cross(d, n1).normalized;
+            Color c0 = new Color(.32f, .42f, .34f, .55f * a), c1 = new Color(.2f, .28f, .22f, .18f * a), core = new Color(.62f, .95f, .7f, .7f * a);
+            const int seg = 6; var prev = top;
+            for (int i = 1; i <= seg; i++)
+            {
+                float k = i / (float)seg; var q = Vector3.Lerp(top, land, k) + new Vector3(Mathf.Sin(t * 1.7f + k * 5f), 0, Mathf.Cos(t * 1.3f + k * 4f)) * (.6f * Mathf.Sin(k * Mathf.PI));
+                if (i == seg) q = land;
+                Color ca = Color.Lerp(c0, c1, (i - 1) / (float)seg), cb = Color.Lerp(c0, c1, k);
+                Strip(prev, q, 1.6f, n1, ca, cb); Strip(prev, q, 1.6f, n2, ca, cb); Strip(prev, q, .22f, n1, core, core);
+                prev = q;
+            }
         }
     }
 }

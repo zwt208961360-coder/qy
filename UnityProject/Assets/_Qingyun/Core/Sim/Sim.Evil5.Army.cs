@@ -49,6 +49,8 @@ namespace Qingyun.Core
         public static bool Brace = true;
         /// <summary>清场: 门内广场 CLEAR_R 米内没有守方地面凡人, 或门破满 CLEAR_T 秒 → 枪兵与破阵手上城墙; 走马道上墙要 STAIR_T 秒, 前后两人隔 STAIR_GAP 秒。</summary>
         public static float CLEAR_R = 30f, CLEAR_T = 30f, STAIR_T = 5f, STAIR_GAP = .7f;
+        /// <summary>正道撤离后, 墙头的禁军弓手 / 校尉旗手这么多秒没射出一箭、没出过手 = 墙头没仗可打, 走马道下墙退往殿前(攻方上墙的黑甲兵另按「本侧墙头打完」下墙, 不看时间)。</summary>
+        public static float WALL_IDLE_T = 4f;
         /// <summary>撞车与云梯已退役(破门归修士), 撞车停在出发点 RAM_Z 不动(画面侧还在读 Ram / Ladders)。</summary>
         public static float RAM_Z = 156f;
     }
@@ -85,6 +87,8 @@ namespace Qingyun.Core
         /// <summary>正在走马道上城墙的人(进度秒 / 哪一侧)。</summary>
         public readonly List<E5Climb> Climbers = new List<E5Climb>();
         public readonly float[] StairNextT = new float[2];
+        /// <summary>南墙西 / 东半边的墙头已经打完(守方墙头的人死光、器械拆光): 那半边上了墙的黑甲兵走马道下墙, 回地面照战术走; 不再往那半边派人上墙。 / 下墙的人数(统计)。</summary>
+        public readonly bool[] WallDone = new bool[2]; public int Descended;
         /// <summary>邪道援军百人队: 兵 / 百夫长(百夫长不占 M.Captain, 自己护队)。</summary>
         public readonly List<MortalUnit> Rein = new List<MortalUnit>(); public Actor ReinCaptain; public float ReinT = -99;
         /// <summary>守门禁军百人队(编组 24 盾 / 25 枪 / 26 校尉旗手) / 百夫长(不占 M.Captain, 自己护队) / 已开上门洞 / 人墙还立着 / 被打穿的时刻 / 前排补位次数。</summary>
@@ -105,7 +109,7 @@ namespace Qingyun.Core
     public sealed class E5BraceSlot { public Vec3 P; public int Kind; public MortalUnit U; }
 
     /// <summary>走马道上墙的人: 进度(秒) / 南墙哪一侧(−1 西 / +1 东)。</summary>
-    public sealed class E5Climb { public MortalUnit U; public float T; public float Sg; }
+    public sealed class E5Climb { public MortalUnit U; public float T; public float Sg; public bool Down; }
 
     public partial class Sim
     {
@@ -114,7 +118,7 @@ namespace Qingyun.Core
 
         // 编组号: 攻 0 盾 1 枪 4 都尉/旗手 7 破阵手; 援军 20 盾 21 枪 22 弓 23 都尉/旗手; 守 10 南墙弓 12 器械手 13 校尉/旗手 18 守眼步卒 19 门后骑兵
         // (旧编组 2 弓 3 骑 5 撞车手 6 云梯手 11 墙头刀盾/长枪 14 东西墙弓 15–17 门内预备队 已按双方战术撤掉)
-        // 关卡任务 Task: 0 野战 / 1 墙头 / 4 门后待命 / 5 守阵眼 / 6 去马道上墙 / 7 墙头清剿(上了墙的黑甲兵)
+        // 关卡任务 Task: 0 野战 / 1 墙头 / 4 门后待命 / 5 守阵眼 / 6 去马道上墙 / 7 墙头清剿(上了墙的黑甲兵) / 8 本侧墙头打完了, 走去马道顶下墙
 
         // ================= 开局 =================
         void Evil5ArmyStart()
@@ -338,6 +342,9 @@ namespace Qingyun.Core
                     case 22:      // 援军弓: 甬道后段
                     { float sg = i % 2 == 0 ? -1 : 1; int j = i / 2; p = new Vec3(sg * (18 + (j % 2) * 3), 0, -46 - (j / 2) * 3); leash = 12; run = 1; break; }
                     // —— 禁军 ——
+                    case 10: case 13:      // 墙头弓手 / 校尉旗手: 平时在墙上(上面 u.Wall 已跳过); 正道撤离后没仗可打、走马道下了墙的, 同地面禁军退到殿前
+                        if (!ret) continue;
+                        p = down ? CoreDefPost(1000 + defK++) : DefHallSpot(defK++); leash = 14; run = 1; break;
                     case 18:      // 守眼步卒
                         if (ret) { p = down ? CoreDefPost(1000 + defK++) : DefHallSpot(defK++); leash = 14; run = 1; }
                         else if (ph == 0) { int per = 10, k = EyeSlot(u, ref per); p = EyeRing(k, per, 6f + ((k / 3) % 2) * 2f, .5f, out yaw, true); leash = 22; }      // 守眼步卒也站罩外那半圈, 迎着黑甲军
@@ -466,6 +473,8 @@ namespace Qingyun.Core
             {
                 if (u.Def || u.Wall || u.Busy || u.A.Dead || u.A.Gone || (u.Group != 1 && u.Group != 7)) continue;
                 float sg = u.Slot % 2 == 0 ? -1 : 1;
+                if (X.WallDone[sg < 0 ? 0 : 1]) sg = -sg;      // 这半边的墙头已经打完: 去另一半边
+                if (X.WallDone[sg < 0 ? 0 : 1]) continue;      // 两半边都打完了: 不上墙, 照地面战术走
                 u.Task = 6; u.Post = StairFoot(sg); u.PostYaw = sg > 0 ? MathF.PI * .5f : -MathF.PI * .5f; u.Leash = 10; u.Run = 1;
             }
         }
@@ -481,6 +490,21 @@ namespace Qingyun.Core
             }
             float x = best != null ? best.S.X + ((slot % 5) - 2) * 1.2f : sg * 34f;
             return new Vec3(x, CityPlan.WallH, CityPlan.InnerS - 3.2f);
+        }
+
+        /// <summary>马道顶(墙头上, 上墙的人到这里、下墙的人从这里走)。</summary>
+        static Vec3 E5WallTop(float sg) => new Vec3(sg * 44.5f, CityPlan.WallH, CityPlan.InnerS - 2.6f);
+
+        /// <summary>南墙这半边(sg)的墙头打完了: 守方站在这半边墙头的人(弓手、器械手、校尉旗手)都死了, 这半边的器械(法炮在城楼上, 不算)也都拆了。</summary>
+        bool E5WallSideDone(Evil5Army X, float sg)
+        {
+            foreach (var m in Evil5.Machines) if (m.Alive && m.Kind != 2 && MathF.Abs(m.S.Z - CityPlan.InnerS) <= 1 && MathF.Sign(m.S.X) == sg && MathF.Abs(m.S.X) > 14.6f) return false;
+            foreach (var u in X.M.Units)
+            {
+                if (!u.Def || !u.Wall || u.A.Dead || u.A.Gone) continue;
+                var p = u.A.Pos; if (MathF.Sign(p.X) == sg && MathF.Abs(p.X) > 14.6f && MathF.Abs(p.Z - CityPlan.InnerS) < CityPlan.WallT * .5f + 1f) return false;
+            }
+            return true;
         }
 
         void E5ClimbTick(Evil5Army X, float dt)
@@ -503,6 +527,16 @@ namespace Qingyun.Core
                 if (A.Dead || A.Gone) { u.Climbing = false; u.Busy = false; X.Climbers.RemoveAt(i); continue; }
                 c.T += dt; float k = MathUtil.Clamp(c.T / E5Army.STAIR_T, 0, 1);
                 float x0 = c.Sg * 19.6f, x1 = c.Sg * 44.6f, z = StairFoot(c.Sg).Z;
+                if (c.Down)
+                {   // 下墙: 沿马道从墙头斜着走下来(同上墙, 倒过来)
+                    A.Pos = new Vec3(x1 + (x0 - x1) * k, H * (1 - k) + .05f, z); A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.Fly = true; A.OnGround = false; A.WantLand = false;
+                    A.Yaw = c.Sg > 0 ? -MathF.PI * .5f : MathF.PI * .5f; UpdateBoxes(A);
+                    if (k < 1) continue;
+                    var foot = StairFoot(c.Sg); A.Pos = new Vec3(foot.X, FloorAt(foot.X, foot.Z), foot.Z); A.Fly = false; A.OnGround = true; UpdateBoxes(A);
+                    u.Climbing = false; u.Busy = false; u.Wall = false; u.Task = 0; u.X0 = u.Z0 = -1e9f; u.X1 = u.Z1 = 1e9f; u.Post = A.Pos; u.Leash = 30; u.S.Home = A.Pos;
+                    X.Descended++; X.PostKey = -1; X.Climbers.RemoveAt(i);      // 回到地面: 按当时的战术重排岗位(门内清场 / 围殿砸 / 护核心)
+                    continue;
+                }
                 A.Pos = new Vec3(x0 + (x1 - x0) * k, H * k + .05f, z); A.Vel = Vec3.Zero; A.Vy = 0; A.Kb = Vec3.Zero; A.Fly = true; A.OnGround = false; A.WantLand = false;
                 A.Yaw = c.Sg > 0 ? MathF.PI * .5f : -MathF.PI * .5f; UpdateBoxes(A);
                 if (k < 1) continue;
@@ -512,9 +546,32 @@ namespace Qingyun.Core
                 u.Post = E5WallPost(c.Sg, u.Slot); u.PostYaw = 0; u.S.Home = u.Post;
                 X.Climbed++; X.Climbers.RemoveAt(i);
             }
-            // 墙头的黑甲兵: 本侧器械拆完一座就换下一座
+            // 墙头的黑甲兵: 本侧器械拆完一座就换下一座; 本侧墙头打完了(守方墙头的人死光、器械拆光)就走回马道口下墙
             if (X.M.Frame % 30 == 0)
-                foreach (var u in X.M.Units) if (!u.Def && u.Wall && u.Task == 7 && !u.A.Dead) u.Post = E5WallPost(u.A.Pos.X < 0 ? -1 : 1, u.Slot);
+            {
+                for (int side = 0; side < 2; side++) if (!X.WallDone[side] && X.Climbed > 0 && E5WallSideDone(X, side == 0 ? -1 : 1)) X.WallDone[side] = true;
+                foreach (var u in X.M.Units)
+                {
+                    if (u.Def && u.Wall && u.Task != 8 && !u.Busy && !u.A.Dead && Evil5.Retreat && (u.Group == 10 || u.Group == 13) && u.RoutT <= 0 && Time - MathF.Max(u.S.ShotT, u.S.StrikeT) > E5Army.WALL_IDLE_T && MathF.Abs(u.A.Pos.Z - CityPlan.InnerS) < CityPlan.WallT && (u.X0 <= -44.5f || u.X1 >= 44.5f))      // 城楼上的(活动范围够不着马道)不下
+                    {   // 守方一样: 正道撤离后(地面的人都退往承天殿), 墙头弓手 / 校尉旗手 WALL_IDLE_T 秒没射出一箭、没出过手(底下没有够得着的人)就走马道下墙, 跟着退到殿前(器械手守着器械不走)
+                        float dsg = u.X0 + u.X1 < 0 ? -1 : 1; u.Task = 8; u.Post = E5WallTop(dsg); u.PostYaw = dsg > 0 ? -MathF.PI * .5f : MathF.PI * .5f; u.S.Home = u.Post; u.Leash = 60;      // 本侧那条马道(活动范围在哪半边墙就走哪边)
+                        continue;
+                    }
+                    if (u.Def || !u.Wall || u.Task != 7 || u.A.Dead) continue;
+                    float sg = u.A.Pos.X < 0 ? -1 : 1;
+                    if (X.WallDone[sg < 0 ? 0 : 1]) { u.Task = 8; u.Post = E5WallTop(sg); u.PostYaw = sg > 0 ? -MathF.PI * .5f : MathF.PI * .5f; u.S.Home = u.Post; u.Leash = 50; }
+                    else u.Post = E5WallPost(sg, u.Slot);
+                }
+            }
+            // 走到马道顶、这一侧马道空着 → 下(Task 8 = 下墙途中)
+            foreach (var u in X.M.Units)
+            {
+                if (u.Task != 8 || !u.Wall || u.Busy || u.A.Dead || u.A.Gone || u.A.Stagger > 0) continue;
+                float sg = u.Post.X < 0 ? -1 : 1; int side = sg < 0 ? 0 : 1;
+                if (FlatDist(u.A.Pos, E5WallTop(sg)) > 2.4f || Time < X.StairNextT[side]) continue;
+                X.StairNextT[side] = Time + E5Army.STAIR_GAP; u.Busy = true; u.Climbing = true; u.S.Act = GxAct.Idle; u.S.Tgt = null;
+                X.Climbers.Add(new E5Climb { U = u, Sg = sg, Down = true });
+            }
         }
 
         /// <summary>大阵破后墙头弓手齐射: 每 VOLLEY_GAP 秒, 手上有黑甲兵目标、正闲着的南墙弓手一齐搭箭。</summary>

@@ -513,7 +513,8 @@ namespace Qingyun.Core
                 if (!IsFuluTroop(B) && !FuluFoe(B)) continue;      // 凡人兵不在契内: 符箓与兵马不伤凡人
                 float dx = B.Chest.X - s.P.X, dz = B.Chest.Z - s.P.Z, rr = s.R + B.HbR, dy = B.Chest.Y - s.P.Y;
                 if (dx * dx + dz * dz > rr * rr || dy < -2f || dy > 2.5f) continue;
-                float baseD = s.Dmg * (FuluTune.IsYin(B.FlKind) ? FuluTune.YangVsYinK : 1), raw = baseD * RealmDmgK(s.Owner, B) / MathF.Max(.1f, B.St.Pow);
+                float baseD = s.Dmg * (FuluTune.IsYin(B.FlKind) || E5TroopYin(B) ? FuluTune.YangVsYinK : 1), raw = baseD * RealmDmgK(s.Owner, B) / MathF.Max(.1f, B.St.Pow);
+                raw *= E5AreaUnits(B, s.R);      // 皇城母舰的兵马队(一个实体几十只): 雷圈罩住几只就每只各吃一份(Sim.Evil5.Troops.cs)
                 if (FlBlocked(B, s.Owner, baseD, raw, B.Chest, false, false)) continue;
                 if (HurtActor(B, raw, s.P + new Vec3(0, 3, 0)) && B.IsPlayer) DoShake(.3f);
             }

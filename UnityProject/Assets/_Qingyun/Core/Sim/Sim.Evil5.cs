@@ -477,7 +477,7 @@ namespace Qingyun.Core
                     var c = a.Chest; var ab = s.Pos - s.Prev; float l2 = ab.LengthSq, t = l2 > 1e-6f ? MathUtil.Clamp((c - s.Prev).Dot(ab) / l2, 0, 1) : 0;
                     var q = s.Prev + ab * t; float rr = R + a.HbR + .3f;
                     if (q.DistanceSq(c) > rr * rr) continue;
-                    ShotHit(a, s.K * a.MaxHp, q, s.Kind);
+                    ShotHit(a, s.K * E5ShotBase(a, 0), q, s.Kind);      // 打在母舰兵马队上: 只打中一只(Sim.Evil5.Troops.cs)
                     s.On = false; break;
                 }
             }
@@ -501,7 +501,7 @@ namespace Qingyun.Core
             {
                 var a = Actors[i]; if (a.Team != Team.Player || a.Dead || a.Gone) continue;
                 float d = a.Chest.DistanceTo(c); if (d > R) continue;
-                ShotHit(a, s.K * a.MaxHp * (1 - .6f * d / R), c, 2);
+                ShotHit(a, s.K * E5ShotBase(a, R) * (1 - .6f * d / R), c, 2);      // 兵马队: 按爆炸罩住的只数(Sim.Evil5.Troops.cs)
             }
         }
 
