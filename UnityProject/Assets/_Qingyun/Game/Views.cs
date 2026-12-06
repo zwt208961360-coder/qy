@@ -64,7 +64,20 @@ namespace Qingyun.Game
         GameObject _sword, _jade, _qiShell, _puff, _bind, _fpHands, _fpPose, _rideSword;
         LineRenderer[] _bindLines; Camera _fpCamera;
         TextMesh _name; Transform _nameT, _hpBg, _hpFg;
-        Material _qiMat, _jadeMat, _swordMat, _puffMat, _bodyMat, _ghostMat; bool _ghost;
+        Material _qiMat, _jadeMat, _swordMat, _puffMat, _bodyMat, _ghostMat; bool _ghost, _hl;
+        static MaterialPropertyBlock _hlBlock;
+        static readonly int IdOutlineColor = Shader.PropertyToID("_OutlineColor"), IdOutlineWidth = Shader.PropertyToID("_OutlineWidth"), IdRimColor = Shader.PropertyToID("_RimColor"), IdRimAmt = Shader.PropertyToID("_RimAmt");
+        /// <summary>神识高亮敌方轮廓: 身体各渲染器挂一个共用 MaterialPropertyBlock(红描边加粗 + 红边缘光); 取消时清掉。只在状态变化时写。</summary>
+        void SenseOutline(bool on)
+        {
+            if (on && _hlBlock == null)
+            {
+                _hlBlock = new MaterialPropertyBlock();
+                _hlBlock.SetColor(IdOutlineColor, new Color(1f, .22f, .16f, 1f)); _hlBlock.SetFloat(IdOutlineWidth, 1.4f);
+                _hlBlock.SetColor(IdRimColor, new Color(1.4f, .25f, .18f, 1f)); _hlBlock.SetFloat(IdRimAmt, 1.1f);
+            }
+            foreach (var r in _bodyRenders) if (r != null) r.SetPropertyBlock(on ? _hlBlock : null);
+        }
         // 每帧状态缓存: 只在变化时才写 GameObject/Renderer/材质(省掉大量原生调用)
         int _rState = -1; Color _puffC = new Color(-1, 0, 0), _swordC = new Color(-1, 0, 0), _jadeC = new Color(-1, 0, 0), _qiC = new Color(-1, 0, 0), _ghostC = new Color(-1, 0, 0);
         static readonly Vector3[] _coil = new Vector3[49];
@@ -201,7 +214,7 @@ namespace Qingyun.Game
         public void Update(Sim sim, float dt, Camera cam, Actor observer, bool hideBody)
         {
             var a = A;
-            bool sensed = observer != null && a != observer && sim.SenseSees(observer, a);
+            bool sensed = observer != null && a != observer && SenseView.Shows(a) && sim.SenseSees(observer, a);      // 凡人默认不进神识显示(SenseView)
             bool ghost = sensed && a.Hid && _ghostMat != null;      // 神识: 云雾里的人只显示发光身影
             bool vis = !a.Gone && (!(a.Hid && a != observer) || ghost);
             Act(Root, vis); if (!vis) return;
@@ -210,6 +223,8 @@ namespace Qingyun.Game
                 _ghost = ghost;
                 foreach (var r in _bodyRenders) { if (r == null) continue; Material[] orig; if (_origMats.TryGetValue(r, out orig)) { if (ghost) { var gm = new Material[orig.Length]; for (int gi = 0; gi < gm.Length; gi++) gm[gi] = _ghostMat; r.sharedMaterials = gm; } else r.sharedMaterials = orig; } else r.sharedMaterial = ghost ? _ghostMat : _bodyMat; }
             }
+            bool hl = sensed && !ghost && !a.Dead && a.Team != observer.Team;      // 神识: 范围内敌方高亮轮廓(描边 + 边缘光转红)
+            if (hl != _hl) { _hl = hl; SenseOutline(hl); }
             if (ghost) { var gc = a.Team == observer.Team ? new Color(.35f, 1.3f, .6f, 1f) : new Color(1.5f, .35f, .3f, 1f); if (gc != _ghostC) { _ghostC = gc; _ghostMat.SetColor(IdColor, gc); } }
             Root.transform.position = U.V(a.Pos); Root.transform.rotation = U.YawRot(a.Yaw);
             // 倾斜回填
@@ -315,9 +330,11 @@ namespace Qingyun.Game
                 }
             }
             // 名牌
-            bool showName = a != observer && !a.Dead && cam != null && !sensed;      // 神识开启时由 HUD 画姓名与气血法力真气
+            bool showName = a != observer && !a.Dead && cam != null && !sensed      // 神识开启时由 HUD 画姓名
+                && (a.Realm > 0 || SenseView.Mortals || observer == null || (cam.transform.position - U.V(a.Pos)).sqrMagnitude < 20f * 20f);      // 凡人的名牌只在 20 米内显示(人多时满屏名字, 2026-12-06)
             Act(_nameT.gameObject, showName);
-            Act(_hpBg.gameObject, ShowHp); Act(_hpFg.gameObject, ShowHp);
+            bool hpOn = ShowHp && SenseView.Bars;      // 头顶血条只在开发者视角(F2)显示(策划 2026-12-06: 不显示对方血条)
+            Act(_hpBg.gameObject, hpOn); Act(_hpFg.gameObject, hpOn);
             if (showName)
             {
                 _nameT.position = U.V(a.Pos) + Vector3.up * (a.Fly ? 2.35f : 2.25f); _nameT.rotation = cam.transform.rotation;

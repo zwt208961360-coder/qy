@@ -297,13 +297,16 @@ namespace Qingyun.Game
                 }
             }
             if (!sense) return;
-            // 神识: 范围内一切人物(含云雾/障碍后)显示姓名、境界、气血/法力/真气
+            // 神识(策划 2026-12-06 改): 范围内的人(含云雾/障碍后)只显示姓名; 敌方轮廓由 ActorView 高亮。凡人默认不显示(SenseView.Mortals)。
+            // 气血 / 法力 / 真气条只在 F2 开发者视角(SenseView.Dev, 或 F2 面板开着)时画。
+            bool bars = SenseView.Bars;
             for (int i = 0; i < Sim.Actors.Count; i++)
             {
-                var B = Sim.Actors[i]; if (B == P || !Sim.SenseSees(P, B)) continue;
+                var B = Sim.Actors[i]; if (B == P || !SenseView.Shows(B) || !Sim.SenseSees(P, B)) continue;
                 bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.45f, 0), out f); if (!f) continue;
                 bool ally = B.Team == P.Team; var c = ally ? new Color(.5f, 1f, .6f) : new Color(1f, .45f, .4f);
                 float w = 96 * s, x0 = sp.x - w * .5f, y0 = sp.y - 40 * s;
+                if (!bars) { Text(new Rect(x0 - 30, y0, w + 60, 18 * s), B.Name, _small, c, TextAnchor.MiddleCenter); continue; }
                 Text(new Rect(x0 - 30, y0 - 20 * s, w + 60, 18 * s), B.Name + " · " + Sim.RealmLabel(B) + "  " + Mathf.RoundToInt(B.Chest.DistanceTo(P.Chest)) + "m", _small, c, TextAnchor.MiddleCenter);
                 Box(new Rect(x0 - 1, y0 - 1, w + 2, 14 * s + 2), new Color(0, 0, 0, .55f));
                 Box(new Rect(x0, y0, w * Mathf.Clamp01(B.MaxHp > 0 ? B.Hp / B.MaxHp : 0), 6 * s), ally ? new Color(.35f, .9f, .5f) : new Color(.85f, .2f, .2f));

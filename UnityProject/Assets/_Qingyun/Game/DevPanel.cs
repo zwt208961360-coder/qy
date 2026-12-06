@@ -59,6 +59,8 @@ namespace Qingyun.Game
             GUILayout.Label("开发面板 (F2)   FPS " + _fps.ToString("0") + "   Actors " + Sim.Actors.Count + "  Weapons " + Sim.Weapons.Count, lab);
             GUILayout.BeginHorizontal();
             Sim.T.God = GUILayout.Toggle(Sim.T.God, "无敌", Skin());
+            { bool v = GUILayout.Toggle(SenseView.Dev, "开发者视角(神识显示气血法力)", Skin()); if (v != SenseView.Dev) SenseView.Dev = v; }      // 只在改动时写 PlayerPrefs
+            { bool v = GUILayout.Toggle(SenseView.Mortals, "神识显示凡人", Skin()); if (v != SenseView.Mortals) SenseView.Mortals = v; }
             if (GUILayout.Button("演武:木傀儡", Btn())) StartArena("puppet");
             if (GUILayout.Button("赵凌", Btn())) StartArena("zhaoling");
             if (GUILayout.Button("云海群战", Btn())) StartArena("cloudgroup");

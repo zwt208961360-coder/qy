@@ -78,6 +78,7 @@ namespace Qingyun.Game
                 if (Button(new Rect(x, y, bw, bh), "邪道 · 雾都线")) _titleMenu = "evil"; y += bh + g;
                 if (Button(new Rect(x, y, bw, bh), "试剑塔")) _titleMenu = "tower"; y += bh + g;      // 十二层挑战(GameApp.Tower.cs)
                 if (Button(new Rect(x, y, bw, bh), "联机（直连 / 3v3 房间）")) { RestoreQingyunHero(); OpenNet(); } y += bh + g;
+                if (Button(new Rect(x, y, bw, bh), "神识显示凡人：" + (SenseView.Mortals ? "开" : "关"))) SenseView.Mortals = !SenseView.Mortals; y += bh + g;      // 人多时凡人进神识会卡(SenseView)
                 if (Button(new Rect(x, y, bw, bh), "退出")) { Application.Quit(); }
             }
             // 键位说明改到背包里查看和修改(Backpack.cs), 标题页只留一句指引

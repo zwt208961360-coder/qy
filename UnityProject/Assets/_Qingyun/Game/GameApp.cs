@@ -200,6 +200,7 @@ namespace Qingyun.Game
             if (_cultivationOpen) DrawCultivationMenu();
             if (Phase == Phase.Net) DrawNetHud();
             DrawChoice();
+            SenseView.PanelOpen = Dev != null && Dev.Open;      // F2 面板开着时画气血法力条(SenseView)
             if (Dev != null) Dev.Draw();
             DrawNpcCommandHud();
             DrawEvilHud();      // 邪道线关卡目标/胜负(GameApp.Evil.cs)
