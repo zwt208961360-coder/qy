@@ -280,8 +280,10 @@ namespace Qingyun.Core
                 A.WantDash = false;
                 if (A.Fly) mv.Y = -1;      // 主动落地吃满回蓝
             }
-            AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || ai.StyWard != null, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
-            AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
+            bool follow = TetherBusy(A, ai);      // 带队修士在圈外 / 本队正在推进: 不停下回蓝、调息(AiBrain.Tether.cs)
+            AiSenseRest(A, ai, w, brawl || antiY || linHunt || ai.OrderT > 0 || ai.StyRunT > 0 || ai.StyWard != null || follow, dt, ref mv);      // 神识耗法力 / 法力见底且附近无敌 → 收神识退开回蓝(AiBrain.Rest.cs)
+            AiTiaoxi(A, ai, w, act, brawl || antiY || linHunt || ai.OrderT > 0 || follow, ref mv, ref fr);      // 青云调息(AiBrain.Tiaoxi.cs): 安全且缺法力/真气/气血时原地调息
+            AiTether(A, ai, T2, w, dt, ref mv);      // 带队修士跟着本队: 在本队周围作战, 随队推进(AiBrain.Tether.cs)
             if (mv.LengthSq > 1) mv = mv.Normalized();
             A.Mv = mv; fr.Move = mv; fr.Dash = A.WantDash; fr.WantLand = A.WantLand;
             AiTacticalBlink(A, T2, brawl, antiY || linHunt || ai.OrderT > 0, w, act, ai, dt, ref fr);      // 战术遁法(AiBrain.Blink.cs): 截击 / 扑向枯竭之敌 / 闪避蓄力重招

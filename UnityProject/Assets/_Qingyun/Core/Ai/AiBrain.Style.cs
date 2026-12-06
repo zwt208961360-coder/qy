@@ -148,7 +148,7 @@ namespace Qingyun.Core
                 case StyQingyun:
                 {
                     // 收割: 远了以身合剑扑上去(AiTacticalBlink 的"欺身"模式负责一路咬住、贴身收剑)
-                    if (!ai.StyCommit || T2 == null || !A.Loadout.Blink || A.Evil) return;
+                    if (!ai.StyCommit || T2 == null || !A.Loadout.Blink || A.Evil || !InTether(ai, T2)) return;      // 带队修士不扑出本队跟随圈(AiBrain.Tether.cs)
                     float d = A.Chest.DistanceTo(T2.Chest);
                     if (d > 16f && d < 45f && ai.TbMode == 0 && A.MergeT <= 0 && A.BlinkCd <= 0 && A.MoveLockT <= 0 && A.Stagger <= 0 && AtkBlinkMana(A) && w.Time >= ai.TbNext && !T2.Hid && FoeCultivator(T2) && Reachable(A, T2.Chest, w))      // 遁完还有法力灌(AiBrain.Blink.cs AtkBlinkMana; 原先 22 + 两成就扑)
                     {

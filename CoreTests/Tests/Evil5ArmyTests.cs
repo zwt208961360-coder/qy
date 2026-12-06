@@ -171,6 +171,49 @@ namespace Qingyun.Core.Tests
             Assert.True(L.Ai.Leader != null && Sim.IsMortalSoldier(L.Ai.Leader), "护队: Ai.Leader 指向本队的兵");
         }
 
+        /// <summary>
+        /// 策划 2026-12-06「队正会跟着自己的部下一起突进而不是脱离军队独自作战」: 门破 → 黑甲军结阵挡骑兵 → 冲锋结束解阵压上去, 这一段里
+        /// 黑甲军每个十人队的队正都在本队里(离本队重心 MortalTune.LeadR 米上下), 本队往前压时他也一起往前压。两边的队正都在(互为敌修), 攻守修士撤掉。
+        /// </summary>
+        [Fact] public void Squad_leaders_advance_and_charge_with_their_men()
+        {
+            var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
+            var cavs = X.M.Units.Where(u => u.Def && u.Group == 19).ToList(); float cavHp = cavs[0].A.MaxHp;
+            foreach (var u in cavs) u.A.MaxHp = u.A.Hp = 1e6f;      // 门破前骑兵钉成不死(同 Black_army_braces_against_the_cavalry_sally_then_presses_on)
+            Run(sim, 20f); BreakEyes(sim);
+            int rn = E5.ROUT_N, rm = E5.ROUT_M; E5.ROUT_N = E5.ROUT_M = 0;
+            try
+            {
+                foreach (var a in E.Defenders.Concat(E.Attackers).Where(a => !a.Dead).ToList()) sim.KillActor(a); E.NextReinT = 1e9f;
+                for (float t1 = sim.FightT + 25f; sim.FightT < t1;) sim.Step(1 / 30f);
+                foreach (var u in cavs) u.A.MaxHp = u.A.Hp = cavHp;
+                var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player);
+                var sqs = X.M.Squads.Where(q => !q.Def && q.Leader != null && !q.Leader.Dead).ToList();
+                var z0 = sqs.ToDictionary(q => q, q => (men: q.Center.Z, lead: q.Leader.Pos.Z));
+                int n = 0, near = 0, far = 0; float worst = 0; var dists = new System.Collections.Generic.List<float>();
+                float tEnd = sim.FightT + E5Army.CAV_SALLY_T + 15f;      // 结阵挡骑兵 → 解阵压上去 15 秒
+                for (int k = 0; sim.FightT < tEnd; k++)
+                {
+                    sim.Step(1 / 30f); if (k % 15 != 0) continue;
+                    foreach (var q in sqs)
+                    {
+                        var L = q.Leader; if (L.Dead || q.Broken || q.Alive < 3) continue;
+                        float dc = Sim.FlatDist(L.Pos, q.Center); n++; dists.Add(dc); worst = MathF.Max(worst, dc);
+                        if (dc <= MortalTune.LeadR + 3f) near++; if (dc > 2 * MortalTune.LeadR + 5f) far++;
+                    }
+                }
+                dists.Sort(); float p50 = dists[dists.Count / 2], p95 = dists[(int)(dists.Count * .95f)];
+                var moved = sqs.Where(q => !q.Leader.Dead && !q.Broken && q.Alive >= 3).Select(q => (men: z0[q].men - q.Center.Z, lead: z0[q].lead - q.Leader.Pos.Z)).ToList();
+                _out.WriteLine($"{sqs.Count} squads, {n} samples: leader-squad median {p50:0.0} m, p95 {p95:0.0} m, worst {worst:0} m; within LeadR+3 {near}/{n}, beyond 2·LeadR+5 {far}; advance men/leader: {string.Join(" ", moved.Select(m => $"{m.men:0}/{m.lead:0}"))}");
+                Assert.True(n > 200, "samples " + n);
+                Assert.True(near >= n * .85f, $"leaders not with their squads: {near}/{n} within {MortalTune.LeadR + 3} m");
+                Assert.True(far <= n * .03f, $"leaders off on their own: {far}/{n} beyond {2 * MortalTune.LeadR + 5} m");
+                Assert.True(moved.Count >= 3, "squads left " + moved.Count);
+                Assert.All(moved, m => { if (m.men > 15f) Assert.True(m.lead > m.men - 15f, $"squad advanced {m.men:0} m but its leader only {m.lead:0} m"); });
+            }
+            finally { E5.ROUT_N = rn; E5.ROUT_M = rm; }
+        }
+
         [Fact] public void Squad_breaks_when_its_leader_dies_then_joins_a_neighbour()
         {
             var sim = Start(29); sim.T.God = true; var M = sim.Evil5Mortals.M;
