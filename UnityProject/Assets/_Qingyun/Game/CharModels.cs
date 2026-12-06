@@ -187,7 +187,7 @@ namespace Qingyun.Game
                 case "zhaoling": recolor = true; return "disciple_m";
                 case "puppet": return "puppet";
                 case "blood_crow": return null;
-                case "longhu": case "fl_shield": case "fl_thunder": case "fl_general": recolor = true; return "disciple_m";      // 符箓两派与兵马(Sim.Fulu.cs): 借弟子模型换色
+                case "longhu": case "fl_shield": case "fl_thunder": case "fl_general": case "fl_heaven": recolor = true; return "disciple_m";      // 符箓两派与兵马(Sim.Fulu.cs): 借弟子模型换色
                 case "mingyue": recolor = true; return "evil_m";
                 case "fl_bone": case "fl_shade": recolor = true; return "puppet";
             }

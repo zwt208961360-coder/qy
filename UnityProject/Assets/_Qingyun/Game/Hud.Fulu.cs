@@ -12,7 +12,7 @@ namespace Qingyun.Game
             if (L.Zhaojiang)
             {
                 var site = Sim != null && !P.FlAltarOn && P.FlCastT <= 0 ? Sim.FuluSiteFor(P, FuluTune.AltarNear) : null;      // 站在法坛前: 按键 = 都功印开坛(Sim.Fulu.Site.cs)
-                string sub = P.FlCastT > 0 ? (P.FlCastSite != null ? "开坛中" : "立坛中") : P.FlAltarOn ? "兵马 " + P.FlTroops.Count + " · " + Mathf.CeilToInt(P.FlAltarT) + "秒" + (P.FlLeaveT > 0 ? " 离坛!" : "") : site != null ? "开坛·" + site.Tier.Name : "法扇立坛";
+                string sub = P.FlCastT > 0 ? (P.FlCastSite != null ? "开坛中" : "立坛中") : P.FlAltarOn ? "兵马 " + P.FlTroops.Count + " · " + Mathf.CeilToInt(P.FlAltarT) + "秒" + (P.FlLeaveT > 0 ? " 离坛!" : "") : site != null ? "开坛·" + site.Tier.Name + (Sim.ShangtanReady(site) ? "·可请天将" : "") : "法扇立坛";      // 能请上坛的坛(FlSite.Shangtan)冷却好了才显示
                 slots.Add(new Slot { Key = KeyBinds.Label("fulu_summon"), Name = Sim.FixedSiteOf(P) != null || site != null ? "开坛" : "召将", Has = true, Active = P.FlAltarOn, Cd = P.FlAltarOn ? 0 : P.FlSummonCd, CdMax = Mathf.Max(1, P.FlCdMax), Dur = P.FlAltarOn ? P.FlAltarT / Mathf.Max(1, P.FlDurMax) : 1, Sub = sub });
             }
             else if (L.Liqi)

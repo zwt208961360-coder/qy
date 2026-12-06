@@ -9,6 +9,7 @@ namespace Qingyun.Game
         public override void FuluCast(Actor a, int kind) { var f = FlFx; if (f != null) f.OnCast(a, kind); }
         public override void FuluAltar(Actor a, bool on) { var f = FlFx; if (f != null) f.OnAltar(a, on); }
         public override void FuluSite(FlSite s, bool on) { var f = FlFx; if (f != null) f.OnSite(s, on); }
+        public override void FuluHeaven(Actor a, bool on) { var f = FlFx; if (f != null) f.OnHeaven(a, on); }
         public override void FuluWarn(Vec3 at, float r, float warn, int kind) { var f = FlFx; if (f != null) f.OnWarn(at, r, warn, kind); }
         public override void FuluStrike(Vec3 at, float r, int kind) { var f = FlFx; if (f != null) f.OnStrike(at, r, kind); }
     }

@@ -20,6 +20,13 @@ namespace Qingyun.Core
         public Vec3 Center;
         /// <summary>正在用这座坛的人(读条中 / 坛期内 / 契期内); null = 空着。</summary>
         public Actor User;
+        /// <summary>
+        /// 能请上坛(只对龙虎坛的固定法坛有效): 开坛时除了按香火出的中坛兵马, 还请下 FuluTune.HeavenN 位天将(与修士无差别)。
+        /// 和香火几档无关, 只有关卡明确设了的坛才有(皇朝的承天殿这类); 摆坛时传 PlaceFuluAltar(..., shangtan: true), 或摆完直接设这个字段。
+        /// </summary>
+        public bool Shangtan;
+        /// <summary>这座坛下一次能请上坛的时刻(Sim.Time; 请下一次后 + FuluTune.HeavenCd)。</summary>
+        public float ShangReadyT;
         public bool Down => S == null || S.State == StructState.Destroyed;
         public FuluTune.SiteTier Tier => FuluTune.Tier(Yin, Xiang);
     }
@@ -38,8 +45,9 @@ namespace Qingyun.Core
         /// 关卡摆坛: at = 坛身中心(地面高度取 at.Y 附近的地面), yaw = 坛朝向(站坛的人站在坛的这一面), team = 哪一方的坛,
         /// yin = false 龙虎坛法坛 / true 冥约会契坛, xiang = 香火 / 祭品(1 临时坛·野契坛, 2 宫观坛·会馆契坛, 3 城隍庙·骨堂), name = 显示名(缺省按档次取; 自动加「法坛·」/「契坛·」前缀)。
         /// 同一场景同一位置(1 米内)再摆一次 = 先拆掉旧的再摆(关卡重开时可以直接重摆)。
+        /// shangtan = 能请上坛(开坛时另请天将, 见 FlSite.Shangtan; 只对法坛有效, 契坛忽略), 缺省 false: 现有的调用不用改。
         /// </summary>
-        public FlSite PlaceFuluAltar(Vec3 at, float yaw, Team team, bool yin, int xiang, string name = null)
+        public FlSite PlaceFuluAltar(Vec3 at, float yaw, Team team, bool yin, int xiang, string name = null, bool shangtan = false)
         {
             xiang = Math.Max(FuluTune.XiangMin, Math.Min(FuluTune.XiangMax, xiang));
             for (int i = _flSites.Count - 1; i >= 0; i--)
@@ -54,7 +62,7 @@ namespace Qingyun.Core
             s.Boxes.Add(new BoxCol(at.X, at.Z, FlSiteW * .5f, FlSiteD * .5f, yaw, y0, y0 + FlSiteH));
             Env.Structures.Add(s); GridUpdate(s);
             Vec3 fwd = new Vec3(MathF.Sin(yaw), 0, MathF.Cos(yaw));
-            var site = new FlSite { S = s, Team = team, Yin = yin, Xiang = xiang, Env = Env, Pos = new Vec3(at.X, y0, at.Z) + fwd * (FlSiteD * .5f + 1.2f), Center = new Vec3(at.X, y0 + FlSiteH * .5f, at.Z) };
+            var site = new FlSite { S = s, Team = team, Yin = yin, Xiang = xiang, Shangtan = shangtan && !yin, Env = Env, Pos =new Vec3(at.X, y0, at.Z) + fwd * (FlSiteD * .5f + 1.2f), Center = new Vec3(at.X, y0 + FlSiteH * .5f, at.Z) };
             _flSites.Add(site); Events.FuluSite(site, true);
             return site;
         }

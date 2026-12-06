@@ -3,7 +3,11 @@ using System.Collections.Generic;
 
 namespace Qingyun.Core
 {
-    /// <summary>符箓门派召来的兵马种类(None = 不是兵马)。神将 / 影卒只在固定的法坛 / 契坛召得出(香火 / 祭品够了才有)。</summary>
+    /// <summary>
+    /// 符箓门派召来的兵马种类(None = 不是兵马)。神将 / 影卒只在固定的法坛 / 契坛召得出(香火 / 祭品够了才有)。
+    /// 按三坛分(Docs/SETTINGS_符箓门派.md 2.1): Shield 护坛兵、Thunder 雷兵、General 神将 = 中坛; Bone 骨卒、Shade 影卒 = 下坛阴兵。
+    /// 内部名沿用旧的(Shield / Thunder 原叫天兵 / 雷将, 2026-12-07 改名只改显示名)。上坛的天将不在这里: 它是一名修士(Sim.SpawnHeaven, Actor.FlHeavenOf)。
+    /// </summary>
     public enum FlTroop : byte { None, Shield, Thunder, Bone, General, Shade }
 
     /// <summary>
@@ -20,7 +24,7 @@ namespace Qingyun.Core
         public const float AltarNear = 3.5f, AltarCast = 2f, AltarCd = 40, SitePactCast = 1f, SitePactCd = 36, SiteSeek = 40;
         /// <summary>守坛之戒: 施法者离坛(水平)超过 AltarLeash 米累计 AltarLeaveT 秒 = 犯戒, 兵马当场散去, 召将冷却再加 BreachCd 秒(法扇的临时坛场与固定法坛同一条)。</summary>
         public const float AltarLeash = 22, AltarLeaveT = 2f, BreachCd = 12;
-        /// <summary>天兵/雷将/神将只在坛周 TroopLeash 米(固定法坛 SiteTroopLeash 米)内接敌, 不追逃兵。契坛的骨卒 / 影卒只在契坛周 SiteBoneR 米内咬人。</summary>
+        /// <summary>护坛兵/雷兵/神将(及上坛的天将)只在坛周 TroopLeash 米(固定法坛 SiteTroopLeash 米)内接敌, 不追逃兵。契坛的骨卒 / 影卒只在契坛周 SiteBoneR 米内咬人。</summary>
         public const float TroopLeash = 18, SiteTroopLeash = 22, SiteBoneR = 28;
         // —— 冥约会 · 黄铜瓶·立契(随身): 先付定金, 契满结账 ——
         /// <summary>定金(法力) / 开瓶读条 / 冷却 / 契期 / 欠债 = 最大法力 × PactDebtK / 主人死后骨卒乱咬秒数 / 勾魂得手回的法力。契坛同一套定金与欠债, 只是兵马多、契期长。</summary>
@@ -31,23 +35,55 @@ namespace Qingyun.Core
         public const float GouhunCost = 10, GouhunCd = 7, GouhunRange = 35, GouhunSpeed = 45, GouhunTurn = 3f, GouhunLife = 1.4f, GouhunDmgK = .7f, MarkT = 8, MarkBiteK = 1.3f;
         /// <summary>阳雷克阴兵: 雷(五雷符、掌心雷)打骨卒 ×1.5。</summary>
         public const float YangVsYinK = 1.5f;
-        /// <summary>一个施法者同时在场的兵马上限(法扇 / 黄铜瓶 2~4, 法坛 / 契坛 5~9)。</summary>
+        /// <summary>一个施法者同时在场的兵马上限(法扇 / 黄铜瓶 2~4, 法坛 / 契坛 5~9)。上坛请下的天将(HeavenN)另算, 不占这个数。</summary>
         public const int MaxTroops = 9;
 
-        public struct TroopSpec { public string Name, Look; public float HpK, DmgK, Cd, Reach, SpdK, HbR, FrontK, Range, Warn, R; }
-        /// <summary>天兵·盾: 前排举盾, 正面(±70°)受伤 ×FrontK; 戟 1.8 米。</summary>
-        public static readonly TroopSpec Shield = new TroopSpec { Name = "天兵", Look = "fl_shield", HpK = .4f, DmgK = .7f, Cd = 1.4f, Reach = 1.8f, SpdK = .7f, HbR = .45f, FrontK = .4f };
-        /// <summary>雷将: 后排放掌心雷(预警 .8 秒, 半径 1.6, 射程 24)。</summary>
-        public static readonly TroopSpec Thunder = new TroopSpec { Name = "雷将", Look = "fl_thunder", HpK = .3f, DmgK = .8f, Cd = 3.5f, Range = 24, SpdK = .7f, HbR = .42f, FrontK = 1, Warn = .8f, R = 1.6f };
+        /// <summary>
+        /// 一种兵马的数(同一种兵马各处一样, 只随召唤者境界变)。WxOk = 会五行神通(中坛兵马, 用基础五行诀的「放」, 哪一行按召唤者门派查 SectWx);
+        /// LingK = 法力 = 召唤者境界的基础法力 × LingK(只有会五行的兵马有法力, 放五行要付; 回蓝同修士)。
+        /// </summary>
+        public struct TroopSpec { public string Name, Look; public float HpK, DmgK, Cd, Reach, SpdK, HbR, FrontK, Range, Warn, R, LingK; public bool WxOk; }
+        /// <summary>护坛兵(中坛, 原名天兵): 前排举盾, 正面(±70°)受伤 ×FrontK; 戟 1.8 米。</summary>
+        public static readonly TroopSpec Shield = new TroopSpec { Name = "护坛兵", Look = "fl_shield", HpK = .4f, DmgK = .7f, Cd = 1.4f, Reach = 1.8f, SpdK = .7f, HbR = .45f, FrontK = .4f };
+        /// <summary>雷兵(中坛, 原名雷将): 后排放掌心雷(预警 .8 秒, 半径 1.6, 射程 24)。</summary>
+        public static readonly TroopSpec Thunder = new TroopSpec { Name = "雷兵", Look = "fl_thunder", HpK = .3f, DmgK = .8f, Cd = 3.5f, Range = 24, SpdK = .7f, HbR = .42f, FrontK = 1, Warn = .8f, R = 1.6f };
         /// <summary>骨卒: 快, 一碰就散, 专咬气血比例最低的人。</summary>
         public static readonly TroopSpec Bone = new TroopSpec { Name = "骨卒", Look = "fl_bone", HpK = .2f, DmgK = .5f, Cd = 1.0f, Reach = 1.4f, SpdK = 1.25f, HbR = .38f, FrontK = 1 };
-        /// <summary>神将(只出自法坛, 香火够了才有): 重甲持鞭, 站在天兵中间顶在最前, 正面(±70°)受伤 ×FrontK; 鞭 2 米。</summary>
-        public static readonly TroopSpec General = new TroopSpec { Name = "神将", Look = "fl_general", HpK = .8f, DmgK = 1.2f, Cd = 1.6f, Reach = 2f, SpdK = .8f, HbR = .5f, FrontK = .6f };
+        /// <summary>神将(中坛, 只出自法坛, 香火够了才有): 重甲持鞭, 站在护坛兵中间顶在最前, 正面(±70°)受伤 ×FrontK; 鞭 2 米; 会五行神通(WxOk)。</summary>
+        public static readonly TroopSpec General = new TroopSpec { Name = "神将", Look = "fl_general", HpK = .8f, DmgK = 1.2f, Cd = 1.6f, Reach = 2f, SpdK = .8f, HbR = .5f, FrontK = .6f, WxOk = true, LingK = .3f };
         /// <summary>影卒(只出自契坛, 祭品够了才有): 没有脸的影子, 比骨卒耐打、咬得狠, 同样专咬气血比例最低的人, 同样怕雷。</summary>
         public static readonly TroopSpec Shade = new TroopSpec { Name = "影卒", Look = "fl_shade", HpK = .45f, DmgK = .8f, Cd = 1.1f, Reach = 1.6f, SpdK = 1.1f, HbR = .4f, FrontK = 1 };
         public static TroopSpec Of(FlTroop k) => k == FlTroop.Shield ? Shield : k == FlTroop.Thunder ? Thunder : k == FlTroop.General ? General : k == FlTroop.Shade ? Shade : Bone;
         /// <summary>阴兵(冥约会的骨卒 / 影卒): 跟着契走、专咬弱的、咬出的伤害抵债、挨雷 ×YangVsYinK。</summary>
         public static bool IsYin(FlTroop k) => k == FlTroop.Bone || k == FlTroop.Shade;
+
+        /// <summary>
+        /// 中坛兵马的五行: 门派 → 五行(按召唤者的门派查; 表里没有的门派, 兵马不会五行)。以后加门派、加城隍兵马, 在这里填一行。
+        /// 冥约会不填: 它的兵马(骨卒 / 影卒)是下坛阴兵, 不会五行。
+        /// 龙虎坛 = 木(建议, 2026-12-07): 本门心法盟威箓在五行里占阳木(震·雷, Data/Wuxing.cs Wuxing.Gongfa["mengwei"]), 雷部属震木;
+        /// 白板木的「放」是藤蔓(追人、定身 1.1 秒, 只定得住脚踏实地的), 正合神将顶在坛前把冲坛的人钉住、让护坛兵和雷兵围上去。
+        /// </summary>
+        public static readonly Dictionary<string, Wx> SectWx = new Dictionary<string, Wx>
+        {
+            ["longhu"] = Wx.Wood,
+        };
+        public static Wx WxOf(string sect) => sect != null && SectWx.TryGetValue(sect, out var e) ? e : Wx.None;
+        /// <summary>中坛兵马放五行的冷却(秒, 建议): 一次「放」之后隔这么久再放; 开坛后第一次要等 TroopWxFirst 秒(刚落地先站阵)。</summary>
+        public const float TroopWxCd = 6f, TroopWxFirst = 1.5f;
+
+        // —— 上坛 · 天兵天将(Docs/SETTINGS_符箓门派.md 2.1; 2026-12-07 策划: 皇城的最高档法坛可以请下天兵天将, 这是皇朝的底蕴) ——
+        /// <summary>
+        /// 只有关卡明确设了「能请上坛」的固定法坛(FlSite.Shangtan / PlaceFuluAltar 的 shangtan 参数)才请得下, 和香火几档无关(城隍庙香火 3 也只出中坛)。
+        /// 天将与修士无差别: 按修士白板建一名修士(召唤者的境界与小境界, 不带心法 → 气血 / 法力 / 护体真气 / 速度 / 伤害全是 Sim.CalcStats 的白板), 由 AiBrain 驱动, 不挂任何系数。
+        /// 数量 HeavenN / 留坛 HeavenDur 秒(到时回天, 坛期先完就随坛散) / 这座坛再请一次要隔 HeavenCd 秒(从请下起算, 按坛记, 换人开坛也一样)。都是建议值。
+        /// </summary>
+        public const int HeavenN = 1;
+        public const float HeavenDur = 30, HeavenCd = 120;
+        /// <summary>天将的 AI 技巧(建议: 同各关平衡测量的默认 .7)。天将在坛周 SiteTroopLeash 米内作战(AiState 的跟随圈, 锚点 = 坛前站位点)。</summary>
+        public const float HeavenSkill = .7f;
+        public const string HeavenName = "天将", HeavenLook = "fl_heaven", HeavenKind = "fulu_heaven";
+        /// <summary>天将带的法宝(建议): 飞剑 ×2、随身剑、玉盾、剑气; 不带身法、聚云, 没有五行心法所以没有妙诀 / 掌诀。</summary>
+        public static Loadout HeavenLoadout() { var L = Gear.Empty(); L.Swords = 2; L.Guard = true; L.Jade = true; L.Wave = true; return L; }
 
         /// <summary>法扇召的兵马数按盟威箓层数(箓上拨给自己的兵马): 1~2 层 1 盾 1 雷, 3 层 2 盾 1 雷, 4 层起 2 盾 2 雷(没修盟威箓的按 1 层)。</summary>
         public static void LonghuCount(int lv, out int shields, out int thunders) { shields = lv >= 3 ? 2 : 1; thunders = lv >= 4 ? 2 : 1; }
@@ -95,6 +131,10 @@ namespace Qingyun.Core
         /// <summary>非 None = 我是符箓召来的兵马(Summoner = 施法者)。</summary>
         public FlTroop FlKind;
         public float FlAtkCd, FlPickT, FlRiotT, FlAng; public int FlSlot, FlSlotN;
+        /// <summary>中坛兵马的五行(None = 不会; 按召唤者门派查 FuluTune.SectWx) / 放五行的冷却。</summary>
+        public Wx FlWx; public float FlWxCd;
+        /// <summary>非空 = 我是这个人请下来的上坛天将(一名修士, 由 AiBrain 驱动; 不是兵马, FlKind = None)。FlLifeT = 还能留几秒(到时回天)。</summary>
+        public Actor FlHeavenOf; public float FlLifeT;
         // ---- 施法者 ----
         public readonly List<Actor> FlTroops = new List<Actor>();
         public float FlSummonCd, FlCastT, FlTalCd, FlLeaveT, FlAltarT, FlPactT, FlDebt, FlOrderT, FlMarkT, FlAiT, FlChkT, FlHitT;
@@ -198,9 +238,46 @@ namespace Qingyun.Core
             for (int i = 0; i < ns; i++) SpawnTroop(A, FlTroop.Shield, i, ns);
             for (int i = 0; i < ng; i++) SpawnTroop(A, FlTroop.General, i, ng);
             for (int i = 0; i < nt; i++) SpawnTroop(A, FlTroop.Thunder, i, nt);
+            int nh = site != null && ShangtanReady(site) ? FuluTune.HeavenN : 0;      // 上坛: 只有设了「能请上坛」的坛, 且这座坛的上坛冷却好了
+            if (nh > 0) { site.ShangReadyT = Time + FuluTune.HeavenCd; for (int i = 0; i < nh; i++) SpawnHeaven(A, i, nh); }
             Burst(A.FlAltar + new Vec3(0, .3f, 0), 0xffd860, site != null ? 50 : 30, 6, .8f, .9f); Sfx("blink");
             Events.FuluAltar(A, true);
-            if (A.IsPlayer) Events.Banner(site != null ? "五营兵马 · " + FuluTune.Tier(false, site.Xiang).Name : "五营兵马", 1);
+            if (A.IsPlayer) Events.Banner(site != null ? "五营兵马 · " + FuluTune.Tier(false, site.Xiang).Name + (nh > 0 ? " · 天将临坛" : "") : "五营兵马", 1);
+        }
+
+        /// <summary>这座坛现在请不请得下天将: 设了能请上坛(Shangtan), 上坛冷却已过。</summary>
+        public bool ShangtanReady(FlSite s) => s != null && s.Shangtan && !s.Yin && !s.Temp && Time >= s.ShangReadyT;
+
+        /// <summary>
+        /// 上坛 · 请下一位天将: 一名修士(按修士白板: 召唤者的境界与小境界、不带心法; 带 FuluTune.HeavenLoadout 的法宝), 由 AiBrain 驱动,
+        /// 在坛周 SiteTroopLeash 米内作战(跟随圈, FlCasterTick 每帧刷新锚点)。和兵马一样随坛散、坛毁散、施法者倒下散; 另有 HeavenDur 秒的留坛时限。
+        /// 不是兵马(FlKind = None, 不是幻影): 能被锁定、能格挡、有护体真气、算在场的修士(同修士一样被打死); 不计入 FuluTune.MaxTroops。
+        /// </summary>
+        Actor SpawnHeaven(Actor A, int i, int n)
+        {
+            Vec3 fwd = FacingOf(A), side = new Vec3(fwd.Z, 0, -fwd.X); float off = (i - (n - 1) * .5f) * 2.2f;
+            Vec3 p = A.FlAltar + fwd * 3.4f + side * off + new Vec3(0, .4f, 0);
+            int r = Math.Max(1, Math.Min(T.REALMS.Count - 1, A.Realm)), st = Math.Max(0, Math.Min(T.STAGES.Count - 1, A.Stage));
+            var spec = new ActorSpec
+            {
+                Kind = FuluTune.HeavenKind, Name = FuluTune.HeavenName, Look = FuluTune.HeavenLook, Team = A.Team, Realm = r, Stage = st, Evil = false, Fly = true, HbR = .5f,
+                X = p.X, Y = p.Y, Z = p.Z, Loadout = FuluTune.HeavenLoadout(),
+                Ai = new AiState { Skill = FuluTune.HeavenSkill, Sense = true, CanFly = true, Want = 9, AtkMin = 1.4f, AtkMax = 2.8f, WaveP = .2f, DefP = 1 },
+            };
+            var h = SpawnUnit(spec);      // CreateActor → CalcStats: 气血 / 法力 / 护体真气 / 速度都是这一境界小境界的白板
+            h.FlHeavenOf = A; h.FlLifeT = FuluTune.HeavenDur; h.Yaw = A.Yaw;
+            FlHeavenTether(h, A);
+            A.FlTroops.Add(h);
+            Burst(h.Chest, 0xfff0a0, 40, 9, .9f, 1.2f); Text(h.Chest + new Vec3(0, .6f, 0), "天将临坛", "stun");
+            Events.FuluHeaven(h, true);
+            return h;
+        }
+
+        /// <summary>天将的跟随圈: 锚点 = 坛前站位点, 半径 = 法坛接敌范围(同兵马只在坛周接敌, 不追逃兵)。</summary>
+        void FlHeavenTether(Actor h, Actor M)
+        {
+            var ai = h.Ai; if (ai == null || M == null) return;
+            ai.TetherC = M.FlAltar; ai.TetherGo = M.FlAltar; ai.TetherV = Vec3.Zero; ai.TetherR = FuluTune.SiteTroopLeash; ai.TetherT = .5f;
         }
 
         /// <summary>收坛: breach = 犯戒(冷却加罚)。</summary>
@@ -265,7 +342,7 @@ namespace Qingyun.Core
         {
             var sp = FuluTune.Of(kind); bool yin = FuluTune.IsYin(kind);
             Vec3 fwd = FacingOf(A), side = new Vec3(fwd.Z, 0, -fwd.X); float off = (i - (n - 1) * .5f) * 1.7f;
-            Vec3 c0 = yin ? (FixedSiteOf(A) != null ? A.FlSite.Pos : A.Pos) : A.FlAltar;      // 阴兵从主人身边 / 契坛前爬出来; 天兵雷将在坛前成阵
+            Vec3 c0 = yin ? (FixedSiteOf(A) != null ? A.FlSite.Pos : A.Pos) : A.FlAltar;      // 阴兵从主人身边 / 契坛前爬出来; 护坛兵、雷兵在坛前成阵
             Vec3 p = yin ? c0 + new Vec3(MathF.Cos(i * 6.283f / n) * 1.6f, 1.2f, MathF.Sin(i * 6.283f / n) * 1.6f)
                 : c0 + fwd * FlRow(kind) + side * off + new Vec3(0, .2f, 0);
             var spec = new ActorSpec
@@ -277,13 +354,15 @@ namespace Qingyun.Core
             t.Summoner = A; t.FlKind = kind; t.Sect = A.Sect; t.FlSlot = i; t.FlSlotN = n; t.FlAng = i * 6.283f / n;
             int r = Math.Max(0, Math.Min(T.REALMS.Count - 1, A.Realm));
             t.MaxHp = MathF.Max(1, MathUtil.JsRound(T.REALMS[r].Hp * sp.HpK)); t.Hp = t.MaxHp; t.MaxQi = 0; t.Qi = 0; t.MaxLing = 0; t.Ling = 0;
+            t.FlWx = sp.WxOk ? FuluTune.WxOf(A.Sect) : Wx.None;      // 中坛兵马的五行按召唤者门派(FuluTune.SectWx); 表里没有的门派不会
+            if (t.FlWx != Wx.None) { t.MaxLing = MathUtil.JsRound(T.REALMS[r].Ling * sp.LingK); t.Ling = t.MaxLing; t.FlWxCd = FuluTune.TroopWxFirst; }
             t.Yaw = A.Yaw; t.FlAtkCd = .4f + Rng.Next() * .6f;
             A.FlTroops.Add(t);
             Burst(t.Chest, yin ? 0xb8c8a0 : 0xffd860, 14, 4, .6f, .7f);
             return t;
         }
 
-        /// <summary>坛前成阵的排: 天兵在前 2.4 米, 神将在天兵身后半步(顶上去时比天兵快), 雷将在坛后 1.4 米。</summary>
+        /// <summary>坛前成阵的排: 护坛兵在前 2.4 米, 神将在护坛兵身后半步(顶上去时比护坛兵快), 雷兵在坛后 1.4 米。</summary>
         static float FlRow(FlTroop k) => k == FlTroop.Shield ? 2.4f : k == FlTroop.General ? 1.2f : -1.4f;
 
         /// <summary>兵马散去(被打散 / 收兵 / 犯戒): 当场标死, 下一帧从场上清掉。</summary>
@@ -295,9 +374,10 @@ namespace Qingyun.Core
             if (shattered) Sfx("shatter");
             _flRemove.Add(t);
             t.Summoner?.FlTroops.Remove(t);
+            if (t.FlHeavenOf != null) { t.FlHeavenOf.FlTroops.Remove(t); Events.FuluHeaven(t, false); }      // 上坛天将(不是幻影, 没有 Summoner)
         }
 
-        /// <summary>伤害钩子(Sim.Hooks.cs, 在 FengyuDamage 之后): 天兵正面举盾减伤; 兵马致命一击直接散去(不走 KillActor, 不算击杀)。</summary>
+        /// <summary>伤害钩子(Sim.Hooks.cs, 在 FengyuDamage 之后): 护坛兵 / 神将正面举盾减伤; 兵马致命一击直接散去(不走 KillActor, 不算击杀)。上坛天将是修士, 不走这里。</summary>
         float FuluDamage(Actor B, float dmg, Vec3 from)
         {
             if (dmg <= 0 || B.FlKind == FlTroop.None) return dmg;
@@ -347,6 +427,7 @@ namespace Qingyun.Core
             var M = A.Summoner; var sp = FuluTune.Of(A.FlKind); A.ShieldUp = false; A.WantLand = false; A.WantDash = false;
             if (!A.Fly) { A.Fly = true; A.OnGround = false; }
             if (A.FlAtkCd > 0) A.FlAtkCd -= dt;
+            if (A.FlWxCd > 0) A.FlWxCd -= dt;
             bool riot = A.FlRiotT > 0;
             if (riot) { A.FlRiotT -= dt; if (A.FlRiotT <= 0) { FlDisperse(A, true); A.Mv = Vec3.Zero; return; } }
             bool yin = FuluTune.IsYin(A.FlKind);
@@ -381,6 +462,7 @@ namespace Qingyun.Core
                         if (A.FlAtkCd <= 0 && A.Stagger <= 0 && HbDist(A, T2) < sp.Reach) { FlMelee(A, T2, sp); A.FlAtkCd = sp.Cd * Rng.Range(.9f, 1.1f); }
                     }
                     else goal = slot;
+                    if (A.FlWx != Wx.None && A.FlWxCd <= 0) FlTroopWx(A, M, T2);      // 中坛神将: 五行神通(基础五行诀的「放」)
                 }
                 else
                 {
@@ -401,7 +483,7 @@ namespace Qingyun.Core
         }
 
         /// <summary>
-        /// 兵马的目标(每 .4~.65 秒重选): 令(五雷符所指) / 勾魂所指优先; 天兵、雷将只认坛周的、近的先打(修士优先于兵马);
+        /// 兵马的目标(每 .4~.65 秒重选): 令(五雷符所指) / 勾魂所指优先; 护坛兵、雷兵、神将只认坛周的、近的先打(修士优先于兵马);
         /// 骨卒专咬气血比例最低的(主人 30 米内)。乱咬(主人死后): 身边 12 米内谁都咬, 不分敌我。
         /// </summary>
         Actor FlPick(Actor A, Actor M, bool riot)
@@ -449,7 +531,7 @@ namespace Qingyun.Core
             return true;
         }
 
-        /// <summary>天兵出戟 / 骨卒扑咬(贴身一下, 不是飞行法宝)。骨卒造成的伤害抵欠债; 咬死修士 = 契成, 欠债清零。</summary>
+        /// <summary>护坛兵出戟 / 神将挥鞭 / 骨卒扑咬(贴身一下, 不是飞行法宝)。骨卒造成的伤害抵欠债; 咬死修士 = 契成, 欠债清零。</summary>
         void FlMelee(Actor A, Actor B, FuluTune.TroopSpec sp)
         {
             var M = A.Summoner; float k = sp.DmgK; bool yin = FuluTune.IsYin(A.FlKind);
@@ -466,6 +548,47 @@ namespace Qingyun.Core
                 M.FlDebt = MathF.Max(0, M.FlDebt - raw);
                 if (cult && B.Dead && M.FlDebt > 0) { M.FlDebt = 0; Text(M.Chest, "契成 · 债清", "stun"); }
             }
+        }
+
+        /// <summary>中坛兵马会五行(WxCanUse 放行它们, Sim.Wuxing.cs): 有五行、不是乱咬中的阴兵。</summary>
+        public static bool FlTroopWxOk(Actor A) => A != null && A.FlKind != FlTroop.None && A.FlWx != Wx.None && A.FlRiotT <= 0;
+
+        /// <summary>
+        /// 中坛兵马的五行神通: 用基础五行诀的「放」(Sim.Wuxing.Cast.cs WxCast), 敌我同一套规则——付同样的法力、走同样的飞行 / 命中 / 定身 / 点燃 / 土墙 / 回血。
+        /// 这一行养在体内(FlWx, 按召唤者门派), 不摄取: 出手那一刻把它当作身前的一团放出去(白板, 不化)。放完冷却 FuluTune.TroopWxCd 秒。
+        /// 怎么用(兵马的本能, 不是规则): 金 / 木 / 火打当前目标(要是修士; 木的定身只定得住脚踏实地的, 目标腾空就不放), 在这一行射程的 85% 内;
+        /// 水给 60% 气血以下的自己人(施法者、同坛兵马、自己)回血; 土在目标 5~25 米时朝它立墙。
+        /// </summary>
+        void FlTroopWx(Actor A, Actor M, Actor T2)
+        {
+            var el = A.FlWx; if (A.Stagger > 0 || A.WxEl != Wx.None) return;
+            float cost = WX.CastCost.TryGetValue(el, out var c) ? c : 5;
+            if (A.Ling < cost) { A.FlWxCd = .5f; return; }
+            Actor tgt = null; Vec3 aim = A.Chest;
+            bool foe = T2 != null && FuluFoe(T2) && T2.Team != A.Team && !T2.Hid;
+            float d = foe ? A.Chest.DistanceTo(T2.Chest) : 999;
+            switch (el)
+            {
+                case Wx.Water:
+                    {
+                        float best = .6f;
+                        void Try(Actor B) { if (B == null || B.Dead || B.Gone || B.MaxHp <= 0 || B.Chest.DistanceTo(A.Chest) > WX.HealRange || B.WxHealT > 0) return; float f = B.Hp / B.MaxHp; if (f < best) { best = f; tgt = B; } }
+                        Try(A); if (M != null) { Try(M); foreach (var t in M.FlTroops) Try(t); }
+                        if (tgt == null) return;
+                        aim = tgt.Chest; break;
+                    }
+                case Wx.Earth: if (!foe || d < 5 || d > 25) return; tgt = T2; aim = T2.Chest; break;
+                default:
+                    {
+                        float range = el == Wx.Metal ? WX.NeedleRange : el == Wx.Wood ? WX.VineRange : WX.FireRange;
+                        if (!foe || d > range * .85f || (el == Wx.Wood && T2.Fly)) return;
+                        tgt = T2; aim = T2.Chest; break;
+                    }
+            }
+            A.WxEl = el; A.WxForm = WxForm.Plain; A.WxN = 1; A.WxAmt = 1; A.WxHoldT = WX.HoldT;      // 体内的一团, 当场放
+            bool ok = WxCast(A, tgt, aim);
+            if (!ok) { A.WxEl = Wx.None; A.WxN = 0; A.WxAmt = 0; A.WxHoldT = 0; }
+            A.FlWxCd = ok ? FuluTune.TroopWxCd : .5f;
         }
 
         // ================= 符 =================
@@ -497,7 +620,7 @@ namespace Qingyun.Core
             return true;
         }
 
-        /// <summary>落雷预警: kind 0 = 五雷符, 1 = 雷将掌心雷。落点 = 起手时目标的胸口(走开就躲得掉)。</summary>
+        /// <summary>落雷预警: kind 0 = 五雷符, 1 = 雷兵掌心雷。落点 = 起手时目标的胸口(走开就躲得掉)。</summary>
         void FlBolt(Actor owner, Actor caster, Actor tgt, byte kind, float warn, float r, float dmg)
         {
             var s = new FlShot { Kind = kind, Owner = owner, Caster = caster, Tgt = tgt, Team = owner.Team, P = tgt.Chest, T = warn, R = r, Dmg = dmg };
@@ -572,7 +695,14 @@ namespace Qingyun.Core
             if (A.FlSummonCd > 0) A.FlSummonCd = MathF.Max(0, A.FlSummonCd - dt);
             if (A.FlTalCd > 0) A.FlTalCd = MathF.Max(0, A.FlTalCd - dt);
             if (A.FlOrderT > 0) { A.FlOrderT -= dt; if (A.FlOrderT <= 0) A.FlOrder = null; }
-            for (int i = A.FlTroops.Count - 1; i >= 0; i--) { var t = A.FlTroops[i]; if (t.Dead && !_flRemove.Contains(t)) FlDisperse(t, true); }      // 罡风/倒塌等直接 KillActor 的
+            for (int i = A.FlTroops.Count - 1; i >= 0; i--) { var t = A.FlTroops[i]; if (t.Dead && !_flRemove.Contains(t)) FlDisperse(t, true); }      // 罡风/倒塌等直接 KillActor 的(上坛天将被打死也走这里)
+            for (int i = A.FlTroops.Count - 1; i >= 0; i--)
+            {   // 上坛天将: 留坛时限到了就回天; 否则刷新跟随圈(只在坛周作战)
+                var h = A.FlTroops[i]; if (h.FlHeavenOf != A || h.Dead) continue;
+                h.FlLifeT -= dt;
+                if (h.FlLifeT <= 0) { Text(h.Chest, "天将回天", "stun"); FlDisperse(h, false); }
+                else FlHeavenTether(h, A);
+            }
             bool down = A.Dead || A.Gone;
             if (A.FlCastT > 0)
             {

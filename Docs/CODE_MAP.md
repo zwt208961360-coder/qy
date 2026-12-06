@@ -126,7 +126,7 @@
 | 8 | `ChandingAbsorb` | Sim.XSkill.cs | 禅定罩先吸收 |
 | 9 | `XindengDamage` | Sim.Xindeng.cs | 金刚定减伤 |
 | 10 | `FengyuDamage` | Sim.Fengyu.cs | 听雨诀加伤；鸟妖一碰就碎 |
-| 11 ⛔ | `FuluDamage` | Sim.Fulu.cs | 天兵正面减伤 / 兵马一击散 |
+| 11 ⛔ | `FuluDamage` | Sim.Fulu.cs | 护坛兵正面减伤 / 兵马一击散 |
 | 12 | `WudaoDamage` | Sim.Wudao.cs | 护体罡气以真气代受 |
 | 13 | `ChantuiDamage` | Sim.NewFabao.cs | 蝉蜕衣代受重击 |
 
@@ -291,12 +291,15 @@ Game 层在各 `GameApp.*.cs` 里接这些回调（见第三节各关）。
 | 项 | 位置 |
 |---|---|
 | 规则 | `Core/Sim/Sim.Fulu.cs`：`FuluTune`、`StartSummon`、`PlantAltar`、`StartPact/OpenPact`、`FuluSettle`、`SpawnTroop`、`FlTroopStep`、`CastWulei`、`CastGouhun`、`UpdateFulu`、`FlCasterTick` |
-| 固定坛 | `Core/Sim/Sim.Fulu.Site.cs`：`FlSite`、`PlaceFuluAltar`（关卡摆坛入口；在非皇城文件里没找到调用方，待核）、`FuluSiteFor`、`FlSiteDamage`、`FlSiteFriendly`、`FlSitesTick`、`FlSiteSteer` |
-| 挂点 | Step（`UpdateFulu`）、`UpdateEnemies`（`FuluDrive` 接管兵马、`FuluSteer`）、`HookIncomingDamage`（`FuluDamage`）、`HookThink`（`AiFulu`）、`HitsCollider`（`FlSiteFriendly`）、`DamageStructure`（`FlSiteDamage`） |
+| 三坛兵马 | 中坛：护坛兵 / 雷兵 / 神将（枚举内部名仍是 `FlTroop.Shield/Thunder/General`，外观 `fl_shield/fl_thunder/fl_general`）；下坛：骨卒 / 影卒（`Bone/Shade`）；上坛：天将（不是 `FlTroop`，是真修士） |
+| 神将五行 | `FuluTune.SectWx` / `WxOf`（门派→五行表）、`TroopSpec.WxOk/LingK`；`SpawnTroop` 给 `FlWx` 和法力；`FlTroopStep` → `FlTroopWx`（借 `WxCast` 放一招）；`WxCanUse` 对兵马只放行 `FlTroopWxOk` 的（Sim.Wuxing.cs） |
+| 上坛天将 | `FuluTune.Heaven*`（数量 / 留多久 / 冷却 / 技巧 / 法宝 `HeavenLoadout`）；`PlantAltar` 里 `ShangtanReady(site)` 为真才 `SpawnHeaven`（修士白板 + 修士 AI + `FlHeavenTether` 拴坛）；`FlCasterTick` 管到时回天；`FlDisperse` 跟兵马一起散；Actor 字段 `FlHeavenOf/FlLifeT` |
+| 固定坛 | `Core/Sim/Sim.Fulu.Site.cs`：`FlSite`（`Shangtan` 能请上坛、`ShangReadyT` 冷却）、`PlaceFuluAltar(..., string name = null, bool shangtan = false)`（关卡摆坛入口；调用方在皇城 `Sim.Evil5.Tactics.cs`）、`FuluSiteFor`、`FlSiteDamage`、`FlSiteFriendly`、`FlSitesTick`、`FlSiteSteer` |
+| 挂点 | Step（`UpdateFulu`）、`UpdateEnemies`（`FuluDrive` 接管兵马、`FuluSteer`）、`HookIncomingDamage`（`FuluDamage`）、`HookThink`（`AiFulu`）、`HitsCollider`（`FlSiteFriendly`）、`DamageStructure`（`FlSiteDamage`）、`WxCanUse`（`FlTroopWxOk`） |
 | 数值 | `FuluTune`（Sim.Fulu.cs 开头）、`Core/Data/Tuning.Fulu.cs`（心法盟威箓 / 冥契） |
 | 在哪关出场 | 观星楼 `GxCadre`（禁军龙虎坛什长、黑甲军冥约会什长）；皇城（另一子代理负责） |
-| 画面 | `Game/GameEvents.Fulu.cs`、`FuluFx.cs`、`Hud.Fulu.cs`；按键 `Control.cs` |
-| 测试 / 文档 | `FuluTests`、`FuluSiteTests`；[SETTINGS_符箓门派.md](<SETTINGS_符箓门派.md>) |
+| 画面 | `Game/GameEvents.Fulu.cs`、`FuluFx.cs`（天将光环 `OnHeaven/HeavenUpdate`）、`Hud.Fulu.cs`；外观 `Views.cs` / `CharModels.cs` 的 `fl_heaven`；按键 `Control.cs` |
+| 测试 / 文档 | `FuluTests`、`FuluSiteTests`、`FuluTierTests`（三坛名字、神将五行、天将白板、只有标了的坛出天将）；[SETTINGS_符箓门派.md](<SETTINGS_符箓门派.md>) |
 
 ### 2.7 凡人兵（`Sim.Mortal.cs`）
 
@@ -342,7 +345,7 @@ Core 只调 `SimEvents` 的虚函数，Game 层 `GameEvents`（partial）覆写�
 | `Core/Sim/Events.cs` | `FloatText/Sfx/Burst/Hitstop/Shake/Bark/Banner/Hint/QiShell/ActorKilled/PlayerDefeated/StructureChanged/StructureHit/Flare`；血池 `FormationHit/FormationBroken/FormationWarn/YuanyingArrive/EvilBreakthrough`；禁制 `SealHit/SealBroken` | `Game/GameEvents.cs`（全部覆写；`Burst` 不在本表核对范围，待核） |
 | `Events.Fengyu.cs` | `PiaoyaoStart/Youming*/FabaoShatter/PhantomSpawn/PhantomFade` | `GameEvents.Fengyu.cs` |
 | `Events.Xindeng.cs` | `XdSealCast/XdSealFire/XdSealEnd/XdRoar/XdVajra/XdLampReflect/XdBurn/XdLampOut` | `GameEvents.Xindeng.cs` |
-| `Events.Fulu.cs` | `FuluCast/FuluAltar/FuluSite/FuluWarn/FuluStrike` | `GameEvents.Fulu.cs` |
+| `Events.Fulu.cs` | `FuluCast/FuluAltar/FuluSite/FuluWarn/FuluStrike/FuluHeaven` | `GameEvents.Fulu.cs` |
 | `Events.Wuxing.cs` | `WxDrawStart/WxCast/WxHit/WxIgnite/WxWallRaised…` | **没有覆写**（`WuxingFx.cs` 直接读 Sim） |
 | `Events.Bodies.cs` | `WeaponBlocked/WeaponSlipped` | **没有覆写** |
 

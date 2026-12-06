@@ -188,6 +188,41 @@ namespace Qingyun.Game
             }
         }
 
+        // ---------------- 上坛天将的光(Sim.Fulu.cs SpawnHeaven): 背后一圈竖着的金色背光 + 脚下一圈金光, 跟着人走; 回天 / 打散就收 ----------------
+        class HeavenV { public Piece Back, Foot; }
+        readonly Dictionary<Actor, HeavenV> _heaven = new Dictionary<Actor, HeavenV>();
+        static readonly Color HeavenGold = new Color(1f, .9f, .5f, 1);
+
+        public void OnHeaven(Actor a, bool on)
+        {
+            if (a == null) return;
+            if (!on) { if (_heaven.TryGetValue(a, out var o)) { Destroy(o.Back.Go); Destroy(o.Foot.Go); _heaven.Remove(a); } return; }
+            if (_heaven.ContainsKey(a)) return;
+            var v = new HeavenV { Back = Make("fulu_heaven_halo", RingN), Foot = Make("fulu_heaven_foot", RingN) };
+            v.Back.Lr.loop = true; v.Back.Lr.widthMultiplier = .07f; v.Foot.Lr.widthMultiplier = .09f;
+            SetCol(v.Back, HeavenGold, .9f); SetCol(v.Foot, HeavenGold, .6f);
+            v.Back.Go.SetActive(true); v.Foot.Go.SetActive(true);
+            _heaven[a] = v;
+        }
+
+        void HeavenUpdate()
+        {
+            if (_heaven.Count == 0) return;
+            List<Actor> gone = null;
+            foreach (var kv in _heaven)
+            {
+                var a = kv.Key; var v = kv.Value;
+                if (a.Gone || a.Dead) { if (gone == null) gone = new List<Actor>(); gone.Add(a); continue; }
+                Vector3 chest = U.V(a.Chest), fwd = new Vector3(Mathf.Sin(a.Yaw), 0, Mathf.Cos(a.Yaw)), right = new Vector3(fwd.z, 0, -fwd.x);
+                Vector3 c = chest + Vector3.up * .75f - fwd * .35f; float r = .62f + .04f * Mathf.Sin(Time.time * 4f);
+                for (int i = 0; i < RingN; i++) { float t = i * Mathf.PI * 2 / RingN; v.Back.Lr.SetPosition(i, c + (right * Mathf.Cos(t) + Vector3.up * Mathf.Sin(t)) * r); }
+                Ring(v.Foot.Lr, U.V(a.Pos) + Vector3.up * .06f, 1.1f + .1f * Mathf.Sin(Time.time * 3f));
+                SetCol(v.Back, HeavenGold, .75f + .2f * Mathf.Sin(Time.time * 5f)); SetCol(v.Foot, HeavenGold, .4f + .15f * Mathf.Sin(Time.time * 3f));
+                if (Random.value < .08f) Burst(chest + new Vector3(Random.Range(-.5f, .5f), Random.Range(-.6f, .9f), Random.Range(-.5f, .5f)));
+            }
+            if (gone != null) foreach (var a in gone) OnHeaven(a, false);
+        }
+
         void Burst(Vector3 at)
         {
             var p = Take(); p.Mode = 2; p.T = 0; p.Life = .6f; p.C = new Color(.8f, .8f, .75f, 1); p.R = .15f; p.At = at; p.Lr.widthMultiplier = .03f; Ring(p.Lr, at + Vector3.up * Random.Range(0f, .6f), .12f + Random.value * .1f); SetCol(p, p.C, .5f); p.Go.SetActive(true);
@@ -197,6 +232,7 @@ namespace Qingyun.Game
         {
             float dt = Time.deltaTime;
             SitesUpdate();
+            HeavenUpdate();
             for (int i = 0; i < PoolN; i++)
             {
                 var p = _pool[i]; if (p == null || !p.Go.activeSelf) continue;
