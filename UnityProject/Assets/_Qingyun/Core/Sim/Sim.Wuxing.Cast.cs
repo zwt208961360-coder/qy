@@ -408,7 +408,10 @@ namespace Qingyun.Core
         }
 
         // ================= AI =================
-        bool WxThreatened(Actor A)
+        bool WxThreatened(Actor A) => WxIncoming(A) || WxPressed(A);
+
+        /// <summary>有来剑: 14 米内有敌方飞行法宝正朝自己来。</summary>
+        bool WxIncoming(Actor A)
         {
             foreach (var w in Weapons)
             {
@@ -416,6 +419,12 @@ namespace Qingyun.Core
                 Vec3 d = A.Chest - w.Pos; float l = d.Length; if (l > 14 || l < 1e-3f) continue;
                 if (d.Dot(w.Dir) / l > .5f) return true;
             }
+            return false;
+        }
+
+        /// <summary>被逼近 / 被围: AiSafeR 米内有敌方修士, 或两倍距离内有两个。</summary>
+        bool WxPressed(Actor A)
+        {
             int near = 0;      // 被逼近 / 被围: 站着摄那一下就是送
             foreach (var B in Actors)
             {
@@ -430,8 +439,8 @@ namespace Qingyun.Core
         static bool WxMelee(Actor A) => A.Loadout.Swords > 0 || A.Loadout.Pestle;
 
         /// <summary>
-        /// AI 一步(AiWuxing 每 AiThink 秒调一次): 手里有就用, 没有且空闲、身边真有来源就摄。
-        /// 选来源: 残血或队友残血 → 水; 近战派(飞剑/金刚杵) → 金(附锋锐); 对面躲在部件旁边或举着盾 → 火/金; 本行心法 → 加分; 慢的来源和远的扣分。
+        /// AI 一步(AiWuxing 每 AiThink 秒调一次): 手里有就用; 没有时**平时不摄**, 局面里有明确的对策(WxAiCounter)且身边真有对应的来源才摄那一行(与体内五行是否同一行无关)。
+        /// 摄取效率低、效果差, 停下来摄那一下的法力和时间不如出本门的招; 有对策时才值得(2026-12-06 策划定)。
         /// </summary>
         public void WxAiStep(Actor A, Actor T2)
         {
@@ -448,33 +457,91 @@ namespace Qingyun.Core
             if (holding)
             {
                 // 和体内五行同一行的一团留着给妙诀/掌诀吃加成(快散了才照常放/附; 火悬着耗法力, 不留); 不同行照常放/附
-                bool keep = hasSkill && WxSkillBoostable(A, inner) && A.WxEl != Wx.Fire && A.WxHoldT > 3;
+                // 手里这团眼下正对得上一条对策(残血要治、要立墙…)就照常用, 不留
+                bool keep = hasSkill && WxSkillBoostable(A, inner) && A.WxEl != Wx.Fire && A.WxHoldT > 3 && WxAiCounter(A.WxEl, A.WxForm, WxAiSituation(A, T2, tOk, dT)) <= 0;
                 if (!keep && A.ZhefuT <= 0) WxAiUse(A, T2, tOk, dT);      // 蛰伏中可以摄, 不出手
                 return;
             }
             if (tOk && T2.Realm <= 0) return;      // 正对着凡人: 一剑就倒, 不值得停下来摄
-            if (A.WxPend != Wx.None || Time - A.WxEmptyT < WX.AiGap || A.Ling < WX.DrawCost + WxAiKeep(A) || WxThreatened(A)) return;
+            if (A.WxPend != Wx.None || Time - A.WxEmptyT < WX.AiGap || A.Ling < WX.DrawCost + WxAiKeep(A) || WxPressed(A)) return;
+            var sit = WxAiSituation(A, T2, tOk, dT);
+            if (!sit.Any) return;      // 平时不摄: 局面里没有对策
+            bool incoming = WxIncoming(A);      // 有来剑: 只为立土墙摄, 别的都不摄
+            if (incoming && !sit.Wall) return;
             if (WxRng.Next() > .35f + .5f * sk) return;
             var L = WxSources(A); if (L.Count == 0) return;
-            bool hurt = A.Hp < A.MaxHp * .55f || WxHurtAlly(A, .5f) != null, melee = WxMelee(A);
-            bool covered = tOk && (T2.ShieldUp || WxNearParts(T2.Chest, 8) >= 2);
             WxSrc best = null; float bs = -99;
             foreach (var s in L)
             {
                 if (s.Kind == WxSrcKind.Part && !s.Slow) continue;      // AI 不摄会掉耐久的部件(门、梯、柱、灯塔、阵眼…分不清是谁家的, 摄了会拆自家的阵、惊动守军); 只摄打不坏的部件、地面、雾、残骸
-                if (s.Kind == WxSrcKind.Mist && s.Mist.Team == A.Team) continue;      // 自家的雾(邪修在里面回蓝、藏身)不去抽; 抽敌人的雾正好破雾
+                if (s.Kind == WxSrcKind.Mist && s.Mist.Team == A.Team) continue;      // 自家的雾(邪修在里面回蓝、藏身)不去抽
                 if (s.Kind == WxSrcKind.Air) continue;      // 空气那一点不值得停下来摄
-                if (hasSkill && s.El != inner.El) continue;      // 带妙诀/掌诀的: 法力先紧着这两招, 只摄与体内五行同一行的(留着吃加成); 摄别的行再放/附, 法力就挤掉了本门的招(驰援守阵邪修、邪四代打都因此漂移)
-                float sc = s.El == Wx.Fire ? 1.2f : s.El == Wx.Metal ? 1f : s.El == Wx.Wood ? 1f : s.El == Wx.Earth ? .7f : .6f;
-                if (s.El == Wx.Water && hurt) sc += 3;
-                if (melee && s.El == Wx.Metal) sc += 1.5f;
-                if (covered && (s.El == Wx.Fire || s.El == Wx.Metal)) sc += s.El == Wx.Fire ? 2 : 1;
-                if (WxAffinityOf(A, s.El, out _)) sc += 1.5f;
+                var f = WxFormOf(A, s.El);      // 摄到手会化成什么样(雾都的水化雾、心灯庙的火化灯火…), 对策按化后的效果算
+                if (incoming && !(s.El == Wx.Earth && f == WxForm.Plain)) continue;
+                float sc = WxAiCounter(s.El, f, sit); if (sc <= 0) continue;      // 对不上眼下对策的行不摄(同一行也不例外)
+                if (WxAffinityOf(A, s.El, out _)) sc += 1.5f;      // 本行心法: 摄得快、一团次数多
                 if (s.Slow) sc -= .4f;
                 sc -= s.Dist / 30 + WxRng.Next() * .3f;
                 if (sc > bs) { bs = sc; best = s; }
             }
             if (best != null) WxStartDraw(A, best);
+        }
+
+        /// <summary>AI 看局面: 现在有哪几条对策(WxAiCounter 用)。都复用原有的判断与门槛。</summary>
+        struct WxAiSit
+        {
+            /// <summary>对面躲着(雾里/蛰伏), 或自己人在敌方雾里 → 灯火照见。</summary>
+            public bool Hidden;
+            /// <summary>自己 55% 血以下 / 治疗距离内有队友 50% 血以下 → 水团; SelfHurt = 只算自己(雾都化雾回血只回雾里的自己)。</summary>
+            public bool Hurt, SelfHurt;
+            /// <summary>要掩体: 有来剑或自己 60% 血以下, 对面 6~45 米(同土墙「放」的条件)。</summary>
+            public bool Wall;
+            /// <summary>对面举盾, 或靠着两件以上木构部件 → 火(点着绕过盾, 火打木构 ×3)。</summary>
+            public bool Covered;
+            public bool Any => Hidden || Hurt || Wall || Covered;
+        }
+
+        WxAiSit WxAiSituation(Actor A, Actor T2, bool tOk, float dT) => new WxAiSit
+        {
+            Hidden = WxFoeHidden(A, T2),
+            SelfHurt = A.Hp < A.MaxHp * .55f,
+            Hurt = A.Hp < A.MaxHp * .55f || WxHurtAlly(A, .5f) != null,
+            Wall = tOk && dT > 6 && dT < 45 && (A.Hp < A.MaxHp * .6f || WxIncoming(A)),
+            Covered = tOk && (T2.ShieldUp || WxNearWood(T2.Chest, 8) >= 2),
+        };
+
+        /// <summary>
+        /// 这一行(化后的样子)对不对得上眼下的对策: 返回打分, 0 = 对不上(不摄)。只用已经做了的效果:
+        /// 灯火 —— 照见(对面躲雾里/蛰伏、自己人在敌雾里), 灯下回血(残血); 水 —— 水团回血(残血); 雾(雾都) —— 自家雾里回血(自己残血);
+        /// 土 —— 土墙(要掩体); 火 —— 点着(对面举盾或靠着木构)。金、木、风、雨、剑芒没有对应的对策, 平时不摄。
+        /// </summary>
+        static float WxAiCounter(Wx el, WxForm f, WxAiSit s)
+        {
+            switch (f)
+            {
+                case WxForm.Lamp: return s.Hidden ? 3 : s.Hurt ? 2 : 0;
+                case WxForm.Fog: return s.SelfHurt ? 2 : 0;
+                case WxForm.Plain:
+                    if (el == Wx.Water && s.Hurt) return 3;
+                    if (el == Wx.Earth && s.Wall) return 2;
+                    if (el == Wx.Fire && s.Covered) return 2;
+                    return 0;
+            }
+            return 0;
+        }
+
+        /// <summary>对面躲着: 锁定的对手或 30 米内的敌方修士躲在雾里(不是自家这边的雾)或蛰伏; 或自己/治疗距离内的队友身在敌方的雾里。</summary>
+        bool WxFoeHidden(Actor A, Actor T2)
+        {
+            foreach (var B in Actors)
+            {
+                if (B.Dead || B.Gone || B.Realm <= 0 || B.Phantom || B.DecoyOf != null) continue;
+                float d = B.Chest.DistanceTo(A.Chest);
+                if (B.Team == A.Team) { if (d <= WX.HealRange && B.InMist != null && B.InMist.Team != A.Team) return true; continue; }
+                if (d > 30 && B != T2) continue;
+                if ((B.InMist != null && B.InMist.Team != A.Team) || B.ZhefuT > 0) return true;
+            }
+            return false;
         }
 
         /// <summary>AI 摄之前要留着的法力: 最大法力的 AiReserve; 带幽冥刺的(风雨楼)留够蓄满幽冥刺再多一成, 带判书的再加判书的法力——本门的杀招优先。</summary>
@@ -513,14 +580,14 @@ namespace Qingyun.Core
             return best;
         }
 
-        int WxNearParts(Vec3 p, float r)
+        /// <summary>p 周围 r 米内的木构部件件数(火点得着、对木构耐久 ×3; 砖石、石柱不算)。</summary>
+        int WxNearWood(Vec3 p, float r)
         {
-            if (Env.Structures == null || Env.Structures.Count == 0) return Env.Colliders.Count > 0 ? WxNearPillars(p, r) : 0;
+            if (Env.Structures == null || Env.Structures.Count == 0) return 0;
             int n = 0; var ids = Nearby(p.X, p.Z, r); var seen = new HashSet<Structure>();
-            foreach (int id in ids) { var s = Grid.Owner[id]; if (s != null && s.State != StructState.Destroyed && seen.Add(s) && BoxNearest(Grid.Box[id], p).DistanceTo(p) <= r) n++; }
-            return n + WxNearPillars(p, r);
+            foreach (int id in ids) { var s = Grid.Owner[id]; if (s != null && s.State != StructState.Destroyed && Wuxing.OfPart(s) == Wx.Wood && seen.Add(s) && BoxNearest(Grid.Box[id], p).DistanceTo(p) <= r) n++; }
+            return n;
         }
-        int WxNearPillars(Vec3 p, float r) { int n = 0; foreach (var k in Env.Colliders) { float dx = p.X - k.X, dz = p.Z - k.Z; if (MathF.Sqrt(dx * dx + dz * dz) - k.R <= r) n++; } return n; }
 
         void WxAiUse(Actor A, Actor T2, bool tOk, float dT)
         {
@@ -542,7 +609,7 @@ namespace Qingyun.Core
             }
             if (f == WxForm.Lamp)
             {
-                bool hidden = tOk && (T2.InMist != null || T2.ZhefuT > 0 || T2.Hid);
+                bool hidden = WxFoeHidden(A, T2) || (tOk && T2.Hid);      // 同摄灯火的对策: 对面躲雾里/蛰伏, 或自己人在敌雾里
                 if (canCast && (WxHurtAlly(A, .75f) != null || hidden)) WxCast(A, A, A.Chest);
                 else if (canImbue && tOk && (late || melee)) WxImbue(A);
                 return;

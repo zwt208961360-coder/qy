@@ -33,7 +33,7 @@ namespace Qingyun.Core.Tests
         }
         static StoryLines _se5;
 
-        public struct Result { public bool Win; public string How; public float T, DomeT, GateT, RetreatT, StepMs, StepMaxMs, HallK; public int Phase, Actors, AtkLeft, DefFallen, Rein, MortalsLeft; public float HpK; }
+        public struct Result { public bool Win; public string How; public float T, DomeT, GateT, RetreatT, StepMs, StepMaxMs, HallK; public int Phase, Actors, AtkLeft, DefFallen, Rein, MortalsLeft; public float HpK; public string Wx; }
 
         static float HD(Vec3 a, Vec3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return MathF.Sqrt(dx * dx + dz * dz); }
         /// <summary>代打拆殿: 先打殿前还立着的檐柱(断一半就垮), 柱子打完打殿门 / 前檐墙。</summary>
@@ -110,6 +110,7 @@ namespace Qingyun.Core.Tests
             }
             r.T = t; r.Win = won; r.How = won ? "win" : P.Dead ? "died_p" + E.Phase : fail != null ? E.Fail : "timeout";
             r.Phase = E.Phase; r.Actors = sim.Actors.Count; r.AtkLeft = E.AttackersAlive; r.DefFallen = E.DefFallen; r.Rein = E.ReinArrived; r.HpK = P.Hp / P.MaxHp;
+            r.Wx = $"主角摄{P.WxDraws}放{P.WxCasts}附{P.WxImbues} 全场摄{sim.Actors.Sum(a => a.WxDraws)}";      // 五行诀用量(2026-12-06 有对策才摄)
             r.MortalsLeft = sim.Evil5Mortals?.M.Alive(false) ?? 0; r.HallK = sim.HallIntegrity;
             r.StepMs = (float)(tot / Math.Max(1, steps)); r.StepMaxMs = (float)worst;
             return r;
@@ -134,7 +135,7 @@ namespace Qingyun.Core.Tests
             for (int i = 0; i < n; i++)
             {
                 var r = rs[i]; if (r.Win) wins++; how.TryGetValue(r.How, out int c); how[r.How] = c + 1;
-                sb.AppendLine($"seed {5000 + i * 13}: {(r.Win ? "WIN " : "LOSS")} {r.How,-10} t={r.T,5:0}s dome={r.DomeT,4:0} gate={r.GateT,4:0} ret={r.RetreatT,4:0} hall={r.HallK:0.00} mortals={r.MortalsLeft} ph={r.Phase} atkLeft={r.AtkLeft} defFallen={r.DefFallen} rein={r.Rein} actors={r.Actors} hp={r.HpK:0.00} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms");
+                sb.AppendLine($"seed {5000 + i * 13}: {(r.Win ? "WIN " : "LOSS")} {r.How,-10} t={r.T,5:0}s dome={r.DomeT,4:0} gate={r.GateT,4:0} ret={r.RetreatT,4:0} hall={r.HallK:0.00} mortals={r.MortalsLeft} ph={r.Phase} atkLeft={r.AtkLeft} defFallen={r.DefFallen} rein={r.Rein} actors={r.Actors} hp={r.HpK:0.00} {r.Wx} step={r.StepMs:0.00}ms max={r.StepMaxMs:0.0}ms");
             }
             float rate = wins / (float)n;
             sb.AppendLine($"skill {skill}: win rate {wins}/{n} = {rate:P0}; outcomes {string.Join(", ", how.Select(kv => kv.Key + "=" + kv.Value))}; mean step {rs.Average(x => x.StepMs):0.00}ms (parallel runs)");
@@ -144,7 +145,8 @@ namespace Qingyun.Core.Tests
             // 2026-12-05 攻守修士 AI 敌我同一套(MortalCadreAi) + 修士先打修士(MortalTune.CultFirstR) 之后实测 65%(26/40), 区间随之改为 50%~80%(实测 ±15)。
             // 2026-12-06 按双方战术重做(凡人拆薄弱处 / 门破后援军与撤离 / 拆塌承天殿、毁阵法核心才胜, 核心只认墨寒): 代打照战术走, 实测 HOLD_T 45 → 65%(26/40), 调到 60 → 60%(24/40); 攻方修士改为站罩外正对薄弱处出手(不再隔罩白耗法力)后复测仍 60%(24/40)。
             // 败局: 门破后战死 8、溃散 5、破阵时战死 3。区间 = 实测 ±15。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .65f, .95f);      // 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量、盾阵间距 1.2)后实测 80%(32/40), 区间 = 实测 ±15, 没有为此调任何数值; 之前: 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
+            // 2026-12-06 五行 AI 改为「有对策才摄」(平时不摄; 主角代打几乎不摄, 全场修士一局合计摄 7~20 次)后实测 47.5%(19/40; 前 20 个种子 25%), 区间 = 实测 ±15, 没有为此调任何数值(原 .65~.95)。败局: 第 0 阶段战死 5、第 2 阶段战死 12、溃散 4。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .325f, .625f);      // 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量、盾阵间距 1.2)后实测 80%(32/40), 区间 = 实测 ±15, 没有为此调任何数值; 之前: 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
         }
 
         /// <summary>单线程测一局的 Sim.Step 耗时(开局 90 秒, 约 85+ 角色同场)。</summary>

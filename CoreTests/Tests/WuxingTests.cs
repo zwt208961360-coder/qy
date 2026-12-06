@@ -524,7 +524,81 @@ namespace Qingyun.Core.Tests
             foreach (var id in ids) Assert.Contains("\"" + id + "\"", wire);
         }
 
-        /// <summary>房间 3v3(AI 对 AI): 确实用了五行, 且从没在没摄取的情况下得到元素。</summary>
+        // ---------------- AI: 有对策才摄(2026-12-06) ----------------
+        /// <summary>摆一个我方 AI(本门心法; bare = 去掉法宝, 只看五行决策)在原点, 玩家挪远。</summary>
+        static Actor CounterAi(Sim sim, Actor p, string sect, bool bare)
+        {
+            p.Pos = new Vec3(-60, 0, -60); sim.UpdateBoxes(p);
+            var A = sim.CreateActor(new ActorSpec { Kind = "fighter", Name = sect, Team = Team.Player, Realm = 1, Stage = 2, X = 0, Z = 0, Loadout = Sects.LoadoutOf(sect), Ai = new AiState { Skill = .8f } });
+            Sects.Apply(A, sect); if (bare) A.Loadout = Bare();
+            sim.EnsurePools(A); sim.CalcStats(A); A.Hp = A.MaxHp; A.Ling = A.MaxLing; A.Qi = A.MaxQi;
+            return A;
+        }
+
+        /// <summary>按帧跑(AI 自己每 AiThink 秒想一次五行); AI 钉在原地、法力补满(只看摄不摄、摄哪一行), 其余钉住的人僵直不出手。every 每帧额外改局面。</summary>
+        static void RunAi(Sim sim, Actor A, float sec, Actor[] pin, Action every = null, Func<bool> cond = null)
+        {
+            var a0 = A.Pos;
+            Run(sim, sec, pin, () => { A.Pos = a0; A.Vel = Vec3.Zero; A.Fly = false; A.Ling = A.MaxLing; sim.UpdateBoxes(A); every?.Invoke(); return cond != null && cond(); });
+        }
+
+        /// <summary>没有对策(满血、对面不躲不举盾、没有来剑): 身边各行来源都有(含雾都同一行的水), AI 也不摄。</summary>
+        [Theory]
+        [InlineData("wudu")]
+        [InlineData("qingyun")]
+        [InlineData("xindeng")]
+        public void Ai_does_not_draw_without_a_counter(string sect)
+        {
+            var (sim, p) = W(); Sources(sim); sim.Env.Destructible = false;      // 场景打不坏: 部件都能摄(AI 只摄打不坏的)
+            var A = CounterAi(sim, p, sect, false);
+            var e = Dummy(sim, 0, 20);
+            RunAi(sim, A, 12, new[] { p, e }, () => { A.Hp = A.MaxHp; e.ShieldUp = false; });
+            Assert.Equal(0, A.WxDraws);
+        }
+
+        /// <summary>对面躲在雾里、身边有灯: 心灯庙摄火(化灯火)放灯照见; 同一局面不躲就不摄。</summary>
+        [Fact]
+        public void Ai_draws_lamp_fire_when_foe_hides_in_mist()
+        {
+            var (sim, p) = W(); sim.Env.Destructible = false;
+            Part(sim, StructureKind.Lamp, "灯·测试", -3, 2, 200, .4f, .4f);
+            var A = CounterAi(sim, p, "xindeng", true);
+            var e = Dummy(sim, 0, 18);
+            var m = sim.Mists[0]; m.On = m.Live = true; m.C = new Vec3(0, 1.5f, 18); m.R = 5; m.R2 = 25; m.Life = m.Max = 60; m.Age = 5; m.Owner = e; m.Tier = e.Realm; m.Team = e.Team;
+            bool lamp = false;
+            RunAi(sim, A, 10, new[] { p, e }, () => { m.Life = 60; if (A.WxForm == WxForm.Lamp) lamp = true; }, () => sim.WxZones.Any(z => z.Kind == WxForm.Lamp && z.Owner == A));
+            Assert.True(A.WxDraws >= 1 && lamp, "摄了火(化灯火) draws=" + A.WxDraws);
+            Assert.Contains(sim.WxZones, z => z.Kind == WxForm.Lamp && z.Owner == A);
+        }
+
+        /// <summary>队友残血、身边有井: 青云 AI 摄水(和体内五行剑芒不同行)给队友回血。</summary>
+        [Fact]
+        public void Ai_draws_water_to_heal_a_hurt_ally()
+        {
+            var (sim, p) = W(); sim.Env.Destructible = false;
+            Part(sim, StructureKind.Well, "井·测试", 3, -2, 400, .8f, .8f);
+            var A = CounterAi(sim, p, "qingyun", true);
+            var ally = Dummy(sim, 5, 4, Team.Player); ally.Hp = ally.MaxHp * .35f;
+            var e = Dummy(sim, 0, 25);
+            RunAi(sim, A, 10, new[] { p, e, ally }, null, () => ally.WxHealT > 0);
+            Assert.True(A.WxDraws >= 1, "摄了水");
+            Assert.True(ally.WxHealT > 0, "水团给了队友");
+        }
+
+        /// <summary>对面举盾、身边有灯: 青云 AI 摄火放过去点着他。</summary>
+        [Fact]
+        public void Ai_draws_fire_against_a_raised_shield()
+        {
+            var (sim, p) = W(); sim.Env.Destructible = false;
+            Part(sim, StructureKind.Lamp, "灯·测试", -3, 2, 200, .4f, .4f);
+            var A = CounterAi(sim, p, "qingyun", true);
+            var e = Dummy(sim, 0, 14); A.Target = e;
+            RunAi(sim, A, 10, new[] { p, e }, () => { e.ShieldUp = true; A.Target = e; }, () => e.WxBurnT > 0);
+            Assert.True(A.WxDraws >= 1 && A.WxCasts >= 1, $"摄{A.WxDraws} 放{A.WxCasts}");
+            Assert.True(e.WxBurnT > 0, "点着了举盾的人");
+        }
+
+        /// <summary>房间 3v3(AI 对 AI): 确实用了五行(妙诀/掌诀), 从没在没摄取的情况下得到元素, 且摄得很少(有对策才摄)。</summary>
         [Fact]
         public void Ai_uses_wuxing_in_room_fights_and_never_from_nothing()
         {
@@ -546,6 +620,8 @@ namespace Qingyun.Core.Tests
             Assert.Equal(0, bad);
             // 2026-12-06 妙诀/掌诀随心法修成: 带这两招的 AI 只摄与体内五行同一行的来源(演武场/云海多半没有), 所以不再要求摄取次数; 妙诀/掌诀照用
             Assert.True(uses > 4, "uses=" + uses + " draws=" + draws);
+            // 2026-12-06 有对策才摄: 平时不摄, 两局 12 人次合计摄取不超过 12 次(实测 2 次: 演武场残血/有来剑时摄土)
+            Assert.True(draws <= 12, "draws=" + draws);
         }
     }
 }
