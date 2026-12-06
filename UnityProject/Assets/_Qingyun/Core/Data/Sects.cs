@@ -37,44 +37,55 @@ namespace Qingyun.Core
         }
 
         /// <summary>
-        /// 门派配置模板: 大战里(皇城 Sim.Evil5.cs、驰援 Sim.Rescue.cs)同门派的普通修士按座次轮流取一套, 让场上能看到各种法宝。
+        /// 门派配置模板(2026-12-06 扩充: 策划「各个关卡修士的法宝都得有多样性一些。现在身后都飘着控水珠像复制人」):
+        /// 所有关卡里同门派的非具名修士按出场座次轮流取一套(Sim.ApplyKit; 开战时座次清零, 同一种子同一出场顺序 → 同样的分配), 不改人数、境界、站位。
         /// 每套都只用本门默认配置 + 本门可用法宝(PoolOf)里的件, 都通过 Gear.SlotErrors(不超槽位)。只决定带什么, 不改数值。
-        /// 心灯庙没有新法宝, 三套是在默认配置里取舍侧重(少带的件换不来别的, 所以略弱于默认)。
+        /// 外观靠常驻悬浮物区分(见 Docs/DESIGN_人物与法宝外观差异化.md 末尾): 飞剑 1/2/3 把、控水珠 0/1/2/3 颗、玉盾、护体剑罡、黑煞、金刚杵等。
+        /// 排序有讲究: 雾都、风雨楼「主武器是控水珠」(两颗以上)的放在奇数位, 任意前 n 个里都不超过一半(FabaoVarietyTests 验)。
+        /// 心灯庙没有新法宝, 四套是在默认配置里取舍侧重(少带的件换不来别的, 所以略弱于默认)。
         /// </summary>
         public static readonly Dictionary<string, (string Name, System.Action<Loadout> Edit)[]> Templates = new Dictionary<string, (string, System.Action<Loadout>)[]>
         {
             ["qingyun"] = new (string, System.Action<Loadout>)[]
             {
-                ("三剑齐发", L => { }),                                                           // 默认: 飞剑×3 + 随身剑/玉盾 + 以身合剑 + 剑气/调息/破雾掌/破雾
-                ("重防", L => { L.Guard = false; L.Jiangang = true; }),                           // 玉盾 + 护体剑罡(卸随身剑)
-                ("机动", L => { L.Blink = false; L.Tiyun = true; }),                              // 梯云纵替以身合剑, 剑气照带
+                ("三剑齐发", L => { }),                                                                         // 默认: 飞剑×3 + 随身剑/玉盾 + 以身合剑 + 剑气/调息/破雾掌/破雾
+                ("双剑重防", L => { L.Swords = 2; L.Guard = false; L.Jiangang = true; }),                        // 飞剑×2 + 玉盾 + 护体剑罡(卸随身剑): 顶在前面
+                ("单剑梯云", L => { L.Swords = 1; L.Blink = false; L.Tiyun = true; L.Wave = false; }),           // 飞剑×1 + 梯云纵, 不带剑气: 绕着走、靠破雾与掌
+                ("双剑剑罡", L => { L.Swords = 2; L.Jade = false; L.Jiangang = true; L.Blink = false; L.Tiyun = true; }),      // 飞剑×2 + 随身剑 + 护体剑罡 + 梯云纵 + 剑气: 贴身游斗
+                ("三剑无盾", L => { L.Jade = false; L.Jiangang = true; L.Wave = false; }),                       // 飞剑×3 + 随身剑 + 护体剑罡, 不带玉盾与剑气: 全力放剑
             },
             ["wudu"] = new (string, System.Action<Loadout>)[]
             {
-                ("雾阵汲血", L => { }),                                                           // 默认: 控水珠×2 + 聚云/破雾掌/破雾 + 汲血
-                ("血蝠契爆发", L => L.Xuefu = true),                                               // 加血蝠契: 放蝙蝠 → 汲血吸回来
-                ("破雾远射", L => { L.Mist = false; L.Orb = 3; }),                                 // 不聚云, 第三颗控水珠
+                ("血蝠无珠", L => { L.Orb = 0; L.Xuefu = true; }),                                              // 不带控水珠: 血蝠契 + 破雾 / 破雾掌为主力, 聚云 + 汲血
+                ("雾阵汲血", L => { }),                                                                         // 默认: 控水珠×2 + 聚云/破雾掌/破雾 + 汲血
+                ("单珠血蝠", L => { L.Orb = 1; L.Xuefu = true; }),                                              // 控水珠×1 + 血蝠契: 放蝙蝠 → 汲血吸回来
+                ("三珠远射", L => { L.Mist = false; L.Orb = 3; }),                                              // 不聚云, 控水珠×3
             },
             ["fengyu"] = new (string, System.Action<Loadout>)[]
             {
-                ("飘摇羽灯", L => { }),                                                           // 默认
-                ("幽冥判书", L => L.Panshu = true),                                                // 幽冥刺 + 判书
-                ("匿众蝉蜕", L => { L.Yudeng = false; L.Nizhong = true; L.Qi = false; L.Chantui = true; }),      // 匿众纱替羽灯, 蝉蜕衣替黑煞真气: 游斗
+                ("幽冥判书", L => { L.Orb = 0; L.Panshu = true; }),                                             // 不带控水珠: 幽冥刺 + 判书为主力, 飘摇 + 黑煞
+                ("飘摇羽灯", L => { }),                                                                         // 默认: 控水珠×2 + 飘摇 + 羽灯 + 幽冥刺
+                ("匿众蝉蜕", L => { L.Orb = 1; L.Yudeng = false; L.Nizhong = true; L.Qi = false; L.Chantui = true; }),      // 控水珠×1, 匿众纱替羽灯, 蝉蜕衣替黑煞真气: 游斗
+                ("三珠飘摇", L => { L.Mist = false; L.Orb = 3; }),                                              // 不聚云, 控水珠×3
             },
             ["xindeng"] = new (string, System.Action<Loadout>)[]
             {
-                ("金刚杵控场", L => { }),                                                         // 默认: 金刚杵 + 拈花指/传灯手 + 镇心印/狮子吼/金刚定
+                ("金刚杵控场", L => { }),                                                         // 默认: 金刚杵 + 玉盾 + 拈花指/传灯手 + 镇心印/狮子吼/金刚定
                 ("拈花指贴身", L => { L.Mist = false; L.Seal = false; }),                          // 不聚云不镇心, 贴上去点指、吼、金刚定
                 ("心灯辅助", L => { L.Nianhua = false; L.Roar = false; }),                          // 聚云 + 传灯手 + 镇心印, 远处护持
+                ("无盾金刚", L => { L.Jade = false; L.Palm = false; }),                             // 不带玉盾与传灯手: 金刚杵 + 拈花指 + 狮子吼/金刚定硬碰
             },
         };
+
+        /// <summary>「主武器是控水珠」: 带两颗以上控水珠(单颗的是副手, 主力是别的法宝)。FabaoVarietyTests 用。</summary>
+        public static bool OrbMain(Loadout L) => L != null && L.Orb >= 2;
 
         /// <summary>门派第 i 套模板(按套数取模); 没有模板的门派返回默认配置。</summary>
         public static Loadout Template(string id, int i, out string name)
         {
             var L = LoadoutOf(id); name = "默认";
             if (id == null || !Templates.TryGetValue(id, out var ts) || ts.Length == 0) return L;
-            var t = ts[((i % ts.Length) + ts.Length) % ts.Length]; t.Edit(L); name = t.Name; return L;
+            var t = ts[((i % ts.Length) + ts.Length) % ts.Length]; t.Edit(L); L.Pool = id == "xindeng" || id == "wudu" || id == "fengyu" ? id : "qingyun"; name = t.Name; return L;
         }
         public static Loadout Template(string id, int i) => Template(id, i, out _);
 

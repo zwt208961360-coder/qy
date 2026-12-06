@@ -316,6 +316,7 @@ namespace Qingyun.Core
         public void DamageStructure(Structure s, float dmg, Actor by)
         {
             if (WxWallDamage(s, dmg, by)) return;      // 五行诀立的土墙自己结算(Sim.Wuxing.Cast.cs)
+            if (E5StructHook(s, dmg, by)) return;      // 皇城: 城墙段只认邪道的伤害; 承天殿外壳的伤害转给部件(Sim.Evil5.Walls.cs)
             if (s == null || !Env.Destructible || s.Indestructible || s.State == StructState.Destroyed || dmg <= 0) return;
             s.Hp -= dmg; var next = s.Hp <= 0 ? StructState.Destroyed : s.Hp < s.MaxHp * .6f ? StructState.Damaged : StructState.Intact;
             if (next > s.State)

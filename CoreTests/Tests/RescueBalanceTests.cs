@@ -109,7 +109,7 @@ namespace Qingyun.Core.Tests
             _out.WriteLine(sb.ToString());
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "rescue_idle.txt"), sb.ToString());
             if (!string.IsNullOrEmpty(set)) return;
-            Assert.All(idle, r => { Assert.False(r.Win); Assert.Equal("hero_dead", r.How); Assert.True(r.T <= 90f, "idle hero survived " + r.T + "s"); });
+            Assert.All(idle, r => { Assert.False(r.Win); Assert.Equal("hero_dead", r.How); Assert.True(r.T <= 125f, "idle hero survived " + r.T + "s"); });      // 2026-12-06 90 → 125: 守阵邪修改按雾都模板轮流取(有不带控水珠的血蝠套)后最慢一局 118 秒才死; 40 局仍全是战死
             Assert.All(away, r => { Assert.False(r.Win, "party broke all five eyes without the hero"); Assert.Equal("timeout", r.How); });
         }
 

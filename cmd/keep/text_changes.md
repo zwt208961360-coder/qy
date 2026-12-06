@@ -296,3 +296,15 @@ evil5_lines.json 里还在说"破口"的几句（本次**没改**，Data 不在�
 
 遗留（没删，已不含旧说法）：intro 里墨寒「门开了，我替你守着。别让我等太久。」原是接厉无咎「钉在破口上」那句的回话，上句删后略突兀，是否也删请策划定。
 | evil5_lines.json intro | 墨寒 | 门开了，我替你守着。别让我等太久。 | （已删除：原是接「钉在破口上」的回话） |
+
+## 2026-12-06 皇城：城墙可破坏 / 守门禁军（新增提示，均为代码里的无配音提示，不进 JSON）
+
+| 位置 | 类型 | 新文本 |
+|---|---|---|
+| Sim.Evil5.Walls.cs E5WallsTick | 中央提示（E5Hint，4 秒） | 城墙被打穿了一段 |
+| Sim.Evil5.Walls.cs E5WallsTick | 中央提示（E5Hint，4 秒） | 正阳门城楼塌了 |
+| Sim.Evil5.Walls.cs E5WallsTick | 中央提示（E5Hint，4 秒） | 角楼塌了——城墙破了一个口子 |
+| Sim.Evil5.Walls.cs E5WallsTick | 头顶飘字（Text，hurt） | 坠城 |
+| Sim.Evil5.Army.cs E5GuardTick | 中央提示（E5Hint，3 秒） | 守门的禁军被打穿了 |
+| Sim.Evil5.Army.cs E5Cadre | 人名 | 守门百夫长·青云执事 |
+| Sim.Evil5.cs 失败文字 time_dome（改） | 失败面板 | 原「护城大阵到底没破。正道的人轮番出阵缠斗，硬是把时辰拖了过去。」→「护城大阵到底没破。正道的人守在罩里拼死护阵，硬是把时辰拖了过去。」（正道不再出阵骚扰） |

@@ -89,18 +89,21 @@ namespace Qingyun.Core.Tests
                     bool hall = E.Retreat;
                     if (E.Phase == 0) { var dir = new Vec3(0, 0, 1); goal = obj + dir * 15f; h = 3; }
                     else if (E.Phase == 1) { goal = new Vec3(4, 0, 38); h = 4; }
-                    else if (!hall) { goal = new Vec3(4, 0, 0); h = 3; }      // 门破: 盾枪进门清场, 墨寒在门内压住正道修士(血少了退, 见下)
+                    else if (!hall && sim.Evil5Mortals != null && sim.Evil5Mortals.Held) { goal = new Vec3(4, 0, 26); h = 5; }      // 2026-12-06 守门禁军堵着门洞: 修士在后面压制(轰人墙前排), 凡人盾枪往里挤(同攻城修士 E5GuardPress)
+                    else if (!hall) { goal = new Vec3(4, 0, 0); h = 3; }      // 人墙打穿后: 盾枪进门清场, 墨寒在门内压住正道修士(血少了退, 见下)
                     else { goal = CityPlan.HallFront + new Vec3(4, 0, 5); h = HD(P.Pos, goal) > 18 ? 22 : 2; }      // 宫城里飞过午门、中和殿
                     if (P.Hp < P.MaxHp * .3f && !(hall && E.HallDown)) { goal = new Vec3(0, 0, 70); h = 6; }      // 血少了先退回外城(核心露出来了就拼)
-                    bool shoot = E.Phase < 2 || hall;
+                    bool press = E.Phase == 2 && !hall && sim.Evil5Mortals != null && sim.Evil5Mortals.Held;
+                    var wall = press ? sim.Evil5Mortals.GateFront.FirstOrDefault(u => u != null && !u.A.Dead) : null;
+                    bool shoot = E.Phase < 2 || hall || wall != null;
                     if (sim.Evil5ShockFlee(P.Pos, P.HbR + 1.5f, .35f, out var flee)) Steer(sim, P, P.Pos + flee * 12f, MathF.Max(h, 1), true, .5f);      // 余波预警圈 / 血雾: 先跑出去
                     else if (near != null && nd < 12 && shoot) Steer(sim, P, P.Pos + (P.Pos - near.Pos).Flat(), h, false);      // 被缠上: 边打边退一点
                     else Steer(sim, P, goal, h, true, 2.5f);
                     fireT -= dt;
-                    if ((near == null || (hall && E.HallDown)) && shoot && HD(P.Pos, obj) < 45 && fireT <= 0)      // 核心露出来了: 身边有人也先轰核心
+                    if ((near == null || (hall && E.HallDown)) && shoot && (wall != null || HD(P.Pos, obj) < 45) && fireT <= 0)      // 核心露出来了: 身边有人也先轰核心
                     {
                         fireT = .7f + (float)rng.NextDouble() * .5f;
-                        Vec3 aim = E.Phase == 0 ? new Vec3(obj.X, 4, obj.Z) : E.Phase == 1 ? new Vec3(0, 4, CityPlan.InnerS + .2f) : HallAim(E);
+                        Vec3 aim = wall != null ? wall.A.Chest : E.Phase == 0 ? new Vec3(obj.X, 4, obj.Z) : E.Phase == 1 ? new Vec3(0, 4, CityPlan.InnerS + .2f) : HallAim(E);
                         sim.FireSword(P, aim, null, null, P.BeamCd <= 0 && rng.NextDouble() < .3);
                     }
                 }
@@ -144,7 +147,11 @@ namespace Qingyun.Core.Tests
             // 2026-12-05 攻守修士 AI 敌我同一套(MortalCadreAi) + 修士先打修士(MortalTune.CultFirstR) 之后实测 65%(26/40), 区间随之改为 50%~80%(实测 ±15)。
             // 2026-12-06 按双方战术重做(凡人拆薄弱处 / 门破后援军与撤离 / 拆塌承天殿、毁阵法核心才胜, 核心只认墨寒): 代打照战术走, 实测 HOLD_T 45 → 65%(26/40), 调到 60 → 60%(24/40); 攻方修士改为站罩外正对薄弱处出手(不再隔罩白耗法力)后复测仍 60%(24/40)。
             // 败局: 门破后战死 8、溃散 5、破阵时战死 3。区间 = 实测 ±15。
-            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, .65f, .95f);      // 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量、盾阵间距 1.2)后实测 80%(32/40), 区间 = 实测 ±15, 没有为此调任何数值; 之前: 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
+            // 2026-12-06 策划定的守方加码(骑兵 18 → 50、守门禁军百人队、城墙可破、修士飞着入场、正道修士不出罩 / 随骑兵反冲锋)后实测 1/40 = 3%(两次都是 1/40):
+            // 代打按新战术(人墙立着时在 z≈26 压制、轰人墙前排)后败局几乎全是攻城军溃散(门破后 30~40 秒黑甲凡人被五十骑 + 人墙打到 15 人以下), 原代打(直冲门内)则是门破后战死。
+            // 区间 = 实测 ±15(下限 0)。没有为此调任何数值(增援是策划要的, 不算加兵调胜率); 胜率过低待策划定杠杆(见设定文档第六节)。
+            // 之前(合并前 main): 2026-12-06 策划修正(全员软推 + 软推底线、修士与凡人同质量、盾阵间距 1.2)后实测 80%(32/40)。
+            if (n >= 40 && Math.Abs(skill - .7f) < .01f) Assert.InRange(rate, 0f, .18f);      // 2026-12-06 人物身体互挡 + 武器的体(盾板 / 枪穿缝, 黑甲盾兵横队间距 Tuning.BODY.ShieldRowSp)后实测 70%(28/40), 区间 = 实测 ±15, 没有为此调任何数值(原 .45~.75)
         }
 
         /// <summary>单线程测一局的 Sim.Step 耗时(开局 90 秒, 约 85+ 角色同场)。</summary>

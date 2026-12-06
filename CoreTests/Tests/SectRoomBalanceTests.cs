@@ -89,6 +89,7 @@ namespace Qingyun.Core.Tests
                 spec.Ai = new AiState { Skill = k, Sense = sc.AiSense && cfg.Options.SenseAllowed, CanFly = true, Want = 10 + k * 4, AtkMin = 1.8f - k * .6f, AtkMax = 3.4f - k, Aggr = 1, WaveP = .18f, DefP = MathUtil.Clamp(.5f + k * .5f, 0, 1), MistUse = cl.Mist, BeamP = cl.Pofog > 0 ? (evil ? .9f : .4f) : 0, PalmP = cl.Palm ? .35f : 0 };
                 var A = sim.CreateActor(spec); Sects.Apply(A, sect, GfLv(A.Realm)); sim.EnsurePools(A);
                 Place(sim, A, sc.Team, idx[sc.Team]++); A.Ling = A.MaxLing; A.Hp = A.MaxHp; ApplyWhatIfActor(sim, A); if (lo != null) A.Loadout = lo(A.Sect);
+                if (WI("kits")) { A.Loadout = Sects.Template(A.Sect, idx[sc.Team] - 1); sim.EnsurePools(A); }      // 2026-12-06 QY_WHATIF=kits: 每队三人按门派模板 0/1/2 套(法宝多样化)
                 F.Add(A);
             }
             var rules = new MatchRules(sim, cfg.Options, F);

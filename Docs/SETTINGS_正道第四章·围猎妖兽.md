@@ -190,3 +190,5 @@
 | Game 挂钩 | `GameApp.cs`：MakeEnv / BuildScene / DrawHuntHud；`GameApp.Journey.cs`：标题按钮、执事交谈、继续旅程、迎战框名字；`AutoShot.cs`：`ch4` / `hunt [god]` / `huntcam x y z tx ty tz` / `beastact <招式> <进度>` / `beastact charge\|leap [同门名]`（走正常前摇出手）/ `huntinfo` |
 | 数据 | `Data/story4_lines.json`（新增喊话 `charge` / `charge_wall` / `leap` / `ally_fallback`；`StreamingAssets/Data` 镜像同步） |
 | 测试 | `CoreTests/Tests/HuntTests.cs`、`CoreTests/Tests/HuntBalanceTests.cs`（胜率） |
+
+**法宝多样化（2026-12-06）**：本关同行的修士（沈砚、温叙、程瑶、杜衡、了尘、了因等）都有名有姓，保持原配置、不套门派模板；其中四名青云弟子配置完全相同，建议策划给各人定一套（可直接从 `Sects.Templates` 里挑）。

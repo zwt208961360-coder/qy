@@ -199,3 +199,5 @@
   - `GameApp.Journey.cs`：标题按钮、旅程入口、flow 指令
   - `AutoShot.cs`：指令路由
 - 测试：`CoreTests/Tests/RescueTests.cs`、`RescueBalanceTests.cs`、`RescueShipTests.cs`。
+
+**法宝多样化（2026-12-06）**：守阵邪修（厉枭除外）与同门筑基按门派模板轮流取配置（雾都 4 套、青云 5 套、心灯庙 4 套，见 `SETTINGS_门派心法与神通.md` 10.1），本关原有的「不带羽灯 / 青云削成两剑」照旧。
