@@ -442,14 +442,30 @@ namespace Qingyun.Core
                         continue;
                     }
                     w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
-                    HurtActor(B, w.Dmg * RealmDmgK(w.Owner, B) / B.St.Pow, w.Pos);
+                    float pool0 = B.Hp + B.Qi, full = w.Dmg * RealmDmgK(w.Owner, B) / B.St.Pow;
+                    HurtActor(B, full, w.Pos);
                     if (w.IsOrb) BindActor(B, w);
                     if (w.IsBeam) BindActor(B, w, T.Pofog.Bind);
                     if (B.IsPlayer || PlayerOwns(w)) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }      // 被敌人弹回的剑不算玩家出手: 它打中友军时不该让画面顿一下
                     Burst(B.Chest, wave ? 0xbff4ff : 0xffe28a, 18, 10, .5f, .7f);
                     if (!wave) { HitDur(w, T.MISC.DUR_BODY, B.St.Pow); EndFly(w); return; }
+                    if (WaveSpend(w, B, pool0, full)) return;
                 }
             }
+        }
+
+        /// <summary>
+        /// 剑气 / 五行掌诀的掌风是一股力道, 打倒人要花力道(玩家与 AI、凡人与修士同一条):
+        /// 打倒了这人, 力道减去打倒他所用的那一份(他挨打前的气血 + 护体真气 占这一击的比例), 余下的接着往前, 用完就停;
+        /// 没打倒(他还站着), 掌风照旧从他身上穿过去, 力道不减(修士之间的斗法和原来一样)。
+        /// 所以一掌在凡人堆里只能打倒力道够打倒的那两三个, 不再一条线全倒。返回 true = 掌风已停。
+        /// </summary>
+        bool WaveSpend(Weapon w, Actor B, float pool0, float full)
+        {
+            if (!B.Dead || full <= 0) return false;
+            w.Dmg *= 1 - MathF.Min(1, pool0 / full);
+            if (w.Dmg < .5f) { EndFly(w); return true; }
+            return false;
         }
 
         /// <summary>控水珠命中: 束缚(遁速大减、不能疾遁), 时长随雾都心法控水。</summary>

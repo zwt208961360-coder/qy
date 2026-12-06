@@ -163,7 +163,8 @@ namespace Qingyun.Core.Tests
         {
             int blinks = 0, defenders = 0; bool domeAllAlong = true;
             // 2026-12-06 种子 5000→5001: 皇城换进龙虎坛 / 冥约会(Sim.Fulu.cs)以后, 种子 5000 上大阵 35.6 秒就破了, 测不到第一阶段; 5000~5007 八个种子里其余七个 45 秒内大阵都在、守方 0 次遁
-            Evil5BalanceTests.RunOne(5001, .7f, cap: 45f, onStep: (sim, dt) =>
+            // 2026-12-06 种子 5001→5002: 掌风打倒人要花力道(Sim.WaveSpend)以后守方掌诀不再一掌扫倒一排攻城凡人, 5001、5004 上大阵 42~43 秒破; 其余六个种子 45 秒内大阵都在
+            Evil5BalanceTests.RunOne(5002, .7f, cap: 45f, onStep: (sim, dt) =>
             {
                 sim.T.God = true; if (!sim.Evil5.DomeOn) domeAllAlong = false;
                 blinks = 0; defenders = 0;

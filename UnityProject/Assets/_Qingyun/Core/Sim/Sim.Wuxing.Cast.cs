@@ -263,7 +263,8 @@ namespace Qingyun.Core
             bool special = w.Bat || w.IsPestle || w.IsFinger || IsYouming(w);
             if (special || (!wetBonus && tg.Pierce <= 0)) { WxTagHit(B, w, tg); return false; }
             w.Hit.Add(B); bool wave = w.Kind == WeaponKind.Wave;
-            HurtActor(B, w.Dmg * (wetBonus ? WX.WetMetalK : 1) * RealmDmgK(w.Owner, B) / B.St.Pow, w.Pos);
+            float pool0 = B.Hp + B.Qi, full = w.Dmg * (wetBonus ? WX.WetMetalK : 1) * RealmDmgK(w.Owner, B) / B.St.Pow;
+            HurtActor(B, full, w.Pos);
             if (w.IsOrb) BindActor(B, w);
             if (w.IsBeam) BindActor(B, w, T.Pofog.Bind);
             if (B.IsPlayer || PlayerOwns(w)) { DoShake(wave ? .6f : .3f); Hitstop(wave ? .12f : .07f); }
@@ -274,6 +275,7 @@ namespace Qingyun.Core
                 if (tg.Pierce > 0) { tg.Pierce--; return true; }      // 剑芒: 多穿一人
                 HitDur(w, T.MISC.DUR_BODY, B.St.Pow); EndFly(w);
             }
+            else WaveSpend(w, B, pool0, full);      // 掌风穿人要花力道(Sim.Weapons.cs)
             return true;
         }
 
