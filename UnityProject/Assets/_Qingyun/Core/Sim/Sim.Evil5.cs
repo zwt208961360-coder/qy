@@ -28,7 +28,7 @@ namespace Qingyun.Core
         public static float WALL_HP = 45000f, TOWER_HP = 54000f, RAMP_HP = 45000f;
         /// <summary>开局修士都在空中(腾云 / 御剑): 各自阵位上空多少米(按 Id 错开 ±1.5 米)。之后飞多高、何时落地由 AI 照常决定。</summary>
         public static float SPAWN_FLY_H = 7f;
-        /// <summary>门破后守够 HOLD_T 秒: 邪道援军百人队杀到、正道开始撤离。HOLD_R / HOLD_DECAY 是旧版"守破口"的光圈半径与回落倍速, 已不参与规则(画面侧还在读, 留着)。</summary>
+        /// <summary>门破后守够 HOLD_T 秒: 正道开始撤离(援军百人队 2026-12-06 起门破即出发)。HOLD_R / HOLD_DECAY 是旧版"守破口"的光圈半径与回落倍速, 已不参与规则(画面侧还在读, 留着)。</summary>
         public static float HOLD_T = 60f, HOLD_R = 14f, HOLD_DECAY = .5f;      // 2026-12-06 调参一轮: 45 → 60(代打胜率 65% → 60%)
         /// <summary>阵法核心(承天殿正中)耐久(不是护盾, 不回血)。核心以元神为锁, 只认墨寒的魔功: 其他攻城修士的伤害乘 CORE_AI_K、凡人兵刃乘 CORE_MORTAL_K(都为 0 = 不算)。
         /// 这是"目标"杠杆(2026-12-06): 否则墨寒原地不动, 黑甲军和攻城修士也能自己把核心拆了(实测 8 局赢 3 局)。</summary>
@@ -77,7 +77,7 @@ namespace Qingyun.Core
     {
         /// <summary>0 破阵 / 1 破门 / 2 门破(城内清场 → 援军到、正道撤离 → 拆承天殿) / 3 已胜。</summary>
         public int Phase;
-        /// <summary>门破后守够 HOLD_T 秒: 邪道援军已到、正道开始撤离(Phase 仍为 2)。</summary>
+        /// <summary>门破后守够 HOLD_T 秒: 正道开始撤离(Phase 仍为 2)。援军门破即出发。</summary>
         public bool Retreat; public float RetreatT = -99, RetreatFightT = -99, GateFightT = -99;
         /// <summary>承天殿部件(CityPlan.HallParts; 不在 Env.Structures 里) / 整座殿的外壳(Env 里的"承天殿") / 主体结构已垮。</summary>
         public readonly List<Structure> Hall = new List<Structure>(); public Structure HallShell; public bool HallDown; public int HallPartsDown; public float HallDownT = -99;
@@ -107,6 +107,9 @@ namespace Qingyun.Core
         public float NextShockT, LastShockT = -99; public int ShockCount; public bool ShockHinted;
         /// <summary>余波专用随机源(开局从关卡随机源分出: 同一种子可复现)。</summary>
         public Rng ShockRng = new Rng(1);
+        /// <summary>元婴掠空(Sim.Evil5.Sky.cs FlyTick): 一攻一守两位元婴追逐着从头顶高空掠过。FlyA 攻方下标(0..2) / FlyD 守方(3..4), -1 = 没在飞;
+        /// 航线 FlyP0 → FlyP1, 从 FlyT0(Sim.Time)起飞 E5Sky.FLY_DUR 秒; 过头顶那一刻音爆(BoomT / BoomPos 给画面)。FlyRng 开局从 ShockRng 分出。</summary>
+        public int FlyA = -1, FlyD = -1, FlyCount; public float FlyT0 = -99, NextFlyT, BoomT = -99; public Vec3 FlyP0, FlyP1, BoomPos; public bool FlyBoomed; public Rng FlyRng = new Rng(2);
         public Evil5State() { for (int i = 0; i < Shots.Length; i++) Shots[i] = new SiegeShot(); }
         public int EyesAlive { get { int n = 0; foreach (var e in Eyes) if (e != null && e.State != StructState.Destroyed) n++; return n; } }
         public int AttackersAlive { get { int n = 0; foreach (var a in Attackers) if (!a.Dead && !a.Gone) n++; return n; } }
@@ -338,6 +341,7 @@ namespace Qingyun.Core
             var E = Evil5; E.Phase = 2; E.GateOpenT = Time; E.GateFightT = FightT; E.HoldT = 0;
             DoShake(.9f); Burst(new Vec3(0, 4, CityPlan.InnerS), 0xc8a070, 80, 14, 1.6f, 2.4f); Sfx("shatter");
             E5Say("gate_down");
+            E5ReinAtGate();      // 援军百人队门破即出发(Sim.Evil5.Tactics.cs)
             // 守将秦怀素率亲卫从宫城杀出
             var pl = CityPlan.Palace;
             E.Boss = SpawnSiege(false, "qinhuaisu", "秦怀素", "qingyun", 2, 3, E5.BOSS_SKILL, pl.X, pl.Z + 18, "lin");

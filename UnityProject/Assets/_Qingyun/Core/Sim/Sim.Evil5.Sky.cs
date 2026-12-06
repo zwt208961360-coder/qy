@@ -42,6 +42,12 @@ namespace Qingyun.Core
         public static float AREA_X = 110f, AREA_Z0 = -60f, AREA_Z1 = 215f;
         /// <summary>高于地面多少米就不受余波(高空飞着的)。</summary>
         public static float HIT_H = 35f;
+        /// <summary>元婴掠空(策划 2026-12-06「远天交战的元婴修士要时不时掠过头顶很高处, 发出音爆和余波」):
+        /// 第一次的时刻 / 间隔 / 掠过一趟的秒数 / 离地高度 / 航线全长(全长 ÷ 秒数 = 400 米每秒, 过音速)/ 过顶点离墨寒的水平偏移上限。
+        /// 过顶那一刻音爆(震屏 + 闷响, 不伤人), 同时落下一道余波(起飞即预警, 种类按掠过的两位元婴的路数; 走原有的余波结算, 不分敌我)。</summary>
+        public static float FLY_FIRST = 70f, FLY_GAP_LO = 55f, FLY_GAP_HI = 80f, FLY_DUR = 3.5f, FLY_H = 160f, FLY_SPAN = 1400f, FLY_OFF = 25f;
+        /// <summary>音爆: 离过顶点多远(水平)内震屏。</summary>
+        public static float BOOM_R = 220f;
     }
 
     /// <summary>一道余波(预警中)。Kind 0 血雾 / 1 拳罡 / 2 雷光; Src = 哪位元婴(E5Sky.Five 下标); 线状的 Dir 为水平单位向量。</summary>
@@ -87,6 +93,55 @@ namespace Qingyun.Core
         void SkyStart()
         {
             var E = Evil5; E.ShockRng = new Rng(1 + (int)(Rng.Next() * 999983)); E.NextShockT = E5Sky.FIRST; E.SkyTilt = 0;
+            E.FlyRng = new Rng(7 + (int)(E.ShockRng.Next() * 999983)); E.NextFlyT = E5Sky.FLY_FIRST; E.FlyA = E.FlyD = -1; E.FlyT0 = -99; E.BoomT = -99;
+        }
+
+        /// <summary>掠空中第 i 位(0 = 追的攻方, 1 = 前面的守方)此刻的位置; 不在飞返回 false。画面读。</summary>
+        public bool Evil5FlyPos(int i, out Vec3 p)
+        {
+            var E = Evil5; p = default; if (E == null || E.FlyA < 0) return false;
+            float u = (Time - E.FlyT0) / E5Sky.FLY_DUR; if (u < 0 || u > 1) return false;
+            var d = E.FlyP1 - E.FlyP0; var side = new Vec3(-d.Z, 0, d.X).Normalized();
+            float lead = i == 1 ? .035f : 0;      // 守方在前, 攻方咬在后面
+            p = Vec3.Lerp(E.FlyP0, E.FlyP1, MathF.Min(1, u + lead)) + side * ((i == 1 ? 9f : -9f) * MathF.Sin(u * 9f)) + new Vec3(0, MathF.Sin(u * 13f + i) * 6f, 0);
+            return true;
+        }
+
+        /// <summary>
+        /// 元婴掠空: 隔一阵, 远空捉对的一攻一守追逐着从战场头顶高空掠过(过顶点在墨寒附近)。起飞时按过顶时刻排一道余波(预警 = 起飞到过顶的时间),
+        /// 过顶那一刻音爆(震屏 + 闷响)。时限到或胜负已分就不再起飞。只用 FlyRng(不打乱 ShockRng 的余波序列)。
+        /// </summary>
+        void FlyTick()
+        {
+            var E = Evil5;
+            if (E.FlyA >= 0)
+            {
+                float u = (Time - E.FlyT0) / E5Sky.FLY_DUR;
+                if (!E.FlyBoomed && u >= .5f)
+                {
+                    E.FlyBoomed = true; E.BoomT = Time; E.BoomPos = Vec3.Lerp(E.FlyP0, E.FlyP1, .5f);
+                    var P = Player; if (P != null && !P.Dead && FlatDist(P.Pos, E.BoomPos) < E5Sky.BOOM_R) DoShake(.65f);
+                    Sfx("wave");
+                }
+                if (u > 1) E.FlyA = E.FlyD = -1;
+            }
+            if (Mode != GameMode.Fight || Ready > 0 || EvilFailed || E.Won || E.FlyA >= 0 || FightT < E.NextFlyT) return;
+            var R = E.FlyRng; E.NextFlyT = FightT + R.Range(E5Sky.FLY_GAP_LO, E5Sky.FLY_GAP_HI);
+            E.FlyA = Math.Min(2, (int)(R.Next() * 3)); E.FlyD = 3 + Math.Min(1, (int)(R.Next() * 2)); E.FlyCount++;
+            var Pl = Player; Vec3 o = Pl != null && !Pl.Dead ? Pl.Pos : CityPlan.Eyes[1];
+            float oa = R.Next() * 6.2832f, od = R.Range(0f, E5Sky.FLY_OFF); o = new Vec3(o.X + MathF.Cos(oa) * od, 0, o.Z + MathF.Sin(oa) * od);
+            float ang = R.Next() * 6.2832f; var dir = new Vec3(MathF.Cos(ang), 0, MathF.Sin(ang));
+            float h = MathF.Max(0, Env.TerrainH(o.X, o.Z)) + E5Sky.FLY_H;
+            E.FlyP0 = new Vec3(o.X, h, o.Z) - dir * (E5Sky.FLY_SPAN * .5f); E.FlyP1 = new Vec3(o.X, h, o.Z) + dir * (E5Sky.FLY_SPAN * .5f);
+            E.FlyT0 = Time; E.FlyBoomed = false;
+            // 余波: 种类按掠过的两位(雾都 → 血雾, 冥约会 / 修罗场 → 拳罡, 天衍阁 / 龙虎坛 → 雷光)挑一位; 落在过顶点正下方附近, 过顶那一刻落地
+            int src = R.Next() < .5f ? E.FlyA : E.FlyD; int kind = src == 0 ? 0 : src <= 2 ? 1 : 2;
+            var s = new E5Shock { Kind = kind, Src = src, WarnT = E5Sky.FLY_DUR * .5f, WarnMax = E5Sky.FLY_DUR * .5f };
+            s.R = kind == 0 ? E5Sky.FOG_R : kind == 1 ? E5Sky.FIST_R : E5Sky.BOLT_W * .5f; s.Len = kind == 2 ? E5Sky.BOLT_LEN : 0; s.Dir = dir;      // 雷光顺着航线劈一道
+            float gx = MathUtil.Clamp(o.X, -E5Sky.AREA_X, E5Sky.AREA_X), gz = MathUtil.Clamp(o.Z, E5Sky.AREA_Z0, E5Sky.AREA_Z1);
+            s.Pos = new Vec3(gx, MathF.Max(0, Env.TerrainH(gx, gz)), gz); s.Absorbed = E.DomeOn && CityPlan.InDome(new Vec3(gx, 2, gz));
+            E.ShockWarn.Add(s); E.ShockCount++;
+            if (E.FlyCount == 1 && Pl != null && !Pl.Dead) E5Hint("远空的元婴追打着掠过头顶——余波要落下来了", 3f);
         }
 
         // ================= 每帧 =================
@@ -114,6 +169,7 @@ namespace Qingyun.Core
                     ShockHurt(a, E5Sky.FOG_DPS * .5f, f.Pos, 0, 0, true);
                 }
             }
+            FlyTick();      // 元婴掠空(音爆 + 余波)
             if (Mode != GameMode.Fight || Ready > 0 || EvilFailed || E.Won) return;
             if (FightT < E.NextShockT) return;
             float prog = MathUtil.Clamp(MathF.Max(FightT / E5.TIME_LIMIT, E.Phase / 2f), 0, 1);

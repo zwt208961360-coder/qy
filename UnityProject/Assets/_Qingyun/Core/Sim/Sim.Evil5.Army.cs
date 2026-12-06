@@ -200,7 +200,7 @@ namespace Qingyun.Core
             A.Pos.Y = FloorAt(A.Pos.X, A.Pos.Z); A.OnGround = true; A.Vel = Vec3.Zero; u.S.Home = A.Pos; UpdateBoxes(A);
         }
 
-        /// <summary>邪道援军百人队(门破后守够 E5.HOLD_T 秒; Sim.Evil5.Tactics.cs 的 StartRetreat 调用): 在外城南出现, 经正阳门、宫城甬道直奔承天殿。</summary>
+        /// <summary>邪道援军百人队(正阳门一破就派出, Sim.Evil5.Tactics.cs 的 E5ReinAtGate 调用; StartRetreat 兜底): 在外城南出现, 经正阳门、宫城甬道直奔承天殿。</summary>
         public void Evil5ArmyRein()
         {
             var X = Evil5Mortals; if (X == null || X.Rein.Count > 0) return;

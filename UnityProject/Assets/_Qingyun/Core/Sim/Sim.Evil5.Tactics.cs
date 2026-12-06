@@ -8,7 +8,7 @@ namespace Qingyun.Core
     // · 凡人拆东西: 邪道凡人够得着阵眼 / 墙头器械 / 承天殿部件、身边没有对手时动手砸(凡人的伤害算数)。
     // · 宫城寻路: 中轴上的午门、中和殿门洞窄, 地面上进出宫城走两侧甬道(x = ±20)。
     // · 正道修士不出罩子(2026-12-06 撤掉出阵骚扰): 大阵在时在阵内固守; SiegeRole 6 那批修士等反冲锋时机(E5.SALLY_AT, 默认门破)与骑兵一同杀出, 冲完回门内配合堵门。
-    // · 门破后守够 E5.HOLD_T 秒: 邪道援军百人队杀到, 正道开始撤离(往承天殿且战且退)。
+    // · 正阳门一破: 邪道援军百人队从外城南出发顶上(2026-12-06 策划定); 门破后守够 E5.HOLD_T 秒: 正道开始撤离(往承天殿且战且退)。
 
     public partial class Actor
     {
@@ -285,14 +285,22 @@ namespace Qingyun.Core
             if (E.HoldT >= E5.HOLD_T) StartRetreat();
         }
 
-        /// <summary>门破后守够 HOLD_T 秒: 邪道援军百人队杀到, 正道开始往承天殿撤。</summary>
+        /// <summary>门破后守够 HOLD_T 秒: 正道开始往承天殿撤。援军百人队改为门破当时就出发(策划 2026-12-06「援军早到, 破门就有援军顶上」, 见 E5ReinAtGate); 这里只补一次(没出发过才派)。</summary>
         void StartRetreat()
         {
             var E = Evil5; if (E.Retreat) return;
             E.Retreat = true; E.RetreatT = Time; E.RetreatFightT = FightT;
-            Evil5ArmyRein();      // 援军百人队(Sim.Evil5.Army.cs)
-            Bark("厉无咎", "后队到了！杀进去——拆了承天殿！", true);
-            E5Hint("援军到了，正道退守阵法核心——拆塌承天殿，毁掉核心", 5f);
+            Evil5ArmyRein();      // 援军百人队(Sim.Evil5.Army.cs; 已在门破时派出则不重复)
+            Bark("厉无咎", "他们退了！杀进去——拆了承天殿！", true);
+            E5Hint("正道退守阵法核心——拆塌承天殿，毁掉核心", 5f);
+        }
+
+        /// <summary>正阳门一破, 邪道援军百人队就从外城南出发顶上(约 90 米, 十几秒到门前)。策划 2026-12-06 定; 之前是门破后守够 HOLD_T 秒才到。</summary>
+        void E5ReinAtGate()
+        {
+            Evil5ArmyRein();
+            Bark("厉无咎", "门开了！后队压上来——一口气冲进去！", true);
+            E5Hint("门破了，援军百人队正从外城压上来", 4f);
         }
 
         // ================= 正道修士随骑兵反冲锋(SiegeRole 6; 策划 2026-12-06: 「正道不再出去骚扰, 而是等阵破后和骑兵一起反冲锋」) =================

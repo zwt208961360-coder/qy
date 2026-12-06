@@ -187,10 +187,10 @@ namespace Qingyun.Game
                     var X = Sim.Evil5Mortals; var r = new Rect(lx + 10 * s, y + 2 * s, lw - 20 * s, 16 * s);
                     if (E.Phase >= 3) { goal = "皇城已破"; y += 30 * s; }
                     else if (!E.Retreat)
-                    {   // 门破: 盾枪清场 → 上墙; 守满 HOLD_T 秒邪道援军百人队到
-                        goal = X != null && X.Cleared ? "黑甲兵上墙杀弓手、拆器械\n援军一到就杀进皇宫" : "盾枪进门清场，顶住禁军骑兵反冲锋\n援军一到就杀进皇宫";
+                    {   // 门破: 援军百人队门破即到、直奔承天殿(策划 2026-12-06「援军早到, 破门就有援军顶上」); 盾枪清场 → 上墙; 守满 HOLD_T 秒正道退守承天殿
+                        goal = X != null && X.Cleared ? "黑甲兵上墙杀弓手、拆器械\n援军百人队已压向皇宫" : "盾枪进门清场，顶住禁军骑兵反冲锋\n援军百人队已压向皇宫";
                         float k = E.HoldT / Mathf.Max(.1f, E5.HOLD_T);
-                        Bar(r, k, new Color(.85f, .3f, .22f), "援军百人队　" + Mathf.CeilToInt(Mathf.Max(0, E5.HOLD_T - E.HoldT)) + " 秒后到"); Hud.Frame(r, new Color(.95f, .5f, .4f), 1f); y += 30 * s;
+                        Bar(r, k, new Color(.85f, .3f, .22f), "正道撑不住了　" + Mathf.CeilToInt(Mathf.Max(0, E5.HOLD_T - E.HoldT)) + " 秒后退守承天殿"); Hud.Frame(r, new Color(.95f, .5f, .4f), 1f); y += 30 * s;
                     }
                     else if (!E.HallDown)
                     {
@@ -273,8 +273,8 @@ namespace Qingyun.Game
         // ------------------------------------------------------------ 开发 / 截图(AutoShot)
         /// <summary>
         /// AutoShot 指令: evil5 [intro] 开第五章(默认跳过开场对白) / ev5info / ev5eyes [n](打穿前 n 处薄弱处, 缺省全部) / ev5gate(打破门扇) /
-        /// ev5hold [秒](门破后计时, 到 HOLD_T 援军到、正道撤离) / ev5hall(援军到 + 拆塌承天殿, 露出阵法核心) / ev5win(拆殿 + 毁核心) / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
-        /// ev5time 秒(把战斗时间拨到) / ev5skip / ev5menu / ev5unlock [0] / ev5perf(画面统计)。
+        /// ev5hold [秒](门破后计时, 到 HOLD_T 正道撤离; 援军门破即到) / ev5hall(援军到 + 拆塌承天殿, 露出阵法核心) / ev5win(拆殿 + 毁核心) / ev5tp x z [高] 墨寒瞬移 / ev5cam 预设(overview | eyes | gate | breach | wall | duel | skirmish | palace) /
+        /// ev5time 秒(把战斗时间拨到) / ev5fly(下一帧起飞一趟元婴掠空) / ev5fly cam [抬头弧度](镜头转向掠空的人) / ev5skip / ev5menu / ev5unlock [0] / ev5perf(画面统计)。
         /// </summary>
         public string Evil5Shot(string[] a)
         {
@@ -323,6 +323,15 @@ namespace Qingyun.Game
                     return "";
                 case "ev5time":
                     Sim.FightT = a.Length > 1 ? float.Parse(a[1]) : E5.TIME_LIMIT - 61; return "";
+                case "ev5fly":      // ev5fly: 下一帧起飞一趟元婴掠空 / ev5fly cam [抬头弧度]: 镜头转向正在掠空的那位(截图用)
+                    if (a.Length > 1 && a[1] == "cam")
+                    {
+                        if (!Sim.Evil5FlyPos(0, out var fp)) return "not flying | ";
+                        var d = fp - P.Chest; float hz = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+                        Ctl.Yaw = MathF.Atan2(-d.X, -d.Z);      // Sim.AimFrom: 方向 = (-sin yaw, ·, -cos yaw) Ctl.Pitch = a.Length > 2 ? float.Parse(a[2]) : Mathf.Clamp(MathF.Atan2(d.Y, hz), -1.1f, 1.15f);
+                        return "flyer " + fp + " | ";
+                    }
+                    E.NextFlyT = Sim.FightT; return "fly next frame | ";
                 case "ev5tp":
                     {
                         float x = float.Parse(a[1]), z = float.Parse(a[2]), h = a.Length > 3 ? float.Parse(a[3]) : 0, g = CityPlan.Height(x, z);

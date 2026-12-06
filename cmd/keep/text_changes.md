@@ -308,3 +308,15 @@ evil5_lines.json 里还在说"破口"的几句（本次**没改**，Data 不在�
 | Sim.Evil5.Army.cs E5GuardTick | 中央提示（E5Hint，3 秒） | 守门的禁军被打穿了 |
 | Sim.Evil5.Army.cs E5Cadre | 人名 | 守门百夫长·青云执事 |
 | Sim.Evil5.cs 失败文字 time_dome（改） | 失败面板 | 原「护城大阵到底没破。正道的人轮番出阵缠斗，硬是把时辰拖了过去。」→「护城大阵到底没破。正道的人守在罩里拼死护阵，硬是把时辰拖了过去。」（正道不再出阵骚扰） |
+
+## 2026-12-06 皇城：援军门破即到 / 元婴掠空（代码里的喊话与提示，不进 JSON；两句厉无咎喊话走 PlayVoice 按文本找配音，需要配音会话补录，其余是无配音提示）
+
+| 位置 | 类型 | 文本 |
+|---|---|---|
+| Sim.Evil5.Tactics.cs E5ReinAtGate（新） | 喊话（Bark，厉无咎） | 门开了！后队压上来——一口气冲进去！ |
+| Sim.Evil5.Tactics.cs E5ReinAtGate（新） | 中央提示（E5Hint，4 秒） | 门破了，援军百人队正从外城压上来 |
+| Sim.Evil5.Tactics.cs StartRetreat（改） | 喊话（Bark，厉无咎） | 「后队到了！杀进去——拆了承天殿！」→「他们退了！杀进去——拆了承天殿！」 |
+| Sim.Evil5.Tactics.cs StartRetreat（改） | 中央提示（E5Hint，5 秒） | 「援军到了，正道退守阵法核心——拆塌承天殿，毁掉核心」→「正道退守阵法核心——拆塌承天殿，毁掉核心」 |
+| Sim.Evil5.Sky.cs FlyTick（新） | 中央提示（E5Hint，3 秒，第一趟） | 远空的元婴追打着掠过头顶——余波要落下来了 |
+| GameApp.Evil5.cs 门破目标（改） | HUD 目标 | 「援军一到就杀进皇宫」→「援军百人队已压向皇宫」 |
+| GameApp.Evil5.cs 门破进度条（改） | HUD 进度条 | 「援军百人队　N 秒后到」→「正道撑不住了　N 秒后退守承天殿」 |

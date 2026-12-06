@@ -107,7 +107,7 @@ namespace Qingyun.Core.Tests
             BreakGate(sim);
             Assert.Equal(2, E.Phase); Assert.NotNull(E.Boss); Assert.Equal("秦怀素", E.Boss.Name); Assert.Equal(5, E.Boss.SiegeRole);
             Assert.Equal(E5.BOSS_GUARDS, E.Defenders.Count(a => a.Name == "守将亲卫"));
-            Assert.InRange(E.HoldT, 0, .5f); Assert.False(E.Retreat);      // 门破后的计时刚开始(守够 HOLD_T 秒援军才到)
+            Assert.InRange(E.HoldT, 0, .5f); Assert.False(E.Retreat);      // 门破后的计时刚开始(守够 HOLD_T 秒正道才撤; 援军门破即出发)
         }
 
         // 原 Holding_the_breach_wins / Outnumbered_breach_does_not_progress 删去: 胜利条件按策划定的双方战术改为"拆掉承天殿",
@@ -210,6 +210,24 @@ namespace Qingyun.Core.Tests
             // 阵眼碎 → 交锋线向守方(东)推
             float x0 = sim.Evil5SkyPos(0, 0).X; BreakEyes(sim); RunFight(sim, 8f); Assert.True(E.SkyTilt > .9f, "tilt " + E.SkyTilt);
             Assert.True(sim.Evil5SkyPos(0, 0).X > x0 + 40, "attackers pushed east");
+        }
+
+        /// <summary>元婴掠空(策划 2026-12-06): 时不时一攻一守从头顶高空掠过(远高于可达高度、过音速), 起飞即排一道余波在过顶那一刻落地, 过顶时音爆。</summary>
+        [Fact] public void Yuanying_fly_over_high_with_a_sonic_boom_and_an_aftershock()
+        {
+            var sim = Start(); var E = sim.Evil5; sim.T.God = true; E.NextShockT = 1e9f;      // 关掉普通余波, 只看掠空
+            RunFight(sim, E5Sky.FLY_FIRST - 1); Assert.Equal(-1, E.FlyA); Assert.Equal(0, E.FlyCount);
+            RunFight(sim, 1.2f);
+            Assert.Equal(1, E.FlyCount); Assert.InRange(E.FlyA, 0, 2); Assert.InRange(E.FlyD, 3, 4);
+            Assert.Single(E.ShockWarn); var s = E.ShockWarn[0]; Assert.Contains(s.Src, new[] { E.FlyA, E.FlyD });
+            Assert.True((E.FlyP1 - E.FlyP0).Length / E5Sky.FLY_DUR > 340f, "faster than sound");
+            Assert.True(sim.Evil5FlyPos(0, out var p0)); Assert.True(sim.Evil5FlyPos(1, out var p1));
+            Assert.True(p0.Y > 120 && p1.Y > 120, "high overhead " + p0 + " " + p1);
+            float boom0 = E.BoomT; RunFight(sim, E5Sky.FLY_DUR * .5f + .2f);
+            Assert.True(E.BoomT > boom0, "sonic boom at the overhead pass"); Assert.Empty(E.ShockWarn);      // 余波同时落地
+            Assert.InRange(Sim.FlatDist(E.BoomPos, sim.Player.Pos), 0, E5Sky.FLY_OFF + 30f);      // 就在墨寒头顶附近
+            RunFight(sim, E5Sky.FLY_DUR); Assert.Equal(-1, E.FlyA); Assert.False(sim.Evil5FlyPos(0, out _));
+            RunFight(sim, E5Sky.FLY_GAP_HI + 1); Assert.Equal(2, E.FlyCount);      // 隔一阵又一趟
         }
 
         [Fact] public void Aftershock_warns_first_then_lands_and_hurts_but_does_not_one_shot()

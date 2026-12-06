@@ -32,7 +32,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(0, E.Phase); Assert.True(E.DomeOn);
             BreakEyes(sim); Assert.Equal(1, E.Phase); Assert.False(E.DomeOn);
             var d = E.Door; sim.DamageStructure(d, d.Hp + 10, sim.Player); Run(sim, .1f);
-            Assert.Equal(2, E.Phase); Assert.False(E.Retreat); Assert.Empty(sim.Evil5Mortals.Rein);
+            Assert.Equal(2, E.Phase); Assert.False(E.Retreat); Assert.Equal(100, sim.Evil5Mortals.Rein.Count);      // 援军百人队门破即出发(策划 2026-12-06)
             KillDefenders(sim);      // 开局就秒破阵和门, 大军还没到门口; 只验计时 → 撤离, 别让守军先把攻方打溃
             RunFight(sim, E5.HOLD_T + .5f);
             Assert.True(E.Retreat); Assert.Equal(2, E.Phase); Assert.False(E.Won);
@@ -115,6 +115,7 @@ namespace Qingyun.Core.Tests
             Assert.Equal(10, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group >= 24)));
             Assert.Equal(5, X.M.Squads.Count(q => q.Men.Count > 0 && q.Men.All(u => u.Group == 19)));      // 五十骑 = 五个十人队
             BreakGate(sim); foreach (var a in E.Defenders.Where(a => !a.Dead).ToList()) sim.KillActor(a); E.NextReinT = 1e9f;
+            foreach (var u in X.Rein) sim.KillActor(u.A);      // 只看堵门补位: 门破即到的援军百人队会在门洞里把前排一个个捅倒, 补位来不及的那一帧会误判
             Run(sim, E5Army.GUARD_DELAY - 1); Assert.False(X.GuardUp, "guard came up before the cavalry went out");
             RunFight(sim, 10f);
             Assert.True(X.GuardUp); Assert.True(X.Held); Assert.False(X.Cleared);
@@ -288,17 +289,16 @@ namespace Qingyun.Core.Tests
         }
 
         [Fact] public void Black_army_rallies_at_once_when_the_reinforcements_arrive()
-        {
+        {   // 援军门破即到(策划 2026-12-06): 门前就溃散了的黑甲军, 门一破跟着援军立刻杀回去, 不用等满 RALLY_T
             var sim = Start(3); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals; string fail = null; sim.OnEvilFailed = t => fail = t;
-            BreakGate(sim); E.NextReinT = 1e9f; RunFight(sim, 3f);
+            BreakEyes(sim); RunFight(sim, 1f);
             CullMortals(sim, false, E5.ROUT_M - 1, 0, 1); RunFight(sim, .5f);
-            Assert.True(X.Routed[0]);
-            E.HoldT = E5.HOLD_T; RunFight(sim, .3f);      // 援军百人队到(门破满 HOLD_T 秒)
-            Assert.True(E.Retreat); Assert.Equal(100, X.Rein.Count);
+            Assert.True(X.Routed[0]); Assert.Empty(X.Rein);
+            BreakGate(sim); RunFight(sim, .3f);
+            Assert.Equal(100, X.Rein.Count); Assert.False(E.Retreat);
             Assert.False(X.Routed[0], "remnants did not rally with the reinforcements"); Assert.Equal(1, X.Rallies[0]);
             Assert.Null(fail);
-            var rem = X.M.Units.Where(u => !u.Def && !u.A.Dead && !u.Wall && (u.Group == 0 || u.Group == 1)).ToList();
-            Assert.All(rem, u => Assert.True(u.Post.Z < -40f, "remnant post " + u.Post));      // 残兵和援军一起往承天殿去
+            // 集结后照门破战术打(骑兵正出城时就地结阵, 见 Black_army_braces_against_the_cavalry_sally_then_presses_on), 不再待在外城待命线
         }
 
         [Fact] public void Guard_army_rout_follows_the_same_rule()
@@ -335,7 +335,8 @@ namespace Qingyun.Core.Tests
             try {
             var sim = Start(); var E = sim.Evil5; sim.T.God = true; var X = sim.Evil5Mortals;
             BreakGate(sim); E.NextReinT = 1e9f;
-            RunFight(sim, E5.HOLD_T - 1); Assert.False(E.Retreat); Assert.Empty(X.Rein);
+            Assert.Equal(100, X.Rein.Count);      // 援军门破即出发(策划 2026-12-06「援军早到, 破门就有援军顶上」), 不再等 HOLD_T
+            RunFight(sim, E5.HOLD_T - 1); Assert.False(E.Retreat);
             RunFight(sim, 1.6f); Assert.True(E.Retreat, $"hold {E.HoldT:0.0} phase {E.Phase} mode {sim.Mode}");
             Assert.Equal(100, X.Rein.Count); Assert.All(X.Rein, u => { Assert.False(u.Def); Assert.Equal(Team.Player, u.A.Team); Assert.Equal(0, u.A.Realm); });
             // 编制: 援军也是十个十人队(筑基队正) + 一名结丹百夫长

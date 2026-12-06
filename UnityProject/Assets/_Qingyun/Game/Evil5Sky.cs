@@ -30,6 +30,9 @@ namespace Qingyun.Game
         sealed class Hit { public Transform Ring, Flash, Band; public Material RingM, FlashM, BandM; }
         readonly Hit[] _hit = new Hit[6];
         readonly Transform[,] _fog = new Transform[3, 5]; readonly Material[] _fogM = new Material[3];
+        // 元婴掠空(Sim.Evil5FlyPos / Evil5.BoomT): 两团光一追一逃从头顶高空掠过, 拖长尾; 过顶时音爆: 白闪 + 一圈往外扩的激波环
+        readonly Transform[] _fly = new Transform[2]; readonly Material[] _flyM = new Material[2]; readonly Transform[,] _flyTr = new Transform[2, 10]; readonly Vector3[,] _flyHist = new Vector3[2, 10];
+        bool _flyOn; float _flyHistT; Transform _boomRing, _boomFlash; Material _boomRingM, _boomFlashM; float _boomSeen = -99, _boomAt = -99;
 
         static readonly Color[] Col =
         {
@@ -105,18 +108,61 @@ namespace Qingyun.Game
                 h.BandM = Mats.Glow(Color.white, 3f, false); h.Band = Part("hitBand", gr, _quad, h.BandM, Vector3.zero);
             }
             for (int i = 0; i < 3; i++) { _fogM[i] = Mats.Glow(new Color(.7f, .04f, .06f, .3f), 1.3f); for (int k = 0; k < 5; k++) { _fog[i, k] = Part("fog", gr, _quad, _fogM[i], Vector3.zero); } }
+            // 元婴掠空
+            var fl = new GameObject("flyover").transform; fl.SetParent(_root, false);
+            for (int i = 0; i < 2; i++)
+            {
+                _flyM[i] = Mats.Glow(Color.white, 3f); _fly[i] = Part("flyYuan" + i, fl, _quad, _flyM[i], Vector3.zero);
+                for (int k = 0; k < 10; k++) _flyTr[i, k] = Part("flyTr", fl, _quad, _flyM[i], Vector3.zero);
+            }
+            _boomRingM = Art.GlowTex(Art.RingTex, Color.white); _boomRing = Part("boomRing", fl, _quad, _boomRingM, Vector3.zero);
+            _boomFlashM = Mats.Glow(Color.white, 5f); _boomFlash = Part("boomFlash", fl, _quad, _boomFlashM, Vector3.zero);
+            _flyOn = false; _boomSeen = sim0BoomT; _boomAt = -99;
         }
+        float sim0BoomT = -99;
 
         void LateUpdate()
         {
             var app = GameApp.I; if (app == null || app.Sim == null) return;
             var sim = app.Sim; bool on = sim.Evil5On && sim.Evil5 != null;
             if (!on) { if (_on && _root != null) { _root.gameObject.SetActive(false); _on = false; } return; }
-            if (_for != sim.Evil5 || _root == null) { _for = sim.Evil5; Build(); _clashT = -99; _deadT = -1; _pair = -1; for (int i = 0; i < 5; i++) for (int k = 0; k < 8; k++) _hist[i, k] = U.V(sim.Evil5SkyPos(i, sim.Time)); }
+            if (_for != sim.Evil5 || _root == null) { _for = sim.Evil5; sim0BoomT = sim.Evil5.BoomT; Build(); _clashT = -99; _deadT = -1; _pair = -1; for (int i = 0; i < 5; i++) for (int k = 0; k < 8; k++) _hist[i, k] = U.V(sim.Evil5SkyPos(i, sim.Time)); }
             if (!_on) { _root.gameObject.SetActive(true); _on = true; }
             var cam = Camera.main; var camRot = cam != null ? cam.transform.rotation : Quaternion.identity;
             Duel(sim, sim.Evil5, Time.time, camRot);
             Shocks(sim, sim.Evil5, camRot);
+            Flyover(sim, sim.Evil5, camRot);
+        }
+
+        // ================================================================ 元婴掠空
+        void Flyover(Sim sim, Evil5State E, Quaternion camRot)
+        {
+            float t = Time.time;
+            for (int i = 0; i < 2; i++)
+            {
+                if (!sim.Evil5FlyPos(i, out var cp)) { _fly[i].localScale = Vector3.zero; for (int k = 0; k < 10; k++) _flyTr[i, k].localScale = Vector3.zero; continue; }
+                var p = U.V(cp); int who = i == 0 ? E.FlyA : E.FlyD; var c = Col[Mathf.Clamp(who, 0, 4)];
+                if (!_flyOn) for (int k = 0; k < 10; k++) _flyHist[i, k] = p;
+                _fly[i].position = p; _fly[i].rotation = camRot; _fly[i].localScale = Vector3.one * (16f + 3f * Mathf.Sin(t * 17f + i)); SetC(_flyM[i], Hdr(c, 4f, 1));
+                for (int k = 0; k < 10; k++) { _flyTr[i, k].position = _flyHist[i, k]; _flyTr[i, k].rotation = camRot; _flyTr[i, k].localScale = Vector3.one * 14f * (1 - k / 10f); }
+            }
+            bool flying = E.FlyA >= 0;
+            if (flying && t - _flyHistT > .03f)
+            {
+                _flyHistT = t;
+                for (int i = 0; i < 2; i++) { if (!sim.Evil5FlyPos(i, out var cp)) continue; for (int k = 9; k > 0; k--) _flyHist[i, k] = _flyHist[i, k - 1]; _flyHist[i, 0] = U.V(cp); }
+            }
+            _flyOn = flying;
+            // 音爆: 过顶那一刻白闪 + 激波环(1.4 秒扩到 600 米宽、淡掉)
+            if (E.BoomT > _boomSeen) { _boomSeen = E.BoomT; _boomAt = t; if (GameAudio.Instance != null) GameAudio.Instance.Play("shatter", .6f); }
+            float bu = (t - _boomAt) / 1.4f;
+            if (bu >= 0 && bu < 1)
+            {
+                var bp = U.V(E.BoomPos);
+                _boomRing.position = bp; _boomRing.rotation = camRot; _boomRing.localScale = Vector3.one * (40f + 560f * bu); SetC(_boomRingM, new Color(1.6f, 1.6f, 1.7f, (1 - bu) * .8f));
+                float fk = Mathf.Clamp01(1 - bu * 4f); _boomFlash.position = bp; _boomFlash.rotation = camRot; _boomFlash.localScale = Vector3.one * 90f * fk; SetC(_boomFlashM, Hdr(Color.white, 5f, fk));
+            }
+            else { _boomRing.localScale = Vector3.zero; _boomFlash.localScale = Vector3.zero; }
         }
 
         // ================================================================ 远空
