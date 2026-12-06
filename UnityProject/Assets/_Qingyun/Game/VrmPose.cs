@@ -79,7 +79,8 @@ namespace Qingyun.Game
                 }
         }
 
-        void LateUpdate() { Solve(R); Solve(L); }
+        void LateUpdate() { Pm.Begin(); Solve(R); Solve(L); Pm.End(); }
+        static readonly Unity.Profiling.ProfilerMarker Pm = new Unity.Profiling.ProfilerMarker("QY.VrmPose");      // 帧时间分项(AutoShot perf)
         /// <summary>立即解一次(凡人群众烘动画贴图时用: MortalCrowd.cs)。</summary>
         public void SolveNow() { Solve(R); Solve(L); }
     }

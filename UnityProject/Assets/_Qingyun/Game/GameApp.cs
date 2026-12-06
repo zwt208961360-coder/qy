@@ -144,8 +144,10 @@ namespace Qingyun.Game
             if (Sim == null || !StepSim) return;
             if (Phase == Phase.Title || Phase == Phase.Map) return;
             float dt = Mathf.Min(Time.fixedDeltaTime, .05f);
-            if (Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Town || Sim.Mode == GameMode.Dialogue || Sim.Mode == GameMode.Wait || Sim.Mode == GameMode.Dead) Sim.Step(dt);
+            if (Sim.Mode == GameMode.Fight || Sim.Mode == GameMode.Town || Sim.Mode == GameMode.Dialogue || Sim.Mode == GameMode.Wait || Sim.Mode == GameMode.Dead) { PmSim.Begin(); Sim.Step(dt); PmSim.End(); }
         }
+        // 帧时间分项(AutoShot perf 读这些名字): 模拟 / 视图同步 / OnGUI
+        public static readonly Unity.Profiling.ProfilerMarker PmSim = new Unity.Profiling.ProfilerMarker("QY.SimStep"), PmSync = new Unity.Profiling.ProfilerMarker("QY.WorldSync"), PmGui = new Unity.Profiling.ProfilerMarker("QY.OnGUI");
 
         void Update()
         {
@@ -172,7 +174,7 @@ namespace Qingyun.Game
             Ctl.FirstPerson = Ctl.FirstPerson && !cine;
             if (P != null) { var camA = (SpectateActor != null && P.Dead && Sim.Actors.Contains(SpectateActor)) ? SpectateActor : P; if (!P.Dead) SpectateActor = null; Rig.Update(Sim, camA, dt, cine, _cineCenter, fighting); }
             World.HideLocalBody = (Ctl.FirstPerson || (Local != null && Local.MergeT > 0)) && !cine;
-            World.Sync(Sim, dt, Cam, P);
+            PmSync.Begin(); World.Sync(Sim, dt, Cam, P); PmSync.End();
             foreach (var n in _npcs) { UpdateNpc(n, dt, P); }
             if (!Application.isFocused && P != null) Ctl.LoseFocus();
             Cursor.visible = !Ctl.CursorLocked;
@@ -188,6 +190,10 @@ namespace Qingyun.Game
         void OnGUI()
         {
             if (Sim == null) return;
+            PmGui.Begin(); try { DrawGui(); } finally { PmGui.End(); }
+        }
+        void DrawGui()
+        {
             var cjk = Fonts.Cjk; if ((object)GUI.skin.font != cjk) GUI.skin.font = cjk;
             bool lobby = Net.NetBootstrap.Runtime != null && Net.NetBootstrap.Runtime.Lobby != null && Net.NetBootstrap.Runtime.Lobby.Visible;
             bool room = Net.NetBootstrap.Runtime != null && Net.NetBootstrap.Runtime.Room != null && Net.NetBootstrap.Runtime.Room.Visible && Net.NetBootstrap.Runtime.Session != null && Net.NetBootstrap.Runtime.Session.Room != null;

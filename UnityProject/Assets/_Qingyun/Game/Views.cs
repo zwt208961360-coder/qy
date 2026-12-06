@@ -747,7 +747,7 @@ namespace Qingyun.Game
             if ((w.IsBeam || w.IsFinger) && w.State != WState.Fly) show = false;
             if (w.IsPalm && w.State != WState.Fly) show = false;
             if (show != Root.activeSelf) Root.SetActive(show);
-            if (!show) { if (_trail != null) { _trail.emitting = false; _trail.Clear(); } return; }
+            if (!show) { if (_trail != null && _trailOn) { _trailOn = false; _trail.emitting = false; _trail.Clear(); } return; }      // 只在收起那一刻清拖尾(几百件收在袖里的法宝每帧两次原生调用)
             Root.transform.position = U.V(w.Pos);
             var d = U.V(w.Dir);
             if (w.State == WState.Orbit)
@@ -783,8 +783,9 @@ namespace Qingyun.Game
                 Color c = w.Broken || w.State == WState.Down ? new Color(.35f, .35f, .4f, .9f) : new Color(1f, .8f, .4f, 1f);
                 if (c != _lastC) { _lastC = c; _m.color = c; if (_m.HasProperty(IdBase)) _m.SetColor(IdBase, c); }
             }
-            if (_trail != null) { bool em = w.State == WState.Fly; if (_trail.emitting && !em) _trail.Clear(); _trail.emitting = em; }
+            if (_trail != null) { bool em = w.State == WState.Fly; if (em != _trailOn) { if (!em) _trail.Clear(); _trail.emitting = em; _trailOn = em; } }      // 状态变了才写(与原来每帧读写等价)
         }
+        bool _trailOn;      // 拖尾当前是否在发射(镜像 _trail.emitting, 省每帧原生读写)
         public void Destroy() { var ms = new HashSet<Material> { _m, _trailM }; if (_wxTrailM != null) ms.Add(_wxTrailM); if (_trail != null && _trailShared0 != null) _trail.sharedMaterial = _trailShared0; ViewMats.Collect(Root, ms); if (Root != null) UnityEngine.Object.Destroy(Root); ViewMats.DestroyAll(ms); }
     }
 
@@ -858,6 +859,7 @@ namespace Qingyun.Game
         /// <summary>不建 ActorView 的角色(由关卡自己的视图批量画, 如第六章黑甲军 GuanxingView)。</summary>
         public static System.Func<Actor, bool> Skip;
         public WorldView(Transform root) { _root = root; }
+        static readonly Unity.Profiling.ProfilerMarker PmActors = new Unity.Profiling.ProfilerMarker("QY.ActorViews"), PmWeapons = new Unity.Profiling.ProfilerMarker("QY.WeaponViews");      // 帧时间分项(AutoShot perf)
 
         public void Sync(Sim sim, float dt, Camera cam, Actor observer)
         {
@@ -880,8 +882,8 @@ namespace Qingyun.Game
                 _tmpW.Clear(); foreach (var kv in _weapons) if (!_liveW.Contains(kv.Key)) _tmpW.Add(kv.Key);
                 foreach (var w in _tmpW) { _weapons[w].Destroy(); _weapons.Remove(w); }
             }
-            foreach (var kv in Actors) kv.Value.Update(sim, dt, cam, observer, HideLocalBody && kv.Key == observer);
-            foreach (var kv in _weapons) kv.Value.Update(sim, observer);
+            PmActors.Begin(); foreach (var kv in Actors) kv.Value.Update(sim, dt, cam, observer, HideLocalBody && kv.Key == observer); PmActors.End();
+            PmWeapons.Begin(); foreach (var kv in _weapons) kv.Value.Update(sim, observer); PmWeapons.End();
             foreach(var kv in _mortals) { var m=kv.Key; var g=kv.Value; bool visible=m.State!=MortalState.Hide&&m.State!=MortalState.Rescued; if(g.activeSelf!=visible) g.SetActive(visible); if(visible){g.transform.position=U.V(m.Pos+new Vec3(0,m.State==MortalState.Dead?.15f:.82f,0));g.transform.rotation=Quaternion.Euler(m.State==MortalState.Dead?90:0,0,0);} }
             if (sim.T.WX.On) WuxingFx.Ensure();      // 基础五行诀的画面(WuxingFx.cs, 自己每帧读 Sim)
             while (_mists.Count < sim.Mists.Length) _mists.Add(new MistView(_root));

@@ -103,7 +103,9 @@ namespace Qingyun.Game
         }
 
         // ============================================================ 每帧
-        void LateUpdate()
+        static readonly Unity.Profiling.ProfilerMarker Pm = new Unity.Profiling.ProfilerMarker("QY.CityCrowd");      // 帧时间分项(AutoShot perf)
+        void LateUpdate() { Pm.Begin(); try { Tick(); } finally { Pm.End(); } }
+        void Tick()
         {
             Drawn = 0; DrawnArrows = 0;
             var app = GameApp.I; if (app == null || app.Sim == null) return;

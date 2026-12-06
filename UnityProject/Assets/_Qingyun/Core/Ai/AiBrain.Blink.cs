@@ -102,7 +102,7 @@ namespace Qingyun.Core
                 dir = new Vec3(-ba.Z * side, 0, ba.X * side); mode = 3; break;
             }
             // 截击 / 欺身是进攻性遁术: 只冲够得着的敌方修士去, 正在交手、且遁完还有法力打(AtkBlinkMana)才用
-            if (mode == 0 && FoeCultivator(T2) && !T2.Hid && !(A.Evil && A.InMist != null && A.InMist.Team == A.Team) && AtkBlinkMana(A) && Reachable(A, T2.Chest, w))
+            if (mode == 0 && FoeCultivator(T2) && !T2.Hid && !(A.Evil && A.InMist != null && A.InMist.Team == A.Team) && AtkBlinkMana(A) && Reachable(A, T2.Chest, w) && InTether(ai, T2))      // 带队修士只冲本队跟随圈里的人去(AiBrain.Tether.cs)
             {
                 Vec3 at = new Vec3(T2.Pos.X - A.Pos.X, 0, T2.Pos.Z - A.Pos.Z); float dist = at.Length;
                 if (dist > 1e-3f)

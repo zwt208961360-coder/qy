@@ -303,7 +303,7 @@ namespace Qingyun.Game
             for (int i = 0; i < Sim.Actors.Count; i++)
             {
                 var B = Sim.Actors[i]; if (B == P || !SenseView.Shows(B) || !Sim.SenseSees(P, B)) continue;
-                bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.45f, 0), out f); if (!f) continue;
+                bool f; var sp = ToScreen(B.Chest + new Vec3(0, 1.45f, 0), out f); if (!f || sp.x < -160 || sp.x > Screen.width + 160 || sp.y < -60 || sp.y > Screen.height + 140) continue;      // 画面外的名牌不画(GUI 照样会算排版)
                 bool ally = B.Team == P.Team; var c = ally ? new Color(.5f, 1f, .6f) : new Color(1f, .45f, .4f);
                 float w = 96 * s, x0 = sp.x - w * .5f, y0 = sp.y - 40 * s;
                 if (!bars) { Text(new Rect(x0 - 30, y0, w + 60, 18 * s), B.Name, _small, c, TextAnchor.MiddleCenter); continue; }

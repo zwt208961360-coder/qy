@@ -177,9 +177,10 @@ namespace Qingyun.Game
 
         public void Init(MeshRenderer r, Material[][] v, string[] slots, Material src, Follow mode)
         {
-            _r = r; _var = v; _slots = slots; _src = src; _mode = mode; if (src != null) _base = Read(src);
+            _r = r; _var = v; _slots = slots; _src = src; _mode = mode; _srcId = src == null ? 0 : src.HasProperty(IdBase) ? IdBase : src.HasProperty(IdColor) ? IdColor : 0; if (src != null) _base = Read(src);
         }
-        static Color Read(Material m) { return m.HasProperty(IdBase) ? m.GetColor(IdBase) : m.HasProperty(IdColor) ? m.GetColor(IdColor) : Color.white; }
+        int _srcId;      // 源材质读哪个颜色属性: Init 时查一次(每帧 HasProperty 两次原生调用 × 几百件法宝, 皇城里约 0.5 ms)
+        Color Read(Material m) { return _srcId != 0 ? m.GetColor(_srcId) : Color.white; }
 
         void LateUpdate()
         {

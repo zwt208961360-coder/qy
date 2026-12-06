@@ -14,20 +14,14 @@ namespace Qingyun.Core
         static void AiTiaoxi(Actor A, AiState ai, IWorldView w, IActorActions act, bool busy, ref Vec3 mv, ref InputFrame fr)
         {
             if (!w.UsesTiaoxi(A) || !A.Loadout.Mist || A.Phantom || A.Kind == "puppet" || A.Kind.EndsWith("_bird")) return;
-            float nd2 = 1e12f;
-            for (int i = 0; i < w.Actors.Count; i++)
-            {
-                var B = w.Actors[i]; if (B.Dead || B.Gone || B.Team == A.Team || B.Phantom) continue;
-                float d2 = B.Chest.DistanceSq(A.Chest); if (d2 < nd2) nd2 = d2;
-            }
             bool threat = false; for (int i = 0; i < A.NThr; i++) if (A.Threats[i].Eta < 1.5f && !A.Threats[i].Blind) { threat = true; break; }
             if (A.TiaoxiT > 0)
             {
-                if ((threat || nd2 < TiaoxiBreakR * TiaoxiBreakR || busy) && w is Sim sim) { sim.EndTiaoxi(A); return; }
+                if ((threat || busy || FoeWithin(A, w, TiaoxiBreakR * TiaoxiBreakR, false)) && w is Sim sim) { sim.EndTiaoxi(A); return; }
                 mv = Vec3.Zero; A.WantDash = false;
                 return;
             }
-            if (busy || threat || A.MistCd > 0 || nd2 < TiaoxiSafeR * TiaoxiSafeR) return;
+            if (busy || threat || A.MistCd > 0 || FoeWithin(A, w, TiaoxiSafeR * TiaoxiSafeR, false)) return;      // 最近敌人的距离只跟半径比: 放到最后、找到一个就停(AiBrain.Rest.cs FoeWithin)
             bool need = A.Ling < A.MaxLing * .5f || A.Hp < A.MaxHp * .6f || (A.MaxQi > 0 && A.Qi < A.MaxQi * .4f);
             if (need && act.CastMist(A, null)) { fr.Mist = true; mv = Vec3.Zero; }
         }
