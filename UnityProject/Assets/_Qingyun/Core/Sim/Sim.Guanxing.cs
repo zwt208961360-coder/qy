@@ -210,6 +210,7 @@ namespace Qingyun.Core
             G.SummitSpawned = true; G.SummitT = 0; GxSpawnSquad(5);      // 宁无归、霍蚀、鸦七开场就守在观星台(守台规则见 GxSquadNav)
             GxSpawnSquad(3);      // 血鹞、阴九、卜三娘开场就在三层梁上: 警报后掩护楼下的人上撤(不再靠踏入触发)
             GxCadre();            // 编制: 十人队一名筑基什长(两边都配)
+            GxEscortStart();      // 随军: 一层的法坛、龙虎坛高功、玄岳护法; 远天元婴斗法(Sim.Guanxing.Escort.cs / Sim.Guanxing.Sky.cs)
 
             Group = false; HasFoes = true; EAlive = Count(Team.Enemy); EndT = 99f;
             Mode = GameMode.Fight; Ready = 2.0f; FightT = 0; BarkLast = -99;
@@ -513,6 +514,7 @@ namespace Qingyun.Core
             if (!H.Dead) { GxTasks(dt); MortalStep(G.M, dt); }      // 胜后黑甲兵已 Gone, 禁军照常走(收尾 / 测试里接着上楼)
             // —— 血星引 ——
             GxStar(dt);
+            GxEscortTick(dt); GxSkyTick(dt);      // 随军高功 / 护法 / 魔道出击扑高功; 远天斗法的交锋进度与掠空
             // —— 胜负 ——
             if (!G.Won && G.SummitSpawned && G.SquadAlive == 0)
             {
@@ -588,7 +590,7 @@ namespace Qingyun.Core
             if (A.Kind != GxSoldierKind)
             {
                 if (Gx != null && FightKind == GxKind && Gx.ShockLeft > 0 && Gx.Shocked.Contains(A)) { A.Mv = Vec3.Zero; MoveActor(A, Vec3.Zero, false, dt); return true; }      // 浑天仪震荡: 不能行动
-                return GxSquadNav(A, dt) || GxLeaderNav(A, dt);
+                return GxEscortOwns(A) ? GxEscortNav(A, dt) : GxSquadNav(A, dt) || GxLeaderNav(A, dt);      // 随军高功 / 护法 / 出击扑高功的魔道修士(Sim.Guanxing.Escort.cs)
             }
             if (Gx != null && FightKind == GxKind && A.Mv.LengthSq < 1e-4f && A.OnGround && !A.Fly && A.Kb.LengthSq < .0025f && A.Vel.X * A.Vel.X + A.Vel.Z * A.Vel.Z < .0025f && MathF.Abs(A.Vel.Y) < .05f && MathF.Abs(A.Vy) < .05f)
             { A.Vel.X = 0; A.Vel.Z = 0; A.Hspeed = 0; return true; }
@@ -861,7 +863,7 @@ namespace Qingyun.Core
 
         /// <summary>
         /// 禁军: 开打前跟着陆沉; 开打后突击 —— 劈观星门 → 本层 AllyEngageR 米内有敌兵就地接战 → 劈楼门 → 进楼 → 沿木梯一层层往上(不等任何楼层状态; 登观星台等陆沉到四层)。
-        /// 骑兵不上楼: 地面层打下来后守住观星门、楼门、一层梯口(各两骑)。
+        /// 骑兵不上楼: 楼门没破守观星门内、楼门外; 楼门破了全进一层, 围在龙虎坛高功身边护坛(GxCavTask)。
         /// </summary>
         void GxAllyTask(GxSoldier s, MortalUnit u, float dt)
         {
@@ -885,13 +887,7 @@ namespace Qingyun.Core
                     return;
                 }
             }
-            if (cav)
-            {   // 骑兵守地面: 一号位观星门内、二号位楼门外、三号位一层梯脚旁(楼门破了才进楼); 岗位 45 米内有敌就冲
-                int k = u.Slot % 3; float sx = (u.Slot / 3) % 2 == 0 ? -1 : 1; u.Leash = 45;
-                if (k == 2 && s.Floor == 0 && (G.Gate == null || G.Gate.State == StructState.Destroyed)) { s.Want = 1; if (GxClimb(s, u, dt)) return; }
-                u.Post = k == 0 ? new Vec3(sx * 5, 0, GuanxingPlan.CZ1 - 10) : k == 1 ? GuanxingPlan.DoorOut + new Vec3(sx * 6, 0, 6) : s.Floor >= 1 ? GuanxingPlan.StairPath(1)[0] + new Vec3(4 + sx * 2, 0, -5) : GuanxingPlan.DoorOut + new Vec3(sx * 3, 0, 9);
-                s.Home = u.Post; return;
-            }
+            if (cav) { GxCavTask(s, u, dt); return; }      // 骑兵: 楼门破了进一层护着龙虎坛高功和法坛, 没破守观星门内 / 楼门外(Sim.Guanxing.Escort.cs)
             // 正在梯上(过了梯脚): 先走完这一跑
             if (!(s.Climbing && s.StairI >= 2))
             {

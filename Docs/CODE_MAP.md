@@ -456,12 +456,15 @@ FightKind 以 `StartFight` 分派链（1.10）为准。平衡测试的统一入�
 |---|---|
 | FightKind | `guanxing`（`Sim.GxKind`，场景 `GuanxingPlan.Scene`） |
 | Core | `Sim.Guanxing.cs`：`GxTune`、`GuanxingState`、`StartGuanxingFight`、`GxSetupHero`、`GxSpawnSoldier/GxCadre/GxSpawnLeader/GxSpawnSquad`、`UpdateGuanxing`、`GxRaiseAlarm`、`GxTasks/GxTask/GxAllyTask/GxFoeTask`、`GxArmyHooks`（给 `MortalArmy` 填委托）、`GxDrive`、`GxStrike/GxHurt`、`GuanxingDamage`、`GxWalled`、`GxStructureFell`、`GxStar`、`GxIndoorRule`、`ExitGuanxing`；`Sim.Mortal.cs`；`Core/World/GuanxingPlan.cs` |
-| Game | `GameApp.Guanxing.cs`、`GuanxingScene.cs`、`GuanxingModel.cs`、`GuanxingParts.cs`、`GuanxingView.cs`、`GuanxingView.Fx.cs`、`GuanxingCrowd.cs`、`MortalCrowd.cs` |
-| 公用钩子 | Step（`UpdateGuanxing`）；`UpdateEnemies`（`GxDrive` 接管）；`HookIncomingDamage`（`GuanxingDamage`）；`CanSee`（`GxWalled`）；`DamageStructure`（`GxStructureFell`）；`StartFight` |
-| 数值表 | `GxTune`（Sim.Guanxing.cs 开头，也是全游戏凡人兵种表） |
-| 胜负 | 楼顶小队出场后全灭 → `G.Won` → `OnFightWon`；主角死；楼下久无进展时楼顶出击（`SummitHoldT`） |
+| Core · 随军高功 | `Sim.Guanxing.Escort.cs`：`GxEscTune`（坛位、香火、拴绳、骑兵岗位、魔道出击条件）、`GxEscortState`、`GxEscortStart`（`PlaceFuluAltar` 摆一楼固定坛 + 生成龙虎坛高功 / 玄岳护法）、`GxEscortOwns/GxEscortNav`（两人跨层走位，`GxDrive` 里先问它）、`GxEscortTick`（`Leader/LeashR` 与拴绳、开坛喊话）、`GxCavTask/GxCavPost`（骑兵楼门破后进一层围着高功）、`GxChanneling`、`GxSummitRatio`、`GxRaidTick/GxRaidStart/GxRaidEnd`（魔道守顶、守不住派两人下楼扑高功） |
+| Core · 远天斗法 | `Sim.Guanxing.Sky.cs`：`GxSkyTune`、`GxSkyState`、`GxSkyStart/GxSkyTick`（霍蚀转仪推 `Edge`，法坛镇着减半，霍蚀死后回落）、`GxSkyPos`（五位元婴位置，掠空连续不瞬移）、`GxSkyFly/GxSkyBoom`（音爆只记录、震屏、放声，不伤人）、`GxSkyResult/GxSkyVerdict`（留给世界账本）。皇城 `Sim.Evil5.Sky.cs` 的简化版，不共用代码 |
+| Game | `GameApp.Guanxing.cs`（含 `DrawGxSkyBar` 交锋条、高功 / 护法血条）、`GuanxingScene.cs`、`GuanxingModel.cs`、`GuanxingParts.cs`、`GuanxingView.cs`、`GuanxingView.Fx.cs`、`GuanxingCrowd.cs`、`MortalCrowd.cs`、`GxSky.cs`（远天光团、交锋光带、掠空、音爆与烈风环） |
+| 公用钩子 | Step（`UpdateGuanxing`，内调 `GxEscortTick`、`GxSkyTick`）；`UpdateEnemies`（`GxDrive` 接管：先 `GxEscortNav`，再小队 / 首领）；`HookIncomingDamage`（`GuanxingDamage`）；`CanSee`（`GxWalled`）；`DamageStructure`（`GxStructureFell`；法坛走 `FlSiteDamage`）；`StartFight` |
+| 数值表 | `GxTune`（Sim.Guanxing.cs 开头，也是全游戏凡人兵种表）；`GxEscTune`（Sim.Guanxing.Escort.cs）；`GxSkyTune`（Sim.Guanxing.Sky.cs） |
+| 胜负 | 楼顶小队出场后全灭 → `G.Won` → `OnFightWon`；主角死；楼下久无进展时楼顶出击（`SummitHoldT`）。远天斗法的 `GxSkyResult` 不改本关胜负 |
 | 站桩测试 | `GuanxingTests.Standing_still_loses_because_the_summit_squad_comes_down` |
 | 平衡测试 | `GuanxingBalanceTests.Proxy_hero_win_rate_is_about_even` |
+| 随军高功 / 远天测试 | `GuanxingEscortTests`（一楼坛、开坛召兵、护法迎敌、骑兵不上楼、魔道拆坛、默认守顶、守不住派人下楼、干扰越长越偏邪道、掠空不瞬移且余波不伤人） |
 | 文档 | [SETTINGS_正道第六章·酣战.md](<SETTINGS_正道第六章·酣战.md>) |
 
 ### 3.7 邪道第一章 · 山道截杀
